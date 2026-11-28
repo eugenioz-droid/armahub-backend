@@ -19,6 +19,7 @@ Correr con: python tests/test_cursos.py
 import collections
 import copy
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -74,6 +75,14 @@ for c in todos:
           all(p.get("explicacion") and p.get("lamina") for p in preguntas.values()))
     check("%s: el repaso no pide más preguntas de las que hay" % c["id"],
           all(e.get("mezcla", 0) <= len(preguntas) for e in c.get("evaluaciones", [])))
+    figuras = [l["figura"] for l in laminas if l.get("figura")]
+    check("%s: cada esquema con su pie" % c["id"], all(f.get("pie") for f in figuras))
+    svgs = [open(os.path.join(C.IMAGENES, c["id"], f["archivo"]), encoding="utf-8").read() for f in figuras]
+    check("%s: cada esquema sigue la guía (SPECS §17.1.6): accesible, 760 de ancho, Arial, sin imágenes ni enlaces de fuera"
+          % c["id"], all('role="img"' in s and "aria-label=" in s and 'viewBox="0 0 760 ' in s and "Arial" in s
+                         and "<image" not in s and "@import" not in s and not re.search(r'href="https?:', s) for s in svgs))
+    check("%s: ninguna letra bajo 11,5 px en los esquemas" % c["id"],
+          all(float(t) >= 11.5 for s in svgs for t in re.findall(r"font-size:\s*([\d.]+)px", s)))
 
 print("Lo que detecta la validación")
 malo = {"id": "x", "titulo": "X", "materias": [{"id": "m1", "laminas": []}],
