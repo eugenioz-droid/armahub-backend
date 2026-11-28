@@ -7,7 +7,7 @@
   "objetivo": "Comprender y emplear con precisión la terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar las barras directamente desde el modelo.",
   "dirigido": "Equipo comercial, jefes de proyecto, cubicadores y detalladores que participan en reuniones de proyectos BIM con clientes.",
   "version": "2026-11-28",
-  "minutos": 70,
+  "minutos": 75,
   "bibliografia": [
     {
       "id": "armacero",
@@ -1063,6 +1063,50 @@
         },
         {
           "id": "m7-l4",
+          "titulo": "Verificación antes de cada entrega",
+          "texto": [
+            "Antes de compartir información en el CDE, cada equipo la verifica y la revisa. La verificación de calidad comprueba el contenedor: nombre, estado, formato y metadatos. La revisión comprueba el contenido contra lo pedido en el EIR y en el BEP.",
+            "Parte de esa revisión puede ser automática. IDS (Information Delivery Specification), de buildingSMART, describe en un archivo legible por programas qué información debe traer cada tipo de elemento de un IFC; el programa de revisión señala los elementos que no cumplen."
+          ],
+          "tabla": {
+            "columnas": [
+              "Verificación",
+              "Qué comprueba",
+              "Cómo se hace"
+            ],
+            "filas": [
+              [
+                "Contenedor",
+                "Nombre normado, estado y metadatos",
+                "Al subir el archivo al CDE"
+              ],
+              [
+                "Información",
+                "Propiedades completas: diámetro, calidad del acero, forma y marca",
+                "Con IDS sobre el IFC o con tablas de planificación en Revit"
+              ],
+              [
+                "Geometría",
+                "Interferencias y recubrimientos",
+                "Con detección de interferencias (unidad 6)"
+              ],
+              [
+                "Fabricación",
+                "Formas del catálogo, largos redondeados y marcas únicas",
+                "Con una importación de prueba en el sistema de la planta"
+              ]
+            ]
+          },
+          "ejemplo": "Una regla IDS puede exigir que toda barra del IFC (IfcReinforcingBar) tenga diámetro, calidad del acero y código de forma; el revisor marca las barras a las que les falta alguno antes de entregar.",
+          "clave": "Se verifica antes de compartir: un error detectado en la oficina no llega a la planta.",
+          "fuentes": [
+            "iso19650-2",
+            "buildingsmart",
+            "armacero"
+          ]
+        },
+        {
+          "id": "m7-l5",
           "titulo": "Acuerdos que deben quedar por escrito",
           "texto": [
             "Lo acordado en la designación debe quedar registrado en el BEP o en el acta de la reunión de inicio. Los puntos siguientes son los que más conflictos generan cuando quedan solo de palabra:"
@@ -1728,7 +1772,7 @@
           ],
           "correcta": 3,
           "explicacion": "Solo se fabrica desde el modelo aprobado (publicado).",
-          "lamina": "m7-l4"
+          "lamina": "m7-l5"
         },
         {
           "id": "e7-p8",
@@ -1741,6 +1785,32 @@
           ],
           "correcta": 0,
           "explicacion": "No se comprometen cifras ni plazos sin respaldo: se registra como consulta y se responde por escrito.",
+          "lamina": "m7-l5"
+        },
+        {
+          "id": "e7-p9",
+          "texto": "¿Qué comprueba la verificación de calidad del contenedor antes de compartirlo?",
+          "opciones": [
+            "Que las barras no choquen con otras especialidades",
+            "Que el modelo esté aprobado para fabricar en la planta",
+            "Su nombre, su estado, su formato y sus metadatos",
+            "Que el cliente haya pagado la entrega anterior"
+          ],
+          "correcta": 2,
+          "explicacion": "La verificación mira el contenedor; la revisión del contenido se hace contra el EIR y el BEP.",
+          "lamina": "m7-l4"
+        },
+        {
+          "id": "e7-p10",
+          "texto": "¿Qué es IDS?",
+          "opciones": [
+            "Una especificación, legible por programas, de lo que debe traer un IFC",
+            "Un formato nativo de Revit para exportar las armaduras del modelo a la planta",
+            "Un visor gratuito de modelos IFC publicado por buildingSMART",
+            "El estado del CDE para la información que está en revisión"
+          ],
+          "correcta": 0,
+          "explicacion": "IDS permite revisar automáticamente que cada elemento del IFC traiga la información pedida.",
           "lamina": "m7-l4"
         }
       ],
@@ -1839,7 +1909,7 @@
           ],
           "correcta": 1,
           "explicacion": "Lo que no incluye el modelado se declara por escrito, y el modelo ajeno se usa como vínculo para coordinar.",
-          "lamina": "m7-l4"
+          "lamina": "m7-l5"
         }
       ],
       "intro": "Una constructora encarga el modelado BIM del hormigón y las armaduras de dos puentes, con el objetivo de fabricar las barras directamente desde el modelo. No entrega requisitos de información, plan de ejecución ni indicaciones de plataforma o formato."
