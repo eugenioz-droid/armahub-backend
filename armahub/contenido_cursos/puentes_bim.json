@@ -1,0 +1,1786 @@
+{
+  "id": "puentes-bim",
+  "orden": 1,
+  "titulo": "Puentes y BIM: el lenguaje de las reuniones",
+  "area": "Técnico",
+  "resumen": "Las palabras de una reunión de puentes con BIM: el puente, sus materiales, la obra, la gestión y el modelo.",
+  "fuente": "Glosario técnico – Puentes y BIM · Armacero · noviembre 2026",
+  "version": "2026-11-28",
+  "minutos": 70,
+  "materias": [
+    {
+      "id": "m1",
+      "titulo": "Lo esencial",
+      "resumen": "Las palabras que más se repiten en cualquier reunión de puentes con BIM.",
+      "laminas": [
+        {
+          "id": "m1-l1",
+          "titulo": "El puente en seis palabras",
+          "items": [
+            [
+              "Superestructura / subestructura",
+              "Lo que lleva el tráfico (vigas y losa) / lo que lo sostiene (estribos y cepas)."
+            ],
+            [
+              "Estribo",
+              "Apoyo de los extremos; además contiene el terraplén."
+            ],
+            [
+              "Cepa (pila)",
+              "Apoyo intermedio, normalmente dentro del cauce."
+            ],
+            [
+              "Vano / luz",
+              "Distancia entre dos apoyos."
+            ],
+            [
+              "Tablero",
+              "La plataforma completa: vigas, losa, barreras y pavimento."
+            ],
+            [
+              "Apoyo (neopreno)",
+              "Pieza de goma y acero donde se apoya la viga sobre el estribo o la cepa."
+            ]
+          ],
+          "clave": "De arriba hacia abajo: tablero → apoyos → estribos y cepas → fundación → suelo."
+        },
+        {
+          "id": "m1-l2",
+          "titulo": "Lo que se mide y lo que se mueve",
+          "items": [
+            [
+              "Junta de dilatación",
+              "Corte en el tablero para que se mueva por temperatura y sismo."
+            ],
+            [
+              "Esviaje",
+              "Ángulo de los apoyos respecto de la perpendicular al eje del puente."
+            ],
+            [
+              "Rasante / cota",
+              "Altura del camino terminado / altura de un punto."
+            ],
+            [
+              "Recubrimiento",
+              "Hormigón entre la cara del elemento y la barra."
+            ],
+            [
+              "Cubicación",
+              "Cantidades: m³ de hormigón, kg de acero, m² de moldaje."
+            ]
+          ]
+        },
+        {
+          "id": "m1-l3",
+          "titulo": "BIM en siete siglas",
+          "items": [
+            [
+              "LOD",
+              "Nivel de desarrollo de un elemento del modelo (100 a 500)."
+            ],
+            [
+              "IFC",
+              "Formato abierto para intercambiar modelos entre programas."
+            ],
+            [
+              "BEP",
+              "Plan de ejecución BIM: las reglas del juego del modelo."
+            ],
+            [
+              "CDE",
+              "Entorno común de datos: la plataforma donde vive y se comparte la información."
+            ],
+            [
+              "Clash / interferencia",
+              "Choque entre dos elementos del modelo (ej. barra contra perno)."
+            ],
+            [
+              "Modelo federado",
+              "Varios modelos (estructura, acero, armaduras) juntos para coordinar."
+            ],
+            [
+              "RFI / consulta",
+              "Pregunta formal al proyectista, numerada y registrada."
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m2",
+      "titulo": "El puente: tipos, partes y apoyos",
+      "resumen": "Cómo trabaja cada tipo de puente, el nombre de cada parte y cómo se apoya el tablero.",
+      "laminas": [
+        {
+          "id": "m2-l1",
+          "titulo": "Tipos de puente: los comunes",
+          "intro": "En las carreteras de Chile lo más común es el puente de vigas (de acero o de hormigón pretensado) con losa de hormigón.",
+          "items": [
+            [
+              "Puente de vigas",
+              "Vigas longitudinales que salvan el vano, con la losa encima."
+            ],
+            [
+              "Puente mixto (acero-hormigón)",
+              "Vigas de acero y losa de hormigón unidas con conectores, trabajando juntas."
+            ],
+            [
+              "Vigas prefabricadas / pretensadas",
+              "Vigas de hormigón hechas aparte (tipo I o doble T) y montadas con grúa."
+            ],
+            [
+              "Viga cajón",
+              "Sección cerrada (hueca) de hormigón o acero, para vanos largos."
+            ],
+            [
+              "Puente losa",
+              "Sin vigas: la losa maciza o aligerada es la estructura. Para vanos cortos."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l2",
+          "titulo": "Tipos de puente: los especiales",
+          "items": [
+            [
+              "Puente pórtico",
+              "Tablero y pilas unidos rígidamente, sin apoyos entre ellos."
+            ],
+            [
+              "Puente arco",
+              "La carga baja por un arco que trabaja a compresión."
+            ],
+            [
+              "Atirantado",
+              "Tablero colgado de cables rectos anclados a torres (pilonos)."
+            ],
+            [
+              "Colgante",
+              "Tablero colgado de péndolas que cuelgan de dos cables principales."
+            ],
+            [
+              "Alcantarilla / cajón HA",
+              "Estructura enterrada para cursos de agua chicos. No se llama puente."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l3",
+          "titulo": "Cómo se apoya y cómo se construye",
+          "items": [
+            [
+              "Simplemente apoyado (isostático)",
+              "Cada vano es independiente, con apoyos y junta en cada extremo."
+            ],
+            [
+              "Continuo (hiperestático)",
+              "Las vigas siguen de corrido sobre las cepas: menos juntas y vigas más esbeltas."
+            ],
+            [
+              "Losa de continuidad",
+              "Losa que une dos tramos simples para eliminar la junta."
+            ],
+            [
+              "Voladizo (cantilever)",
+              "Parte que sobresale sin apoyo en la punta."
+            ],
+            [
+              "Cimbra / alzaprimas",
+              "Moldaje apoyado en el suelo hasta que el hormigón resiste."
+            ],
+            [
+              "Lanzamiento (empuje incremental)",
+              "El tablero se arma en un extremo y se empuja hacia adelante."
+            ],
+            [
+              "Voladizos sucesivos",
+              "Se avanza por dovelas (segmentos) desde cada pila hacia el centro del vano."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l4",
+          "titulo": "El tablero",
+          "items": [
+            [
+              "Losa de tablero",
+              "Placa de hormigón armado donde va el pavimento."
+            ],
+            [
+              "Vigas principales",
+              "Las vigas longitudinales que salvan el vano."
+            ],
+            [
+              "Travesaño / diafragma",
+              "Viga transversal entre las vigas principales, sobre todo en los apoyos."
+            ],
+            [
+              "Arriostramiento",
+              "Perfiles entre vigas (en cruz o en K) que les dan estabilidad lateral."
+            ],
+            [
+              "Recrecido / cartela",
+              "Engrosamiento de la losa sobre la viga para ajustar la cota."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l5",
+          "titulo": "Lo que va sobre el tablero",
+          "items": [
+            [
+              "Calzada / pista / berma",
+              "Zona de los vehículos / cada carril / franja lateral de la calzada."
+            ],
+            [
+              "Pasillo / vereda",
+              "Zona peatonal a los lados."
+            ],
+            [
+              "Barrera",
+              "Defensa vehicular de hormigón (New Jersey, tipo F) o metálica."
+            ],
+            [
+              "Baranda",
+              "Defensa peatonal sobre el pasillo."
+            ],
+            [
+              "Carpeta / pavimento",
+              "Capa de rodado sobre la losa (asfalto u hormigón)."
+            ],
+            [
+              "Barbacana / gárgola",
+              "Tubo de drenaje que atraviesa la losa."
+            ],
+            [
+              "Cortagotera",
+              "Ranura bajo el borde de la losa para que el agua no corra por debajo."
+            ],
+            [
+              "Losa de acceso",
+              "Transición entre el terraplén y el puente, apoyada en el estribo."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l6",
+          "titulo": "El estribo",
+          "items": [
+            [
+              "Muro frontal",
+              "Muro principal: el que mira al vano."
+            ],
+            [
+              "Mesa (banco) de apoyo",
+              "Superficie superior donde van los neoprenos."
+            ],
+            [
+              "Espaldar",
+              "Muro detrás de la mesa que contiene el relleno a la altura del tablero."
+            ],
+            [
+              "Alas / aletones",
+              "Muros laterales que contienen el terraplén."
+            ],
+            [
+              "Ménsula",
+              "Saliente donde apoya la losa de acceso."
+            ],
+            [
+              "Estribo cerrado / abierto",
+              "Con muro que contiene todo el relleno / con columnas y el relleno pasando entre ellas."
+            ],
+            [
+              "Tierra armada",
+              "Relleno reforzado con mallas o flejes, con paneles en la cara."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l7",
+          "titulo": "Cepas y fundaciones",
+          "items": [
+            [
+              "Cabezal (viga cabezal)",
+              "Viga sobre las columnas donde apoyan las vigas del tablero."
+            ],
+            [
+              "Fuste / columna",
+              "La parte vertical de la cepa."
+            ],
+            [
+              "Columna-pilote",
+              "Pilote que sigue hacia arriba como columna, sin zapata intermedia."
+            ],
+            [
+              "Zapata (fundación directa)",
+              "Losa gruesa apoyada directamente en el suelo."
+            ],
+            [
+              "Pilotes (fundación profunda)",
+              "Llevan la carga a suelo profundo: preexcavados (in situ) o hincados con martinete."
+            ],
+            [
+              "Encepado",
+              "Losa o viga que une la cabeza de varios pilotes."
+            ],
+            [
+              "Emplantillado",
+              "Hormigón pobre (5 a 10 cm) bajo la zapata para trabajar limpio."
+            ],
+            [
+              "Sello de fundación (S.F.)",
+              "Cota de apoyo de la fundación o de la punta del pilote."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l8",
+          "titulo": "Apoyos",
+          "items": [
+            [
+              "Elastomérico / neopreno zunchado",
+              "Goma con placas de acero intercaladas: permite giros y pequeños desplazamientos."
+            ],
+            [
+              "Apoyo POT",
+              "Disco de goma confinado en una olla de acero. Para cargas grandes."
+            ],
+            [
+              "Apoyo deslizante",
+              "Con una placa de teflón (PTFE) que deja deslizar al tablero."
+            ],
+            [
+              "Fijo / móvil",
+              "No deja desplazarse / sí deja (en una o dos direcciones)."
+            ],
+            [
+              "Aislador sísmico",
+              "Apoyo especial que reduce la fuerza del sismo que llega al tablero."
+            ],
+            [
+              "Mortero de nivelación (grout)",
+              "Mortero sin retracción bajo el apoyo, para dejarlo a cota exacta."
+            ],
+            [
+              "Placa de apoyo",
+              "Placa de acero entre la viga y el neopreno."
+            ]
+          ]
+        },
+        {
+          "id": "m2-l9",
+          "titulo": "Sismo y juntas",
+          "intro": "En un puente chileno siempre se habla de topes, barras antisísmicas y largo de mesa.",
+          "items": [
+            [
+              "Tope sísmico (llave de corte)",
+              "Bloque de hormigón que impide que la viga se salga lateral o longitudinalmente."
+            ],
+            [
+              "Barra antisísmica",
+              "Amarra el tablero a la subestructura contra el desplazamiento o el levantamiento."
+            ],
+            [
+              "Largo de mesa (de asiento)",
+              "Distancia mínima entre el borde de la viga y el borde de la mesa para que no se caiga."
+            ],
+            [
+              "Junta de dilatación",
+              "Absorbe temperatura, retracción y sismo. Tipos: peine, de módulos, elastomérica."
+            ],
+            [
+              "Coeficiente / zona sísmica",
+              "Valores con que se calcula la fuerza del sismo según el lugar y el suelo."
+            ],
+            [
+              "Licuefacción",
+              "Suelo arenoso saturado que pierde resistencia durante un sismo."
+            ]
+          ],
+          "clave": "En el terremoto de 2010 varios tableros se salieron de sus apoyos: desde entonces se reforzaron topes, barras y largo de mesa."
+        }
+      ]
+    },
+    {
+      "id": "m3",
+      "titulo": "Cálculo y materiales",
+      "resumen": "Lo justo del cálculo para entender al calculista, y a fondo el hormigón, las armaduras, el pretensado y el acero.",
+      "laminas": [
+        {
+          "id": "m3-l1",
+          "titulo": "Cargas",
+          "intro": "El cálculo no es nuestra pega: basta entender la idea. El detalle se deriva al proyectista.",
+          "items": [
+            [
+              "Peso propio",
+              "El peso de la estructura misma."
+            ],
+            [
+              "Sobrecarga permanente",
+              "Lo que se agrega y queda: pavimento, barreras, barandas."
+            ],
+            [
+              "Carga viva / móvil",
+              "El tráfico; se modela con un camión de diseño normado (HL-93 o HS20-44 de AASHTO)."
+            ],
+            [
+              "Impacto",
+              "Aumento de la carga viva por el efecto de los vehículos en movimiento."
+            ],
+            [
+              "Frenado",
+              "Fuerza longitudinal de los vehículos al frenar."
+            ],
+            [
+              "Temperatura, retracción y fluencia",
+              "Deformaciones del material en el tiempo; definen las juntas."
+            ],
+            [
+              "Empuje de tierras",
+              "Presión del relleno sobre estribos y alas (activo, en reposo, sísmico)."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l2",
+          "titulo": "El río",
+          "items": [
+            [
+              "Socavación",
+              "Erosión del lecho: general (todo el cauce) y local (alrededor de las pilas)."
+            ],
+            [
+              "Crecida de diseño",
+              "Caudal máximo con un período de retorno dado (ej. 100 años)."
+            ],
+            [
+              "Revancha",
+              "Altura libre entre el agua de la crecida de diseño y el fondo del tablero."
+            ]
+          ],
+          "clave": "Socavación, crecida y revancha deciden qué tan hondo va la fundación y qué tan alto va el tablero."
+        },
+        {
+          "id": "m3-l3",
+          "titulo": "Esfuerzos y criterios",
+          "items": [
+            [
+              "Momento positivo / negativo",
+              "Tracciona abajo (centro del vano) / arriba (sobre las cepas en tramos continuos)."
+            ],
+            [
+              "Corte",
+              "Esfuerzo que tiende a cortar el elemento; se toma con estribos."
+            ],
+            [
+              "Torsión",
+              "Giro del elemento sobre su eje."
+            ],
+            [
+              "Flecha / contraflecha",
+              "Deformación hacia abajo / curvatura inicial hacia arriba que la compensa."
+            ],
+            [
+              "Estado límite último / de servicio",
+              "Que no falle / que funcione bien (fisuras, deformaciones, vibración)."
+            ],
+            [
+              "LRFD",
+              "Diseño con factores de carga y de resistencia (base de AASHTO)."
+            ],
+            [
+              "f'c / fy",
+              "Resistencia del hormigón / fluencia del acero."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l4",
+          "titulo": "Los papeles del cálculo",
+          "items": [
+            [
+              "Combinación de cargas",
+              "Suma de cargas con sus factores para cada caso de diseño."
+            ],
+            [
+              "Memoria de cálculo",
+              "Documento con las hipótesis y los resultados del diseño."
+            ],
+            [
+              "Software de cálculo",
+              "CSiBridge, SAP2000, Midas Civil, LUSAS: lo nombran como «el modelo de cálculo»."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l5",
+          "titulo": "Hormigón",
+          "items": [
+            [
+              "Grado (G25, G30, G35…)",
+              "Resistencia a compresión en MPa según NCh 170."
+            ],
+            [
+              "Hormigón pobre / de emplantillado",
+              "Baja resistencia (G5, G10), para nivelar."
+            ],
+            [
+              "Docilidad / asentamiento",
+              "Qué tan fluido viene el hormigón (cono de Abrams)."
+            ],
+            [
+              "Probetas",
+              "Muestras que se ensayan a compresión para recibir el hormigón."
+            ],
+            [
+              "Vibrado / curado",
+              "Compactar el hormigón fresco / mantenerlo húmedo mientras endurece."
+            ],
+            [
+              "Hormigón masivo",
+              "Elemento grande que se calienta al fraguar; requiere control de temperatura."
+            ],
+            [
+              "Junta de hormigonado",
+              "Corte planificado entre dos vaciados."
+            ],
+            [
+              "Hormigón tremie",
+              "Vaciado bajo agua o lodo con tubería desde el fondo (pilotes)."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l6",
+          "titulo": "Armaduras: la barra",
+          "intro": "Es la parte más cercana a la pega de Armacero: hay que manejarla al dedillo.",
+          "items": [
+            [
+              "A630-420H / A440-280H",
+              "Calidad del acero de barras (NCh 204). El número de la derecha es fy en MPa."
+            ],
+            [
+              "Diámetros (Ø)",
+              "8, 10, 12, 16, 18, 22, 25, 28, 32 y 36 mm."
+            ],
+            [
+              "Marca / posición",
+              "Identificador de cada barra en plano y planilla."
+            ],
+            [
+              "Planilla de doblado / de corte",
+              "Lista de fabricación: marca, Ø, cantidad, largo y forma."
+            ],
+            [
+              "Cuantía",
+              "kg de acero por m³ de hormigón. Sirve para validar una cubicación."
+            ],
+            [
+              "Largo comercial",
+              "6 o 12 m. Lo más largo se traslapa o se empalma."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l7",
+          "titulo": "Armaduras: uniones y formas",
+          "items": [
+            [
+              "Traslapo",
+              "Superposición de dos barras para darles continuidad."
+            ],
+            [
+              "Empalme mecánico / copla / soldado",
+              "Uniones de barras sin traslapo."
+            ],
+            [
+              "Largo de anclaje / desarrollo",
+              "Lo que debe entrar una barra para transmitir su fuerza."
+            ],
+            [
+              "Gancho (90°, 135°, 180°) / pata",
+              "Doblez en la punta de la barra."
+            ],
+            [
+              "Estribo / traba / horquilla",
+              "Barra cerrada que abraza / barra con ganchos que amarra / barra en U."
+            ],
+            [
+              "Zuncho / espiral",
+              "Estribo continuo en hélice, en pilotes y columnas."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l8",
+          "titulo": "Armaduras: en el elemento",
+          "items": [
+            [
+              "Principal / de reparto / de piel",
+              "La que toma el esfuerzo / la que reparte / la de las caras laterales de vigas altas."
+            ],
+            [
+              "Malla / doble malla",
+              "Barras cruzadas en una o en ambas caras de muros y losas."
+            ],
+            [
+              "Malla electrosoldada",
+              "Malla industrial soldada en fábrica."
+            ],
+            [
+              "Jaula",
+              "Armadura de pilote o columna armada como un bloque."
+            ],
+            [
+              "Prearmado",
+              "Armar fuera de lugar y después izar."
+            ],
+            [
+              "Recubrimiento / separadores / centradores",
+              "Distancia a la cara / piezas que la aseguran (calugas) / ruedas en jaulas de pilote."
+            ],
+            [
+              "Esperas (arranques)",
+              "Barras que quedan saliendo para unir con el vaciado siguiente."
+            ],
+            [
+              "Interferencia",
+              "Barras que chocan entre sí o con otros elementos."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l9",
+          "titulo": "Pretensado y postensado",
+          "intro": "Si el puente lleva vigas pretensadas, aparecen cables y anclajes que chocan con la armadura.",
+          "items": [
+            [
+              "Pretensado",
+              "Cables tensados antes de hormigonar, en fábrica: vigas prefabricadas."
+            ],
+            [
+              "Postensado",
+              "Cables en vainas, tensados después de que el hormigón endurece."
+            ],
+            [
+              "Torones / cables",
+              "Cordones de alambre de alta resistencia."
+            ],
+            [
+              "Vaina / ducto",
+              "Tubo por donde pasa el cable."
+            ],
+            [
+              "Anclaje activo / pasivo",
+              "Donde se tensa con la gata / extremo fijo."
+            ],
+            [
+              "Tesado",
+              "Acción de tensar los cables."
+            ],
+            [
+              "Inyección (lechada)",
+              "Relleno de la vaina con mortero después del tesado."
+            ],
+            [
+              "Trazado del cable",
+              "Recorrido del cable dentro de la viga (sube y baja)."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l10",
+          "titulo": "Viga metálica",
+          "intro": "En los puentes mixtos la viga la fabrica una maestranza. Con la armadura se cruza en los conectores y en los anclajes de apoyos y topes.",
+          "items": [
+            [
+              "Viga I armada",
+              "Viga hecha soldando placas: dos alas y un alma."
+            ],
+            [
+              "Alas / alma",
+              "Placas horizontales / placa vertical que une las alas."
+            ],
+            [
+              "Atiesador (rigidizador)",
+              "Placa soldada al alma para que no se abolle; en los apoyos, atiesador de apoyo."
+            ],
+            [
+              "Conector de corte (perno Nelson / stud)",
+              "Perno soldado al ala superior que amarra la losa a la viga."
+            ],
+            [
+              "Viga de altura variable",
+              "Más alta sobre las cepas y más baja al centro del vano."
+            ]
+          ]
+        },
+        {
+          "id": "m3-l11",
+          "titulo": "Viga metálica: uniones y fabricación",
+          "items": [
+            [
+              "Empalme apernado / soldado",
+              "Unión entre dos tramos de viga."
+            ],
+            [
+              "Cubrejuntas",
+              "Placas que cubren la unión apernada."
+            ],
+            [
+              "Perno de alta resistencia",
+              "Para uniones estructurales (ej. A325, A490)."
+            ],
+            [
+              "A36 / A572 Gr50",
+              "Calidades de acero estructural: 250 / 345 MPa de fluencia."
+            ],
+            [
+              "Soldadura de filete / de penetración completa",
+              "Cordón en esquina / soldadura en todo el espesor."
+            ],
+            [
+              "Ensayos no destructivos (END)",
+              "Revisión de soldaduras con ultrasonido, tintas o radiografía."
+            ],
+            [
+              "Esquema de pintura / galvanizado",
+              "Protección contra la corrosión."
+            ],
+            [
+              "Maestranza · planos de taller · montaje",
+              "Taller que fabrica · planos pieza por pieza · instalación en obra (grúa o lanzamiento)."
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m4",
+      "titulo": "La obra y su gestión",
+      "resumen": "Cómo se habla en terreno, quién es quién en una obra pública y los papeles que mandan.",
+      "laminas": [
+        {
+          "id": "m4-l1",
+          "titulo": "La gente de la obra",
+          "items": [
+            [
+              "Administrador de obra / de contrato",
+              "Jefe máximo de la obra por parte del contratista."
+            ],
+            [
+              "Jefe de terreno / jefe de obra",
+              "Dirige el día a día en terreno."
+            ],
+            [
+              "Capataz",
+              "Jefe de una cuadrilla (enfierradores, carpinteros)."
+            ],
+            [
+              "Enfierrador",
+              "Maestro que arma la armadura («el fierro»)."
+            ],
+            [
+              "Topógrafo",
+              "Replantea y controla cotas y posiciones."
+            ],
+            [
+              "Oficina técnica (OT)",
+              "Planos, cubicaciones, consultas y estados de pago del contratista."
+            ],
+            [
+              "Faena",
+              "La obra; la instalación de faenas es el campamento, las oficinas y las bodegas."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l2",
+          "titulo": "Trabajos de obra gruesa",
+          "items": [
+            [
+              "Replanteo",
+              "Marcar en terreno la posición de los elementos según planos."
+            ],
+            [
+              "PR (punto de referencia)",
+              "Punto de coordenadas y cota conocidas para replantear."
+            ],
+            [
+              "Obra gruesa",
+              "La estructura: fundaciones, hormigón, fierro."
+            ],
+            [
+              "Enfierradura / fierro",
+              "La armadura."
+            ],
+            [
+              "Moldaje / alzaprimas / cimbra",
+              "Encofrado / puntales / estructura provisoria que sostiene el moldaje."
+            ],
+            [
+              "Descimbre / desmolde",
+              "Retirar la cimbra / el moldaje."
+            ],
+            [
+              "Relleno estructural compactado",
+              "Relleno detrás del estribo, por capas controladas."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l3",
+          "titulo": "Trabajos en el río y pilotes",
+          "intro": "Las cepas en un río agregan vocabulario propio.",
+          "items": [
+            [
+              "Ataguía",
+              "Muro provisorio (sacos, tablestacas) que aísla del agua la zona de trabajo."
+            ],
+            [
+              "Agotamiento",
+              "Sacar el agua de una excavación con bombas."
+            ],
+            [
+              "Tablestacas",
+              "Planchas metálicas hincadas para contener suelo o agua."
+            ],
+            [
+              "Plataforma de trabajo",
+              "Relleno provisorio para que la maquinaria llegue a la cepa en el río."
+            ],
+            [
+              "Perforación / camisa / lodo",
+              "Del pilote: el hoyo / el tubo que lo reviste / el fluido que sostiene las paredes."
+            ],
+            [
+              "Descabezado",
+              "Cortar la parte de arriba del pilote hasta hormigón sano."
+            ],
+            [
+              "Ensayo de integridad (cross-hole, PIT)",
+              "Prueba que verifica que el pilote no tenga defectos."
+            ],
+            [
+              "Enrocado / gaviones",
+              "Protección con piedras grandes / cajas de malla con piedras."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l4",
+          "titulo": "Control en terreno",
+          "items": [
+            [
+              "Protocolo de liberación",
+              "Formulario firmado que autoriza hormigonar después de revisar fierro y moldaje."
+            ],
+            [
+              "«Liberar» un elemento",
+              "Aprobar la enfierradura y el moldaje para hormigonar."
+            ],
+            [
+              "No conformidad",
+              "Registro de algo que no cumple lo especificado."
+            ],
+            [
+              "Certificado de calidad (de colada)",
+              "Documento del fabricante con las propiedades del acero."
+            ],
+            [
+              "Guía de despacho",
+              "Documento con el que llega el material a la obra."
+            ],
+            [
+              "Acopio",
+              "Lugar donde se guarda el material en obra."
+            ],
+            [
+              "Prueba de carga",
+              "Cargar el puente terminado con camiones y medir deformaciones."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l5",
+          "titulo": "Los actores de la obra pública",
+          "intro": "El mandante (MOP) contrata a una constructora, que subcontrata servicios como el nuestro.",
+          "items": [
+            [
+              "Mandante",
+              "Quien encarga y paga la obra (en puentes públicos, MOP – Dirección de Vialidad)."
+            ],
+            [
+              "Proyectista / oficina de cálculo",
+              "Autor del diseño; responde consultas y emite revisiones de planos."
+            ],
+            [
+              "Revisor",
+              "Ingeniero que revisa el proyecto por encargo del mandante."
+            ],
+            [
+              "Contratista / constructora",
+              "Empresa que construye."
+            ],
+            [
+              "Subcontratista",
+              "Contratado por la constructora para una parte (fierro, moldajes, pilotes)."
+            ],
+            [
+              "IF (Inspector Fiscal)",
+              "Funcionario MOP que fiscaliza la obra y aprueba cambios."
+            ],
+            [
+              "AIF / ITO",
+              "Asesoría a la Inspección Fiscal / Inspección Técnica de Obra: controlan en terreno."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l6",
+          "titulo": "El contrato",
+          "items": [
+            [
+              "Licitación / adjudicación",
+              "Concurso para elegir al contratista / asignación del contrato."
+            ],
+            [
+              "Bases administrativas / técnicas",
+              "Reglas del contrato / requisitos técnicos."
+            ],
+            [
+              "EETT",
+              "Especificaciones técnicas: generales (Manual de Carreteras Vol. 5) + especiales del proyecto."
+            ],
+            [
+              "Itemizado / partidas",
+              "Lista de ítems de obra con unidad y cantidad."
+            ],
+            [
+              "Precios unitarios / suma alzada",
+              "Se paga por cantidad ejecutada / un precio total fijo."
+            ],
+            [
+              "APU",
+              "Análisis de precio unitario: cómo se arma el precio de una partida."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l7",
+          "titulo": "Avance y cierre",
+          "items": [
+            [
+              "Estado de pago (EP)",
+              "Cobro periódico según el avance."
+            ],
+            [
+              "Carta Gantt / ruta crítica / hito",
+              "Programa de obra / tareas que si se atrasan atrasan todo / fecha clave."
+            ],
+            [
+              "Obra extraordinaria / aumento de obra",
+              "Trabajo fuera de lo contratado, que se paga aparte."
+            ],
+            [
+              "Recepción provisoria / definitiva",
+              "Entrega de la obra terminada / cierre tras el período de garantía."
+            ]
+          ]
+        },
+        {
+          "id": "m4-l8",
+          "titulo": "Planos y versiones",
+          "items": [
+            [
+              "Lámina",
+              "Cada plano del set, con su número y su rótulo."
+            ],
+            [
+              "Rótulo / cajetín",
+              "Recuadro con título, número, revisión, fechas y firmas."
+            ],
+            [
+              "Revisión (Rev A, B, 0, 1…)",
+              "Versión del plano: las letras suelen ser para revisión y los números para construcción."
+            ],
+            [
+              "Emitido para revisión / para construcción",
+              "Solo se construye con lo emitido para construcción."
+            ],
+            [
+              "Control documental",
+              "Sistema para saber cuál es la versión vigente de cada documento."
+            ]
+          ],
+          "clave": "Solo se construye con lo emitido para construcción, en su revisión vigente."
+        },
+        {
+          "id": "m4-l9",
+          "titulo": "Registro y comunicación",
+          "items": [
+            [
+              "RFI / consulta",
+              "Pregunta formal: se numera, se registra y se responde por escrito."
+            ],
+            [
+              "Transmittal (carta conductora)",
+              "Registro de qué documentos se enviaron, a quién y cuándo."
+            ],
+            [
+              "Libro de obras",
+              "Registro oficial donde quedan instrucciones y aprobaciones."
+            ],
+            [
+              "As-built",
+              "Cómo quedó construido realmente."
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m5",
+      "titulo": "BIM e IFC",
+      "resumen": "Cómo se gestiona la información de un proyecto BIM y cómo viaja entre programas con IFC.",
+      "laminas": [
+        {
+          "id": "m5-l1",
+          "titulo": "Qué es BIM",
+          "items": [
+            [
+              "BIM",
+              "Una forma de trabajar donde el modelo es la fuente: planos, cubicaciones y reportes salen de él."
+            ],
+            [
+              "ISO 19650",
+              "Norma internacional de cómo se gestiona la información BIM."
+            ],
+            [
+              "Estándar BIM para Proyectos Públicos (Planbim)",
+              "La referencia en Chile para obra pública."
+            ],
+            [
+              "Usos BIM",
+              "Para qué se usa el modelo: coordinación, cubicación, planos, 4D, as-built."
+            ],
+            [
+              "3D / 4D / 5D",
+              "Modelo / + tiempo (programa de obra) / + costos y cantidades. 6D y 7D no tienen definición única."
+            ],
+            [
+              "Gemelo digital",
+              "Modelo conectado a datos reales del activo en operación."
+            ]
+          ],
+          "clave": "BIM no es un programa: es una forma de trabajar."
+        },
+        {
+          "id": "m5-l2",
+          "titulo": "Los documentos que fijan las reglas",
+          "items": [
+            [
+              "EIR",
+              "Lo que el cliente pide: qué modelar, con qué detalle, en qué formato y cuándo."
+            ],
+            [
+              "OIR / AIR / PIR",
+              "Requisitos de información de la organización / del activo / del proyecto (ISO 19650)."
+            ],
+            [
+              "BEP / PEB",
+              "Plan de ejecución BIM: cómo el equipo cumple el EIR (roles, software, nomenclatura, LOD, entregas)."
+            ],
+            [
+              "SDI (Planbim)",
+              "Solicitud de Información: lo que el mandante público exige en BIM."
+            ],
+            [
+              "MIDP / TIDP",
+              "Plan maestro de entrega de información / plan de cada equipo."
+            ],
+            [
+              "Matriz de responsabilidades",
+              "Quién modela qué elemento y con qué nivel."
+            ]
+          ]
+        },
+        {
+          "id": "m5-l3",
+          "titulo": "Niveles de detalle (LOD)",
+          "tabla": {
+            "columnas": [
+              "LOD",
+              "Qué significa"
+            ],
+            "filas": [
+              [
+                "100",
+                "Conceptual: un volumen o un símbolo."
+              ],
+              [
+                "200",
+                "Genérico: tamaño y posición aproximados."
+              ],
+              [
+                "300",
+                "Preciso: geometría, cantidad y posición exactas. Lo típico para hormigón."
+              ],
+              [
+                "350",
+                "300 + cómo se conecta con los vecinos (anclajes, insertos)."
+              ],
+              [
+                "400",
+                "Para fabricar y montar: armaduras barra a barra, planos de taller."
+              ],
+              [
+                "500",
+                "Verificado en terreno (as-built)."
+              ]
+            ]
+          },
+          "clave": "LOG y LOI separan geometría e información; LOIN es el enfoque nuevo de ISO: lo justo para cada uso."
+        },
+        {
+          "id": "m5-l4",
+          "titulo": "El CDE y los modelos",
+          "items": [
+            [
+              "CDE (entorno común de datos)",
+              "Plataforma única donde vive la información (ACC, Trimble Connect, Dalux…)."
+            ],
+            [
+              "Estados del CDE",
+              "En curso (WIP) → compartido → publicado → archivado."
+            ],
+            [
+              "Modelo de disciplina",
+              "Modelo de una especialidad: estructura, armaduras, acero, topografía."
+            ],
+            [
+              "Modelo federado",
+              "Los modelos de disciplina juntos, solo para ver y coordinar."
+            ],
+            [
+              "Modelo central / local",
+              "Archivo compartido en red / copia de trabajo de cada usuario (Revit)."
+            ],
+            [
+              "Nomenclatura",
+              "Regla para nombrar archivos, vistas, familias y planos."
+            ]
+          ]
+        },
+        {
+          "id": "m5-l5",
+          "titulo": "Roles BIM",
+          "items": [
+            [
+              "BIM Manager / gestor de información",
+              "Define y hace cumplir el BEP, el CDE y los estándares."
+            ],
+            [
+              "Coordinador BIM",
+              "Junta los modelos, corre interferencias y lleva las reuniones de coordinación."
+            ],
+            [
+              "Modelador BIM",
+              "Construye el modelo y saca la documentación."
+            ]
+          ]
+        },
+        {
+          "id": "m5-l6",
+          "titulo": "IFC: versiones",
+          "intro": "IFC es el formato abierto de buildingSMART (ISO 16739) para pasar modelos entre programas distintos.",
+          "tabla": {
+            "columnas": [
+              "Versión",
+              "Para qué"
+            ],
+            "filas": [
+              [
+                "IFC2x3",
+                "La más antigua y todavía muy usada; pensada para edificios."
+              ],
+              [
+                "IFC4",
+                "Mejor geometría y propiedades; también para edificios."
+              ],
+              [
+                "IFC4.3",
+                "Agrega infraestructura: IfcBridge, IfcAlignment, IfcBearing, carreteras y ferrocarril."
+              ]
+            ]
+          },
+          "clave": "Para puentes lo ideal es IFC4.3; si el visor no lo soporta, IFC4."
+        },
+        {
+          "id": "m5-l7",
+          "titulo": "IFC: clases y propiedades",
+          "items": [
+            [
+              "openBIM / closedBIM",
+              "Intercambio con formatos abiertos (IFC, BCF) / todo dentro de un mismo programa."
+            ],
+            [
+              "Clase IFC",
+              "El tipo de cada objeto: IfcBeam, IfcColumn, IfcSlab, IfcWall, IfcFooting, IfcPile."
+            ],
+            [
+              "IfcReinforcingBar / IfcReinforcingMesh",
+              "Barra de armadura / malla."
+            ],
+            [
+              "IfcTendon",
+              "Cable de postensado."
+            ],
+            [
+              "IfcBuildingElementProxy",
+              "Objeto genérico sin clase: se evita, indica que no se mapeó bien."
+            ],
+            [
+              "PredefinedType",
+              "Subtipo de la clase (ej. IfcPile BORED = preexcavado)."
+            ],
+            [
+              "Pset / Qto",
+              "Grupo de propiedades (Pset_BeamCommon) / cantidades (volumen, área, largo)."
+            ]
+          ]
+        },
+        {
+          "id": "m5-l8",
+          "titulo": "IFC: estructura, identidad y validación",
+          "items": [
+            [
+              "Estructura espacial",
+              "Proyecto → Sitio → Puente → partes del puente → elementos."
+            ],
+            [
+              "GUID (GlobalId)",
+              "Identificador único de cada elemento: permite seguirlo entre versiones."
+            ],
+            [
+              "MVD",
+              "Vista de modelo: el subconjunto del IFC según el uso (Coordination View, Reference View)."
+            ],
+            [
+              "Georreferenciación",
+              "Datos para ubicar el modelo en coordenadas reales (IfcMapConversion, EPSG)."
+            ],
+            [
+              "BCF",
+              "Formato abierto de observaciones: vista + comentario + responsable."
+            ],
+            [
+              "IDS",
+              "Requisitos que un IFC debe cumplir; se validan automáticamente."
+            ],
+            [
+              "bSDD",
+              "Diccionario de buildingSMART: definiciones estándar de propiedades y clasificaciones."
+            ]
+          ]
+        },
+        {
+          "id": "m5-l9",
+          "titulo": "Exportar IFC desde Revit",
+          "items": [
+            [
+              "Configuración de exportación",
+              "Versión, MVD, vistas o fases, Psets y cantidades base."
+            ],
+            [
+              "Mapeo de categorías",
+              "A qué clase IFC va cada categoría de Revit."
+            ],
+            [
+              "IfcExportAs («Exportar a IFC como»)",
+              "Fuerza la clase IFC; útil en modelos in situ, que si no salen como proxy."
+            ],
+            [
+              "Cantidades base",
+              "Exporta volúmenes y áreas calculados."
+            ],
+            [
+              "Visores IFC",
+              "BIMcollab Zoom, Solibri Anywhere, Trimble Connect, usBIM.viewer: revisar sin Revit."
+            ]
+          ],
+          "clave": "La exportación a IFC4.3 está en las versiones recientes de Revit: confirmar la nuestra antes de comprometerlo."
+        }
+      ]
+    },
+    {
+      "id": "m6",
+      "titulo": "Revit, coordinación y software",
+      "resumen": "Los nombres de Revit para explicar cómo se va a trabajar, el ciclo de coordinación y los programas del rubro.",
+      "laminas": [
+        {
+          "id": "m6-l1",
+          "titulo": "Revit: familias, parámetros y vistas",
+          "intro": "En reuniones mezclan español e inglés: el nombre en inglés va entre paréntesis.",
+          "items": [
+            [
+              "Familia de sistema / cargable / in situ",
+              "Muros y suelos / archivo .rfa reutilizable / pieza única modelada en el proyecto."
+            ],
+            [
+              "Tipo / ejemplar (type / instance)",
+              "Parámetros de todos los del tipo / propios de cada elemento."
+            ],
+            [
+              "Parámetro de proyecto / compartido / global",
+              "Del archivo / definido en un .txt para tablas y etiquetas / valor único que controla varias cosas."
+            ],
+            [
+              "Tabla de planificación (schedule)",
+              "Listado automático desde el modelo: volúmenes, barras, pesos."
+            ],
+            [
+              "Plantilla de vista / filtros / VG",
+              "Configuración reutilizable / reglas de visibilidad / Visibilidad y gráficos."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l2",
+          "titulo": "Revit: coordenadas y trabajo en equipo",
+          "items": [
+            [
+              "Coordenadas compartidas",
+              "Sistema de coordenadas común entre modelos vinculados."
+            ],
+            [
+              "Punto base / de reconocimiento (survey point)",
+              "Origen interno del proyecto / punto amarrado a coordenadas reales."
+            ],
+            [
+              "Norte de proyecto / verdadero",
+              "Orientación cómoda para dibujar / orientación geográfica real."
+            ],
+            [
+              "Vínculo (link)",
+              "Otro modelo o un DWG cargado como referencia, sin mezclarlo."
+            ],
+            [
+              "Subproyectos (worksets)",
+              "Divisiones del modelo para que varias personas trabajen a la vez."
+            ],
+            [
+              "Central / local, sincronizar",
+              "Archivo compartido / copia de cada uno / subir y bajar cambios."
+            ],
+            [
+              "Fases",
+              "Etapas: existente, demolido, nuevo."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l3",
+          "titulo": "Revit: ensamblajes, piezas y geometría",
+          "items": [
+            [
+              "Ensamblaje (assembly)",
+              "Agrupa elementos para documentarlos juntos. Sirve para jaulas prearmadas."
+            ],
+            [
+              "Piezas (parts)",
+              "Divide un elemento en partes, por ejemplo para etapas de hormigonado."
+            ],
+            [
+              "Unir / cortar geometría",
+              "Que dos elementos no se superpongan / que un vacío corte a otro."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l4",
+          "titulo": "Revit: armaduras, lo básico",
+          "items": [
+            [
+              "Configuración de recubrimiento",
+              "Recubrimientos asignados a cada cara del elemento anfitrión."
+            ],
+            [
+              "Anfitrión (host)",
+              "El elemento de hormigón que contiene la armadura."
+            ],
+            [
+              "Forma de armadura (rebar shape)",
+              "Geometría tipo de la barra y su código."
+            ],
+            [
+              "Conjunto de armaduras (rebar set)",
+              "Barras iguales distribuidas: número fijo, separación máxima o número con separación."
+            ],
+            [
+              "Restricciones de armadura",
+              "Amarran la barra a las caras del anfitrión para que se ajuste si este cambia."
+            ],
+            [
+              "Partición / número de armadura",
+              "Agrupación y numeración automática de marcas."
+            ],
+            [
+              "Redondeo de armadura",
+              "Redondeo de largos y cotas de barras para fabricar."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l5",
+          "titulo": "Revit: armaduras, más herramientas",
+          "items": [
+            [
+              "Forma libre (free form)",
+              "Barras que siguen superficies irregulares (bombeo, caras inclinadas)."
+            ],
+            [
+              "Armadura de área / de camino",
+              "Malla en una superficie / barras a lo largo de un borde."
+            ],
+            [
+              "Armadura de malla (fabric)",
+              "Malla electrosoldada."
+            ],
+            [
+              "Acoplador (coupler) / empalme",
+              "Copla mecánica / traslapo entre barras."
+            ],
+            [
+              "Presentación de armadura",
+              "Mostrar todas las barras, la primera y la última, o la del medio."
+            ],
+            [
+              "Etiqueta / cota multiarmadura",
+              "Anotación de marcas y separaciones en planos."
+            ],
+            [
+              "Dynamo / pyRevit / API",
+              "Automatizar: generar barras o planillas en bloque."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l6",
+          "titulo": "Coordinación: interferencias",
+          "intro": "La coordinación es un ciclo: juntar modelos, buscar choques, asignarlos, resolverlos y repetir en cada entrega.",
+          "items": [
+            [
+              "Interferencia dura (hard clash)",
+              "Dos elementos ocupan el mismo espacio (barra contra perno de anclaje)."
+            ],
+            [
+              "Interferencia blanda (soft clash)",
+              "No chocan, pero no respetan una distancia mínima (espacio para vibrar o soldar)."
+            ],
+            [
+              "Interferencia de flujo / 4D",
+              "Conflicto en la secuencia de construcción."
+            ],
+            [
+              "Tolerancia",
+              "Superposición mínima que se considera choque; evita falsos positivos."
+            ],
+            [
+              "Matriz de interferencias",
+              "Qué disciplinas se cruzan contra cuáles y con qué tolerancia."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l7",
+          "titulo": "Coordinación: incidencias",
+          "items": [
+            [
+              "Incidencia (issue)",
+              "Problema registrado con vista, comentario, responsable, estado y fecha."
+            ],
+            [
+              "Estados de incidencia",
+              "Abierta → en curso → resuelta → cerrada."
+            ],
+            [
+              "Reunión de coordinación",
+              "Revisión periódica de incidencias con todas las disciplinas."
+            ],
+            [
+              "Revisión de modelo (model check)",
+              "Verificar que el modelo cumple reglas: clases IFC, parámetros, nomenclatura."
+            ]
+          ]
+        },
+        {
+          "id": "m6-l8",
+          "titulo": "Programas del rubro",
+          "tabla": {
+            "columnas": [
+              "Programa",
+              "Para qué se usa"
+            ],
+            "filas": [
+              [
+                "Revit",
+                "Modelado y planos de hormigón y armaduras."
+              ],
+              [
+                "Tekla Structures",
+                "Acero y armaduras a nivel de fabricación (LOD 400). La competencia directa en detallamiento."
+              ],
+              [
+                "Allplan / Allplan Bridge",
+                "Diseño paramétrico de puentes, armaduras y postensado."
+              ],
+              [
+                "Civil 3D",
+                "Topografía, alineamientos, perfiles y superficies del camino."
+              ],
+              [
+                "Navisworks",
+                "Federar modelos, detectar interferencias y simular la obra (4D)."
+              ],
+              [
+                "Solibri",
+                "Revisar IFC con reglas y detectar interferencias."
+              ],
+              [
+                "BIMcollab / Revizto",
+                "Gestionar incidencias entre equipos (con BCF)."
+              ],
+              [
+                "ACC",
+                "CDE de Autodesk: documentos, coordinación, revisiones. Antes BIM 360."
+              ],
+              [
+                "Trimble Connect / Dalux",
+                "CDE y visor de modelos en terreno."
+              ],
+              [
+                "Synchro",
+                "Planificación 4D."
+              ],
+              [
+                "Bluebeam",
+                "Revisión y marcas sobre planos PDF."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "m7",
+      "titulo": "En la reunión",
+      "resumen": "Respuestas cortas para las preguntas de siempre y frases que ordenan la conversación.",
+      "laminas": [
+        {
+          "id": "m7-l1",
+          "titulo": "Preguntas sobre el modelo",
+          "intro": "La regla para sonar experto: respuesta corta, con el término correcto y el siguiente paso.",
+          "tabla": {
+            "columnas": [
+              "Te preguntan",
+              "Respuesta sólida"
+            ],
+            "filas": [
+              [
+                "¿Con qué LOD van a trabajar?",
+                "«LOD 300 en hormigón y 400 en armaduras, ajustado a lo que pida el EIR.»"
+              ],
+              [
+                "¿Entregan IFC? ¿Qué versión?",
+                "«Sí. Para puentes lo ideal es IFC4.3; si su visor no lo soporta, IFC4. Revisamos el mapeo de clases y la georreferencia antes de entregar.»"
+              ],
+              [
+                "¿Tienen BEP?",
+                "«Lo armamos sobre su EIR: roles, nomenclatura, LOD, formatos y calendario de entregas.»"
+              ],
+              [
+                "¿Qué CDE usan?",
+                "«Trabajamos en el que defina el proyecto (ACC, Trimble Connect u otro); si no hay, proponemos uno.»"
+              ],
+              [
+                "¿El modelo está georreferenciado?",
+                "«Sí, con coordenadas compartidas: el punto de reconocimiento está en las coordenadas del proyecto.»"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "m7-l2",
+          "titulo": "Preguntas sobre el trabajo",
+          "tabla": {
+            "columnas": [
+              "Te preguntan",
+              "Respuesta sólida"
+            ],
+            "filas": [
+              [
+                "¿Cómo coordinan con la estructura metálica?",
+                "«Modelo federado, detección de interferencias y gestión de incidencias con BCF en cada entrega.»"
+              ],
+              [
+                "¿Cómo sacan las cubicaciones?",
+                "«Desde tablas del modelo: m³ por elemento y kg por diámetro; las validamos con la cuantía.»"
+              ],
+              [
+                "¿Entregan planillas de doblado?",
+                "«Sí, desde el modelo, con marcas por partición y largos redondeados para fabricar.»"
+              ],
+              [
+                "¿Cómo manejan los cambios de planos?",
+                "«Control de revisiones: cada revisión se registra, se actualiza el modelo y se marcan los cambios.»"
+              ],
+              [
+                "¿Qué hacen si el plano no cuadra?",
+                "«Manda la cota escrita. Si falta o no calza, va una RFI; mientras, se modela como provisorio y queda marcado.»"
+              ]
+            ]
+          }
+        },
+        {
+          "id": "m7-l3",
+          "titulo": "Cuando no hay respuesta",
+          "tabla": {
+            "columnas": [
+              "Te preguntan",
+              "Respuesta sólida"
+            ],
+            "filas": [
+              [
+                "¿Cuánto se demoran?",
+                "«Lo comprometemos con el alcance cerrado y la lista de entregables; antes sería adivinar.»"
+              ],
+              [
+                "Algo de cálculo",
+                "«Eso es del proyectista; lo dejo como consulta para que quede por escrito.»"
+              ]
+            ]
+          },
+          "puntos": [
+            "«Dejemos eso como RFI para que quede registrado.»",
+            "«Lo vemos en la próxima reunión de coordinación con los modelos federados.»",
+            "«¿Eso está en el EIR o lo definimos en el BEP?»",
+            "«¿Cuál es la revisión vigente de esa lámina?»",
+            "«Queda en el modelo como sujeto a confirmación hasta que respondan.»",
+            "«¿Quién es el responsable de esa incidencia y para cuándo?»"
+          ],
+          "clave": "Lo que no sepas se convierte en consulta escrita: nunca se inventa un número ni un plazo."
+        }
+      ]
+    }
+  ],
+  "evaluaciones": [
+    {
+      "id": "e1",
+      "materia": "m1",
+      "titulo": "Lo esencial",
+      "preguntas": [
+        {"id": "e1-p1", "texto": "¿Qué es la subestructura de un puente?", "opciones": ["Las vigas y la losa que llevan el tráfico", "El pavimento y las barreras", "Los estribos y cepas que sostienen el tablero", "Los cables de un puente atirantado"], "correcta": 2, "explicacion": "La superestructura lleva el tráfico (vigas y losa); la subestructura lo sostiene (estribos y cepas)."},
+        {"id": "e1-p2", "texto": "Un apoyo intermedio, normalmente dentro del cauce, se llama…", "opciones": ["Cepa o pila", "Estribo", "Espaldar", "Ménsula"], "correcta": 0, "explicacion": "La cepa (o pila) es el apoyo intermedio; el estribo es el apoyo de los extremos."},
+        {"id": "e1-p3", "texto": "¿Qué es el vano o luz?", "opciones": ["El ancho de la calzada", "La altura libre bajo el tablero", "El largo total del puente", "La distancia entre dos apoyos"], "correcta": 3, "explicacion": "Vano o luz es la distancia entre dos apoyos."},
+        {"id": "e1-p4", "texto": "¿Para qué sirve una junta de dilatación?", "opciones": ["Para drenar el agua de la losa", "Para que el tablero se mueva por temperatura y sismo", "Para separar dos vaciados de hormigón", "Para anclar la barrera"], "correcta": 1, "explicacion": "La junta de dilatación es un corte en el tablero para que se mueva por temperatura y sismo."},
+        {"id": "e1-p5", "texto": "¿Qué es el esviaje?", "opciones": ["El ángulo de los apoyos respecto de la perpendicular al eje del puente", "La pendiente longitudinal del camino", "La curvatura del tablero en planta", "La inclinación de los aletones"], "correcta": 0, "explicacion": "Esviaje es el ángulo de los apoyos respecto de la perpendicular al eje del puente."},
+        {"id": "e1-p6", "texto": "En BIM, ¿qué es un modelo federado?", "opciones": ["Un modelo aprobado por el mandante", "Un modelo en formato IFC", "Varios modelos de disciplina juntos para coordinar", "El modelo de cálculo del proyectista"], "correcta": 2, "explicacion": "El modelo federado junta varios modelos (estructura, acero, armaduras) para coordinar."},
+        {"id": "e1-p7", "texto": "¿Qué es una RFI?", "opciones": ["Un plano de taller", "Una pregunta formal al proyectista, numerada y registrada", "Un informe de interferencias", "Un estado de pago"], "correcta": 1, "explicacion": "RFI o consulta: pregunta formal al proyectista, numerada y registrada."}
+      ]
+    },
+    {
+      "id": "e2",
+      "materia": "m2",
+      "titulo": "El puente: tipos, partes y apoyos",
+      "preguntas": [
+        {"id": "e2-p1", "texto": "En un puente mixto, ¿qué une las vigas de acero con la losa de hormigón?", "opciones": ["Neoprenos", "Barras antisísmicas", "Travesaños", "Conectores de corte"], "correcta": 3, "explicacion": "En el puente mixto las vigas de acero y la losa trabajan juntas unidas con conectores."},
+        {"id": "e2-p2", "texto": "¿Qué ventaja tiene un puente continuo frente a uno simplemente apoyado?", "opciones": ["No necesita fundaciones", "Se construye siempre por lanzamiento", "Menos juntas y vigas más esbeltas", "No lleva apoyos"], "correcta": 2, "explicacion": "En el continuo las vigas siguen de corrido sobre las cepas: menos juntas y vigas más esbeltas."},
+        {"id": "e2-p3", "texto": "En el estribo, ¿dónde van los neoprenos?", "opciones": ["En la mesa de apoyo", "En el espaldar", "En los aletones", "En la ménsula"], "correcta": 0, "explicacion": "La mesa (banco) de apoyo es la superficie superior donde van los neoprenos."},
+        {"id": "e2-p4", "texto": "¿Qué es el encepado?", "opciones": ["La cabeza cortada de un pilote", "El hormigón pobre bajo la zapata", "El relleno detrás del estribo", "La losa o viga que une la cabeza de varios pilotes"], "correcta": 3, "explicacion": "Encepado o cabezal de pilotes: losa o viga que une la cabeza de varios pilotes."},
+        {"id": "e2-p5", "texto": "¿Qué es el emplantillado?", "opciones": ["El moldaje de la zapata", "Una capa de hormigón pobre de 5 a 10 cm bajo la zapata", "La armadura inferior de la losa", "La cota de apoyo de la fundación"], "correcta": 1, "explicacion": "Emplantillado: capa de hormigón pobre (5 a 10 cm) bajo la zapata para trabajar limpio."},
+        {"id": "e2-p6", "texto": "Un apoyo para cargas grandes, con un disco de goma confinado en una olla de acero, es…", "opciones": ["Un apoyo POT", "Un neopreno zunchado", "Un apoyo deslizante", "Un aislador sísmico"], "correcta": 0, "explicacion": "El apoyo POT es un disco de goma confinado en una olla de acero, para cargas grandes."},
+        {"id": "e2-p7", "texto": "¿Qué es el largo de mesa (de asiento)?", "opciones": ["El ancho del tablero", "El largo de la losa de acceso", "La distancia mínima entre el borde de la viga y el borde de la mesa para que no se caiga", "La separación entre neoprenos"], "correcta": 2, "explicacion": "Largo de mesa: distancia mínima entre el borde de la viga y el borde de la mesa. Se reforzó tras el terremoto de 2010."},
+        {"id": "e2-p8", "texto": "¿Qué impide un tope sísmico (llave de corte)?", "opciones": ["Que el agua socave la cepa", "Que la viga se salga lateral o longitudinalmente", "Que la losa se fisure", "Que el pavimento se desgaste"], "correcta": 1, "explicacion": "El tope sísmico es un bloque de hormigón que impide que la viga se salga."}
+      ]
+    },
+    {
+      "id": "e3",
+      "materia": "m3",
+      "titulo": "Cálculo y materiales",
+      "preguntas": [
+        {"id": "e3-p1", "texto": "En la barra A630-420H, ¿qué indica el 420?", "opciones": ["El diámetro en décimas de mm", "El largo comercial en cm", "La resistencia del hormigón", "La fluencia fy en MPa"], "correcta": 3, "explicacion": "En A630-420H el número de la derecha es fy (fluencia) en MPa (NCh 204)."},
+        {"id": "e3-p2", "texto": "¿Para qué sirve la cuantía (kg de acero por m³ de hormigón)?", "opciones": ["Para calcular el recubrimiento", "Para elegir el diámetro", "Para validar una cubicación", "Para definir las juntas"], "correcta": 2, "explicacion": "La cuantía sirve para validar una cubicación."},
+        {"id": "e3-p3", "texto": "¿Cuál es el largo comercial de una barra?", "opciones": ["6 o 12 m", "3 o 6 m", "10 o 15 m", "12 o 18 m"], "correcta": 0, "explicacion": "El largo comercial es de 6 o 12 m; lo más largo se traslapa o se empalma."},
+        {"id": "e3-p4", "texto": "Una barra con ganchos que amarra (no cierra) es…", "opciones": ["Un estribo", "Un zuncho", "Una horquilla en U", "Una traba"], "correcta": 3, "explicacion": "Estribo: barra cerrada que abraza. Traba: barra con ganchos que amarra. Horquilla: barra en U."},
+        {"id": "e3-p5", "texto": "¿Qué son las esperas o arranques?", "opciones": ["Barras de reparto", "Barras que quedan saliendo para unir con el vaciado siguiente", "Separadores de plástico", "Barras que esperan aprobación"], "correcta": 1, "explicacion": "Esperas: barras que quedan saliendo para unir con el vaciado siguiente."},
+        {"id": "e3-p6", "texto": "¿En qué se diferencia el postensado del pretensado?", "opciones": ["En el postensado los cables van en vainas y se tensan después de que el hormigón endurece", "El postensado no usa cables", "El postensado se hace siempre en fábrica", "No hay diferencia"], "correcta": 0, "explicacion": "Pretensado: cables tensados antes de hormigonar, en fábrica. Postensado: cables en vainas tensados después."},
+        {"id": "e3-p7", "texto": "¿Qué es la revancha?", "opciones": ["El aumento de carga por los vehículos en movimiento", "La erosión alrededor de las pilas", "La altura libre entre el agua de la crecida de diseño y el fondo del tablero", "La curvatura inicial de una viga"], "correcta": 2, "explicacion": "Revancha: altura libre entre el agua de la crecida de diseño y el fondo del tablero."},
+        {"id": "e3-p8", "texto": "Te preguntan en reunión un detalle de cálculo. ¿Qué corresponde?", "opciones": ["Responder con una estimación", "Derivarlo al proyectista", "Calcularlo en el momento", "Ignorarlo"], "correcta": 1, "explicacion": "El cálculo no es nuestra pega: ante cualquier detalle se deriva al proyectista."},
+        {"id": "e3-p9", "texto": "¿Qué es un conector de corte (perno Nelson / stud)?", "opciones": ["Un perno de anclaje del apoyo", "Una copla mecánica", "Un perno de alta resistencia de empalme", "Un perno soldado al ala superior que amarra la losa a la viga"], "correcta": 3, "explicacion": "El conector de corte es un perno soldado al ala superior de la viga metálica que la amarra a la losa."}
+      ]
+    },
+    {
+      "id": "e4",
+      "materia": "m4",
+      "titulo": "La obra y su gestión",
+      "preguntas": [
+        {"id": "e4-p1", "texto": "¿Qué es «liberar» un elemento?", "opciones": ["Pagarlo en el estado de pago", "Retirar el moldaje", "Aprobar la enfierradura y el moldaje para hormigonar", "Despacharlo desde planta"], "correcta": 2, "explicacion": "Liberar es aprobar enfierradura y moldaje para hormigonar, con el protocolo de liberación firmado."},
+        {"id": "e4-p2", "texto": "¿Qué es una ataguía?", "opciones": ["Un muro provisorio que aísla del agua la zona de trabajo", "Un tubo de drenaje", "Un tipo de pilote", "Una losa de acceso"], "correcta": 0, "explicacion": "Ataguía: muro provisorio (sacos, tablestacas) que aísla del agua la zona de trabajo."},
+        {"id": "e4-p3", "texto": "¿Qué es el descabezado de un pilote?", "opciones": ["Hincarlo con martinete", "Ensayar su integridad", "Colocarle la camisa", "Cortar la parte de arriba hasta hormigón sano"], "correcta": 3, "explicacion": "Descabezado: cortar la parte de arriba del pilote hasta hormigón sano."},
+        {"id": "e4-p4", "texto": "En un puente público, ¿quién fiscaliza la obra y aprueba cambios a nombre del mandante?", "opciones": ["El administrador de obra", "El Inspector Fiscal (IF)", "El proyectista", "El subcontratista"], "correcta": 1, "explicacion": "El IF (Inspector Fiscal) es el funcionario MOP que fiscaliza la obra y aprueba cambios."},
+        {"id": "e4-p5", "texto": "Con precios unitarios, ¿cómo se paga la obra?", "opciones": ["Por la cantidad ejecutada", "Por un precio total fijo", "Por hora trabajada", "Al final de la obra"], "correcta": 0, "explicacion": "Precios unitarios: se paga por cantidad ejecutada. Suma alzada: un precio total fijo."},
+        {"id": "e4-p6", "texto": "¿Con qué documentos se construye?", "opciones": ["Con lo emitido para revisión", "Con cualquier revisión con letra", "Con lo emitido para construcción", "Con el as-built"], "correcta": 2, "explicacion": "Solo se construye con lo emitido para construcción, en su revisión vigente."},
+        {"id": "e4-p7", "texto": "¿Qué es un transmittal (carta conductora)?", "opciones": ["Una pregunta formal al proyectista", "El registro de qué documentos se enviaron, a quién y cuándo", "El libro de obras", "Un certificado de colada"], "correcta": 1, "explicacion": "El transmittal registra qué documentos se enviaron, a quién y cuándo."},
+        {"id": "e4-p8", "texto": "¿Qué es el as-built?", "opciones": ["El modelo de cálculo", "La primera revisión del plano", "El programa de obra", "Cómo quedó construido realmente"], "correcta": 3, "explicacion": "As-built: cómo quedó construido realmente."}
+      ]
+    },
+    {
+      "id": "e5",
+      "materia": "m5",
+      "titulo": "BIM e IFC",
+      "preguntas": [
+        {"id": "e5-p1", "texto": "¿Qué documento dice lo que el cliente pide: qué modelar, con qué detalle, en qué formato y cuándo?", "opciones": ["BEP", "MIDP", "EIR", "BCF"], "correcta": 2, "explicacion": "El EIR es lo que pide el cliente; el BEP es cómo el equipo lo va a cumplir."},
+        {"id": "e5-p2", "texto": "¿Qué LOD se usa típicamente para armaduras barra a barra, listas para fabricar?", "opciones": ["LOD 400", "LOD 200", "LOD 300", "LOD 500"], "correcta": 0, "explicacion": "LOD 400: para fabricar y montar, con armaduras barra a barra. El 300 es lo típico para hormigón."},
+        {"id": "e5-p3", "texto": "¿Qué significa LOD 500?", "opciones": ["Modelo conceptual", "Modelo con costos", "Modelo de fabricación", "Modelo verificado en terreno (as-built)"], "correcta": 3, "explicacion": "LOD 500 es el modelo verificado en terreno (as-built)."},
+        {"id": "e5-p4", "texto": "¿Cuál es el orden de los estados del CDE?", "opciones": ["Publicado → compartido → en curso → archivado", "En curso (WIP) → compartido → publicado → archivado", "Compartido → en curso → archivado → publicado", "En curso → publicado → compartido → archivado"], "correcta": 1, "explicacion": "Estados del CDE: en curso (WIP) → compartido → publicado → archivado."},
+        {"id": "e5-p5", "texto": "¿Qué versión de IFC trae clases propias de infraestructura como IfcBridge e IfcBearing?", "opciones": ["IFC4.3", "IFC2x3", "IFC4", "Ninguna"], "correcta": 0, "explicacion": "IFC4.3 es la primera con clases de infraestructura: puente, alineamiento y apoyos."},
+        {"id": "e5-p6", "texto": "Un elemento sale en el IFC como IfcBuildingElementProxy. ¿Qué indica?", "opciones": ["Que es un elemento de armadura", "Que está georreferenciado", "Que no se mapeó bien a una clase IFC", "Que es un modelo federado"], "correcta": 2, "explicacion": "El proxy es un objeto genérico sin clase: se evita porque indica que no se mapeó bien."},
+        {"id": "e5-p7", "texto": "¿Para qué sirve el GUID (GlobalId) de un elemento IFC?", "opciones": ["Para ubicarlo en coordenadas reales", "Para seguirlo entre versiones del modelo", "Para calcular su volumen", "Para asignarle un responsable"], "correcta": 1, "explicacion": "El GUID es el identificador único de cada elemento y permite seguirlo entre versiones."},
+        {"id": "e5-p8", "texto": "¿Qué formato abierto sirve para intercambiar observaciones (vista + comentario + responsable) entre programas?", "opciones": ["IDS", "MVD", "bSDD", "BCF"], "correcta": 3, "explicacion": "BCF es el formato abierto para intercambiar observaciones entre programas distintos."}
+      ]
+    },
+    {
+      "id": "e6",
+      "materia": "m6",
+      "titulo": "Revit, coordinación y software",
+      "preguntas": [
+        {"id": "e6-p1", "texto": "En Revit, ¿qué es el anfitrión (host) de una armadura?", "opciones": ["El modelador que la creó", "La familia de la barra", "El elemento de hormigón que la contiene", "El vínculo de otro modelo"], "correcta": 2, "explicacion": "El anfitrión es el elemento de hormigón que contiene la armadura."},
+        {"id": "e6-p2", "texto": "¿Para qué sirven los subproyectos (worksets)?", "opciones": ["Para que varias personas trabajen a la vez en el modelo", "Para mostrar las etapas de la obra", "Para exportar a IFC", "Para numerar las barras"], "correcta": 0, "explicacion": "Los worksets dividen el modelo para que varias personas trabajen a la vez."},
+        {"id": "e6-p3", "texto": "¿Qué herramienta de Revit sirve para documentar juntas las barras de una jaula prearmada?", "opciones": ["Piezas (parts)", "Fases", "Vínculo (link)", "Ensamblaje (assembly)"], "correcta": 3, "explicacion": "El ensamblaje agrupa elementos para documentarlos juntos; sirve para jaulas prearmadas."},
+        {"id": "e6-p4", "texto": "Una barra que no choca con un perno, pero no deja espacio para vibrar el hormigón, es…", "opciones": ["Una interferencia dura", "Una interferencia blanda", "Una interferencia de flujo", "Un falso positivo"], "correcta": 1, "explicacion": "La interferencia blanda no es choque, pero no respeta una distancia mínima (para vibrar o soldar)."},
+        {"id": "e6-p5", "texto": "¿Cuál es el ciclo de estados de una incidencia?", "opciones": ["Abierta → en curso → resuelta → cerrada", "Nueva → publicada → archivada", "En curso → abierta → cerrada", "Asignada → cerrada"], "correcta": 0, "explicacion": "Estados de incidencia: abierta → en curso → resuelta → cerrada."},
+        {"id": "e6-p6", "texto": "¿Qué programa es la competencia directa en detallamiento de armaduras a nivel de fabricación?", "opciones": ["Civil 3D", "Bluebeam", "Tekla Structures", "Synchro"], "correcta": 2, "explicacion": "Tekla Structures detalla acero y armaduras a nivel de fabricación (LOD 400): la competencia directa."},
+        {"id": "e6-p7", "texto": "¿Para qué sirve Navisworks?", "opciones": ["Modelar armaduras", "Federar modelos, detectar interferencias y simular la obra (4D)", "Revisar planos PDF", "Diseñar alineamientos"], "correcta": 1, "explicacion": "Navisworks federa modelos, detecta interferencias y simula la obra en 4D."}
+      ]
+    },
+    {
+      "id": "e7",
+      "materia": "m7",
+      "titulo": "En la reunión",
+      "preguntas": [
+        {"id": "e7-p1", "texto": "¿Qué LOD conviene comprometer, en general?", "opciones": ["LOD 500 en todo", "LOD 200 en todo", "El que diga el modelador", "LOD 300 en hormigón y 400 en armaduras, ajustado al EIR"], "correcta": 3, "explicacion": "«LOD 300 en hormigón y 400 en armaduras, ajustado a lo que pida el EIR.»"},
+        {"id": "e7-p2", "texto": "El plano no cuadra. ¿Qué se hace?", "opciones": ["Se corrige a criterio y se sigue", "Se espera la próxima revisión sin modelar", "Manda la cota escrita; si falta o no calza, va una RFI y se modela como provisorio marcado", "Se usa la medida a escala"], "correcta": 2, "explicacion": "Manda la cota escrita. Si falta o no calza, va una RFI; mientras, se modela como provisorio y queda marcado."},
+        {"id": "e7-p3", "texto": "Te preguntan cuánto se van a demorar y el alcance no está cerrado. ¿Qué respondes?", "opciones": ["Que se compromete con el alcance cerrado y la lista de entregables", "Un plazo aproximado para no quedar mal", "Que depende del cliente", "El plazo de la obra anterior"], "correcta": 0, "explicacion": "«Lo comprometemos con el alcance cerrado y la lista de entregables; antes sería adivinar.»"},
+        {"id": "e7-p4", "texto": "¿Cómo se validan las cubicaciones que salen del modelo?", "opciones": ["Con el as-built", "Con la planilla del cliente", "No se validan", "Con la cuantía"], "correcta": 3, "explicacion": "«Desde tablas del modelo: m³ por elemento y kg por diámetro; las validamos con la cuantía.»"},
+        {"id": "e7-p5", "texto": "¿Cuál es la regla ante lo que no sabes?", "opciones": ["Estimar un número razonable", "Convertirlo en consulta escrita: nunca se inventa un número ni un plazo", "Cambiar de tema", "Responder después por teléfono"], "correcta": 1, "explicacion": "Lo que no sepas se convierte en consulta escrita; nunca se inventa un número ni un plazo."}
+      ]
+    },
+    {
+      "id": "final",
+      "titulo": "Repaso del curso",
+      "mezcla": 15
+    }
+  ]
+}

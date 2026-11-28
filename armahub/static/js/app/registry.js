@@ -201,6 +201,22 @@
     hubIcon: '♻️'
   });
 
+  // CURSOS (28-nov, SPECS §17). Capacitación técnica: cursos por materias y láminas, con
+  // evaluaciones de práctica. Para todo el personal interno (el cliente no).
+  registerModule({
+    id: 'cursos',
+    title: 'Cursos',
+    css: 'mod-cursos',
+    defaultTab: 'cursos',
+    allowedRoles: ['admin', 'admin_calidad', 'jefe_servicio', 'miembro', 'cubicador', 'usc', 'externo'],
+    loaderFunction: 'loadCursosModule',
+    hubCardId: 'hubCardCursos',
+    hubOrder: 15,
+    hubDescription: 'Capacitación técnica: estudia por láminas y practica las evaluaciones.',
+    hubAccent: '#104F9E',
+    hubIcon: '🎓'
+  });
+
   registerModule({
     id: 'admin',
     title: 'Administracion',

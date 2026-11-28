@@ -1,0 +1,123 @@
+# -*- coding: utf-8 -*-
+"""CURSOS (28-nov, SPECS §17) — el contenido y la lógica.
+
+Lo que se congela:
+  · TODO curso de armahub/contenido_cursos está bien armado: ids únicos, materias con láminas,
+    preguntas con su respuesta dentro de las alternativas, láminas cortas (una idea: a lo más 8
+    términos) y la respuesta correcta repartida entre las posiciones (que no se adivine);
+  · lo que va a la pantalla no trae las respuestas;
+  · la corrección: todas las preguntas respondidas; el repaso acepta tantas preguntas del curso
+    como pide, y nada de fuera;
+  · el avance de una persona.
+
+Correr con: python tests/test_cursos.py
+"""
+import collections
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.environ.setdefault("JWT_SECRET", "test-local-secret-que-no-vale-en-produccion")
+
+fallos = 0
+
+
+def check(nombre, cond):
+    global fallos
+    print(("  OK  " if cond else "  XX  ") + nombre)
+    if not cond:
+        fallos += 1
+
+
+from armahub import cursos as C  # noqa: E402
+
+print("El contenido de todos los cursos")
+archivos = [f for f in os.listdir(C.CARPETA) if f.endswith(".json")]
+todos = C.cargar()
+check("todos los archivos de cursos se cargan (ninguno queda fuera por mal armado)", len(todos) == len(archivos) > 0)
+for c in todos:
+    preguntas = C.todas_las_preguntas(c)
+    check("%s: sin problemas de armado" % c["id"], C.problemas(c) == [])
+    check("%s: una idea por lámina (a lo más 8 términos o 12 filas de tabla)" % c["id"],
+          all(len(l.get("items", [])) <= 8 and len((l.get("tabla") or {}).get("filas", [])) <= 12
+              for m in c["materias"] for l in m["laminas"]))
+    check("%s: cada lámina dice algo (términos, tabla o puntos)" % c["id"],
+          all(l.get("items") or l.get("tabla") or l.get("puntos") for m in c["materias"] for l in m["laminas"]))
+    pos = collections.Counter(p["correcta"] for p in preguntas.values())
+    check("%s: la correcta repartida entre las alternativas (ninguna posición con más de la mitad)" % c["id"],
+          not preguntas or max(pos.values()) <= len(preguntas) / 2)
+    check("%s: cada pregunta con su explicación" % c["id"], all(p.get("explicacion") for p in preguntas.values()))
+    check("%s: el repaso no pide más preguntas de las que hay" % c["id"],
+          all(e.get("mezcla", 0) <= len(preguntas) for e in c.get("evaluaciones", [])))
+
+print("Lo que detecta la validación")
+malo = {"id": "x", "titulo": "X", "materias": [{"id": "m1", "laminas": []}],
+        "evaluaciones": [{"id": "e1", "materia": "m9", "preguntas": [{"id": "p1", "opciones": ["a"], "correcta": 3}]},
+                         {"id": "e1"}]}
+pr = C.problemas(malo)
+check("materia sin láminas, materia inexistente, alternativas y respuesta fuera de rango, id repetido",
+      any("no tiene láminas" in x for x in pr) and any("m9" in x for x in pr) and any("menos de dos" in x for x in pr)
+      and any("correcta no es" in x for x in pr) and any("repetido: e1" in x for x in pr))
+
+curso = next(c for c in todos if c["id"] == "puentes-bim")
+print("Lo que va a la pantalla")
+s = C.sin_respuestas(curso)
+check("sin la respuesta ni la explicación", all("correcta" not in p and "explicacion" not in p
+                                                for e in s["evaluaciones"] for p in e.get("preguntas", [])))
+check("...y el original queda intacto", all("correcta" in p for p in C.todas_las_preguntas(curso).values()))
+
+print("Corregir")
+e1 = next(e for e in curso["evaluaciones"] if e["id"] == "e1")
+bien = {p["id"]: p["correcta"] for p in e1["preguntas"]}
+r = C.corregir(curso, "e1", bien)
+check("todo bien: 100 %", (r["correctas"], r["total"], r["pct"]) == (len(bien), len(bien), 100))
+una_mal = dict(bien, **{e1["preguntas"][0]["id"]: (e1["preguntas"][0]["correcta"] + 1) % 4})
+r = C.corregir(curso, "e1", una_mal)
+d0 = next(d for d in r["detalle"] if d["id"] == e1["preguntas"][0]["id"])
+check("una mal: la marca, con la correcta y la explicación", r["correctas"] == len(bien) - 1 and not d0["ok"]
+      and d0["correcta"] == e1["preguntas"][0]["correcta"] and d0["explicacion"])
+for nombre, resp in (("sin responder todas", dict(list(bien.items())[:2])), ("una pregunta de otra evaluación", dict(bien, **{"e2-p1": 0}))):
+    try:
+        C.corregir(curso, "e1", resp)
+        check("rechaza " + nombre, False)
+    except C.ErrorCurso:
+        check("rechaza " + nombre, True)
+pool = C.todas_las_preguntas(curso)
+quince = {k: pool[k]["correcta"] for k in list(pool)[:15]}
+check("el repaso: 15 preguntas cualesquiera del curso", C.corregir(curso, "final", quince)["total"] == 15)
+for nombre, resp in (("un repaso con 14", dict(list(quince.items())[:14])), ("un repaso con una pregunta inventada",
+                                                                                dict(list(quince.items())[:14], zz=0))):
+    try:
+        C.corregir(curso, "final", resp)
+        check("rechaza " + nombre, False)
+    except C.ErrorCurso:
+        check("rechaza " + nombre, True)
+
+print("El avance")
+ls = C.laminas_de(curso)
+res = C.resumen(curso, set(ls[:13]), {"e1": {"mejor": 80}, "e2": {"mejor": 60}})
+check("láminas vistas en %, evaluaciones rendidas y el promedio de los mejores",
+      res["vistas"] == 13 and res["avance"] == round(100 * 13 / len(ls)) and res["rendidas"] == 2 and res["mejor"] == 70)
+check("sin nada: 0 % y sin promedio", C.resumen(curso, set(), {})["avance"] == 0 and C.resumen(curso, None, None)["mejor"] is None)
+
+
+class Cursor:
+    def __init__(self):
+        self.sql = None
+
+    def execute(self, sql, params=None):
+        self.sql, self.params = sql, params
+
+
+cur = Cursor()
+C.marcar_vista(cur, "Ana@Armacero.cl", "puentes-bim", ls[0])
+check("marcar una lámina vista: con el correo en minúsculas", cur.params == ("ana@armacero.cl", "puentes-bim", ls[0]))
+try:
+    C.marcar_vista(Cursor(), "a@b", "puentes-bim", "inventada")
+    check("una lámina que no es del curso: no", False)
+except C.ErrorCurso:
+    check("una lámina que no es del curso: no", True)
+
+print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
+sys.exit(1 if fallos else 0)

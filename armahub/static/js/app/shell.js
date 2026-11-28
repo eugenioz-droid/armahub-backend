@@ -29,7 +29,8 @@
     asc_uso: 'Uso',
     asc_desarrollo: 'Desarrollo',
     asc_versiones: 'Versiones',
-    material: 'Material disponible'
+    material: 'Material disponible',
+    cursos: 'Cursos'
   };
 
   window.currentModule = 'hub';
@@ -127,7 +128,8 @@
     asc_uso: 'ascCargarUso',
     asc_desarrollo: 'ascCargarDesarrollo',
     asc_versiones: 'ascCargarVersiones',
-    material: 'loadMaterial'            // Material disponible (25-nov, SPECS §15)
+    material: 'loadMaterial',           // Material disponible (25-nov, SPECS §15)
+    cursos: 'loadCursos'                // Cursos (28-nov, SPECS §17)
   };
 
   window.switchTab = function switchTab(tabName) {
