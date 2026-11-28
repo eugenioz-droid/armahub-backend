@@ -2385,4 +2385,68 @@ Cada hallazgo: código de la regla, gravedad (alta · media · aviso), CC, detal
 
 ---
 
+## 17. CALUGA: CURSOS (28-nov, hecha)
+
+**Para qué.** Capacitación técnica interna: muchos cursos («toneladas de cursos e información
+técnica», usuario 28-nov), cada uno ordenado en materias y láminas para estudiar, con
+evaluaciones de práctica que se pueden rendir las veces que se quiera (para estudiar, no para
+poner nota). Primer curso: «Puentes y BIM: el lenguaje de las reuniones», armado desde el
+glosario que dejó el usuario (entrada/Cursos).
+
+**Quién entra.** Todo el personal interno (cualquier rol menos cliente). Cada uno ve su avance.
+
+### 17.1 Cómo se organiza el contenido
+- **Curso** → **materias** → **láminas**. Más las **evaluaciones** del curso.
+- **Lámina = una idea**: título corto, a lo más una línea de introducción, 3 a 8 términos con
+  su definición en una línea (o una tabla corta), y opcionalmente una **clave** (lo que hay que
+  recordar). Nada de párrafos: lo que no cabe se parte en otra lámina.
+- **Evaluación por materia** (5 a 9 preguntas) y un **repaso** del curso que sortea 15 preguntas
+  de todas las del curso cada vez. Pregunta de alternativas (4), una correcta, con su
+  explicación. La posición de la correcta se reparte entre las cuatro.
+- **El contenido vive en archivos** (`armahub/contenido_cursos/*.json`, uno por curso), versionados
+  en el repo: un curso nuevo es un archivo nuevo, sin migración. El servidor los lee al arrancar y
+  los valida (ids únicos, respuesta dentro de las alternativas). Lo del usuario (láminas vistas e
+  intentos) va en la base. Si más adelante se quiere editar en la plataforma, el formato es el
+  mismo y se pasa a la base sin tocar la pantalla.
+
+### 17.2 La pantalla
+- **Catálogo** (al entrar): indicadores (cursos · láminas vistas · evaluaciones rendidas · mejor
+  promedio), buscador y la **lista de cursos en su orden**: n.° · curso y resumen · materias ·
+  láminas · minutos · avance (barra) · mejor resultado · «Entrar». La fila entera abre el curso.
+- **Curso**: «← Todos los cursos», título, avance y dos pestañas:
+  - **Contenido**: a la izquierda el índice (materias con sus láminas, ✓ las vistas, la actual
+    marcada, «3/9» por materia); a la derecha la lámina, con «Materia · lámina n de N» y
+    «Anterior» / «Siguiente» (también con las flechas del teclado). Una lámina abierta queda vista.
+  - **Evaluaciones**: una fila por evaluación (preguntas · intentos · último · mejor · «Practicar»).
+    Al practicar: todas las preguntas en una página, en orden al azar; «Revisar» con todas
+    respondidas; el resultado marca cada pregunta (✓ / ✗, la correcta y la explicación) y ofrece
+    «Repetir». Una línea gris lo dice: «Para estudiar: practica las veces que quieras».
+
+### 17.3 Datos y código
+- Contenido: `armahub/contenido_cursos/<curso>.json`. Lógica: `armahub/cursos.py` (carga,
+  validación, quitar respuestas, corregir, avance). Rutas: `armahub/cursos_api.py`
+  (`/cursos`, `/cursos/{id}`, `/cursos/{id}/vistas`, `/cursos/{id}/evaluaciones/{ev}`).
+- Base (migración 187): `curso_vista` (quién, curso, lámina, cuándo) y `curso_intento` (quién,
+  curso, evaluación, versión del curso, correctas, total, respuestas, cuándo).
+- Las respuestas correctas nunca viajan a la pantalla antes de rendir: el servidor corrige y
+  devuelve el detalle con las explicaciones.
+- Pantalla: `templates/tabs/cursos.html` y `static/js/features/cursos/index.js`, con el sistema de
+  diseño (`.arm-ds`); caluga en el hub (registry.js).
+
+### 17.4 El primer curso: «Puentes y BIM: el lenguaje de las reuniones»
+Del glosario de 32 tablas (unos 400 términos) salen 7 materias y 52 láminas: Lo esencial · El
+puente: tipos, partes y apoyos · Cálculo y materiales · La obra y su gestión · BIM e IFC · Revit,
+coordinación y software · En la reunión. 52 preguntas en 7 evaluaciones (una por materia) y un
+repaso de 15 al azar. Lo que se exige a todo curso lo congela tests/test_cursos.py.
+
+### 17.5 Cómo se agrega un curso
+1. Un archivo `armahub/contenido_cursos/<id>.json` con el formato de §17.1 (copiar el de
+   puentes_bim.json): `id`, `orden`, `titulo`, `area`, `resumen`, `minutos`, `materias`
+   (con sus `laminas`: `titulo`, `intro`, `items` [[término, definición]], `tabla`, `puntos`,
+   `clave`) y `evaluaciones` (`preguntas` con `opciones`, `correcta`, `explicacion`, o `mezcla`).
+2. `python tests/test_cursos.py`: si el curso está mal armado, lo dice.
+3. Publicar. Sin migración.
+
+---
+
 *Fin del documento. Actualizar al cerrar cada caluga o al cambiar flujos, permisos o decisiones de diseño.*
