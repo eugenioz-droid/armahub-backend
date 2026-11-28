@@ -2550,8 +2550,8 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 7 unidades: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
   común de datos (con las plataformas de uso frecuente y cómo se informa el avance) ·
   IFC y formatos de intercambio · Fabricación digital · El proceso de gestión de la información (ISO 19650-2:
-  actividades, roles, designación y movilización; reemplazó a «La reunión de inicio»). 25 láminas, 10 esquemas,
-  54 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15. La lámina «Fabricación
+  actividades, roles, designación y movilización, verificación con IDS; reemplazó a «La reunión de inicio»). 26 láminas, 10 esquemas,
+  56 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15. La lámina «Fabricación
   digital» abre la unidad 6: es una línea estratégica para Armacero (programa_maestro §E).
   Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
 - **Propuestos** (con el material del glosario original): Fundamentos de puentes (tipologías,
