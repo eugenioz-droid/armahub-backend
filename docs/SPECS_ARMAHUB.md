@@ -2466,11 +2466,11 @@ Una lista de términos no es un curso. El documento que deja el usuario (entrada
 ### 17.5 Los cursos
 - **1. Fundamentos de BIM para hormigón armado** (28-nov). Objetivo: emplear con precisión la
   terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar
-  desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 7 unidades
-  y 23 láminas: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
+  desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 7 unidades: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
   común de datos (con las plataformas de uso frecuente y cómo se informa el avance) ·
-  IFC y formatos de intercambio · Del modelo a la fabricación · La reunión de inicio. 9 esquemas,
-  49 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15.
+  IFC y formatos de intercambio · Fabricación digital · La reunión de inicio. 24 láminas, 9 esquemas,
+  51 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15. La lámina «Fabricación
+  digital» abre la unidad 6: es una línea estratégica para Armacero (programa_maestro §E).
   Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
 - **Propuestos** (con el material del glosario original): Fundamentos de puentes (tipologías,
   partes, apoyos, sismo) · Cálculo, cubicación y especificaciones técnicas (cargas, recubrimiento,

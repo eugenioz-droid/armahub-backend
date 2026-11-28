@@ -105,6 +105,25 @@ columna visible. Migración 102 = unicidad num_obra/correlativo con reparación 
 - M7.2 [AUTO] v2 — Editor de REGLAS: el usuario ajusta parámetros del template y guarda variantes (JSON de reglas editable con UI de formulario, no modelado libre).
 - M7.3 [futuro] v3 — Modelado libre / secciones circulares → recién aquí es "otro nivel"; se evalúa tras v1/v2.
 
+## E · LÍNEA ESTRATÉGICA: FABRICACIÓN DIGITAL — idea del usuario (28-nov-2026), que no se pierda
+*Estado: concepto a desarrollar, sin planificar. Nació en el curso «Fundamentos de BIM para hormigón
+armado» (SPECS §17.5, lámina «Fabricación digital»). Fuente del concepto: la fabricación digital es
+uno de los usos BIM de la BIM Project Execution Planning Guide v2.2 (Messner et al., Penn State, 2019).*
+
+**La idea:** que en Armacero el modelo aprobado sea la orden de fabricación: la lista de barras viaja
+del modelo (nuestro o del cliente) a aSa Studio y a las máquinas sin volver a digitarse. Tres niveles:
+manual (se cubica desde planos y se digita) → semidigital (el modelo genera la planilla y la planta la
+importa) → digital (archivo de fabricación que la planta lee sin transcribir).
+
+**Lo que ya empuja en esa dirección:** export en formato aSa desde ArmaHub (se importa a mano), Modelador
+3D y catálogo con geometría, ArmaScanner (lee el plano), multicatálogo con BVBS planificado
+(`docs/programa_multicatalogo.md`), aprobación del cliente como condición para fabricar (M5.4).
+
+**Para retomarla:** (1) medir en qué nivel está hoy cada obra; (2) definir el formato de entrada del
+modelo del cliente (BVBS o IFC con IfcReinforcingBar) y su paso a aSa; (3) decidir si se ofrece como
+servicio (modelado de enfierradura para fabricación directa) y cómo se mide el ahorro (transcripciones
+eliminadas, reclamos por cubicación).
+
 ## C · TRANSVERSAL COMPLIANCE LEY 21.719 (vigencia 1-dic-2026)
 - C.1 [AUTO] **Registro de cumplimiento con trazabilidad**: `docs/compliance/ley21719.md` — tabla viva: requisito legal → estado → implementación (commit/fecha/evidencia) → pendiente. Se actualiza en CADA fase que toque datos personales. Este ES el formato de revisión (auditable por cualquiera).
 - C.2 [AUTO] Registro de actividades de tratamiento (doc: qué datos, de quién, para qué, dónde, quién accede).
