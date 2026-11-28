@@ -138,14 +138,15 @@
 
   function htmlPrograma() {
     var c = CUR.curso, evs = (c.evaluaciones || []).length;
-    var biblio = (c.bibliografia || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('');
+    var biblio = (c.bibliografia || []).map(function (b) { return '<li>' + citaBibliografia(b) + '</li>'; }).join('');
     return '<div class="cur-prog">' +
       (c.objetivo ? '<p class="cur-prog-objetivo">' + esc(c.objetivo) + '</p>' : '') +
       '<div class="cur-prog-datos">' + datoPrograma('Dirigido a', c.dirigido) +
       datoPrograma('Extensión', c.materias.length + ' unidades · ' + CUR.laminas.length + ' láminas · ' + evs + ' evaluaciones' +
                    (c.minutos ? ' · ' + c.minutos + ' min' : '')) + '</div>' +
       '<h4>Unidades</h4><ol class="cur-prog-unidades">' + c.materias.map(unidadPrograma).join('') + '</ol>' +
-      (biblio ? '<h4>Bibliografía</h4><ul class="cur-prog-biblio">' + biblio + '</ul>' : '') +
+      (biblio ? '<h4>Bibliografía</h4>' + (c.autoria ? '<p class="cur-prog-autoria">' + esc(c.autoria) + '</p>' : '') +
+                '<ul class="cur-prog-biblio">' + biblio + '</ul>' : '') +
       '<div class="cur-pie"><button type="button" class="arm-button arm-button--primary" data-ir="contenido">' +
       (Object.keys(CUR.vistas).length ? 'Continuar' : 'Comenzar') + '</button></div></div>';
   }
@@ -194,8 +195,24 @@
       return (l.puntos || []).length ? '<ul class="cur-puntos">' + l.puntos.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '';
     },
     function (l) { return l.ejemplo ? '<div class="cur-ejemplo"><b>Ejemplo</b>' + esc(l.ejemplo) + '</div>' : ''; },
-    function (l) { return l.clave ? '<div class="cur-clave"><b>Clave</b>' + esc(l.clave) + '</div>' : ''; }
+    function (l) { return l.clave ? '<div class="cur-clave"><b>Clave</b>' + esc(l.clave) + '</div>' : ''; },
+    fuentesLamina
   ];
+
+  // Las fuentes de la lámina, por su nombre corto en la bibliografía; el esquema, elaboración propia.
+  function fuentesLamina(l) {
+    var biblio = {};
+    (CUR.curso.bibliografia || []).forEach(function (b) { if (b && b.id) biblio[b.id] = b.corta || b.id; });
+    var nombres = (l.fuentes || []).map(function (f) { return biblio[f] || f; });
+    if (!nombres.length && !l.figura) return '';
+    return '<p class="cur-fuentes">' + (nombres.length ? 'Fuentes: ' + esc(nombres.join(' · ')) + '.' : '') +
+           (l.figura ? ' Esquema: elaboración propia.' : '') + '</p>';
+  }
+
+  function citaBibliografia(b) {
+    if (typeof b === 'string') return esc(b);
+    return esc(b.cita) + (b.url ? ' <a href="' + esc(b.url) + '" target="_blank" rel="noopener noreferrer">' + esc(b.url) + '</a>' : '');
+  }
 
   function cuerpoLamina(l) {
     return PARTES.map(function (parte) { return parte(l); }).join('');

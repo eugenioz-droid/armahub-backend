@@ -59,6 +59,8 @@ check('objetivo, a quién va dirigido y la extensión', prog.includes(curso.obje
 check('las unidades con sus objetivos; cada una lleva a su primera lámina', prog.includes('data-lam="m1-l1"')
       && prog.includes('data-lam="m7-l1"') && prog.includes(curso.materias[0].objetivos[0]));
 check('la bibliografía y «Comenzar» si no ha visto nada', prog.includes('ISO 19650-1') && prog.includes('>Comenzar<'));
+check('la autoría y las citas completas, con su enlace cuando lo hay', prog.includes(curso.autoria)
+      && prog.includes('href="https://psu.pb.unizin.org/bimprojectexecutionplanningv2x2/" target="_blank" rel="noopener noreferrer"'));
 T.CUR.vistas = { 'm1-l1': true };
 check('...«Continuar» si ya empezó', T.htmlPrograma().includes('>Continuar<'));
 
@@ -75,6 +77,10 @@ check('en su orden: explicación → esquema → términos → clave',
 const lod = T.cuerpoLamina(curso.materias[2].laminas[0]);
 check('una lámina con esquema y tabla (LOD)', lod.includes('lod.svg') && lod.includes('<table class="cur-tabla">') && lod.includes('<td>400</td>'));
 check('una lámina con puntos (el BEP)', T.cuerpoLamina(curso.materias[1].laminas[1]).includes('cur-puntos'));
+check('al pie, sus fuentes por nombre corto y el esquema como elaboración propia',
+      l1.includes('<p class="cur-fuentes">Fuentes: ISO 19650-1:2018 · Planbim (2019) · Armacero (2026). Esquema: elaboración propia.</p>')
+      && l1.indexOf('cur-clave') < l1.indexOf('cur-fuentes'));
+check('sin esquema, solo las fuentes', T.cuerpoLamina(curso.materias[2].laminas[1]).includes('Fuentes: ISO 7817-1:2024.</p>'));
 check('una lámina con ejemplo', T.cuerpoLamina(curso.materias[0].laminas[1]).includes('<div class="cur-ejemplo"><b>Ejemplo</b>'));
 T.CUR.vistas = {}; T.CUR.pos = 0;
 check('en la primera: Anterior apagado', T.navLamina().includes('data-nav="-1" disabled'));

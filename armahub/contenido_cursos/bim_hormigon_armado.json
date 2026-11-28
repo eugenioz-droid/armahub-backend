@@ -9,13 +9,74 @@
   "version": "2026-11-28",
   "minutos": 60,
   "bibliografia": [
-    "ISO 19650-1:2018. Organización y digitalización de la información en obras de edificación e ingeniería civil que utilizan BIM. Parte 1: Conceptos y principios.",
-    "ISO 19650-2:2018. Parte 2: Fase de desarrollo de los activos.",
-    "Planbim, Corfo. Estándar BIM para Proyectos Públicos. Santiago, 2019.",
-    "ISO 16739-1:2024. Industry Foundation Classes (IFC 4.3) para el intercambio de datos en construcción y gestión de instalaciones.",
-    "BIMForum. Level of Development (LOD) Specification. Edición vigente.",
-    "buildingSMART International. Documentación de IFC, BCF e IDS. technical.buildingsmart.org.",
-    "BVBS. Directriz para el intercambio de datos de armaduras (Richtlinie für den Datenaustausch von Bewehrungsdaten)."
+    {
+      "id": "armacero",
+      "corta": "Armacero (2026)",
+      "cita": "Armacero. Glosario técnico – Puentes y BIM. Documento interno, noviembre de 2026. Estructura base de este curso."
+    },
+    {
+      "id": "iso19650-1",
+      "corta": "ISO 19650-1:2018",
+      "cita": "ISO 19650-1:2018. Organization and digitization of information about buildings and civil engineering works, including building information modelling (BIM) — Information management using building information modelling — Part 1: Concepts and principles. Ginebra: ISO, 2018."
+    },
+    {
+      "id": "iso19650-2",
+      "corta": "ISO 19650-2:2018",
+      "cita": "ISO 19650-2:2018. Organization and digitization of information about buildings and civil engineering works, including building information modelling (BIM) — Information management using building information modelling — Part 2: Delivery phase of the assets. Ginebra: ISO, 2018."
+    },
+    {
+      "id": "bs19650-2",
+      "corta": "BS EN ISO 19650-2, Anexo Nacional",
+      "cita": "BSI. BS EN ISO 19650-2:2018, con el Anexo Nacional del Reino Unido (codificación de los nombres de archivo). Londres: BSI."
+    },
+    {
+      "id": "planbim",
+      "corta": "Planbim (2019)",
+      "cita": "Planbim, Corfo. Estándar BIM para Proyectos Públicos: intercambio de información entre solicitante y proveedores. Santiago de Chile, 2019.",
+      "url": "https://planbim.cl"
+    },
+    {
+      "id": "pennstate",
+      "corta": "Messner et al. (2019)",
+      "cita": "Messner, J., Anumba, C., Dubler, C., Goodman, S., Kasprzak, C., Kreider, R., Leicht, R., Saluja, C. y Zikic, N. BIM Project Execution Planning Guide, versión 2.2. The Pennsylvania State University, 2019.",
+      "url": "https://psu.pb.unizin.org/bimprojectexecutionplanningv2x2/"
+    },
+    {
+      "id": "bimforum",
+      "corta": "BIMForum, especificación LOD",
+      "cita": "BIMForum. Level of Development (LOD) Specification. Edición vigente."
+    },
+    {
+      "id": "iso7817",
+      "corta": "ISO 7817-1:2024",
+      "cita": "ISO 7817-1:2024. Building information modelling — Level of information need — Part 1: Concepts and principles. Ginebra: ISO, 2024. Reemplaza a la EN 17412-1:2020.",
+      "url": "https://www.iso.org/standard/82914.html"
+    },
+    {
+      "id": "iso16739",
+      "corta": "ISO 16739-1:2024",
+      "cita": "ISO 16739-1:2024. Industry Foundation Classes (IFC) for data sharing in the construction and facility management industries — Part 1: Data schema (IFC 4.3). Ginebra: ISO, 2024."
+    },
+    {
+      "id": "buildingsmart",
+      "corta": "buildingSMART",
+      "cita": "buildingSMART International. Documentación técnica de IFC 4.3, BCF (BIM Collaboration Format) e IDS (Information Delivery Specification)."
+    },
+    {
+      "id": "bvbs",
+      "corta": "BVBS",
+      "cita": "Bundesverband Bausoftware (BVBS). Richtlinie für den Datenaustausch von Bewehrungsdaten (directriz para el intercambio de datos de armaduras)."
+    },
+    {
+      "id": "autodesk",
+      "corta": "Autodesk, ayuda de Revit",
+      "cita": "Autodesk. Ayuda de Revit: armaduras, familias, vínculos y tablas de planificación."
+    },
+    {
+      "id": "fabricantes",
+      "corta": "Documentación de los fabricantes",
+      "cita": "Documentación oficial de Autodesk Construction Cloud, Trimble Connect, Dalux, Oracle Aconex, Bentley ProjectWise, BIMcollab y Revizto."
+    }
   ],
   "materias": [
     {
@@ -57,7 +118,12 @@
               "Principio según el cual cada dato se mantiene en un solo lugar y los demás documentos dependen de él."
             ]
           ],
-          "clave": "BIM no es un programa: es una metodología de trabajo basada en un modelo con información."
+          "clave": "BIM no es un programa: es una metodología de trabajo basada en un modelo con información.",
+          "fuentes": [
+            "iso19650-1",
+            "planbim",
+            "armacero"
+          ]
         },
         {
           "id": "m1-l2",
@@ -92,7 +158,12 @@
             ]
           ],
           "ejemplo": "En un proyecto de armaduras, los usos habituales son la documentación (planos de armadura), la cubicación (kilos por elemento y diámetro) y la fabricación digital (planilla de doblado obtenida del modelo).",
-          "clave": "Los usos BIM se acuerdan al inicio: definen qué se modela y con qué nivel de información."
+          "clave": "Los usos BIM se acuerdan al inicio: definen qué se modela y con qué nivel de información.",
+          "fuentes": [
+            "pennstate",
+            "planbim",
+            "armacero"
+          ]
         },
         {
           "id": "m1-l3",
@@ -128,7 +199,14 @@
               ]
             ]
           },
-          "clave": "Un proyecto privado no está obligado a seguir estas normas, pero tomarlas como referencia da un lenguaje común con el cliente."
+          "clave": "Un proyecto privado no está obligado a seguir estas normas, pero tomarlas como referencia da un lenguaje común con el cliente.",
+          "fuentes": [
+            "iso19650-1",
+            "iso19650-2",
+            "planbim",
+            "iso16739",
+            "bimforum"
+          ]
         }
       ]
     },
@@ -174,7 +252,11 @@
               "Solicitud de Información: el documento equivalente al EIR en el estándar chileno de Planbim."
             ]
           ],
-          "clave": "En la reunión, el documento decisivo es el EIR: dice qué se espera recibir."
+          "clave": "En la reunión, el documento decisivo es el EIR: dice qué se espera recibir.",
+          "fuentes": [
+            "iso19650-1",
+            "planbim"
+          ]
         },
         {
           "id": "m2-l2",
@@ -192,7 +274,12 @@
             "Plataforma de trabajo (CDE) y flujo de revisión y aprobación.",
             "Calendario de entregas y procedimiento de coordinación."
           ],
-          "clave": "Si el cliente no entrega un EIR, el BEP que propone el equipo pasa a ser el documento que fija las reglas del proyecto."
+          "clave": "Si el cliente no entrega un EIR, el BEP que propone el equipo pasa a ser el documento que fija las reglas del proyecto.",
+          "fuentes": [
+            "iso19650-2",
+            "planbim",
+            "pennstate"
+          ]
         },
         {
           "id": "m2-l3",
@@ -223,7 +310,10 @@
             ]
           ],
           "ejemplo": "En un puente, el modelado de armaduras puede organizarse por elementos: fundaciones, cepas, estribos y tablero, cada uno con su hito de entrega.",
-          "clave": "Cada elemento del modelo tiene un único autor responsable."
+          "clave": "Cada elemento del modelo tiene un único autor responsable.",
+          "fuentes": [
+            "iso19650-2"
+          ]
         },
         {
           "id": "m2-l4",
@@ -240,7 +330,11 @@
             "¿Con qué frecuencia se informará el avance y quién aprueba cada entrega?",
             "¿Cómo se incorporarán los cambios de planos durante el modelado?"
           ],
-          "clave": "Lo que el cliente no define lo propone el equipo, y queda por escrito en el BEP."
+          "clave": "Lo que el cliente no define lo propone el equipo, y queda por escrito en el BEP.",
+          "fuentes": [
+            "iso19650-2",
+            "armacero"
+          ]
         }
       ]
     },
@@ -296,7 +390,11 @@
               ]
             ]
           },
-          "clave": "LOD significa nivel de desarrollo, no nivel de detalle: mide cuánto se puede confiar en el elemento."
+          "clave": "LOD significa nivel de desarrollo, no nivel de detalle: mide cuánto se puede confiar en el elemento.",
+          "fuentes": [
+            "bimforum",
+            "armacero"
+          ]
         },
         {
           "id": "m3-l2",
@@ -315,7 +413,7 @@
             ],
             [
               "LOIN",
-              "Nivel de información necesario (EN 17412-1, adoptada como ISO 7817-1): lo justo para cada uso y cada entrega."
+              "Nivel de información necesario (ISO 7817-1:2024, que reemplazó a la EN 17412-1:2020): lo justo para cada uso y cada entrega."
             ],
             [
               "Parámetro",
@@ -323,7 +421,10 @@
             ]
           ],
           "ejemplo": "Para fabricar una barra no basta con que se vea bien en el modelo: debe tener diámetro, calidad del acero, forma, medida de cada tramo, marca y cantidad.",
-          "clave": "Hormigón en LOD 300 y armaduras en LOD 400 es el compromiso habitual cuando las barras se fabrican desde el modelo."
+          "clave": "Hormigón en LOD 300 y armaduras en LOD 400 es el compromiso habitual cuando las barras se fabrican desde el modelo.",
+          "fuentes": [
+            "iso7817"
+          ]
         }
       ]
     },
@@ -333,7 +434,7 @@
       "resumen": "La plataforma donde se comparte, revisa y aprueba la información, y cómo se informa el avance.",
       "objetivos": [
         "Explicar qué es un entorno común de datos y cuáles son sus estados.",
-        "Reconocer las plataformas de uso frecuente en Chile.",
+        "Reconocer las plataformas de uso frecuente y lo que ofrece cada una.",
         "Describir cómo se entrega y se informa el avance de un modelo."
       ],
       "laminas": [
@@ -369,13 +470,16 @@
               "Versión numerada de un archivo; el CDE indica cuál está vigente."
             ]
           ],
-          "clave": "Solo la información publicada se usa para construir o fabricar."
+          "clave": "Solo la información publicada se usa para construir o fabricar.",
+          "fuentes": [
+            "iso19650-1"
+          ]
         },
         {
           "id": "m4-l2",
-          "titulo": "Plataformas de uso frecuente en Chile",
+          "titulo": "Plataformas de uso frecuente",
           "texto": [
-            "Cada proyecto usa la plataforma que define el cliente o la constructora. Las siguientes son de uso frecuente en Chile; conviene saber qué ofrece cada una, aunque no se domine su manejo."
+            "Cada proyecto usa la plataforma que define el cliente o la constructora. Las siguientes son de uso frecuente en la industria; conviene saber qué ofrece cada una, aunque no se domine su manejo."
           ],
           "tabla": {
             "columnas": [
@@ -409,7 +513,11 @@
               ]
             ]
           },
-          "clave": "Una carpeta compartida (Drive, SharePoint) almacena archivos, pero no gestiona por sí sola estados, revisiones ni aprobaciones."
+          "clave": "Una carpeta compartida (Drive, SharePoint) almacena archivos, pero no gestiona por sí sola estados, revisiones ni aprobaciones.",
+          "fuentes": [
+            "fabricantes",
+            "armacero"
+          ]
         },
         {
           "id": "m4-l3",
@@ -444,7 +552,11 @@
             ]
           ],
           "ejemplo": "Un informe de avance de armaduras se expresa por elemento: fundaciones 100 %, cepas 60 %, estribos 0 %, junto con las consultas pendientes que impiden avanzar.",
-          "clave": "El avance se mide por elementos entregados y aprobados, no por horas de modelado."
+          "clave": "El avance se mide por elementos entregados y aprobados, no por horas de modelado.",
+          "fuentes": [
+            "bs19650-2",
+            "iso19650-2"
+          ]
         }
       ]
     },
@@ -496,7 +608,13 @@
               ]
             ]
           },
-          "clave": "El IFC permite que el cliente revise el modelo sin tener el programa con que se modeló."
+          "clave": "El IFC permite que el cliente revise el modelo sin tener el programa con que se modeló.",
+          "fuentes": [
+            "buildingsmart",
+            "bvbs",
+            "autodesk",
+            "armacero"
+          ]
         },
         {
           "id": "m5-l2",
@@ -525,7 +643,11 @@
             ]
           },
           "ejemplo": "En IFC2x3 un puente debe describirse con clases de edificio; en IFC4.3 se declara como puente, con sus partes.",
-          "clave": "Para puentes conviene IFC4.3, siempre que el programa de origen lo exporte y el visor del cliente lo lea; si no, IFC4."
+          "clave": "Para puentes conviene IFC4.3, siempre que el programa de origen lo exporte y el visor del cliente lo lea; si no, IFC4.",
+          "fuentes": [
+            "iso16739",
+            "buildingsmart"
+          ]
         },
         {
           "id": "m5-l3",
@@ -563,7 +685,11 @@
               "Datos que ubican el modelo en las coordenadas reales del proyecto."
             ]
           ],
-          "clave": "Antes de entregar un IFC se revisa que cada elemento tenga su clase y que no aparezcan objetos genéricos."
+          "clave": "Antes de entregar un IFC se revisa que cada elemento tenga su clase y que no aparezcan objetos genéricos.",
+          "fuentes": [
+            "buildingsmart",
+            "iso16739"
+          ]
         }
       ]
     },
@@ -605,7 +731,11 @@
               "Conjunto de barras que se fabrica y despacha junto, rotulado con su marca y su elemento."
             ]
           ],
-          "clave": "Si la planilla sale del modelo, un cambio en el modelo cambia la planilla: por eso solo se fabrica desde lo aprobado."
+          "clave": "Si la planilla sale del modelo, un cambio en el modelo cambia la planilla: por eso solo se fabrica desde lo aprobado.",
+          "fuentes": [
+            "bvbs",
+            "armacero"
+          ]
         },
         {
           "id": "m6-l2",
@@ -639,7 +769,11 @@
               "Otro modelo cargado como referencia, por ejemplo la estructura metálica, sin mezclarlo con el propio."
             ]
           ],
-          "clave": "La planilla de doblado que entrega Revit es una tabla de planificación: refleja el modelo en todo momento."
+          "clave": "La planilla de doblado que entrega Revit es una tabla de planificación: refleja el modelo en todo momento.",
+          "fuentes": [
+            "autodesk",
+            "armacero"
+          ]
         },
         {
           "id": "m6-l3",
@@ -656,7 +790,11 @@
             "Interferencias resueltas y modelo aprobado (publicado) antes de enviar a fabricar."
           ],
           "ejemplo": "Si llega una nueva revisión del plano de una cepa ya aprobada, la entrega afectada se actualiza, se vuelve a aprobar y solo entonces se emite la nueva planilla.",
-          "clave": "La aprobación del modelo es la condición para fabricar: lo que no está publicado no va a la planta."
+          "clave": "La aprobación del modelo es la condición para fabricar: lo que no está publicado no va a la planta.",
+          "fuentes": [
+            "armacero",
+            "bvbs"
+          ]
         },
         {
           "id": "m6-l4",
@@ -691,7 +829,10 @@
             ]
           ],
           "ejemplo": "En un puente, las interferencias habituales de la armadura son con los pernos de anclaje de los apoyos, las vainas de postensado, los drenes y los conectores de las vigas metálicas.",
-          "clave": "Las interferencias se detectan en el modelo federado, pero se resuelven en el modelo de cada especialidad."
+          "clave": "Las interferencias se detectan en el modelo federado, pero se resuelven en el modelo de cada especialidad.",
+          "fuentes": [
+            "armacero"
+          ]
         },
         {
           "id": "m6-l5",
@@ -725,7 +866,11 @@
               "Pregunta formal al proyectista cuando la información es insuficiente o contradictoria; se numera y se responde por escrito."
             ]
           ],
-          "clave": "Lo que no se puede resolver en el modelo se convierte en una consulta escrita: no se supone."
+          "clave": "Lo que no se puede resolver en el modelo se convierte en una consulta escrita: no se supone.",
+          "fuentes": [
+            "buildingsmart",
+            "armacero"
+          ]
         }
       ]
     },
@@ -754,7 +899,11 @@
             "Revisión y aprobación: quién revisa, en qué plazo y con qué criterio.",
             "Canal de consultas (RFI) y gestión de cambios."
           ],
-          "clave": "Cada punto de la agenda termina en un acuerdo, un responsable o una consulta pendiente."
+          "clave": "Cada punto de la agenda termina en un acuerdo, un responsable o una consulta pendiente.",
+          "fuentes": [
+            "iso19650-2",
+            "armacero"
+          ]
         },
         {
           "id": "m7-l2",
@@ -794,7 +943,10 @@
               ]
             ]
           },
-          "clave": "Una respuesta precisa nombra el término correcto e indica el paso siguiente."
+          "clave": "Una respuesta precisa nombra el término correcto e indica el paso siguiente.",
+          "fuentes": [
+            "armacero"
+          ]
         },
         {
           "id": "m7-l3",
@@ -810,7 +962,11 @@
             "Cómo se valoran y programan los cambios posteriores a la aprobación.",
             "Qué información de entrada falta y quién la entrega."
           ],
-          "clave": "Lo que no se sabe en la reunión se registra como consulta: no se comprometen cifras ni plazos sin respaldo."
+          "clave": "Lo que no se sabe en la reunión se registra como consulta: no se comprometen cifras ni plazos sin respaldo.",
+          "fuentes": [
+            "armacero",
+            "iso19650-2"
+          ]
         }
       ]
     }
@@ -1514,5 +1670,6 @@
       "titulo": "Repaso del curso",
       "mezcla": 15
     }
-  ]
+  ],
+  "autoria": "Elaboración: Armacero, a partir de las fuentes citadas en cada lámina. Esquemas: elaboración propia."
 }

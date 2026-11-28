@@ -58,6 +58,9 @@ for c in todos:
     check("%s: tiene objetivo, a quién va dirigido y bibliografía" % c["id"],
           bool(c.get("objetivo") and c.get("dirigido") and c.get("bibliografia")))
     check("%s: cada unidad tiene sus objetivos" % c["id"], all(m.get("objetivos") for m in c["materias"]))
+    citadas = {f for l in laminas for f in l.get("fuentes", [])}
+    check("%s: cada lámina cita sus fuentes, y toda la bibliografía se cita en alguna lámina" % c["id"],
+          all(l.get("fuentes") for l in laminas) and citadas == {b["id"] for b in c["bibliografia"]})
     check("%s: cada lámina explica (texto de 1 a 3 párrafos breves)" % c["id"],
           all(1 <= len(l.get("texto") or []) <= 3 and all(len(p) <= 450 for p in l["texto"]) for l in laminas))
     check("%s: una idea por lámina (a lo más 8 términos o 12 filas de tabla)" % c["id"],
@@ -84,9 +87,11 @@ curso = next(c for c in todos if c["id"] == "bim-hormigon-armado")
 roto = copy.deepcopy(curso)
 roto["materias"][0]["laminas"][0]["figura"]["archivo"] = "no-existe.svg"
 roto["evaluaciones"][0]["preguntas"][0]["lamina"] = "m9-l9"
+roto["materias"][0]["laminas"][1]["fuentes"] = ["inventada"]
 pr = C.problemas(roto)
-check("un esquema que no existe y una pregunta que apunta a una lámina inexistente",
-      any("falta la figura no-existe.svg" in x for x in pr) and any("m9-l9" in x for x in pr))
+check("un esquema que no existe, una pregunta que apunta a una lámina inexistente y una fuente fuera de la bibliografía",
+      any("falta la figura no-existe.svg" in x for x in pr) and any("m9-l9" in x for x in pr)
+      and any("la fuente inventada no está en la bibliografía" in x for x in pr))
 
 print("Lo que va a la pantalla")
 s = C.sin_respuestas(curso)

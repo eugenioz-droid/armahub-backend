@@ -76,6 +76,14 @@ def _problemas_figuras(curso: dict) -> list:
     return out
 
 
+def _problemas_fuentes(curso: dict) -> list:
+    """Cada fuente que cita una lámina está en la bibliografía del curso (usuario 28-nov: se citan
+    todas las fuentes; no se toma conocimiento sin atribuirlo)."""
+    biblio = {b.get("id") for b in curso.get("bibliografia", []) if isinstance(b, dict)}
+    return ["%s: la fuente %s no está en la bibliografía" % (l.get("id"), f)
+            for m in curso.get("materias", []) for l in m.get("laminas", []) for f in l.get("fuentes", []) if f not in biblio]
+
+
 def problemas(curso: dict) -> list:
     """Lo que está mal armado en un curso (vacío si está bien)."""
     out = ["falta «%s»" % campo for campo in ("id", "titulo", "materias") if not curso.get(campo)]
@@ -83,6 +91,7 @@ def problemas(curso: dict) -> list:
     out += ["id repetido: %s" % i for i in sorted({i for i in ids if ids.count(i) > 1})]
     out += ["la materia %s no tiene láminas" % m["id"] for m in curso.get("materias", []) if not m.get("laminas")]
     out += _problemas_figuras(curso)
+    out += _problemas_fuentes(curso)
     materias = {m["id"] for m in curso.get("materias", [])}
     laminas = {l["id"] for m in curso.get("materias", []) for l in m.get("laminas", [])}
     for e in curso.get("evaluaciones", []):
