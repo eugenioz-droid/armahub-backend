@@ -7,7 +7,7 @@
   "objetivo": "Comprender y emplear con precisión la terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar las barras directamente desde el modelo.",
   "dirigido": "Equipo comercial, jefes de proyecto, cubicadores y detalladores que participan en reuniones de proyectos BIM con clientes.",
   "version": "2026-11-28",
-  "minutos": 60,
+  "minutos": 65,
   "bibliografia": [
     {
       "id": "armacero",
@@ -695,14 +695,67 @@
     },
     {
       "id": "m6",
-      "titulo": "Del modelo a la fabricación",
-      "resumen": "Cómo se modelan las armaduras, qué condiciones permiten fabricarlas desde el modelo y cómo se coordinan con las demás especialidades.",
+      "titulo": "Fabricación digital",
+      "resumen": "Qué significa fabricar desde el modelo, cómo se modelan las armaduras para lograrlo y cómo se coordinan con las demás especialidades.",
       "objetivos": [
+        "Explicar el concepto de fabricación digital y sus niveles.",
         "Describir el recorrido de la información desde el modelo hasta la planta.",
-        "Reconocer las herramientas de Revit para armaduras.",
         "Identificar las condiciones para fabricar desde el modelo y el ciclo de coordinación."
       ],
       "laminas": [
+        {
+          "id": "m6-l6",
+          "titulo": "Fabricación digital",
+          "texto": [
+            "La fabricación digital es uno de los usos BIM: un proceso que usa información digital para facilitar la fabricación de materiales o conjuntos de construcción. En armaduras significa que la lista de barras —marca, diámetro, forma, medidas y cantidad— viaja del modelo a la planta sin volver a digitarse.",
+            "Es la razón de fondo para modelar la enfierradura en BIM: el modelo deja de ser solo una representación y pasa a ser la orden de fabricación. Cada paso que elimina una transcripción manual elimina también una oportunidad de error."
+          ],
+          "items": [
+            [
+              "Fabricación digital",
+              "Uso BIM en que la información digital del modelo alimenta directamente la fabricación."
+            ],
+            [
+              "Transcripción",
+              "Volver a digitar a mano lo que ya existe en otro documento; una fuente de errores que la fabricación digital evita."
+            ],
+            [
+              "Cadena digital",
+              "Recorrido completo de la información, del modelo a la obra, sin saltos manuales."
+            ],
+            [
+              "Archivo de fabricación",
+              "Datos que leen el software de la planta y las máquinas, como un archivo BVBS."
+            ]
+          ],
+          "tabla": {
+            "columnas": [
+              "Nivel",
+              "Cómo llega la información a la planta"
+            ],
+            "filas": [
+              [
+                "Manual",
+                "Se cubica desde los planos y la lista de barras se digita en la planta."
+              ],
+              [
+                "Semidigital",
+                "El modelo genera la planilla de doblado y la planta la importa."
+              ],
+              [
+                "Digital",
+                "El modelo aprobado genera el archivo de fabricación, que la planta y sus máquinas leen sin transcribir."
+              ]
+            ]
+          },
+          "ejemplo": "Sin fabricación digital, la cubicación de una cepa se rehace o se transcribe antes de llegar a la planta. Con ella, la lista de barras sale del modelo aprobado y entra a la producción tal como fue revisada.",
+          "clave": "Fabricación digital: el modelo aprobado es la orden de fabricación.",
+          "fuentes": [
+            "pennstate",
+            "bvbs",
+            "armacero"
+          ]
+        },
         {
           "id": "m6-l1",
           "titulo": "Del modelo a la planta",
@@ -1491,6 +1544,32 @@
           "correcta": 1,
           "explicacion": "Lo que no se puede resolver en el modelo se convierte en una consulta escrita al proyectista.",
           "lamina": "m6-l5"
+        },
+        {
+          "id": "e6-p8",
+          "texto": "¿Qué caracteriza a la fabricación digital de armaduras?",
+          "opciones": [
+            "La lista de barras va del modelo a la planta sin volver a digitarse",
+            "Las barras se dibujan en tres dimensiones antes de fabricarlas en planta",
+            "La planta recibe los planos en PDF en lugar de en papel",
+            "Las máquinas se programan a mano a partir de cada plano"
+          ],
+          "correcta": 0,
+          "explicacion": "En la fabricación digital la información del modelo alimenta directamente la producción, sin transcripciones.",
+          "lamina": "m6-l6"
+        },
+        {
+          "id": "e6-p9",
+          "texto": "¿Qué evita la fabricación digital?",
+          "opciones": [
+            "La transcripción manual de la lista de barras",
+            "La revisión del modelo por parte del cliente",
+            "El uso de un catálogo de formas acordado",
+            "La coordinación entre las distintas especialidades"
+          ],
+          "correcta": 0,
+          "explicacion": "Evita volver a digitar lo que ya está en el modelo; la revisión, el catálogo de formas y la coordinación siguen siendo necesarios.",
+          "lamina": "m6-l6"
         }
       ],
       "materia": "m6"

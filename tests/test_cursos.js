@@ -31,7 +31,7 @@ curso.evaluaciones.forEach(e => (e.preguntas || []).forEach(p => { delete p.corr
 console.log('El catálogo');
 const lista = [
   { id: 'bim', orden: 1, titulo: 'Fundamentos de BIM', resumen: 'Conceptos y plataformas', area: 'BIM', materias: 7,
-    laminas: 23, minutos: 60, evaluaciones: 9, vistas: 6, avance: 26, rendidas: 2, mejor: 70 },
+    laminas: 24, minutos: 65, evaluaciones: 9, vistas: 6, avance: 26, rendidas: 2, mejor: 70 },
   { id: 'seguridad', orden: 2, titulo: 'Seguridad en planta', resumen: 'EPP y riesgos', area: 'Seguridad', materias: 3,
     laminas: 10, minutos: 20, evaluaciones: 3, vistas: 0, avance: 0, rendidas: 0, mejor: null }
 ];
@@ -42,7 +42,7 @@ check('por área', lista.filter(T.pasa).map(c => c.id).join() === 'seguridad');
 T.CUR.area = '';
 const r = T.resumenCatalogo(lista);
 check('indicadores: cursos, láminas vistas, evaluaciones rendidas y el promedio de los mejores',
-      r.cursos === 2 && r.vistas === 6 && r.laminas === 33 && r.rendidas === 2 && r.evaluaciones === 12 && r.promedio === 70);
+      r.cursos === 2 && r.vistas === 6 && r.laminas === 34 && r.rendidas === 2 && r.evaluaciones === 12 && r.promedio === 70);
 const f = T.filaCurso(lista[0]);
 check('la fila: n.°, curso, avance, mejor resultado y «Continuar» si ya empezó', f.includes('data-curso="bim"')
       && f.includes('Fundamentos de BIM') && f.includes('width:26%') && f.includes('70%') && f.includes('Continuar'));
@@ -55,7 +55,7 @@ const plano = T.aplanar(curso);
 T.CUR.curso = curso; T.CUR.laminas = plano; T.CUR.vistas = {}; T.CUR.pos = 0;
 const prog = T.htmlPrograma();
 check('objetivo, a quién va dirigido y la extensión', prog.includes(curso.objetivo) && prog.includes('Dirigido a')
-      && prog.includes('7 unidades · 23 láminas'));
+      && prog.includes('7 unidades · 24 láminas'));
 check('las unidades con sus objetivos; cada una lleva a su primera lámina', prog.includes('data-lam="m1-l1"')
       && prog.includes('data-lam="m7-l1"') && prog.includes(curso.materias[0].objetivos[0]));
 check('la bibliografía y «Comenzar» si no ha visto nada', prog.includes('ISO 19650-1') && prog.includes('>Comenzar<'));
@@ -65,7 +65,7 @@ T.CUR.vistas = { 'm1-l1': true };
 check('...«Continuar» si ya empezó', T.htmlPrograma().includes('>Continuar<'));
 
 console.log('La lámina');
-check('todas las láminas en una fila, con su unidad', plano.length === 23 && plano[0].l.id === 'm1-l1' && plano[3].mi === 1
+check('todas las láminas en una fila, con su unidad', plano.length === 24 && plano[0].l.id === 'm1-l1' && plano[3].mi === 1
       && plano[3].li === 0);
 const l1 = T.cuerpoLamina(curso.materias[0].laminas[0]);
 check('explicación, esquema con su pie, términos y clave', l1.includes('class="cur-texto"') && l1.includes('<figure class="cur-fig">')
