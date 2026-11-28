@@ -2388,63 +2388,92 @@ Cada hallazgo: código de la regla, gravedad (alta · media · aviso), CC, detal
 ## 17. CALUGA: CURSOS (28-nov, hecha)
 
 **Para qué.** Capacitación técnica interna: muchos cursos («toneladas de cursos e información
-técnica», usuario 28-nov), cada uno ordenado en materias y láminas para estudiar, con
-evaluaciones de práctica que se pueden rendir las veces que se quiera (para estudiar, no para
-poner nota). Primer curso: «Puentes y BIM: el lenguaje de las reuniones», armado desde el
-glosario que dejó el usuario (entrada/Cursos).
+técnica», usuario 28-nov), cada uno acotado a un objetivo, ordenado en unidades y láminas para
+estudiar, con evaluaciones de práctica que se pueden rendir las veces que se quiera (para
+estudiar, no para poner nota).
 
 **Quién entra.** Todo el personal interno (cualquier rol menos cliente). Cada uno ve su avance.
 
-### 17.1 Cómo se organiza el contenido
-- **Curso** → **materias** → **láminas**. Más las **evaluaciones** del curso.
-- **Lámina = una idea**: título corto, a lo más una línea de introducción, 3 a 8 términos con
-  su definición en una línea (o una tabla corta), y opcionalmente una **clave** (lo que hay que
-  recordar). Nada de párrafos: lo que no cabe se parte en otra lámina.
-- **Evaluación por materia** (5 a 9 preguntas) y un **repaso** del curso que sortea 15 preguntas
-  de todas las del curso cada vez. Pregunta de alternativas (4), una correcta, con su
-  explicación. La posición de la correcta se reparte entre las cuatro.
+### 17.1 Estándar de un curso (usuario 28-nov tarde)
+Una lista de términos no es un curso. El documento que deja el usuario (entrada/Cursos) es una
+**estructura**, no la base dura: se completa y se ordena como curso.
+- **Acotado a un objetivo.** Cada curso tiene un objetivo y un público; lo que no sirve a ese
+  objetivo va a otro curso (ej.: recubrimiento y cubicación van en un curso de cálculo y
+  especificaciones, no en uno de BIM).
+- **Registro académico.** Impersonal y preciso; sin coloquialismos («nuestra pega», «sonar
+  experto»). Los términos de obra se citan como términos, no como tono.
+- **Progresión.** De los fundamentos a la aplicación, cerrando con un caso aplicado.
+- **Lámina = una idea**: explicación breve (1 a 3 párrafos), esquema cuando ayuda, términos con
+  su definición (a lo más 8) o una tabla corta, puntos si es una lista, un ejemplo y la clave.
+- **Esquemas propios** (SVG con la paleta Armacero, en `static/images/cursos/<curso>/`). No
+  imágenes generadas: deforman los rótulos e inventan piezas. Figuras de barras, con el render de
+  ArmaHub.
+- **Evaluaciones de comprensión y aplicación**, no solo «¿qué es X?»: alternativas creíbles y de
+  largo parejo (la correcta no puede ser casi siempre la más larga), la correcta repartida entre
+  las cuatro posiciones, explicación y lámina que conviene repasar en cada pregunta.
+- **Extensión contenida.** Unas 20 a 25 láminas y una hora; si no cabe, son dos cursos.
+
+### 17.2 Cómo se organiza el contenido
+- **Curso**: `objetivo`, `dirigido`, `bibliografia`, `minutos` → **unidades** (`materias`, con
+  `resumen` y `objetivos`) → **láminas** (`texto`, `figura` {archivo, pie}, `items`, `tabla`,
+  `puntos`, `ejemplo`, `clave`). Más las **evaluaciones**.
+- **Evaluación por unidad** (5 a 7 preguntas), un **caso aplicado** (con `intro`: la situación) y
+  un **repaso** que sortea 15 preguntas de todo el curso cada vez. Pregunta de 4 alternativas, una
+  correcta, con `explicacion` y `lamina` (la que conviene repasar).
 - **El contenido vive en archivos** (`armahub/contenido_cursos/*.json`, uno por curso), versionados
   en el repo: un curso nuevo es un archivo nuevo, sin migración. El servidor los lee al arrancar y
-  los valida (ids únicos, respuesta dentro de las alternativas). Lo del usuario (láminas vistas e
-  intentos) va en la base. Si más adelante se quiere editar en la plataforma, el formato es el
-  mismo y se pasa a la base sin tocar la pantalla.
+  los valida (ids únicos, respuesta dentro de las alternativas, láminas citadas que existen,
+  esquemas que existen); un curso mal armado no se muestra. Lo del usuario (láminas vistas e
+  intentos) va en la base.
 
-### 17.2 La pantalla
+### 17.3 La pantalla
 - **Catálogo** (al entrar): indicadores (cursos · láminas vistas · evaluaciones rendidas · mejor
-  promedio), buscador y la **lista de cursos en su orden**: n.° · curso y resumen · materias ·
+  promedio), buscador y la **lista de cursos en su orden**: n.° · curso y resumen · unidades ·
   láminas · minutos · avance (barra) · mejor resultado · «Entrar». La fila entera abre el curso.
-- **Curso**: «← Todos los cursos», título, avance y dos pestañas:
-  - **Contenido**: a la izquierda el índice (materias con sus láminas, ✓ las vistas, la actual
-    marcada, «3/9» por materia); a la derecha la lámina, con «Materia · lámina n de N» y
+- **Curso**: «← Todos los cursos», título, avance y cuatro pestañas. Abre en Programa la primera
+  vez y en Contenido (donde se quedó) las siguientes.
+  - **Programa**: objetivo, a quién va dirigido, extensión, las unidades con su resumen, sus
+    objetivos y su avance (cada una lleva a su primera lámina), la bibliografía y «Comenzar».
+  - **Contenido**: a la izquierda el índice (unidades con sus láminas, ✓ las vistas, la actual
+    marcada, «3/9» por unidad); a la derecha la lámina, con «Unidad · lámina n de N» y
     «Anterior» / «Siguiente» (también con las flechas del teclado). Una lámina abierta queda vista.
   - **Evaluaciones**: una fila por evaluación (preguntas · intentos · último · mejor · «Practicar»).
-    Al practicar: todas las preguntas en una página, en orden al azar; «Revisar» con todas
-    respondidas; el resultado marca cada pregunta (✓ / ✗, la correcta y la explicación) y ofrece
-    «Repetir». Una línea gris lo dice: «Para estudiar: practica las veces que quieras».
+    Al practicar: todas las preguntas en una página, en orden al azar (el caso aplicado muestra
+    antes su situación); «Revisar» con todas respondidas; el resultado marca cada pregunta (✓ / ✗,
+    la correcta, la explicación y «Repasar: Unidad n · lámina») y ofrece «Repetir».
+  - **Glosario**: todos los términos del curso en orden alfabético, con buscador; cada uno lleva a
+    la lámina donde se explica.
 
-### 17.3 Datos y código
-- Contenido: `armahub/contenido_cursos/<curso>.json`. Lógica: `armahub/cursos.py` (carga,
-  validación, quitar respuestas, corregir, avance). Rutas: `armahub/cursos_api.py`
-  (`/cursos`, `/cursos/{id}`, `/cursos/{id}/vistas`, `/cursos/{id}/evaluaciones/{ev}`).
+### 17.4 Datos y código
+- Contenido: `armahub/contenido_cursos/<curso>.json`; esquemas: `armahub/static/images/cursos/<curso>/`.
+  Lógica: `armahub/cursos.py` (carga, validación, quitar respuestas, corregir, avance). Rutas:
+  `armahub/cursos_api.py` (`/cursos`, `/cursos/{id}`, `/cursos/{id}/vistas`, `/cursos/{id}/evaluaciones/{ev}`).
 - Base (migración 187): `curso_vista` (quién, curso, lámina, cuándo) y `curso_intento` (quién,
   curso, evaluación, versión del curso, correctas, total, respuestas, cuándo).
 - Las respuestas correctas nunca viajan a la pantalla antes de rendir: el servidor corrige y
-  devuelve el detalle con las explicaciones.
+  devuelve el detalle con las explicaciones y la lámina que conviene repasar.
 - Pantalla: `templates/tabs/cursos.html` y `static/js/features/cursos/index.js`, con el sistema de
   diseño (`.arm-ds`); caluga en el hub (registry.js).
 
-### 17.4 El primer curso: «Puentes y BIM: el lenguaje de las reuniones»
-Del glosario de 32 tablas (unos 400 términos) salen 7 materias y 52 láminas: Lo esencial · El
-puente: tipos, partes y apoyos · Cálculo y materiales · La obra y su gestión · BIM e IFC · Revit,
-coordinación y software · En la reunión. 52 preguntas en 7 evaluaciones (una por materia) y un
-repaso de 15 al azar. Lo que se exige a todo curso lo congela tests/test_cursos.py.
+### 17.5 Los cursos
+- **1. Fundamentos de BIM para hormigón armado** (28-nov). Objetivo: emplear con precisión la
+  terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar
+  desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 7 unidades
+  y 23 láminas: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
+  común de datos (con las plataformas de uso frecuente en Chile y cómo se informa el avance) ·
+  IFC y formatos de intercambio · Del modelo a la fabricación · La reunión de inicio. 9 esquemas,
+  49 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15.
+  Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
+- **Propuestos** (con el material del glosario original): Fundamentos de puentes (tipologías,
+  partes, apoyos, sismo) · Cálculo, cubicación y especificaciones técnicas (cargas, recubrimiento,
+  cuantía, normas) · Armaduras: de la norma a la planilla (calidades, ganchos, traslapos, formas)
+  · La obra pública en Chile (actores, contrato, documentos) · Revit para armaduras (práctico).
 
-### 17.5 Cómo se agrega un curso
-1. Un archivo `armahub/contenido_cursos/<id>.json` con el formato de §17.1 (copiar el de
-   puentes_bim.json): `id`, `orden`, `titulo`, `area`, `resumen`, `minutos`, `materias`
-   (con sus `laminas`: `titulo`, `intro`, `items` [[término, definición]], `tabla`, `puntos`,
-   `clave`) y `evaluaciones` (`preguntas` con `opciones`, `correcta`, `explicacion`, o `mezcla`).
-2. `python tests/test_cursos.py`: si el curso está mal armado, lo dice.
+### 17.6 Cómo se agrega un curso
+1. Leer §17.1. Un archivo `armahub/contenido_cursos/<id>.json` con el formato de §17.2 (copiar el
+   de bim_hormigon_armado.json) y sus esquemas en `armahub/static/images/cursos/<id>/`.
+2. `python tests/test_cursos.py`: si el curso está mal armado o no cumple el estándar (sin
+   objetivo, láminas sin explicación, correcta adivinable…), lo dice.
 3. Publicar. Sin migración.
 
 ---
