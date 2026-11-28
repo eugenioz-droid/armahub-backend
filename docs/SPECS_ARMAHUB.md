@@ -2394,31 +2394,112 @@ estudiar, no para poner nota).
 
 **Quién entra.** Todo el personal interno (cualquier rol menos cliente). Cada uno ve su avance.
 
-### 17.1 Estándar de un curso (usuario 28-nov tarde)
-Una lista de términos no es un curso. El documento que deja el usuario (entrada/Cursos) es una
-**estructura**, no la base dura: se completa y se ordena como curso.
-- **Acotado a un objetivo.** Cada curso tiene un objetivo y un público; lo que no sirve a ese
-  objetivo va a otro curso (ej.: recubrimiento y cubicación van en un curso de cálculo y
-  especificaciones, no en uno de BIM).
+### 17.1 Estándar de los cursos (usuario 28-nov; referencia: el curso de BIM)
+Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/test_cursos.py`.
+
+**17.1.1 Principios**
+- **Una lista de términos no es un curso.** El documento que deja el usuario (entrada/Cursos) es una
+  *estructura*: se completa, se ordena y se explica.
+- **Un curso, un objetivo, un público.** Lo que no sirve a ese objetivo va a otro curso (ej.:
+  recubrimiento y cubicación van en un curso de cálculo, no en uno de BIM). Si no cabe en ~25
+  láminas, son dos cursos.
 - **Registro académico.** Impersonal y preciso; sin coloquialismos («nuestra pega», «sonar
   experto»). Los términos de obra se citan como términos, no como tono.
-- **Progresión.** De los fundamentos a la aplicación, cerrando con un caso aplicado.
-- **Lámina = una idea**: explicación breve (1 a 3 párrafos), esquema cuando ayuda, términos con
-  su definición (a lo más 8) o una tabla corta, puntos si es una lista, un ejemplo y la clave.
-- **Esquemas propios** (SVG con la paleta Armacero, en `static/images/cursos/<curso>/`). No
-  imágenes generadas: deforman los rótulos e inventan piezas. Figuras de barras, con el render de
-  ArmaHub.
-- **Evaluaciones de comprensión y aplicación**, no solo «¿qué es X?»: alternativas creíbles y de
-  largo parejo (la correcta no puede ser casi siempre la más larga), la correcta repartida entre
-  las cuatro posiciones, explicación y lámina que conviene repasar en cada pregunta.
-- **Se citan todas las fuentes** (usuario 28-nov: «no podemos robar conocimiento»): cada lámina
-  lleva sus `fuentes` (ids de la `bibliografia`), que se muestran al pie; el programa trae la
-  bibliografía completa y la `autoria` (elaboración propia, a partir de las fuentes citadas;
-  esquemas propios). El documento base del usuario también se cita. No se inventan datos de una
-  cita (año, versión, URL): si no se puede verificar, se cita sin ese dato. Lo que una fuente no
-  respalda no se afirma. Ojo con las licencias si un curso se vende: el estándar Planbim se
-  publica con licencia no comercial y la guía de Penn State con CC BY-SA.
-- **Extensión contenida.** Unas 20 a 25 láminas y una hora; si no cabe, son dos cursos.
+- **Se citan todas las fuentes** (usuario: «no podemos robar conocimiento»). Ver 17.1.5.
+- **Lo que no tiene respaldo no se afirma.** Si una afirmación no tiene fuente, se quita o se
+  suaviza.
+- **Honestidad de producto:** un curso sobre una herramienta propia marca cada función como
+  «hoy», «en desarrollo» o «planificado».
+
+**17.1.2 Estructura**
+- **Programa:** objetivo (una frase), dirigido a, extensión, unidades con su resumen y 2 o 3
+  objetivos con verbo observable (definir, distinguir, explicar, aplicar), bibliografía y autoría.
+- **5 a 8 unidades, de 2 a 5 láminas cada una; 20 a 25 láminas; una hora.**
+- **Progresión:** fundamentos → conceptos y documentos → herramientas → aplicación → caso.
+- **Lámina = una idea**, en este orden fijo: explicación (1 a 3 párrafos) → esquema (si ayuda) →
+  términos, tabla o puntos → ejemplo → clave (una frase) → fuentes (las pone la pantalla).
+
+**17.1.3 Redacción**
+- Párrafos de hasta 450 caracteres. A lo más 8 términos por lámina, cada definición en una
+  línea. Tablas de hasta 12 filas.
+- Cada sigla se desarrolla la primera vez; el nombre en inglés va entre paréntesis.
+- El ejemplo aplica la idea a una obra o a Armacero; la clave es lo único que hay que recordar.
+- No se nombra a clientes ni personas. Los datos internos (reclamos, kilos, obras) solo en
+  cursos internos.
+
+**17.1.4 Evaluaciones**
+- Una por unidad (5 a 7 preguntas), un **caso aplicado** con su situación (5 a 8) y el **repaso**
+  de 15 al azar.
+- Mezcla: reconocer (~30 %), comprender (~40 %) y aplicar a una situación (~30 %).
+- Cuatro alternativas creíbles y del mismo tema, de largo parejo. Nada de «todas / ninguna de las
+  anteriores» ni alternativas absurdas.
+- La correcta repartida entre las posiciones (ninguna con más de un tercio) y no la más larga en
+  más de un tercio de las preguntas.
+- Cada pregunta con su explicación (por qué) y la lámina que conviene repasar.
+
+**17.1.5 Fuentes y licencias**
+- Cada lámina lleva sus `fuentes` (ids de la `bibliografia`); la pantalla las muestra al pie. El
+  programa trae la bibliografía completa y la autoría («Elaboración: Armacero, a partir de las
+  fuentes citadas. Esquemas: elaboración propia.»). El documento base del usuario también se cita.
+- Cita: *Autor u organismo. Título. Lugar o editorial, año.* La URL, solo si se verificó. No se
+  inventan datos de una cita (año, versión, URL): si no se verifican, se omiten.
+- **Se puede:** explicar con palabras propias; citar fragmentos breves con fuente, título y autor
+  (Ley 17.336, art. 71 B); dibujar esquemas propios; nombrar marcas para describir un producto.
+- **No se puede:** copiar texto, tablas o figuras de normas (ISO, NCh: son pagadas); adaptar
+  material con licencia no comercial (Planbim, CC BY-NC) en un curso que se venda; adaptar
+  material CC BY-SA (guía de Penn State) sin compartir el resultado con la misma licencia; usar
+  logos o capturas de software de terceros; nombrar clientes.
+
+**17.1.6 Ilustraciones (guía)**
+- **Cuándo:** cuando la idea es una relación que el texto explica mal: un flujo, una jerarquía,
+  una comparación, una progresión, las partes de algo o un ciclo. Nunca para decorar. Del orden de
+  un esquema cada dos o tres láminas.
+- **Qué forma según la idea:**
+
+  | Idea | Forma | Ejemplo del curso de BIM |
+  |---|---|---|
+  | Proceso o flujo | Cajas en fila con flechas | Del modelo a la planta |
+  | Comparación | Dos paneles con un divisor | CAD frente a BIM; interferencia dura y blanda |
+  | Progresión o escala | El mismo objeto repetido, cada vez más completo | Escala LOD |
+  | Jerarquía | Árbol | Estructura de un IFC |
+  | Ciclo | Nodos numerados en anillo | Gestión de incidencias |
+  | Estados | Cajas con lo que permite pasar entre ellas | Estados del CDE |
+  | Codificación | Segmentos con su significado | Nomenclatura de archivos |
+  | Partes de algo | Dibujo esquemático rotulado | (puentes: estribo, cepa) |
+
+- **Formato:** SVG escrito a mano (vectorial, liviano, versionable), en
+  `static/images/cursos/<curso>/<nombre>.svg`, nombre corto en minúsculas. `viewBox` de 760 de
+  ancho y 200 a 350 de alto; fondo blanco con un `rect`; `role="img"` y `aria-label`.
+- **Texto:** Arial. Títulos de 15 o 16 px en negrita; rótulos de 13 o 14 px; notas de 11,5 a 12 px
+  en gris #667085 (nunca menos de 11,5). Rótulos cortos: la explicación va en el texto y en el pie.
+  Ningún texto sale de su recuadro.
+- **Color con significado, igual en todo el curso:** verde #7EBA27 (lo nuestro, lo aprobado, la
+  armadura); azul #104F9E / #1769C2 (el cliente, la información); ámbar #D97706 (advertencia, en
+  curso); rojo #DC2626 (error, choque); grises #98A2B3, #D9DDE3, #F3F4F6 (hormigón, lo neutro);
+  texto #292D32.
+- **Flechas:** un `<path>` por flecha, con su marcador (en un trazo con varias flechas solo la
+  última muestra la punta).
+- **Cada figura con su pie**, que dice qué muestra en una frase.
+- **Formas de barras:** con el render de ArmaHub (`figura_puntos.js`), nunca a ojo cuando la forma
+  importa.
+- **Esquema basado en otro:** se redibuja con estilo propio y se cita «adaptado de …». No se
+  reproducen figuras de normas.
+- **Fotos:** propias y con permiso (sin personas reconocibles sin su consentimiento, sin logos de
+  clientes) o con una licencia que permita el uso, citada.
+- **Imágenes generadas con IA** (ChatGPT u otras): solo para ambientar (portada, contexto). Nunca
+  para esquemas con rótulos ni piezas técnicas, porque deforman el texto e inventan piezas. Se
+  declaran («Imagen generada con IA»). Sin marcas, logos ni el estilo reconocible de un autor.
+  Pedido base: «Ilustración [estilo], [escena], paleta verde #7EBA27 y grises, sin texto, sin
+  logos, formato 16:9».
+- **Antes de publicar:** hoja con todos los esquemas abierta en Edge sin ventana, revisando
+  cortes, superposiciones y flechas.
+
+**17.1.7 Lista antes de publicar un curso**
+1. `python tests/test_cursos.py` y `node tests/test_cursos.js` sin fallas.
+2. Hoja de esquemas revisada (17.1.6) y capturas de Programa, una lámina, Glosario y el caso
+   corregido.
+3. Una lectura completa buscando tono coloquial y afirmaciones sin fuente.
+4. Si el curso se va a vender: revisar las licencias de cada fuente (17.1.5) y la revisión legal.
 
 ### 17.2 Cómo se organiza el contenido
 - **Curso**: `objetivo`, `dirigido`, `bibliografia`, `minutos` → **unidades** (`materias`, con
