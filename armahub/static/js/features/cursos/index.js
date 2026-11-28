@@ -1,17 +1,23 @@
 // CURSOS (28-nov, SPECS §17) — capacitación técnica.
 //
 // CATÁLOGO: los cursos en su orden, con el avance de quien mira; la fila abre el curso.
-// CURSO: «Contenido» (índice de materias y láminas a la izquierda, la lámina a la derecha; Anterior
-// / Siguiente o las flechas del teclado; una lámina abierta queda vista) y «Evaluaciones» (de
-// práctica: todas las preguntas en una página, en orden al azar; el servidor corrige y devuelve
-// la correcta con su explicación; se repite las veces que se quiera).
+// CURSO, cuatro pestañas:
+//   · Programa: objetivo, a quién va dirigido, las unidades con sus objetivos y la bibliografía.
+//   · Contenido: índice de unidades y láminas a la izquierda, la lámina a la derecha (explicación,
+//     esquema, términos, tabla o puntos, ejemplo y clave); Anterior / Siguiente o las flechas del
+//     teclado; una lámina abierta queda vista.
+//   · Evaluaciones: de práctica, todas las preguntas en una página y en orden al azar; el servidor
+//     corrige y devuelve la correcta, su explicación y la lámina que conviene repasar.
+//   · Glosario: todos los términos del curso en orden alfabético, con buscador; cada uno lleva a
+//     su lámina.
 //
 // Las respuestas correctas no llegan acá antes de rendir: las trae la corrección.
 (function (global) {
   'use strict';
 
   var CUR = { lista: [], buscar: '', area: '', curso: null, laminas: [], vistas: {}, intentos: {}, pos: 0,
-              abiertas: {}, tab: 'contenido', quiz: null };
+              abiertas: {}, tab: 'programa', quiz: null, glosBuscar: '' };
+  var TABS = { programa: 'curPrograma', contenido: 'curContenido', evaluaciones: 'curEvaluaciones', glosario: 'curGlosario' };
   var _listo = false;
 
   function $(id) { return document.getElementById(id); }
@@ -87,7 +93,7 @@
     var lista = CUR.lista.filter(pasa);
     $('curLista').innerHTML = !CUR.lista.length ? '<div class="cur-vacio">Todavía no hay cursos.</div>'
       : !lista.length ? '<div class="cur-vacio">Ningún curso calza con la búsqueda.</div>'
-      : '<table class="cur-lista"><thead><tr><th>N.°</th><th>Curso</th><th>Área</th><th class="num">Materias</th>' +
+      : '<table class="cur-lista"><thead><tr><th>N.°</th><th>Curso</th><th>Área</th><th class="num">Unidades</th>' +
         '<th class="num">Láminas</th><th class="num">Min</th><th>Avance</th><th>Evaluaciones</th><th></th></tr></thead><tbody>' +
         lista.map(filaCurso).join('') + '</tbody></table>';
   }
@@ -99,8 +105,8 @@
     pintarCatalogo();
   }
 
-  // ── EL CURSO: ÍNDICE Y LÁMINA ─────────────────────────────────────────────────
-  // Las láminas en una sola fila, con su materia, para Anterior / Siguiente.
+  // ── EL CURSO: PROGRAMA ────────────────────────────────────────────────────────
+  // Las láminas en una sola fila, con su unidad, para Anterior / Siguiente.
   function aplanar(curso) {
     var out = [];
     curso.materias.forEach(function (m, mi) {
@@ -118,6 +124,35 @@
     return n ? 100 * CUR.laminas.filter(function (x) { return CUR.vistas[x.l.id]; }).length / n : 0;
   }
 
+  function datoPrograma(etiqueta, valor) {
+    return valor ? '<div class="cur-prog-dato"><b>' + esc(etiqueta) + '</b><span>' + esc(valor) + '</span></div>' : '';
+  }
+
+  function unidadPrograma(m, mi) {
+    var objetivos = (m.objetivos || []).map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('');
+    return '<li class="cur-prog-unidad"><button type="button" class="cur-prog-ir" data-lam="' + esc(m.laminas[0].id) + '">' +
+      '<span class="cur-prog-n">' + (mi + 1) + '</span><span class="cur-prog-tit"><b>' + esc(m.titulo) + '</b>' +
+      '<span>' + esc(m.resumen || '') + '</span></span><span class="cur-prog-av">' + vistasDe(m) + '/' + m.laminas.length +
+      ' láminas</span></button>' + (objetivos ? '<ul class="cur-prog-obj">' + objetivos + '</ul>' : '') + '</li>';
+  }
+
+  function htmlPrograma() {
+    var c = CUR.curso, evs = (c.evaluaciones || []).length;
+    var biblio = (c.bibliografia || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('');
+    return '<div class="cur-prog">' +
+      (c.objetivo ? '<p class="cur-prog-objetivo">' + esc(c.objetivo) + '</p>' : '') +
+      '<div class="cur-prog-datos">' + datoPrograma('Dirigido a', c.dirigido) +
+      datoPrograma('Extensión', c.materias.length + ' unidades · ' + CUR.laminas.length + ' láminas · ' + evs + ' evaluaciones' +
+                   (c.minutos ? ' · ' + c.minutos + ' min' : '')) + '</div>' +
+      '<h4>Unidades</h4><ol class="cur-prog-unidades">' + c.materias.map(unidadPrograma).join('') + '</ol>' +
+      (biblio ? '<h4>Bibliografía</h4><ul class="cur-prog-biblio">' + biblio + '</ul>' : '') +
+      '<div class="cur-pie"><button type="button" class="arm-button arm-button--primary" data-ir="contenido">' +
+      (Object.keys(CUR.vistas).length ? 'Continuar' : 'Comenzar') + '</button></div></div>';
+  }
+
+  function pintarPrograma() { $('curPrograma').innerHTML = htmlPrograma(); }
+
+  // ── EL CURSO: ÍNDICE Y LÁMINA ─────────────────────────────────────────────────
   function pintarIndice() {
     var actual = CUR.laminas[CUR.pos];
     $('curIndice').innerHTML = CUR.curso.materias.map(function (m, mi) {
@@ -132,21 +167,38 @@
     }).join('');
   }
 
-  // Lo que dice una lámina: términos, tabla, puntos y la clave. Cada parte es opcional.
+  function figuraUrl(archivo) {
+    return '/static/images/cursos/' + encodeURIComponent(CUR.curso.id) + '/' + encodeURIComponent(archivo);
+  }
+
+  // Las partes de una lámina, en su orden. Cada una es opcional.
+  var PARTES = [
+    function (l) { return l.intro ? '<p class="cur-lam-intro">' + esc(l.intro) + '</p>' : ''; },
+    function (l) {
+      return (l.texto || []).length ? '<div class="cur-texto">' + l.texto.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' : '';
+    },
+    function (l) {
+      return l.figura ? '<figure class="cur-fig"><img src="' + esc(figuraUrl(l.figura.archivo)) + '" alt="' + esc(l.figura.pie || '') +
+        '" loading="lazy"><figcaption>' + esc(l.figura.pie || '') + '</figcaption></figure>' : '';
+    },
+    function (l) {
+      return (l.items || []).length ? '<dl class="cur-terminos">' + l.items.map(function (it) {
+        return '<dt>' + esc(it[0]) + '</dt><dd>' + esc(it[1]) + '</dd>'; }).join('') + '</dl>' : '';
+    },
+    function (l) {
+      return l.tabla ? '<table class="cur-tabla"><thead><tr>' + l.tabla.columnas.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + l.tabla.filas.map(function (f) {
+          return '<tr>' + f.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' : '';
+    },
+    function (l) {
+      return (l.puntos || []).length ? '<ul class="cur-puntos">' + l.puntos.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '';
+    },
+    function (l) { return l.ejemplo ? '<div class="cur-ejemplo"><b>Ejemplo</b>' + esc(l.ejemplo) + '</div>' : ''; },
+    function (l) { return l.clave ? '<div class="cur-clave"><b>Clave</b>' + esc(l.clave) + '</div>' : ''; }
+  ];
+
   function cuerpoLamina(l) {
-    var h = l.intro ? '<p class="cur-lam-intro">' + esc(l.intro) + '</p>' : '';
-    if (l.items && l.items.length) {
-      h += '<dl class="cur-terminos">' + l.items.map(function (it) {
-        return '<dt>' + esc(it[0]) + '</dt><dd>' + esc(it[1]) + '</dd>'; }).join('') + '</dl>';
-    }
-    if (l.tabla) {
-      h += '<table class="cur-tabla"><thead><tr>' + l.tabla.columnas.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') +
-           '</tr></thead><tbody>' + l.tabla.filas.map(function (f) {
-             return '<tr>' + f.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
-    }
-    if (l.puntos && l.puntos.length) h += '<ul class="cur-puntos">' + l.puntos.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>';
-    if (l.clave) h += '<div class="cur-clave"><b>Clave</b>' + esc(l.clave) + '</div>';
-    return h;
+    return PARTES.map(function (parte) { return parte(l); }).join('');
   }
 
   function navLamina() {
@@ -160,15 +212,15 @@
   function pintarLamina() {
     var x = CUR.laminas[CUR.pos];
     if (!x) return;
-    $('curLamina').innerHTML = '<div class="cur-lam-meta">Materia ' + (x.mi + 1) + ' · ' + esc(x.m.titulo) + ' · lámina ' + (x.li + 1) +
+    $('curLamina').innerHTML = '<div class="cur-lam-meta">Unidad ' + (x.mi + 1) + ' · ' + esc(x.m.titulo) + ' · lámina ' + (x.li + 1) +
       ' de ' + x.m.laminas.length + '</div><h3 class="cur-lam-tit">' + esc(x.l.titulo) + '</h3>' + cuerpoLamina(x.l) + navLamina();
     marcarVista(x.l.id);
   }
 
   function pintarCabecera() {
     $('curTitulo').textContent = CUR.curso.titulo;
-    $('curSub').textContent = CUR.curso.materias.length + ' materias · ' + CUR.laminas.length + ' láminas' +
-      (CUR.curso.minutos ? ' · ' + CUR.curso.minutos + ' min' : '') + (CUR.curso.fuente ? ' · ' + CUR.curso.fuente : '');
+    $('curSub').textContent = CUR.curso.materias.length + ' unidades · ' + CUR.laminas.length + ' láminas' +
+      (CUR.curso.minutos ? ' · ' + CUR.curso.minutos + ' min' : '');
     $('curAvance').innerHTML = barra(avanceCurso()).replace('class="cur-bar"', 'class="cur-bar" title="Láminas vistas"');
   }
 
@@ -178,6 +230,21 @@
     pintarLamina();
     pintarIndice();
     pintarCabecera();
+  }
+
+  function posDe(laminaId) { return CUR.laminas.map(function (x) { return x.l.id; }).indexOf(laminaId); }
+
+  // Abre una lámina desde cualquier pestaña (el programa, el glosario o una pregunta corregida).
+  function irALamina(laminaId) {
+    var pos = posDe(laminaId);
+    if (pos < 0) return;
+    CUR.pos = pos;
+    if (CUR.tab === 'contenido') irA(pos); else elegirTab('contenido');
+  }
+
+  function tituloLamina(laminaId) {
+    var x = CUR.laminas[posDe(laminaId)];
+    return x ? 'Unidad ' + (x.mi + 1) + ' · ' + x.l.titulo : '';
   }
 
   async function marcarVista(id) {
@@ -193,6 +260,43 @@
     return 0;
   }
 
+  // ── EL CURSO: GLOSARIO ────────────────────────────────────────────────────────
+  // Todos los términos del curso, en orden alfabético, con la lámina donde se explican.
+  function glosario() {
+    var out = [];
+    CUR.laminas.forEach(function (x) {
+      (x.l.items || []).forEach(function (it) { out.push({ termino: it[0], def: it[1], lamina: x.l.id }); });
+    });
+    return out.sort(function (a, b) { return a.termino.localeCompare(b.termino, 'es', { sensitivity: 'base' }); });
+  }
+
+  function filtrarGlosario(lista, texto) {
+    var t = (texto || '').trim().toLowerCase();
+    return !t ? lista : lista.filter(function (g) { return (g.termino + ' ' + g.def).toLowerCase().indexOf(t) >= 0; });
+  }
+
+  function htmlGlosario(lista) {
+    return !lista.length ? '<div class="cur-vacio">Ningún término calza con la búsqueda.</div>'
+      : '<dl class="cur-glos">' + lista.map(function (g) {
+        return '<dt>' + esc(g.termino) + '</dt><dd>' + esc(g.def) + '<button type="button" class="cur-link" data-lam="' +
+               esc(g.lamina) + '">' + esc(tituloLamina(g.lamina)) + '</button></dd>';
+      }).join('') + '</dl>';
+  }
+
+  function pintarGlosario() {
+    var todos = glosario(), lista = filtrarGlosario(todos, CUR.glosBuscar);
+    $('curGlosN').textContent = lista.length === todos.length ? todos.length + ' términos' : lista.length + ' de ' + todos.length + ' términos';
+    $('curGlosLista').innerHTML = htmlGlosario(lista);
+  }
+
+  // ── PESTAÑAS ──────────────────────────────────────────────────────────────────
+  var PINTAR = {
+    programa: pintarPrograma,
+    contenido: function () { irA(CUR.pos); },
+    evaluaciones: function () { CUR.quiz = null; pintarEvaluaciones(); },
+    glosario: pintarGlosario
+  };
+
   function elegirTab(tab) {
     CUR.tab = tab;
     document.querySelectorAll('#curTabs .arm-tab').forEach(function (b) {
@@ -200,9 +304,8 @@
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    mostrar('curContenido', tab === 'contenido');
-    mostrar('curEvaluaciones', tab === 'evaluaciones');
-    if (tab === 'evaluaciones') { CUR.quiz = null; pintarEvaluaciones(); }
+    Object.keys(TABS).forEach(function (t) { mostrar(TABS[t], t === tab); });
+    PINTAR[tab]();
   }
 
   async function abrirCurso(id) {
@@ -214,10 +317,13 @@
     (d.vistas || []).forEach(function (v) { CUR.vistas[v] = true; });
     CUR.intentos = d.intentos || {};
     CUR.abiertas = {};
+    CUR.glosBuscar = '';
+    $('curGlosBuscar').value = '';
+    CUR.pos = primeraSinVer();
     mostrar('curCatalogo', false);
     mostrar('curCurso', true);
-    elegirTab('contenido');
-    irA(primeraSinVer());
+    pintarCabecera();
+    elegirTab(Object.keys(CUR.vistas).length ? 'contenido' : 'programa');
   }
 
   function volver() {
@@ -230,15 +336,19 @@
   // ── EVALUACIONES ──────────────────────────────────────────────────────────────
   function nombreEvaluacion(ev) {
     var mi = CUR.curso.materias.map(function (m) { return m.id; }).indexOf(ev.materia);
-    return mi >= 0 ? 'Materia ' + (mi + 1) + ' · ' + ev.titulo : ev.titulo;
+    return mi >= 0 ? 'Unidad ' + (mi + 1) + ' · ' + ev.titulo : ev.titulo;
   }
 
   function nPreguntas(ev) { return ev.mezcla || (ev.preguntas || []).length; }
 
+  function notaEvaluacion(ev) {
+    if (ev.mezcla) return 'Preguntas al azar de todo el curso, distintas cada vez.';
+    return ev.intro ? 'Aplicación de lo aprendido a una situación de proyecto.' : '';
+  }
+
   function filaEvaluacion(ev) {
-    var i = CUR.intentos[ev.id];
-    return '<tr><td class="cur-nombre"><b>' + esc(nombreEvaluacion(ev)) + '</b>' +
-      (ev.mezcla ? '<span>Preguntas al azar de todo el curso, distintas cada vez.</span>' : '') + '</td>' +
+    var i = CUR.intentos[ev.id], nota = notaEvaluacion(ev);
+    return '<tr><td class="cur-nombre"><b>' + esc(nombreEvaluacion(ev)) + '</b>' + (nota ? '<span>' + esc(nota) + '</span>' : '') + '</td>' +
       '<td class="num">' + nPreguntas(ev) + '</td><td class="num">' + (i ? i.n : 0) + '</td>' +
       '<td>' + tagResultado(i ? i.ultimo : null) + '</td><td>' + tagResultado(i ? i.mejor : null) + '</td>' +
       '<td><button type="button" class="arm-button arm-button--primary" data-practicar="' + esc(ev.id) + '">' +
@@ -294,17 +404,31 @@
     return i === r.elegida ? '<em>✗</em>' : '';
   }
 
+  // Lo corregido: la explicación y, si la hay, la lámina que conviene repasar.
+  function explicacion(r) {
+    if (!r || !(r.explicacion || r.lamina)) return '';
+    var repasar = r.lamina && tituloLamina(r.lamina)
+      ? '<button type="button" class="cur-link" data-lam="' + esc(r.lamina) + '">Repasar: ' + esc(tituloLamina(r.lamina)) + '</button>' : '';
+    return '<div class="cur-expl">' + esc(r.explicacion || '') + repasar + '</div>';
+  }
+
   function tarjetaPregunta(p, n, det) {
     var r = det[p.id], elegida = CUR.quiz.resp[p.id];
     return '<div class="cur-preg"><p>' + n + '. ' + esc(p.texto) + '</p>' + p.opciones.map(function (o, i) {
       return '<label class="cur-op' + claseOpcion(r, i) + '"><input type="radio" name="q-' + esc(p.id) + '" value="' + i + '" data-preg="' +
              esc(p.id) + '"' + (elegida === i ? ' checked' : '') + (r ? ' disabled' : '') + '>' + esc(o) + marcaOpcion(r, i) + '</label>';
-    }).join('') + (r && r.explicacion ? '<div class="cur-expl">' + esc(r.explicacion) + '</div>' : '') + '</div>';
+    }).join('') + explicacion(r) + '</div>';
   }
 
   function bannerResultado(res) {
     var clase = res.pct >= 80 ? 'bien' : (res.pct >= 50 ? 'medio' : 'mal');
     return '<div class="cur-resultado ' + clase + '">' + res.correctas + ' de ' + res.total + ' correctas · ' + res.pct + '%</div>';
+  }
+
+  function cabeceraQuiz(ev) {
+    return '<div class="cur-quiz-cab"><h3>' + esc(nombreEvaluacion(ev)) + '</h3>' +
+      '<span class="cur-linea">Para estudiar: practica las veces que quieras.</span></div>' +
+      (ev.intro ? '<div class="cur-caso"><b>Situación</b>' + esc(ev.intro) + '</div>' : '');
   }
 
   function pintarQuiz() {
@@ -317,9 +441,7 @@
         '<button type="button" class="arm-button" data-quiz="salir">Cancelar</button>' +
         '<button type="button" class="arm-button arm-button--primary" data-quiz="revisar"' +
         (respondidas < q.preguntas.length ? ' disabled' : '') + '>Revisar</button>';
-    $('curQuiz').innerHTML = '<div class="cur-quiz-cab"><h3>' + esc(nombreEvaluacion(q.ev)) + '</h3>' +
-      '<span class="cur-linea">Para estudiar: practica las veces que quieras.</span></div>' +
-      (q.resultado ? bannerResultado(q.resultado) : '') +
+    $('curQuiz').innerHTML = cabeceraQuiz(q.ev) + (q.resultado ? bannerResultado(q.resultado) : '') +
       q.preguntas.map(function (p, i) { return tarjetaPregunta(p, i + 1, det); }).join('') + '<div class="cur-pie">' + pie + '</div>';
   }
 
@@ -349,7 +471,7 @@
     var d = b.dataset;
     if (d.curso) abrirCurso(d.curso);
     else if (d.mat) { CUR.abiertas[d.mat] = !CUR.abiertas[d.mat]; pintarIndice(); }
-    else if (d.lam) irA(CUR.laminas.map(function (x) { return x.l.id; }).indexOf(d.lam));
+    else if (d.lam) irALamina(d.lam);
     else if (d.nav) irA(CUR.pos + Number(d.nav));
     else if (d.ir) elegirTab(d.ir);
     else if (d.practicar) practicar(d.practicar);
@@ -382,6 +504,7 @@
     document.addEventListener('keydown', tecla);
     $('curVolver').addEventListener('click', volver);
     $('curBuscar').addEventListener('input', function () { CUR.buscar = this.value.trim().toLowerCase(); pintarCatalogo(); });
+    $('curGlosBuscar').addEventListener('input', function () { CUR.glosBuscar = this.value; pintarGlosario(); });
     document.querySelectorAll('#curTabs .arm-tab').forEach(function (b) {
       b.addEventListener('click', function () { elegirTab(b.dataset.tab); });
     });
@@ -397,5 +520,7 @@
   global.__cursosTest = { CUR: CUR, pasa: pasa, resumenCatalogo: resumenCatalogo, filaCurso: filaCurso, aplanar: aplanar,
                           cuerpoLamina: cuerpoLamina, tagResultado: tagResultado, preguntasDe: preguntasDe,
                           tarjetaPregunta: tarjetaPregunta, bannerResultado: bannerResultado, nombreEvaluacion: nombreEvaluacion,
-                          primeraSinVer: primeraSinVer, filaEvaluacion: filaEvaluacion, navLamina: navLamina };
+                          primeraSinVer: primeraSinVer, filaEvaluacion: filaEvaluacion, navLamina: navLamina,
+                          htmlPrograma: htmlPrograma, glosario: glosario, filtrarGlosario: filtrarGlosario,
+                          htmlGlosario: htmlGlosario, cabeceraQuiz: cabeceraQuiz, tituloLamina: tituloLamina };
 })(window);

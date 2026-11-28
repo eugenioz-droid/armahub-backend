@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-label="Escala LOD de una columna de cepa">
+  <style>
+    text { font-family: Arial, 'Segoe UI', sans-serif; fill: #292D32; }
+    .b { font-size: 14px; font-weight: 700; }
+    .s { font-size: 12px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .hor { fill: #D0D5DD; stroke: #98A2B3; stroke-width: 1.2; }
+    .bar { stroke: #5E9A16; stroke-width: 2.2; stroke-linecap: round; fill: none; }
+    .est { stroke: #7EBA27; stroke-width: 1.4; fill: none; }
+  </style>
+  <rect width="760" height="290" fill="#FFFFFF"/>
+  <line x1="16" y1="224" x2="744" y2="224" stroke="#98A2B3" stroke-width="1.2"/>
+
+  <!-- 100: un volumen aproximado -->
+  <rect x="36" y="74" width="80" height="150" rx="10" fill="#F3F4F6" stroke="#98A2B3" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="76" y="154" class="s c" style="font-size:22px">?</text>
+  <text x="76" y="252" class="b c">LOD 100</text><text x="76" y="270" class="s c">Concepto</text>
+
+  <!-- 200: genérico -->
+  <rect x="198" y="84" width="60" height="140" fill="#E4E7EC" stroke="#98A2B3" stroke-width="1.2"/>
+  <text x="228" y="252" class="b c">LOD 200</text><text x="228" y="270" class="s c">Genérico</text>
+
+  <!-- 300: exacto -->
+  <g>
+    <rect x="335" y="202" width="90" height="22" class="hor"/>
+    <rect x="360" y="98" width="40" height="104" class="hor"/>
+    <rect x="340" y="76" width="80" height="22" class="hor"/>
+    <path d="M436,76 V224 M431,76 H441 M431,224 H441" stroke="#104F9E" stroke-width="1.2" fill="none"/>
+    <path d="M360,64 H400 M360,59 V69 M400,59 V69" stroke="#104F9E" stroke-width="1.2" fill="none"/>
+  </g>
+  <text x="380" y="252" class="b c">LOD 300</text><text x="380" y="270" class="s c">Exacto</text>
+
+  <!-- 400: con armadura -->
+  <g>
+    <rect x="487" y="202" width="90" height="22" class="hor"/>
+    <rect x="512" y="98" width="40" height="104" class="hor"/>
+    <rect x="492" y="76" width="80" height="22" class="hor"/>
+    <path class="bar" d="M520,80 V216 M532,80 V216 M544,80 V216 M496,81 H568 M496,93 H568 M491,217 H573"/>
+    <path class="est" d="M516,112 H548 M516,126 H548 M516,140 H548 M516,154 H548 M516,168 H548 M516,182 H548"/>
+  </g>
+  <text x="532" y="252" class="b c">LOD 400</text><text x="532" y="270" class="s c">Para fabricar</text>
+
+  <!-- 500: verificado -->
+  <g>
+    <rect x="639" y="202" width="90" height="22" class="hor"/>
+    <rect x="664" y="98" width="40" height="104" class="hor"/>
+    <rect x="644" y="76" width="80" height="22" class="hor"/>
+    <path class="bar" d="M672,80 V216 M684,80 V216 M696,80 V216 M648,81 H720 M648,93 H720 M643,217 H725"/>
+    <path class="est" d="M668,112 H700 M668,126 H700 M668,140 H700 M668,154 H700 M668,168 H700 M668,182 H700"/>
+    <circle cx="726" cy="66" r="13" fill="#248447"/>
+    <path d="M720,66 l4,4 l8,-9" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="684" y="252" class="b c">LOD 500</text><text x="684" y="270" class="s c">Verificado en obra</text>
+</svg>

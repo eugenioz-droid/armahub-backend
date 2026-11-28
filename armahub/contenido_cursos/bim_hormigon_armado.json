@@ -1,0 +1,1518 @@
+{
+  "id": "bim-hormigon-armado",
+  "orden": 1,
+  "titulo": "Fundamentos de BIM para hormigón armado",
+  "area": "BIM",
+  "resumen": "Conceptos, documentos, plataformas y formatos de un proyecto BIM, aplicados al modelado de hormigón y armaduras para fabricación.",
+  "objetivo": "Comprender y emplear con precisión la terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar las barras directamente desde el modelo.",
+  "dirigido": "Equipo comercial, jefes de proyecto, cubicadores y detalladores que participan en reuniones de proyectos BIM con clientes.",
+  "version": "2026-11-28",
+  "minutos": 60,
+  "bibliografia": [
+    "ISO 19650-1:2018. Organización y digitalización de la información en obras de edificación e ingeniería civil que utilizan BIM. Parte 1: Conceptos y principios.",
+    "ISO 19650-2:2018. Parte 2: Fase de desarrollo de los activos.",
+    "Planbim, Corfo. Estándar BIM para Proyectos Públicos. Santiago, 2019.",
+    "ISO 16739-1:2024. Industry Foundation Classes (IFC 4.3) para el intercambio de datos en construcción y gestión de instalaciones.",
+    "BIMForum. Level of Development (LOD) Specification. Edición vigente.",
+    "buildingSMART International. Documentación de IFC, BCF e IDS. technical.buildingsmart.org.",
+    "BVBS. Directriz para el intercambio de datos de armaduras (Richtlinie für den Datenaustausch von Bewehrungsdaten)."
+  ],
+  "materias": [
+    {
+      "id": "m1",
+      "titulo": "Qué es BIM",
+      "resumen": "La metodología, sus usos y el marco normativo que la ordena.",
+      "objetivos": [
+        "Definir BIM como una metodología de gestión de la información.",
+        "Distinguir los usos que puede tener un modelo.",
+        "Identificar el marco normativo internacional y chileno."
+      ],
+      "laminas": [
+        {
+          "id": "m1-l1",
+          "titulo": "Del plano al modelo",
+          "texto": [
+            "En el trabajo tradicional en CAD, cada documento es un dibujo independiente: la planta, el corte y la planilla de barras se dibujan por separado, y un cambio obliga a corregir cada uno a mano.",
+            "BIM (Building Information Modeling, modelado de información de la construcción) invierte esa lógica. Se construye un modelo digital formado por objetos con geometría e información, y los planos, las cubicaciones y las planillas se obtienen de él. Si el modelo cambia, los documentos que dependen de él se actualizan."
+          ],
+          "figura": {
+            "archivo": "cad-bim.svg",
+            "pie": "En CAD cada documento se dibuja por separado; en BIM los documentos se obtienen de un único modelo."
+          },
+          "items": [
+            [
+              "Modelo BIM",
+              "Representación digital de la obra formada por objetos con geometría e información (material, diámetro, marca, etapa)."
+            ],
+            [
+              "Objeto paramétrico",
+              "Elemento del modelo definido por parámetros: al cambiar un parámetro, el objeto se ajusta."
+            ],
+            [
+              "Documento derivado",
+              "Plano, tabla o planilla que se obtiene del modelo en lugar de dibujarse."
+            ],
+            [
+              "Fuente única de información",
+              "Principio según el cual cada dato se mantiene en un solo lugar y los demás documentos dependen de él."
+            ]
+          ],
+          "clave": "BIM no es un programa: es una metodología de trabajo basada en un modelo con información."
+        },
+        {
+          "id": "m1-l2",
+          "titulo": "Usos del modelo",
+          "texto": [
+            "Un mismo modelo puede servir a distintos fines, llamados usos BIM. Cada proyecto declara al inicio qué usos persigue, porque de ellos depende qué se modela y con cuánta información."
+          ],
+          "items": [
+            [
+              "Uso BIM",
+              "Finalidad declarada del modelo: coordinación, cubicación, documentación, fabricación, planificación o registro de lo construido."
+            ],
+            [
+              "Coordinación",
+              "Revisión conjunta de los modelos de cada especialidad para detectar conflictos antes de construir."
+            ],
+            [
+              "Fabricación digital",
+              "Uso en que el modelo entrega directamente la información para fabricar; en armaduras, la lista de barras con su forma y medidas."
+            ],
+            [
+              "4D",
+              "Modelo vinculado al programa de obra: muestra la secuencia constructiva en el tiempo."
+            ],
+            [
+              "5D",
+              "Modelo vinculado a cantidades y costos."
+            ],
+            [
+              "As-built",
+              "Modelo actualizado con lo efectivamente construido."
+            ]
+          ],
+          "ejemplo": "En un proyecto de armaduras, los usos habituales son la documentación (planos de armadura), la cubicación (kilos por elemento y diámetro) y la fabricación digital (planilla de doblado obtenida del modelo).",
+          "clave": "Los usos BIM se acuerdan al inicio: definen qué se modela y con qué nivel de información."
+        },
+        {
+          "id": "m1-l3",
+          "titulo": "Marco normativo",
+          "texto": [
+            "La gestión de la información en proyectos BIM está normada internacionalmente por la serie ISO 19650. En Chile, el Comité Planbim de Corfo publicó el Estándar BIM para Proyectos Públicos, que adapta esos principios a los proyectos del Estado y fija la terminología local."
+          ],
+          "tabla": {
+            "columnas": [
+              "Referencia",
+              "Qué establece"
+            ],
+            "filas": [
+              [
+                "ISO 19650-1",
+                "Conceptos y principios de la gestión de la información con BIM."
+              ],
+              [
+                "ISO 19650-2",
+                "Gestión de la información durante el diseño y la construcción de una obra."
+              ],
+              [
+                "Estándar BIM para Proyectos Públicos",
+                "Documentos, roles y entregables BIM para proyectos públicos chilenos (Planbim)."
+              ],
+              [
+                "ISO 16739-1",
+                "IFC, el formato abierto de intercambio de modelos (buildingSMART)."
+              ],
+              [
+                "Especificación LOD",
+                "Escala del nivel de desarrollo de los elementos del modelo (BIMForum)."
+              ]
+            ]
+          },
+          "clave": "Un proyecto privado no está obligado a seguir estas normas, pero tomarlas como referencia da un lenguaje común con el cliente."
+        }
+      ]
+    },
+    {
+      "id": "m2",
+      "titulo": "Requisitos y plan de ejecución",
+      "resumen": "Los documentos que definen qué información se pide, cómo se va a producir y quién la entrega.",
+      "objetivos": [
+        "Distinguir los requisitos de información del cliente del plan de ejecución BIM.",
+        "Reconocer el contenido mínimo de un plan de ejecución BIM.",
+        "Identificar qué conviene definir cuando el cliente no entrega requisitos."
+      ],
+      "laminas": [
+        {
+          "id": "m2-l1",
+          "titulo": "Los requisitos de información",
+          "texto": [
+            "Según ISO 19650, quien encarga el trabajo expresa lo que necesita mediante requisitos de información. Van de lo general, lo que necesita la organización, a lo particular, lo que debe contener cada entrega. El equipo responde con su plan de ejecución y su plan de entregas."
+          ],
+          "figura": {
+            "archivo": "documentos.svg",
+            "pie": "La cadena de documentos: el cliente define los requisitos y el equipo responde con el plan de ejecución y el plan de entregas."
+          },
+          "items": [
+            [
+              "OIR",
+              "Requisitos de información de la organización: lo que el cliente necesita para su negocio."
+            ],
+            [
+              "AIR",
+              "Requisitos de información del activo: lo que necesita para operar y mantener la obra."
+            ],
+            [
+              "PIR",
+              "Requisitos de información del proyecto: lo que necesita para decidir durante el proyecto."
+            ],
+            [
+              "EIR",
+              "Requisitos de intercambio de información: qué debe entregar el equipo, con qué detalle, en qué formato y en qué plazo."
+            ],
+            [
+              "SDI",
+              "Solicitud de Información: el documento equivalente al EIR en el estándar chileno de Planbim."
+            ]
+          ],
+          "clave": "En la reunión, el documento decisivo es el EIR: dice qué se espera recibir."
+        },
+        {
+          "id": "m2-l2",
+          "titulo": "El plan de ejecución BIM",
+          "texto": [
+            "El plan de ejecución BIM (BEP, BIM Execution Plan; PEB en el estándar chileno) es la respuesta del equipo al EIR: describe cómo se producirá la información pedida. Se presenta una versión preliminar antes de adjudicar el trabajo y una versión detallada al iniciarlo. Su contenido mínimo es el siguiente:"
+          ],
+          "puntos": [
+            "Usos BIM y alcance: qué estructuras, elementos y especialidades se modelan.",
+            "Roles y responsables de cada parte del modelo.",
+            "Software, versiones y formatos de entrega.",
+            "Nivel de desarrollo (LOD) por elemento.",
+            "Sistema de coordenadas y punto de referencia.",
+            "Nomenclatura de archivos, elementos y planos.",
+            "Plataforma de trabajo (CDE) y flujo de revisión y aprobación.",
+            "Calendario de entregas y procedimiento de coordinación."
+          ],
+          "clave": "Si el cliente no entrega un EIR, el BEP que propone el equipo pasa a ser el documento que fija las reglas del proyecto."
+        },
+        {
+          "id": "m2-l3",
+          "titulo": "Responsabilidades y plan de entregas",
+          "texto": [
+            "El BEP se complementa con documentos que asignan cada parte de la información a un responsable y la ubican en el calendario del proyecto."
+          ],
+          "items": [
+            [
+              "Matriz de responsabilidades",
+              "Tabla que asigna a cada elemento o paquete de información su autor, su nivel de desarrollo y su fecha."
+            ],
+            [
+              "MIDP",
+              "Plan maestro de entrega de información: el calendario de todas las entregas del proyecto."
+            ],
+            [
+              "TIDP",
+              "Plan de entrega de cada equipo: qué entregará y cuándo."
+            ],
+            [
+              "Hito de entrega",
+              "Fecha acordada en que la información se entrega para revisión o aprobación."
+            ],
+            [
+              "Modelo de especialidad",
+              "Modelo de una sola disciplina (estructura, armaduras, topografía) con un único autor responsable."
+            ]
+          ],
+          "ejemplo": "En un puente, el modelado de armaduras puede organizarse por elementos: fundaciones, cepas, estribos y tablero, cada uno con su hito de entrega.",
+          "clave": "Cada elemento del modelo tiene un único autor responsable."
+        },
+        {
+          "id": "m2-l4",
+          "titulo": "Cuando el cliente no define requisitos",
+          "texto": [
+            "Es frecuente que un cliente encargue un modelo BIM sin entregar EIR ni BEP. En ese caso, el equipo debe proponer las reglas por escrito antes de modelar, para que el alcance, los formatos y la forma de aprobación queden acordados. Las preguntas que hay que resolver son:"
+          ],
+          "puntos": [
+            "¿Para qué usará el cliente el modelo: coordinación, cubicación, fabricación o revisión visual?",
+            "¿Qué formato espera recibir: archivo nativo, IFC, planos en PDF o planillas?",
+            "¿Qué plataforma de trabajo usará el proyecto y quién la administra?",
+            "¿Existen modelos de otras especialidades (estructura metálica, topografía) con los que haya que coordinar?",
+            "¿Qué sistema de coordenadas y qué punto de referencia se usarán?",
+            "¿Con qué frecuencia se informará el avance y quién aprueba cada entrega?",
+            "¿Cómo se incorporarán los cambios de planos durante el modelado?"
+          ],
+          "clave": "Lo que el cliente no define lo propone el equipo, y queda por escrito en el BEP."
+        }
+      ]
+    },
+    {
+      "id": "m3",
+      "titulo": "Nivel de desarrollo",
+      "resumen": "Cuánta geometría e información tiene cada elemento del modelo, y qué nivel se compromete.",
+      "objetivos": [
+        "Interpretar la escala LOD de 100 a 500.",
+        "Distinguir geometría de información y el enfoque del nivel de información necesario.",
+        "Justificar el nivel necesario para fabricar armaduras desde el modelo."
+      ],
+      "laminas": [
+        {
+          "id": "m3-l1",
+          "titulo": "La escala LOD",
+          "texto": [
+            "LOD (Level of Development, nivel de desarrollo) indica cuánto se puede confiar en la geometría y la información de un elemento del modelo. No se asigna al modelo completo sino a cada elemento: en un mismo modelo, el hormigón puede estar en LOD 300 y las armaduras en LOD 400."
+          ],
+          "figura": {
+            "archivo": "lod.svg",
+            "pie": "Un mismo elemento, la columna de una cepa, en niveles de desarrollo crecientes."
+          },
+          "tabla": {
+            "columnas": [
+              "LOD",
+              "Qué representa el elemento"
+            ],
+            "filas": [
+              [
+                "100",
+                "Un símbolo o un volumen aproximado: indica que el elemento existe."
+              ],
+              [
+                "200",
+                "Un elemento genérico, con tamaño y posición aproximados."
+              ],
+              [
+                "300",
+                "Geometría, dimensiones y posición exactas; permite cubicar el hormigón."
+              ],
+              [
+                "350",
+                "LOD 300 más sus conexiones con los elementos vecinos: insertos, anclajes y pasadas."
+              ],
+              [
+                "400",
+                "Información suficiente para fabricar y montar; en armaduras, cada barra con su marca, forma y medidas."
+              ],
+              [
+                "500",
+                "Elemento verificado en terreno (as-built)."
+              ]
+            ]
+          },
+          "clave": "LOD significa nivel de desarrollo, no nivel de detalle: mide cuánto se puede confiar en el elemento."
+        },
+        {
+          "id": "m3-l2",
+          "titulo": "Geometría, información y LOIN",
+          "texto": [
+            "Un elemento puede tener una geometría precisa y poca información, o al revés. Por eso se distinguen ambos aspectos. El enfoque más reciente, el nivel de información necesario (LOIN), propone definir para cada uso solo la información que hace falta, ni más ni menos."
+          ],
+          "items": [
+            [
+              "LOG",
+              "Nivel de geometría: cuán exacta es la forma del elemento."
+            ],
+            [
+              "LOI",
+              "Nivel de información: qué datos no gráficos lleva (material, grado del hormigón, diámetro, marca)."
+            ],
+            [
+              "LOIN",
+              "Nivel de información necesario (EN 17412-1, adoptada como ISO 7817-1): lo justo para cada uso y cada entrega."
+            ],
+            [
+              "Parámetro",
+              "Dato asociado a un elemento del modelo, como el diámetro o la marca de una barra."
+            ]
+          ],
+          "ejemplo": "Para fabricar una barra no basta con que se vea bien en el modelo: debe tener diámetro, calidad del acero, forma, medida de cada tramo, marca y cantidad.",
+          "clave": "Hormigón en LOD 300 y armaduras en LOD 400 es el compromiso habitual cuando las barras se fabrican desde el modelo."
+        }
+      ]
+    },
+    {
+      "id": "m4",
+      "titulo": "El entorno común de datos",
+      "resumen": "La plataforma donde se comparte, revisa y aprueba la información, y cómo se informa el avance.",
+      "objetivos": [
+        "Explicar qué es un entorno común de datos y cuáles son sus estados.",
+        "Reconocer las plataformas de uso frecuente en Chile.",
+        "Describir cómo se entrega y se informa el avance de un modelo."
+      ],
+      "laminas": [
+        {
+          "id": "m4-l1",
+          "titulo": "El CDE y sus estados",
+          "texto": [
+            "El entorno común de datos (CDE, Common Data Environment) es la plataforma única donde vive la información del proyecto. No es solo una carpeta compartida: registra quién sube cada archivo, en qué estado está, cuál es la revisión vigente y quién la aprobó."
+          ],
+          "figura": {
+            "archivo": "cde.svg",
+            "pie": "Los cuatro estados de la información según ISO 19650, con la revisión y la aprobación entre ellos."
+          },
+          "items": [
+            [
+              "En curso (WIP)",
+              "Información en desarrollo, visible solo para el equipo que la produce."
+            ],
+            [
+              "Compartido",
+              "Información liberada para que otros equipos la revisen o coordinen con ella."
+            ],
+            [
+              "Publicado",
+              "Información aprobada para su uso, por ejemplo para construir o fabricar."
+            ],
+            [
+              "Archivado",
+              "Registro de las versiones anteriores, que se conserva."
+            ],
+            [
+              "Revisión",
+              "Versión numerada de un archivo; el CDE indica cuál está vigente."
+            ]
+          ],
+          "clave": "Solo la información publicada se usa para construir o fabricar."
+        },
+        {
+          "id": "m4-l2",
+          "titulo": "Plataformas de uso frecuente en Chile",
+          "texto": [
+            "Cada proyecto usa la plataforma que define el cliente o la constructora. Las siguientes son de uso frecuente en Chile; conviene saber qué ofrece cada una, aunque no se domine su manejo."
+          ],
+          "tabla": {
+            "columnas": [
+              "Plataforma",
+              "Qué ofrece"
+            ],
+            "filas": [
+              [
+                "Autodesk Construction Cloud (ACC)",
+                "CDE de Autodesk, sucesor de BIM 360: documentos, revisiones y aprobaciones, coordinación de modelos e incidencias. Natural en proyectos modelados en Revit."
+              ],
+              [
+                "Trimble Connect",
+                "CDE y visor de Trimble, habitual en proyectos con Tekla; tareas y observaciones sobre el modelo."
+              ],
+              [
+                "Dalux",
+                "Documentos y visor de modelos orientado a terreno: inspecciones, observaciones y control de calidad."
+              ],
+              [
+                "Oracle Aconex",
+                "Gestión documental y correspondencia formal en proyectos grandes, como minería e infraestructura."
+              ],
+              [
+                "Bentley ProjectWise",
+                "Gestión de documentos de ingeniería, frecuente en consultoras de infraestructura."
+              ],
+              [
+                "BIMcollab / Revizto",
+                "Gestión de incidencias de coordinación entre programas distintos, mediante BCF."
+              ]
+            ]
+          },
+          "clave": "Una carpeta compartida (Drive, SharePoint) almacena archivos, pero no gestiona por sí sola estados, revisiones ni aprobaciones."
+        },
+        {
+          "id": "m4-l3",
+          "titulo": "Cómo se entrega y se informa el avance",
+          "texto": [
+            "El avance de un modelo se informa con entregas parciales, no con un archivo final único. Cada entrega se sube al CDE con un nombre normalizado y una revisión, y se acompaña de un registro de lo enviado."
+          ],
+          "figura": {
+            "archivo": "nomenclatura.svg",
+            "pie": "Un nombre de archivo normalizado: cada campo responde una pregunta. Los campos y sus códigos se fijan en el BEP."
+          },
+          "items": [
+            [
+              "Nomenclatura",
+              "Regla para nombrar archivos: proyecto, autor, zona, nivel, tipo de documento, especialidad y número."
+            ],
+            [
+              "Entrega parcial",
+              "Envío de una parte terminada del modelo (por ejemplo, las cepas) para revisión."
+            ],
+            [
+              "Transmittal",
+              "Registro formal de qué archivos se enviaron, en qué revisión, a quién y cuándo."
+            ],
+            [
+              "Informe de avance",
+              "Resumen de lo modelado por elemento, lo pendiente y las consultas abiertas."
+            ],
+            [
+              "Vista compartida",
+              "Enlace a una vista del modelo en el visor de la plataforma, para revisarlo sin el programa de origen."
+            ]
+          ],
+          "ejemplo": "Un informe de avance de armaduras se expresa por elemento: fundaciones 100 %, cepas 60 %, estribos 0 %, junto con las consultas pendientes que impiden avanzar.",
+          "clave": "El avance se mide por elementos entregados y aprobados, no por horas de modelado."
+        }
+      ]
+    },
+    {
+      "id": "m5",
+      "titulo": "IFC y formatos de intercambio",
+      "resumen": "Cómo viaja un modelo entre programas distintos y qué información lleva.",
+      "objetivos": [
+        "Distinguir los formatos nativos de los formatos abiertos.",
+        "Elegir la versión de IFC adecuada para un puente.",
+        "Reconocer las partes de un archivo IFC."
+      ],
+      "laminas": [
+        {
+          "id": "m5-l1",
+          "titulo": "Formatos nativos y abiertos",
+          "texto": [
+            "Cada programa guarda el modelo en su formato nativo, que solo él lee por completo. Para intercambiar información con otros programas se usan formatos abiertos, definidos por organismos independientes. Trabajar con ellos se denomina openBIM."
+          ],
+          "tabla": {
+            "columnas": [
+              "Formato",
+              "Para qué se usa"
+            ],
+            "filas": [
+              [
+                "RVT",
+                "Formato nativo de Revit: el modelo completo y editable."
+              ],
+              [
+                "IFC",
+                "Formato abierto para intercambiar el modelo entre programas (buildingSMART)."
+              ],
+              [
+                "BCF",
+                "Formato abierto para intercambiar observaciones sobre el modelo: vista, comentario y responsable."
+              ],
+              [
+                "DWG",
+                "Formato de dibujo CAD, para planos y referencias en dos dimensiones."
+              ],
+              [
+                "PDF",
+                "Planos y documentos para revisión y firma; no contiene el modelo."
+              ],
+              [
+                "BVBS",
+                "Formato de intercambio de datos de armaduras que leen las máquinas y los programas de fabricación."
+              ]
+            ]
+          },
+          "clave": "El IFC permite que el cliente revise el modelo sin tener el programa con que se modeló."
+        },
+        {
+          "id": "m5-l2",
+          "titulo": "Versiones de IFC",
+          "texto": [
+            "IFC ha evolucionado en versiones. Las primeras se pensaron para edificios; la versión 4.3, normalizada como ISO 16739-1:2024, incorpora la infraestructura: puentes, caminos, ferrocarriles y alineamientos."
+          ],
+          "tabla": {
+            "columnas": [
+              "Versión",
+              "Alcance"
+            ],
+            "filas": [
+              [
+                "IFC2x3",
+                "La más difundida y todavía muy usada; orientada a edificios."
+              ],
+              [
+                "IFC4",
+                "Mejor geometría y propiedades; también orientada a edificios."
+              ],
+              [
+                "IFC4.3",
+                "Agrega clases de infraestructura, como IfcBridge (puente), IfcAlignment (alineamiento) e IfcBearing (apoyo)."
+              ]
+            ]
+          },
+          "ejemplo": "En IFC2x3 un puente debe describirse con clases de edificio; en IFC4.3 se declara como puente, con sus partes.",
+          "clave": "Para puentes conviene IFC4.3, siempre que el programa de origen lo exporte y el visor del cliente lo lea; si no, IFC4."
+        },
+        {
+          "id": "m5-l3",
+          "titulo": "Dentro de un archivo IFC",
+          "texto": [
+            "Un archivo IFC organiza los elementos en una estructura jerárquica y asigna a cada uno una clase, un identificador único y sus propiedades. Si un elemento no queda en la clase correcta, el modelo se ve bien, pero pierde significado para quien lo recibe."
+          ],
+          "figura": {
+            "archivo": "ifc.svg",
+            "pie": "Estructura de un puente en IFC4.3, desde el proyecto hasta la barra."
+          },
+          "items": [
+            [
+              "Clase IFC",
+              "Tipo de cada objeto: IfcPile, IfcFooting, IfcColumn, IfcBeam, IfcSlab."
+            ],
+            [
+              "IfcReinforcingBar",
+              "Clase de la barra de armadura: lleva su diámetro y su largo, y su tipo puede llevar el código de forma de doblado."
+            ],
+            [
+              "IfcBuildingElementProxy",
+              "Objeto genérico sin clase; indica que un elemento no se exportó correctamente."
+            ],
+            [
+              "GUID (GlobalId)",
+              "Identificador único de cada elemento; permite seguirlo entre versiones del modelo."
+            ],
+            [
+              "Pset",
+              "Conjunto de propiedades de un elemento, como el grado del hormigón. Los estándar comienzan con «Pset_»."
+            ],
+            [
+              "Georreferenciación",
+              "Datos que ubican el modelo en las coordenadas reales del proyecto."
+            ]
+          ],
+          "clave": "Antes de entregar un IFC se revisa que cada elemento tenga su clase y que no aparezcan objetos genéricos."
+        }
+      ]
+    },
+    {
+      "id": "m6",
+      "titulo": "Del modelo a la fabricación",
+      "resumen": "Cómo se modelan las armaduras, qué condiciones permiten fabricarlas desde el modelo y cómo se coordinan con las demás especialidades.",
+      "objetivos": [
+        "Describir el recorrido de la información desde el modelo hasta la planta.",
+        "Reconocer las herramientas de Revit para armaduras.",
+        "Identificar las condiciones para fabricar desde el modelo y el ciclo de coordinación."
+      ],
+      "laminas": [
+        {
+          "id": "m6-l1",
+          "titulo": "Del modelo a la planta",
+          "texto": [
+            "Fabricar directamente desde el modelo significa que la lista de barras se obtiene del modelo, sin volver a cubicar a mano. El modelo genera la planilla de doblado o un archivo de intercambio, y ese archivo se carga en el software de la planta, que programa el corte y el doblado."
+          ],
+          "figura": {
+            "archivo": "fabricacion.svg",
+            "pie": "La información de una barra recorre un solo camino: del modelo aprobado a la planilla, de la planilla a la planta y de la planta a la obra."
+          },
+          "items": [
+            [
+              "Planilla de doblado",
+              "Lista de fabricación: marca, diámetro, cantidad, forma y medidas de cada barra."
+            ],
+            [
+              "Marca",
+              "Identificador de un grupo de barras idénticas; une el plano, la planilla, el paquete y la obra."
+            ],
+            [
+              "Código de forma",
+              "Número que identifica la forma de una barra según un catálogo acordado con la planta."
+            ],
+            [
+              "Paquete",
+              "Conjunto de barras que se fabrica y despacha junto, rotulado con su marca y su elemento."
+            ]
+          ],
+          "clave": "Si la planilla sale del modelo, un cambio en el modelo cambia la planilla: por eso solo se fabrica desde lo aprobado."
+        },
+        {
+          "id": "m6-l2",
+          "titulo": "Armaduras en Revit",
+          "texto": [
+            "Revit es el programa más usado para modelar hormigón y armaduras, y tiene herramientas propias para las barras. Conocer sus nombres permite explicar al cliente cómo se trabajará."
+          ],
+          "items": [
+            [
+              "Anfitrión (host)",
+              "Elemento de hormigón que contiene la armadura; si cambia, la armadura puede ajustarse con él."
+            ],
+            [
+              "Forma de armadura (rebar shape)",
+              "Geometría tipo de una barra, con su código y sus parámetros de medida."
+            ],
+            [
+              "Conjunto de armaduras (rebar set)",
+              "Grupo de barras iguales distribuidas por cantidad, por separación o por ambas."
+            ],
+            [
+              "Partición y numeración",
+              "Agrupación de las barras por elemento o etapa, y numeración automática de sus marcas."
+            ],
+            [
+              "Tabla de planificación (schedule)",
+              "Listado automático desde el modelo: barras, pesos y volúmenes."
+            ],
+            [
+              "Vínculo (link)",
+              "Otro modelo cargado como referencia, por ejemplo la estructura metálica, sin mezclarlo con el propio."
+            ]
+          ],
+          "clave": "La planilla de doblado que entrega Revit es una tabla de planificación: refleja el modelo en todo momento."
+        },
+        {
+          "id": "m6-l3",
+          "titulo": "Condiciones para fabricar desde el modelo",
+          "texto": [
+            "Un modelo de armaduras puede verse completo y, aun así, no servir para fabricar. Para que la planilla que se obtiene se cargue en la planta sin rehacerla, el modelo debe cumplir condiciones que conviene acordar con el cliente:"
+          ],
+          "puntos": [
+            "Cada barra modelada individualmente, con diámetro, calidad del acero, forma y medidas (LOD 400).",
+            "Formas de barra que coinciden con el catálogo de formas de la planta.",
+            "Largos y medidas redondeados según la regla de fabricación acordada.",
+            "Marcas únicas y estables: una marca no cambia de significado entre revisiones.",
+            "Barras agrupadas por elemento y etapa de hormigonado, que es como se despachan.",
+            "Interferencias resueltas y modelo aprobado (publicado) antes de enviar a fabricar."
+          ],
+          "ejemplo": "Si llega una nueva revisión del plano de una cepa ya aprobada, la entrega afectada se actualiza, se vuelve a aprobar y solo entonces se emite la nueva planilla.",
+          "clave": "La aprobación del modelo es la condición para fabricar: lo que no está publicado no va a la planta."
+        },
+        {
+          "id": "m6-l4",
+          "titulo": "Coordinación e interferencias",
+          "texto": [
+            "Coordinar es revisar en conjunto los modelos de cada especialidad para encontrar conflictos antes de construir. Los modelos se reúnen en un modelo federado y se someten a una detección automática de interferencias."
+          ],
+          "figura": {
+            "archivo": "interferencias.svg",
+            "pie": "Interferencia dura: dos elementos ocupan el mismo espacio. Interferencia blanda: no chocan, pero no respetan la distancia mínima."
+          },
+          "items": [
+            [
+              "Modelo federado",
+              "Unión de los modelos de cada especialidad, solo para revisar y coordinar."
+            ],
+            [
+              "Interferencia dura",
+              "Dos elementos ocupan el mismo espacio, como una barra que atraviesa un perno de anclaje."
+            ],
+            [
+              "Interferencia blanda",
+              "No hay choque, pero falta el espacio mínimo, por ejemplo para vibrar el hormigón."
+            ],
+            [
+              "Tolerancia",
+              "Superposición mínima que se considera interferencia; evita reportar choques irrelevantes."
+            ],
+            [
+              "Matriz de interferencias",
+              "Define qué especialidades se revisan contra cuáles y con qué tolerancia."
+            ]
+          ],
+          "ejemplo": "En un puente, las interferencias habituales de la armadura son con los pernos de anclaje de los apoyos, las vainas de postensado, los drenes y los conectores de las vigas metálicas.",
+          "clave": "Las interferencias se detectan en el modelo federado, pero se resuelven en el modelo de cada especialidad."
+        },
+        {
+          "id": "m6-l5",
+          "titulo": "Gestión de incidencias",
+          "texto": [
+            "Cada conflicto encontrado se registra como una incidencia, con su responsable y su plazo, y se sigue hasta cerrarlo. La coordinación es un ciclo que se repite en cada entrega."
+          ],
+          "figura": {
+            "archivo": "incidencias.svg",
+            "pie": "El ciclo de coordinación se repite en cada entrega, hasta que no quedan incidencias abiertas."
+          },
+          "items": [
+            [
+              "Incidencia (issue)",
+              "Problema registrado con una vista del modelo, su descripción, responsable, estado y fecha."
+            ],
+            [
+              "Estados de una incidencia",
+              "Abierta → en curso → resuelta → cerrada, una vez verificada la solución."
+            ],
+            [
+              "BCF",
+              "Formato abierto para intercambiar incidencias entre programas distintos."
+            ],
+            [
+              "Reunión de coordinación",
+              "Revisión periódica de las incidencias abiertas con todas las especialidades."
+            ],
+            [
+              "RFI (consulta)",
+              "Pregunta formal al proyectista cuando la información es insuficiente o contradictoria; se numera y se responde por escrito."
+            ]
+          ],
+          "clave": "Lo que no se puede resolver en el modelo se convierte en una consulta escrita: no se supone."
+        }
+      ]
+    },
+    {
+      "id": "m7",
+      "titulo": "La reunión de inicio",
+      "resumen": "Cómo se ordena la primera reunión de un proyecto BIM y qué debe quedar acordado.",
+      "objetivos": [
+        "Preparar la agenda de una reunión de inicio BIM.",
+        "Responder con precisión las preguntas frecuentes del cliente.",
+        "Identificar los acuerdos que deben quedar por escrito."
+      ],
+      "laminas": [
+        {
+          "id": "m7-l1",
+          "titulo": "La agenda de la reunión de inicio",
+          "texto": [
+            "La reunión de inicio (kick-off) fija las reglas antes de modelar. Una agenda ordenada evita que temas como el formato de entrega o la aprobación queden implícitos. Los puntos que debe cubrir son:"
+          ],
+          "puntos": [
+            "Alcance: qué estructuras, elementos y especialidades se modelan.",
+            "Usos del modelo y nivel de desarrollo por elemento.",
+            "Información de entrada: planos vigentes, modelos existentes y coordenadas.",
+            "Plataforma de trabajo, permisos y nomenclatura.",
+            "Calendario de entregas parciales e informes de avance.",
+            "Revisión y aprobación: quién revisa, en qué plazo y con qué criterio.",
+            "Canal de consultas (RFI) y gestión de cambios."
+          ],
+          "clave": "Cada punto de la agenda termina en un acuerdo, un responsable o una consulta pendiente."
+        },
+        {
+          "id": "m7-l2",
+          "titulo": "Preguntas frecuentes del cliente",
+          "texto": [
+            "Las siguientes preguntas son habituales en una reunión de inicio. Una respuesta precisa usa el término correcto y señala el paso siguiente."
+          ],
+          "tabla": {
+            "columnas": [
+              "Pregunta",
+              "Respuesta recomendada"
+            ],
+            "filas": [
+              [
+                "¿Con qué nivel de desarrollo trabajarán?",
+                "LOD 300 para el hormigón y LOD 400 para las armaduras, que es lo necesario para fabricar desde el modelo."
+              ],
+              [
+                "¿Entregan IFC?",
+                "Sí. Para puentes, IFC4.3 si su visor lo admite; si no, IFC4. Antes de entregar se revisan las clases y la georreferenciación."
+              ],
+              [
+                "¿Tienen un plan de ejecución BIM?",
+                "Se propone uno a partir de sus requisitos; si no los hay, el BEP fija usos, formatos, LOD, plataforma y calendario."
+              ],
+              [
+                "¿Qué plataforma usarán?",
+                "La que defina el proyecto. Si no hay una, se propone y se acuerdan permisos y nomenclatura."
+              ],
+              [
+                "¿Cómo verán el avance?",
+                "Con entregas parciales por elemento en la plataforma y un informe de avance periódico."
+              ],
+              [
+                "¿Qué pasa si cambian los planos?",
+                "Cada revisión se registra, se actualiza el modelo y se vuelve a aprobar antes de fabricar."
+              ]
+            ]
+          },
+          "clave": "Una respuesta precisa nombra el término correcto e indica el paso siguiente."
+        },
+        {
+          "id": "m7-l3",
+          "titulo": "Acuerdos que deben quedar por escrito",
+          "texto": [
+            "Lo conversado en la reunión de inicio debe quedar registrado en el BEP o en un acta. Los puntos siguientes son los que más conflictos generan cuando quedan solo de palabra:"
+          ],
+          "puntos": [
+            "El alcance del modelado y lo que no incluye (por ejemplo, la estructura metálica o el postensado, si los modela otro).",
+            "El nivel de desarrollo comprometido por elemento.",
+            "Los formatos y la frecuencia de las entregas.",
+            "Quién aprueba el modelo y en qué plazo, como condición para fabricar.",
+            "Cómo se valoran y programan los cambios posteriores a la aprobación.",
+            "Qué información de entrada falta y quién la entrega."
+          ],
+          "clave": "Lo que no se sabe en la reunión se registra como consulta: no se comprometen cifras ni plazos sin respaldo."
+        }
+      ]
+    }
+  ],
+  "evaluaciones": [
+    {
+      "id": "e1",
+      "titulo": "Qué es BIM",
+      "preguntas": [
+        {
+          "id": "e1-p1",
+          "texto": "¿Qué distingue a BIM del dibujo tradicional en CAD?",
+          "opciones": [
+            "Los documentos se obtienen de un modelo con información",
+            "Los planos se dibujan en tres dimensiones y no en dos",
+            "Los planos se comparten en una plataforma en la nube",
+            "El cliente revisa el modelo antes de imprimir los planos"
+          ],
+          "correcta": 0,
+          "explicacion": "En BIM los planos, las cubicaciones y las planillas se obtienen de un modelo formado por objetos con información.",
+          "lamina": "m1-l1"
+        },
+        {
+          "id": "e1-p2",
+          "texto": "Si cambia la altura de una cepa en un modelo BIM, ¿qué ocurre con la tabla de barras que se obtiene de él?",
+          "opciones": [
+            "Debe corregirse a mano, igual que en CAD",
+            "Queda igual hasta la siguiente revisión",
+            "Se actualiza, porque depende del modelo",
+            "Se elimina y debe generarse otra vez"
+          ],
+          "correcta": 2,
+          "explicacion": "Los documentos derivados dependen del modelo: al cambiar el modelo, se actualizan.",
+          "lamina": "m1-l1"
+        },
+        {
+          "id": "e1-p3",
+          "texto": "¿Qué es un uso BIM?",
+          "opciones": [
+            "Un programa autorizado para modelar",
+            "Una finalidad declarada del modelo",
+            "Un nivel de detalle de los elementos",
+            "Un permiso de acceso a la plataforma"
+          ],
+          "correcta": 1,
+          "explicacion": "Un uso BIM es la finalidad del modelo (coordinación, cubicación, fabricación…); se declara al inicio del proyecto.",
+          "lamina": "m1-l2"
+        },
+        {
+          "id": "e1-p4",
+          "texto": "Un modelo que entrega directamente la lista de barras para la planta cumple el uso de…",
+          "opciones": [
+            "Coordinación",
+            "Planificación 4D",
+            "Registro as-built",
+            "Fabricación digital"
+          ],
+          "correcta": 3,
+          "explicacion": "La fabricación digital es el uso en que el modelo entrega la información para fabricar.",
+          "lamina": "m1-l2"
+        },
+        {
+          "id": "e1-p5",
+          "texto": "¿Qué serie de normas internacionales regula la gestión de la información en proyectos BIM?",
+          "opciones": [
+            "ISO 16739",
+            "ISO 9001",
+            "ISO 14001",
+            "ISO 19650"
+          ],
+          "correcta": 3,
+          "explicacion": "La serie ISO 19650 regula la gestión de la información; ISO 16739 corresponde al formato IFC.",
+          "lamina": "m1-l3"
+        },
+        {
+          "id": "e1-p6",
+          "texto": "¿Quién publicó en Chile el Estándar BIM para Proyectos Públicos?",
+          "opciones": [
+            "El Instituto Nacional de Normalización",
+            "La Cámara Chilena de la Construcción",
+            "El Comité Planbim de Corfo",
+            "La Dirección de Vialidad del MOP"
+          ],
+          "correcta": 2,
+          "explicacion": "El estándar lo publicó Planbim, comité de Corfo, para los proyectos del Estado.",
+          "lamina": "m1-l3"
+        }
+      ],
+      "materia": "m1"
+    },
+    {
+      "id": "e2",
+      "titulo": "Requisitos y plan de ejecución",
+      "preguntas": [
+        {
+          "id": "e2-p1",
+          "texto": "¿Qué documento indica qué información debe entregar el equipo, con qué detalle, en qué formato y en qué plazo?",
+          "opciones": [
+            "El BEP",
+            "El MIDP",
+            "El BCF",
+            "El EIR"
+          ],
+          "correcta": 3,
+          "explicacion": "El EIR expresa lo que el cliente espera recibir; el BEP es la respuesta del equipo.",
+          "lamina": "m2-l1"
+        },
+        {
+          "id": "e2-p2",
+          "texto": "¿Qué es el BEP?",
+          "opciones": [
+            "La lista de requisitos de información del cliente",
+            "El plan del equipo para producir la información pedida",
+            "El calendario con las entregas de cada equipo del proyecto",
+            "El formato abierto para registrar observaciones"
+          ],
+          "correcta": 1,
+          "explicacion": "El plan de ejecución BIM describe cómo el equipo producirá la información que pide el EIR.",
+          "lamina": "m2-l2"
+        },
+        {
+          "id": "e2-p3",
+          "texto": "El cliente no entregó requisitos BIM. ¿Qué conviene hacer?",
+          "opciones": [
+            "Proponer por escrito las reglas en un BEP antes de modelar",
+            "Modelar con el criterio propio y mostrar el resultado al final",
+            "Esperar a que el cliente envíe sus requisitos",
+            "Usar los requisitos del último proyecto similar"
+          ],
+          "correcta": 0,
+          "explicacion": "Cuando el cliente no define requisitos, el equipo los propone en el BEP y los deja acordados antes de modelar.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "e2-p4",
+          "texto": "¿Qué documento asigna a cada elemento del modelo su autor, su nivel de desarrollo y su fecha?",
+          "opciones": [
+            "El transmittal",
+            "La matriz de interferencias",
+            "La matriz de responsabilidades",
+            "El libro de obras"
+          ],
+          "correcta": 2,
+          "explicacion": "La matriz de responsabilidades asigna cada elemento a un autor, con su nivel y su fecha.",
+          "lamina": "m2-l3"
+        },
+        {
+          "id": "e2-p5",
+          "texto": "¿Cuál de estos contenidos NO corresponde a un BEP?",
+          "opciones": [
+            "El nivel de desarrollo por elemento",
+            "La plataforma de trabajo y el flujo de aprobación",
+            "La nomenclatura de archivos",
+            "El precio unitario de cada partida"
+          ],
+          "correcta": 3,
+          "explicacion": "El BEP define cómo se produce la información; los precios pertenecen al contrato.",
+          "lamina": "m2-l2"
+        },
+        {
+          "id": "e2-p6",
+          "texto": "En el estándar chileno de Planbim, ¿cómo se llama el documento equivalente al EIR?",
+          "opciones": [
+            "PEB",
+            "SDI",
+            "MIDP",
+            "AIR"
+          ],
+          "correcta": 1,
+          "explicacion": "La Solicitud de Información (SDI) equivale al EIR; el PEB equivale al BEP.",
+          "lamina": "m2-l1"
+        }
+      ],
+      "materia": "m2"
+    },
+    {
+      "id": "e3",
+      "titulo": "Nivel de desarrollo",
+      "preguntas": [
+        {
+          "id": "e3-p1",
+          "texto": "¿Qué significa LOD?",
+          "opciones": [
+            "Nivel de detalle del dibujo",
+            "Lista de objetos del diseño",
+            "Nivel de desarrollo del elemento",
+            "Nivel de documentación del proyecto"
+          ],
+          "correcta": 2,
+          "explicacion": "LOD es Level of Development: cuánto se puede confiar en un elemento, no cuánto detalle tiene el dibujo.",
+          "lamina": "m3-l1"
+        },
+        {
+          "id": "e3-p2",
+          "texto": "¿Qué LOD corresponde a armaduras con cada barra modelada y lista para fabricar?",
+          "opciones": [
+            "LOD 200",
+            "LOD 300",
+            "LOD 500",
+            "LOD 400"
+          ],
+          "correcta": 3,
+          "explicacion": "LOD 400 tiene la información suficiente para fabricar: cada barra con su marca, forma y medidas.",
+          "lamina": "m3-l1"
+        },
+        {
+          "id": "e3-p3",
+          "texto": "¿A qué se asigna el LOD?",
+          "opciones": [
+            "A cada elemento del modelo",
+            "Al modelo completo",
+            "A cada plano del proyecto",
+            "A cada especialidad"
+          ],
+          "correcta": 0,
+          "explicacion": "El LOD se asigna por elemento: en un mismo modelo conviven distintos niveles.",
+          "lamina": "m3-l1"
+        },
+        {
+          "id": "e3-p4",
+          "texto": "Una barra se ve correcta en el modelo, pero no tiene diámetro ni marca. ¿Qué le falta?",
+          "opciones": [
+            "Nivel de geometría (LOG)",
+            "Nivel de información (LOI)",
+            "Georreferenciación",
+            "Un vínculo al modelo de hormigón"
+          ],
+          "correcta": 1,
+          "explicacion": "La geometría está, pero faltan los datos no gráficos: es un problema de nivel de información.",
+          "lamina": "m3-l2"
+        },
+        {
+          "id": "e3-p5",
+          "texto": "¿Qué propone el enfoque LOIN?",
+          "opciones": [
+            "Modelar todos los elementos con el máximo detalle",
+            "Reemplazar la escala LOD por el formato IFC",
+            "Definir para cada uso solo la información necesaria",
+            "Entregar el modelo sin la información no gráfica asociada"
+          ],
+          "correcta": 2,
+          "explicacion": "LOIN, el nivel de información necesario, pide lo justo para cada uso y cada entrega.",
+          "lamina": "m3-l2"
+        },
+        {
+          "id": "e3-p6",
+          "texto": "¿Qué LOD representa un elemento verificado en terreno?",
+          "opciones": [
+            "LOD 400",
+            "LOD 350",
+            "LOD 300",
+            "LOD 500"
+          ],
+          "correcta": 3,
+          "explicacion": "LOD 500 corresponde al elemento verificado en terreno (as-built).",
+          "lamina": "m3-l1"
+        }
+      ],
+      "materia": "m3"
+    },
+    {
+      "id": "e4",
+      "titulo": "El entorno común de datos",
+      "preguntas": [
+        {
+          "id": "e4-p1",
+          "texto": "¿Qué diferencia a un CDE de una carpeta compartida?",
+          "opciones": [
+            "Gestiona estados, revisiones y aprobaciones",
+            "Permite guardar archivos de mayor tamaño en la nube",
+            "Solo puede usarse con modelos de Revit",
+            "No requiere conexión a internet"
+          ],
+          "correcta": 0,
+          "explicacion": "Un CDE controla el estado, la revisión vigente y la aprobación de cada archivo; una carpeta solo los almacena.",
+          "lamina": "m4-l1"
+        },
+        {
+          "id": "e4-p2",
+          "texto": "¿Cuál es el orden de los estados de la información en un CDE, según ISO 19650?",
+          "opciones": [
+            "Compartido → en curso → archivado → publicado",
+            "En curso → publicado → compartido → archivado",
+            "En curso → compartido → publicado → archivado",
+            "Publicado → compartido → en curso → archivado"
+          ],
+          "correcta": 2,
+          "explicacion": "La información nace en curso, se comparte para revisión, se publica al aprobarse y luego se archiva.",
+          "lamina": "m4-l1"
+        },
+        {
+          "id": "e4-p3",
+          "texto": "¿Qué información puede usarse para fabricar?",
+          "opciones": [
+            "La que está en curso",
+            "La publicada",
+            "La compartida para coordinación",
+            "La archivada"
+          ],
+          "correcta": 1,
+          "explicacion": "Solo la información publicada, es decir aprobada, se usa para construir o fabricar.",
+          "lamina": "m4-l1"
+        },
+        {
+          "id": "e4-p4",
+          "texto": "¿Qué plataforma es el CDE de Autodesk, sucesor de BIM 360?",
+          "opciones": [
+            "Trimble Connect",
+            "Bentley ProjectWise",
+            "Oracle Aconex",
+            "Autodesk Construction Cloud"
+          ],
+          "correcta": 3,
+          "explicacion": "Autodesk Construction Cloud (ACC) reemplaza a BIM 360 como CDE de Autodesk.",
+          "lamina": "m4-l2"
+        },
+        {
+          "id": "e4-p5",
+          "texto": "¿Qué es un transmittal?",
+          "opciones": [
+            "Una consulta formal al proyectista",
+            "Un informe de interferencias",
+            "El calendario con las entregas parciales del proyecto",
+            "El registro de qué se envió, a quién y cuándo"
+          ],
+          "correcta": 3,
+          "explicacion": "El transmittal registra formalmente cada envío: archivos, revisión, destinatario y fecha.",
+          "lamina": "m4-l3"
+        },
+        {
+          "id": "e4-p6",
+          "texto": "¿Cómo conviene medir el avance de un modelo?",
+          "opciones": [
+            "Por las horas de modelado registradas",
+            "Por elementos entregados y aprobados",
+            "Por el tamaño del archivo del modelo",
+            "Por la cantidad de vistas creadas"
+          ],
+          "correcta": 1,
+          "explicacion": "El avance se expresa por elementos entregados y aprobados, que es lo que el cliente puede verificar.",
+          "lamina": "m4-l3"
+        }
+      ],
+      "materia": "m4"
+    },
+    {
+      "id": "e5",
+      "titulo": "IFC y formatos de intercambio",
+      "preguntas": [
+        {
+          "id": "e5-p1",
+          "texto": "¿Qué es openBIM?",
+          "opciones": [
+            "Trabajar con formatos abiertos entre programas distintos",
+            "Publicar el modelo en internet para que cualquiera lo vea",
+            "Usar solo programas gratuitos",
+            "Compartir el archivo nativo con el cliente"
+          ],
+          "correcta": 0,
+          "explicacion": "openBIM es el intercambio mediante formatos abiertos como IFC y BCF.",
+          "lamina": "m5-l1"
+        },
+        {
+          "id": "e5-p2",
+          "texto": "¿Para qué sirve el formato BCF?",
+          "opciones": [
+            "Para enviar los datos de las barras a las máquinas",
+            "Para exportar los planos a PDF",
+            "Para intercambiar observaciones sobre el modelo",
+            "Para georreferenciar el modelo"
+          ],
+          "correcta": 2,
+          "explicacion": "BCF transporta observaciones (vista, comentario y responsable); los datos de barras viajan en BVBS.",
+          "lamina": "m5-l1"
+        },
+        {
+          "id": "e5-p3",
+          "texto": "¿Qué versión de IFC incorpora clases propias de puentes, como IfcBridge?",
+          "opciones": [
+            "IFC2x3",
+            "IFC4.3",
+            "IFC4",
+            "Todas las versiones"
+          ],
+          "correcta": 1,
+          "explicacion": "IFC4.3 (ISO 16739-1:2024) incorpora la infraestructura: puentes, caminos, ferrocarriles y alineamientos.",
+          "lamina": "m5-l2"
+        },
+        {
+          "id": "e5-p4",
+          "texto": "Un elemento aparece en el IFC como IfcBuildingElementProxy. ¿Qué indica?",
+          "opciones": [
+            "Que es un elemento de armadura",
+            "Que está georreferenciado",
+            "Que pertenece a otro modelo vinculado",
+            "Que no quedó asignado a su clase correcta"
+          ],
+          "correcta": 3,
+          "explicacion": "El proxy es un objeto genérico: indica que el elemento no se exportó con su clase.",
+          "lamina": "m5-l3"
+        },
+        {
+          "id": "e5-p5",
+          "texto": "¿Para qué sirve el GUID de un elemento IFC?",
+          "opciones": [
+            "Para ubicarlo en las coordenadas reales del proyecto",
+            "Para calcular su volumen y su peso",
+            "Para seguirlo entre versiones del modelo",
+            "Para asignarle un responsable"
+          ],
+          "correcta": 2,
+          "explicacion": "El GUID es el identificador único y permanente de cada elemento.",
+          "lamina": "m5-l3"
+        },
+        {
+          "id": "e5-p6",
+          "texto": "¿Qué formato leen habitualmente las máquinas y los programas de fabricación de armaduras?",
+          "opciones": [
+            "BCF",
+            "IFC",
+            "DWG",
+            "BVBS"
+          ],
+          "correcta": 3,
+          "explicacion": "BVBS es el formato de intercambio de datos de armaduras para fabricación.",
+          "lamina": "m5-l1"
+        }
+      ],
+      "materia": "m5"
+    },
+    {
+      "id": "e6",
+      "titulo": "Del modelo a la fabricación",
+      "preguntas": [
+        {
+          "id": "e6-p1",
+          "texto": "¿Qué significa fabricar directamente desde el modelo?",
+          "opciones": [
+            "Que la planta abre el archivo nativo de Revit en sus máquinas",
+            "Que el modelo se imprime en planos para que la planta cubique",
+            "Que la lista de barras se obtiene del modelo sin recubicar",
+            "Que las barras se doblan en la obra"
+          ],
+          "correcta": 2,
+          "explicacion": "La planilla o el archivo de intercambio se obtiene del modelo y se carga en el software de la planta.",
+          "lamina": "m6-l1"
+        },
+        {
+          "id": "e6-p2",
+          "texto": "¿Qué une el plano, la planilla, el paquete y la obra?",
+          "opciones": [
+            "La marca",
+            "El código de forma",
+            "El GUID",
+            "El número de revisión"
+          ],
+          "correcta": 0,
+          "explicacion": "La marca identifica cada grupo de barras idénticas a lo largo de todo el recorrido.",
+          "lamina": "m6-l1"
+        },
+        {
+          "id": "e6-p3",
+          "texto": "En Revit, ¿qué es el anfitrión de una armadura?",
+          "opciones": [
+            "El usuario que la modeló y la mantiene",
+            "El elemento de hormigón que la contiene",
+            "La familia de la forma de barra",
+            "El modelo vinculado de la estructura metálica"
+          ],
+          "correcta": 1,
+          "explicacion": "El anfitrión (host) es el elemento de hormigón que contiene la armadura.",
+          "lamina": "m6-l2"
+        },
+        {
+          "id": "e6-p4",
+          "texto": "¿Cuál de estas condiciones es necesaria para fabricar desde el modelo?",
+          "opciones": [
+            "Que el modelo se entregue en IFC2x3",
+            "Que cada plano tenga su versión PDF firmada por el cliente",
+            "Que el modelo esté vinculado al programa de obra",
+            "Que las formas coincidan con el catálogo de la planta"
+          ],
+          "correcta": 3,
+          "explicacion": "Si las formas del modelo no coinciden con las de la planta, la planilla no se puede cargar sin rehacerla.",
+          "lamina": "m6-l3"
+        },
+        {
+          "id": "e6-p5",
+          "texto": "Una barra no choca con un perno, pero no deja espacio para vibrar el hormigón. Es una…",
+          "opciones": [
+            "Interferencia dura",
+            "Interferencia de flujo",
+            "Interferencia blanda",
+            "Tolerancia"
+          ],
+          "correcta": 2,
+          "explicacion": "La interferencia blanda no es un choque, sino la falta de una distancia mínima.",
+          "lamina": "m6-l4"
+        },
+        {
+          "id": "e6-p6",
+          "texto": "¿Dónde se resuelve una interferencia detectada en el modelo federado?",
+          "opciones": [
+            "En el modelo de la especialidad responsable",
+            "En el propio modelo federado",
+            "En el informe de avance",
+            "En la planilla de doblado enviada a la planta"
+          ],
+          "correcta": 0,
+          "explicacion": "El modelo federado sirve para detectar; la corrección se hace en el modelo de quien es responsable.",
+          "lamina": "m6-l4"
+        },
+        {
+          "id": "e6-p7",
+          "texto": "La información de un plano es contradictoria y no se puede resolver en el modelo. ¿Qué corresponde?",
+          "opciones": [
+            "Modelar la opción más probable sin informar",
+            "Emitir una consulta escrita (RFI)",
+            "Esperar la siguiente revisión del plano",
+            "Dejar el elemento fuera de la entrega"
+          ],
+          "correcta": 1,
+          "explicacion": "Lo que no se puede resolver en el modelo se convierte en una consulta escrita al proyectista.",
+          "lamina": "m6-l5"
+        }
+      ],
+      "materia": "m6"
+    },
+    {
+      "id": "e7",
+      "titulo": "La reunión de inicio",
+      "preguntas": [
+        {
+          "id": "e7-p1",
+          "texto": "¿Cuál es el propósito de la reunión de inicio?",
+          "opciones": [
+            "Presentar el modelo terminado",
+            "Fijar las reglas antes de modelar",
+            "Revisar las interferencias",
+            "Aprobar la planilla de doblado"
+          ],
+          "correcta": 1,
+          "explicacion": "La reunión de inicio acuerda alcance, formatos, plataforma, calendario y aprobación antes de modelar.",
+          "lamina": "m7-l1"
+        },
+        {
+          "id": "e7-p2",
+          "texto": "El cliente pregunta con qué nivel de desarrollo se trabajará. ¿Qué respuesta es precisa?",
+          "opciones": [
+            "LOD 500 en todos los elementos",
+            "El nivel que el plazo del proyecto permita alcanzar",
+            "LOD 300 en hormigón y LOD 400 en armaduras",
+            "LOD 200, para avanzar más rápido"
+          ],
+          "correcta": 2,
+          "explicacion": "Es el compromiso habitual cuando las barras se fabrican desde el modelo.",
+          "lamina": "m7-l2"
+        },
+        {
+          "id": "e7-p3",
+          "texto": "¿Qué acuerdo es condición para enviar barras a fabricar?",
+          "opciones": [
+            "La exportación del modelo a IFC",
+            "La firma del acta de la reunión",
+            "El pago del primer estado de avance del contrato",
+            "La aprobación del modelo por el cliente"
+          ],
+          "correcta": 3,
+          "explicacion": "Solo se fabrica desde el modelo aprobado (publicado).",
+          "lamina": "m7-l3"
+        },
+        {
+          "id": "e7-p4",
+          "texto": "¿Qué debe ocurrir con lo que no se sabe responder en la reunión?",
+          "opciones": [
+            "Registrarlo como consulta pendiente",
+            "Responder con una estimación razonable",
+            "Dejarlo fuera del acta para no comprometerse",
+            "Resolverlo después por teléfono"
+          ],
+          "correcta": 0,
+          "explicacion": "No se comprometen cifras ni plazos sin respaldo: se registra como consulta y se responde por escrito.",
+          "lamina": "m7-l3"
+        },
+        {
+          "id": "e7-p5",
+          "texto": "¿Por qué conviene dejar por escrito lo que no incluye el modelado?",
+          "opciones": [
+            "Para cobrar más por el proyecto",
+            "Porque lo exige la norma de intercambio ISO 16739",
+            "Para evitar conflictos de alcance posteriores",
+            "Para reducir el tamaño del archivo"
+          ],
+          "correcta": 2,
+          "explicacion": "El alcance no escrito es la fuente más común de conflictos durante el proyecto.",
+          "lamina": "m7-l3"
+        }
+      ],
+      "materia": "m7"
+    },
+    {
+      "id": "caso",
+      "titulo": "Caso aplicado: un proyecto sin requisitos BIM",
+      "preguntas": [
+        {
+          "id": "caso-p1",
+          "texto": "Una constructora encarga el modelado de hormigón y armaduras de dos puentes, sin entregar requisitos BIM. ¿Qué documento conviene proponer primero?",
+          "opciones": [
+            "Un informe de interferencias",
+            "Un modelo federado",
+            "Una planilla de doblado preliminar",
+            "Un plan de ejecución BIM (BEP)"
+          ],
+          "correcta": 3,
+          "explicacion": "Sin EIR, el BEP propuesto por el equipo fija usos, formatos, LOD, plataforma y calendario.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "caso-p2",
+          "texto": "En un encargo cuyo objetivo es fabricar las barras desde el modelo, ¿qué nivel de desarrollo deben tener las armaduras?",
+          "opciones": [
+            "LOD 400",
+            "LOD 200",
+            "LOD 300",
+            "LOD 350"
+          ],
+          "correcta": 0,
+          "explicacion": "Para fabricar, cada barra debe estar modelada con su marca, forma y medidas: LOD 400.",
+          "lamina": "m3-l1"
+        },
+        {
+          "id": "caso-p3",
+          "texto": "La constructora no indicó qué plataforma de trabajo usar. ¿Qué corresponde?",
+          "opciones": [
+            "Enviar los archivos por correo a medida que estén",
+            "Esperar a que la constructora contrate una",
+            "Proponer una plataforma y acordar permisos y nomenclatura",
+            "Usar una carpeta compartida, sin control de estados ni revisiones"
+          ],
+          "correcta": 2,
+          "explicacion": "Lo que el cliente no define lo propone el equipo, y queda acordado en el BEP.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "caso-p4",
+          "texto": "La constructora quiere revisar el modelo, pero no usa Revit. ¿Qué se le entrega?",
+          "opciones": [
+            "El archivo nativo RVT",
+            "Un IFC y un enlace al visor de la plataforma",
+            "Los planos en PDF, sin el modelo, para que los revise",
+            "Un archivo BVBS"
+          ],
+          "correcta": 1,
+          "explicacion": "El IFC y el visor de la plataforma permiten revisar el modelo sin el programa de origen.",
+          "lamina": "m5-l1"
+        },
+        {
+          "id": "caso-p5",
+          "texto": "Llega una nueva revisión de los planos de una cepa cuyo modelo ya estaba aprobado. ¿Qué se hace antes de fabricar?",
+          "opciones": [
+            "Fabricar con la versión aprobada y ajustar en obra",
+            "Corregir a mano la planilla sin tocar el modelo",
+            "Esperar a que termine el proyecto para incorporar todos los cambios",
+            "Actualizar el modelo, volver a aprobarlo y emitir la nueva planilla"
+          ],
+          "correcta": 3,
+          "explicacion": "La planilla sale del modelo: el cambio se incorpora en el modelo y se vuelve a aprobar.",
+          "lamina": "m6-l3"
+        },
+        {
+          "id": "caso-p6",
+          "texto": "¿Cómo conviene informar el avance a la constructora?",
+          "opciones": [
+            "Con entregas parciales por elemento y un informe periódico",
+            "Con una sola entrega del modelo completo al terminar ambos puentes",
+            "Con un correo semanal con las horas trabajadas",
+            "Con capturas de pantalla del modelo en curso"
+          ],
+          "correcta": 0,
+          "explicacion": "El avance se informa por elementos entregados y aprobados en la plataforma.",
+          "lamina": "m4-l3"
+        },
+        {
+          "id": "caso-p7",
+          "texto": "La estructura metálica de las vigas la modela otra empresa. ¿Qué debe quedar por escrito?",
+          "opciones": [
+            "Nada, porque no forma parte del encargo de modelado",
+            "Que está fuera del alcance y se coordina como vínculo",
+            "Que se modelará igualmente junto a las armaduras",
+            "Que se fabricará en la planta junto con las barras"
+          ],
+          "correcta": 1,
+          "explicacion": "Lo que no incluye el modelado se declara por escrito, y el modelo ajeno se usa como vínculo para coordinar.",
+          "lamina": "m7-l3"
+        }
+      ],
+      "intro": "Una constructora encarga el modelado BIM del hormigón y las armaduras de dos puentes, con el objetivo de fabricar las barras directamente desde el modelo. No entrega requisitos de información, plan de ejecución ni indicaciones de plataforma o formato."
+    },
+    {
+      "id": "final",
+      "titulo": "Repaso del curso",
+      "mezcla": 15
+    }
+  ]
+}

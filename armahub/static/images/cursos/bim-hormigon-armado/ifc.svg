@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 350" role="img" aria-label="Estructura de un puente en IFC 4.3">
+  <style>
+    text { font-family: Arial, 'Segoe UI', sans-serif; fill: #292D32; }
+    .k { font-family: Consolas, 'Courier New', monospace; font-size: 13.5px; font-weight: 700; text-anchor: middle; }
+    .s { font-size: 11.5px; fill: #667085; text-anchor: middle; }
+    .esp { fill: #E8EFF8; stroke: #104F9E; stroke-width: 1.4; }
+    .ele { fill: #EEF0F3; stroke: #98A2B3; stroke-width: 1.4; }
+    .arm { fill: #EEF6E2; stroke: #7EBA27; stroke-width: 1.4; }
+    .ln { stroke: #98A2B3; stroke-width: 1.4; fill: none; }
+  </style>
+  <rect width="760" height="350" fill="#FFFFFF"/>
+
+  <rect x="604" y="14" width="12" height="12" rx="2" class="esp"/><text x="624" y="25" style="font-size:11.5px">Espacial</text>
+  <rect x="604" y="32" width="12" height="12" rx="2" class="ele"/><text x="624" y="43" style="font-size:11.5px">Elemento</text>
+  <rect x="604" y="50" width="12" height="12" rx="2" class="arm"/><text x="624" y="61" style="font-size:11.5px">Armadura</text>
+
+  <rect x="290" y="14" width="180" height="38" rx="6" class="esp"/>
+  <text x="380" y="31" class="k">IfcProject</text><text x="380" y="46" class="s">proyecto</text>
+  <path class="ln" d="M380,52 V64"/>
+  <rect x="290" y="64" width="180" height="38" rx="6" class="esp"/>
+  <text x="380" y="81" class="k">IfcSite</text><text x="380" y="96" class="s">sitio</text>
+  <path class="ln" d="M380,102 V114"/>
+  <rect x="290" y="114" width="180" height="38" rx="6" class="esp"/>
+  <text x="380" y="131" class="k">IfcBridge</text><text x="380" y="146" class="s">puente</text>
+
+  <path class="ln" d="M380,152 V164 H140 V176 M380,164 V176 M380,164 H620 V176"/>
+  <rect x="50" y="176" width="180" height="40" rx="6" class="esp"/>
+  <text x="140" y="193" class="k">IfcBridgePart</text><text x="140" y="209" class="s">FOUNDATION · fundación</text>
+  <rect x="290" y="176" width="180" height="40" rx="6" class="esp"/>
+  <text x="380" y="193" class="k">IfcBridgePart</text><text x="380" y="209" class="s">PIER · cepa</text>
+  <rect x="530" y="176" width="180" height="40" rx="6" class="esp"/>
+  <text x="620" y="193" class="k">IfcBridgePart</text><text x="620" y="209" class="s">DECK · tablero</text>
+
+  <path class="ln" d="M140,216 V244"/>
+  <path class="ln" d="M380,216 V230 H320 V244 M380,230 H440 V244"/>
+  <path class="ln" d="M620,216 V230 H565 V244 M620,230 H675 V244"/>
+  <rect x="90" y="244" width="100" height="36" rx="6" class="ele"/>
+  <text x="140" y="260" class="k">IfcPile</text><text x="140" y="274" class="s">pilote</text>
+  <rect x="270" y="244" width="100" height="36" rx="6" class="ele"/>
+  <text x="320" y="260" class="k">IfcFooting</text><text x="320" y="274" class="s">zapata</text>
+  <rect x="390" y="244" width="100" height="36" rx="6" class="ele"/>
+  <text x="440" y="260" class="k">IfcColumn</text><text x="440" y="274" class="s">columna</text>
+  <rect x="520" y="244" width="90" height="36" rx="6" class="ele"/>
+  <text x="565" y="260" class="k">IfcBeam</text><text x="565" y="274" class="s">viga</text>
+  <rect x="630" y="244" width="90" height="36" rx="6" class="ele"/>
+  <text x="675" y="260" class="k">IfcSlab</text><text x="675" y="274" class="s">losa</text>
+
+  <path d="M440,280 V302" stroke="#7EBA27" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+  <rect x="355" y="302" width="170" height="36" rx="6" class="arm"/>
+  <text x="440" y="318" class="k">IfcReinforcingBar</text><text x="440" y="332" class="s">barra de la columna</text>
+</svg>

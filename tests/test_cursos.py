@@ -2,17 +2,22 @@
 """CURSOS (28-nov, SPECS §17) — el contenido y la lógica.
 
 Lo que se congela:
-  · TODO curso de armahub/contenido_cursos está bien armado: ids únicos, materias con láminas,
-    preguntas con su respuesta dentro de las alternativas, láminas cortas (una idea: a lo más 8
-    términos) y la respuesta correcta repartida entre las posiciones (que no se adivine);
+  · TODO curso de armahub/contenido_cursos está bien armado: ids únicos, unidades con láminas,
+    preguntas con su respuesta dentro de las alternativas y la lámina que conviene repasar, y
+    cada esquema existe;
+  · TODO curso es un curso y no un glosario (usuario 28-nov tarde): objetivo, bibliografía,
+    unidades con objetivos, y cada lámina explica (texto breve) antes de listar términos;
+    láminas cortas (una idea: a lo más 8 términos); la correcta repartida entre las posiciones
+    y que no sea casi siempre la alternativa más larga (que no se adivine);
   · lo que va a la pantalla no trae las respuestas;
   · la corrección: todas las preguntas respondidas; el repaso acepta tantas preguntas del curso
-    como pide, y nada de fuera;
+    como pide, y nada de fuera; cada respuesta dice qué lámina repasar;
   · el avance de una persona.
 
 Correr con: python tests/test_cursos.py
 """
 import collections
+import copy
 import os
 import sys
 
@@ -32,22 +37,38 @@ def check(nombre, cond):
 
 from armahub import cursos as C  # noqa: E402
 
+
+def laminas_de_todo(c):
+    return [l for m in c["materias"] for l in m["laminas"]]
+
+
+def la_mas_larga(p):
+    largos = [len(o) for o in p["opciones"]]
+    return largos.count(max(largos)) == 1 and largos[p["correcta"]] == max(largos)
+
+
 print("El contenido de todos los cursos")
 archivos = [f for f in os.listdir(C.CARPETA) if f.endswith(".json")]
 todos = C.cargar()
 check("todos los archivos de cursos se cargan (ninguno queda fuera por mal armado)", len(todos) == len(archivos) > 0)
 for c in todos:
     preguntas = C.todas_las_preguntas(c)
-    check("%s: sin problemas de armado" % c["id"], C.problemas(c) == [])
+    laminas = laminas_de_todo(c)
+    check("%s: sin problemas de armado (ids, respuestas, láminas y esquemas)" % c["id"], C.problemas(c) == [])
+    check("%s: tiene objetivo, a quién va dirigido y bibliografía" % c["id"],
+          bool(c.get("objetivo") and c.get("dirigido") and c.get("bibliografia")))
+    check("%s: cada unidad tiene sus objetivos" % c["id"], all(m.get("objetivos") for m in c["materias"]))
+    check("%s: cada lámina explica (texto de 1 a 3 párrafos breves)" % c["id"],
+          all(1 <= len(l.get("texto") or []) <= 3 and all(len(p) <= 450 for p in l["texto"]) for l in laminas))
     check("%s: una idea por lámina (a lo más 8 términos o 12 filas de tabla)" % c["id"],
-          all(len(l.get("items", [])) <= 8 and len((l.get("tabla") or {}).get("filas", [])) <= 12
-              for m in c["materias"] for l in m["laminas"]))
-    check("%s: cada lámina dice algo (términos, tabla o puntos)" % c["id"],
-          all(l.get("items") or l.get("tabla") or l.get("puntos") for m in c["materias"] for l in m["laminas"]))
+          all(len(l.get("items", [])) <= 8 and len((l.get("tabla") or {}).get("filas", [])) <= 12 for l in laminas))
     pos = collections.Counter(p["correcta"] for p in preguntas.values())
-    check("%s: la correcta repartida entre las alternativas (ninguna posición con más de la mitad)" % c["id"],
-          not preguntas or max(pos.values()) <= len(preguntas) / 2)
-    check("%s: cada pregunta con su explicación" % c["id"], all(p.get("explicacion") for p in preguntas.values()))
+    check("%s: la correcta repartida entre las alternativas (ninguna posición con más de un tercio)" % c["id"],
+          not preguntas or max(pos.values()) <= len(preguntas) / 3)
+    check("%s: la correcta no es casi siempre la más larga (a lo más un tercio)" % c["id"],
+          sum(1 for p in preguntas.values() if la_mas_larga(p)) <= len(preguntas) / 3)
+    check("%s: cada pregunta con su explicación y la lámina que conviene repasar" % c["id"],
+          all(p.get("explicacion") and p.get("lamina") for p in preguntas.values()))
     check("%s: el repaso no pide más preguntas de las que hay" % c["id"],
           all(e.get("mezcla", 0) <= len(preguntas) for e in c.get("evaluaciones", [])))
 
@@ -59,8 +80,14 @@ pr = C.problemas(malo)
 check("materia sin láminas, materia inexistente, alternativas y respuesta fuera de rango, id repetido",
       any("no tiene láminas" in x for x in pr) and any("m9" in x for x in pr) and any("menos de dos" in x for x in pr)
       and any("correcta no es" in x for x in pr) and any("repetido: e1" in x for x in pr))
+curso = next(c for c in todos if c["id"] == "bim-hormigon-armado")
+roto = copy.deepcopy(curso)
+roto["materias"][0]["laminas"][0]["figura"]["archivo"] = "no-existe.svg"
+roto["evaluaciones"][0]["preguntas"][0]["lamina"] = "m9-l9"
+pr = C.problemas(roto)
+check("un esquema que no existe y una pregunta que apunta a una lámina inexistente",
+      any("falta la figura no-existe.svg" in x for x in pr) and any("m9-l9" in x for x in pr))
 
-curso = next(c for c in todos if c["id"] == "puentes-bim")
 print("Lo que va a la pantalla")
 s = C.sin_respuestas(curso)
 check("sin la respuesta ni la explicación", all("correcta" not in p and "explicacion" not in p
@@ -75,8 +102,9 @@ check("todo bien: 100 %", (r["correctas"], r["total"], r["pct"]) == (len(bien), 
 una_mal = dict(bien, **{e1["preguntas"][0]["id"]: (e1["preguntas"][0]["correcta"] + 1) % 4})
 r = C.corregir(curso, "e1", una_mal)
 d0 = next(d for d in r["detalle"] if d["id"] == e1["preguntas"][0]["id"])
-check("una mal: la marca, con la correcta y la explicación", r["correctas"] == len(bien) - 1 and not d0["ok"]
-      and d0["correcta"] == e1["preguntas"][0]["correcta"] and d0["explicacion"])
+check("una mal: la marca, con la correcta, la explicación y la lámina que conviene repasar",
+      r["correctas"] == len(bien) - 1 and not d0["ok"] and d0["correcta"] == e1["preguntas"][0]["correcta"]
+      and d0["explicacion"] and d0["lamina"] == e1["preguntas"][0]["lamina"])
 for nombre, resp in (("sin responder todas", dict(list(bien.items())[:2])), ("una pregunta de otra evaluación", dict(bien, **{"e2-p1": 0}))):
     try:
         C.corregir(curso, "e1", resp)
@@ -111,10 +139,10 @@ class Cursor:
 
 
 cur = Cursor()
-C.marcar_vista(cur, "Ana@Armacero.cl", "puentes-bim", ls[0])
-check("marcar una lámina vista: con el correo en minúsculas", cur.params == ("ana@armacero.cl", "puentes-bim", ls[0]))
+C.marcar_vista(cur, "Ana@Armacero.cl", "bim-hormigon-armado", ls[0])
+check("marcar una lámina vista: con el correo en minúsculas", cur.params == ("ana@armacero.cl", "bim-hormigon-armado", ls[0]))
 try:
-    C.marcar_vista(Cursor(), "a@b", "puentes-bim", "inventada")
+    C.marcar_vista(Cursor(), "a@b", "bim-hormigon-armado", "inventada")
     check("una lámina que no es del curso: no", False)
 except C.ErrorCurso:
     check("una lámina que no es del curso: no", True)

@@ -1,6 +1,6 @@
 <!-- CURSOS (28-nov, SPECS §17) — capacitación técnica. Catálogo de cursos en su orden; cada curso
-     con su contenido por materias y láminas, y sus evaluaciones de práctica (las veces que se
-     quiera: es para estudiar). Sistema de Diseño Armacero (.arm-ds).
+     con su programa, su contenido por unidades y láminas, sus evaluaciones de práctica (las
+     veces que se quiera: es para estudiar) y su glosario. Sistema de Diseño Armacero (.arm-ds).
      Lógica: features/cursos/index.js; servidor: cursos.py y cursos_api.py; contenido:
      armahub/contenido_cursos/*.json. -->
 <style>
@@ -62,7 +62,47 @@
   .cur .cur-clave { margin-top: 18px; border-left: 4px solid var(--arm-green); background: var(--arm-green-tint); padding: 10px 14px;
                     border-radius: 0 6px 6px 0; font-size: 14px; color: var(--arm-text); }
   .cur .cur-clave b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #3F6B12; margin-bottom: 2px; }
+  .cur .cur-texto { max-width: 76ch; margin-top: 8px; }
+  .cur .cur-texto p { margin: 8px 0 0; font-size: 14.5px; line-height: 1.6; color: #344054; }
+  .cur .cur-fig { margin: 18px 0 0; max-width: 760px; }
+  .cur .cur-fig img { display: block; width: 100%; height: auto; border: 1px solid #F0F1F3; border-radius: 8px; }
+  .cur .cur-fig figcaption { margin-top: 6px; font-size: 12.5px; color: var(--arm-text-muted); }
+  .cur .cur-ejemplo { margin-top: 18px; border-left: 4px solid #1769C2; background: #EEF4FB; padding: 10px 14px;
+                      border-radius: 0 6px 6px 0; font-size: 14px; color: var(--arm-text); max-width: 76ch; }
+  .cur .cur-ejemplo b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #104F9E; margin-bottom: 2px; }
+  .cur .cur-link { display: inline-block; margin-left: 8px; border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px;
+                   color: #104F9E; text-decoration: underline; cursor: pointer; }
   .cur .cur-nav { margin-top: auto; padding-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  /* Programa */
+  .cur .cur-programa { padding: 24px 28px; }
+  .cur .cur-prog { max-width: 900px; }
+  .cur .cur-prog h4 { margin: 22px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--arm-text-muted); }
+  .cur .cur-prog-objetivo { margin: 0; font-size: 16px; line-height: 1.55; color: var(--arm-text); max-width: 76ch; }
+  .cur .cur-prog-datos { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 14px; }
+  .cur .cur-prog-dato b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--arm-text-muted); }
+  .cur .cur-prog-dato span { font-size: 13.5px; color: var(--arm-text); }
+  .cur .cur-prog-unidades { list-style: none; margin: 0; padding: 0; border-top: 1px solid #F0F1F3; }
+  .cur .cur-prog-unidad { border-bottom: 1px solid #F0F1F3; padding: 10px 0; }
+  .cur .cur-prog-ir { width: 100%; display: flex; align-items: flex-start; gap: 12px; border: 0; background: none; font: inherit;
+                      text-align: left; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .cur .cur-prog-ir:hover { background: var(--arm-green-tint); }
+  .cur .cur-prog-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--arm-green-tint); color: #3F6B12;
+                     font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .cur .cur-prog-tit { flex: 1; }
+  .cur .cur-prog-tit b { display: block; font-size: 14px; color: var(--arm-text); }
+  .cur .cur-prog-tit span { font-size: 12.5px; color: var(--arm-text-muted); }
+  .cur .cur-prog-av { font-size: 12px; color: var(--arm-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cur .cur-prog-obj { margin: 4px 0 0 44px; padding-left: 16px; font-size: 13px; color: #475467; }
+  .cur .cur-prog-obj li { margin: 2px 0; }
+  .cur .cur-prog-biblio { margin: 0; padding-left: 18px; font-size: 12.5px; color: #475467; }
+  .cur .cur-prog-biblio li { margin: 3px 0; }
+  /* Glosario */
+  .cur .cur-glos { margin: 0; display: grid; grid-template-columns: minmax(180px, 28%) minmax(0, 1fr); }
+  .cur .cur-glos dt { font-weight: 700; font-size: 13.5px; color: var(--arm-text); padding: 9px 12px 9px 0; border-top: 1px solid #F0F1F3; }
+  .cur .cur-glos dd { margin: 0; font-size: 13.5px; color: #344054; padding: 9px 0; border-top: 1px solid #F0F1F3; }
+  .cur .cur-caso { margin-bottom: 12px; border-left: 4px solid #1769C2; background: #EEF4FB; padding: 10px 14px;
+                   border-radius: 0 6px 6px 0; font-size: 14px; color: var(--arm-text); }
+  .cur .cur-caso b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #104F9E; margin-bottom: 2px; }
   .cur .cur-nav span { font-size: 12px; color: var(--arm-text-muted); font-variant-numeric: tabular-nums; }
   /* Evaluaciones */
   .cur .cur-quiz-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
@@ -88,6 +128,9 @@
     .cur .cur-indice { position: static; max-height: none; }
     .cur .cur-terminos { grid-template-columns: minmax(0, 1fr); }
     .cur .cur-terminos dd { border-top: 0; padding-top: 0; }
+    .cur .cur-glos { grid-template-columns: minmax(0, 1fr); }
+    .cur .cur-glos dd { border-top: 0; padding-top: 0; }
+    .cur .cur-prog-obj { margin-left: 0; }
   }
 </style>
 
@@ -116,10 +159,13 @@
         <div class="cur-bar" id="curAvance" style="min-width:200px;"></div>
       </div>
       <div class="arm-tabs" role="tablist" id="curTabs" style="margin:12px 0 16px;">
-        <button type="button" class="arm-tab is-active" role="tab" aria-selected="true" data-tab="contenido">Contenido</button>
+        <button type="button" class="arm-tab is-active" role="tab" aria-selected="true" data-tab="programa">Programa</button>
+        <button type="button" class="arm-tab" role="tab" aria-selected="false" data-tab="contenido">Contenido</button>
         <button type="button" class="arm-tab" role="tab" aria-selected="false" data-tab="evaluaciones">Evaluaciones</button>
+        <button type="button" class="arm-tab" role="tab" aria-selected="false" data-tab="glosario">Glosario</button>
       </div>
-      <div class="cur-contenido" id="curContenido">
+      <section class="arm-card cur-programa" id="curPrograma"></section>
+      <div class="cur-contenido" id="curContenido" style="display:none;">
         <nav class="arm-card cur-indice" id="curIndice" aria-label="Índice del curso"></nav>
         <section class="arm-card cur-lamina" id="curLamina" aria-live="polite"></section>
       </div>
@@ -127,6 +173,14 @@
         <div class="arm-card" id="curEvLista"></div>
         <div class="arm-card" id="curQuiz" style="display:none;"></div>
       </div>
+      <section class="arm-card" id="curGlosario" style="display:none;">
+        <div class="cur-barra">
+          <input type="text" id="curGlosBuscar" class="arm-input" placeholder="Buscar término" autocomplete="off"
+                 spellcheck="false" data-lpignore="true" style="width:260px;">
+          <span class="cur-linea" id="curGlosN"></span>
+        </div>
+        <div id="curGlosLista"></div>
+      </section>
     </div>
   </div>
 </div>

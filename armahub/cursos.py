@@ -7,9 +7,11 @@ repo: un curso nuevo es un archivo nuevo, sin migración. Se leen una vez y se v
 mal armado no se muestra (y queda en el registro por qué). Lo de cada persona (láminas vistas e
 intentos de evaluación) va en la base: curso_vista y curso_intento (migración 187).
 
-Un curso: materias → láminas (una idea por lámina: título, términos con su definición en una
-línea o una tabla corta, y una clave), y evaluaciones de práctica. Una evaluación tiene sus
-preguntas, o «mezcla: n» (un repaso que sortea n preguntas de todo el curso cada vez).
+Un curso (28-nov tarde: un curso de verdad, no un glosario): objetivo, a quién va dirigido y
+bibliografía; materias (unidades) con sus objetivos → láminas (una idea por lámina: título, una
+explicación breve, un esquema, términos con su definición, tabla o puntos, un ejemplo y la
+clave), y evaluaciones de práctica. Una evaluación tiene sus preguntas (cada una dice qué lámina
+repasar), o «mezcla: n» (un repaso que sortea n preguntas de todo el curso cada vez).
 
 LAS RESPUESTAS CORRECTAS NO VIAJAN A LA PANTALLA antes de rendir: se quitan del contenido que se
 entrega y el servidor corrige.
@@ -21,6 +23,8 @@ import os
 
 log = logging.getLogger("armahub.cursos")
 CARPETA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contenido_cursos")
+# Los esquemas de las láminas: static/images/cursos/<curso>/<archivo> (se sirven en /static/...).
+IMAGENES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "images", "cursos")
 _cache = {"cursos": None}
 
 
@@ -39,23 +43,36 @@ def _ids(curso: dict) -> list:
     return ids
 
 
-def _problemas_pregunta(p: dict) -> list:
+def _problemas_pregunta(p: dict, laminas: set) -> list:
     out = []
     if len(p.get("opciones") or []) < 2:
         out.append("%s: menos de dos alternativas" % p.get("id"))
     if not isinstance(p.get("correcta"), int) or not 0 <= p["correcta"] < len(p.get("opciones") or []):
         out.append("%s: la respuesta correcta no es una de las alternativas" % p.get("id"))
+    if p.get("lamina") and p["lamina"] not in laminas:
+        out.append("%s: la lámina %s no existe" % (p.get("id"), p["lamina"]))
     return out
 
 
-def _problemas_evaluacion(e: dict, materias: set) -> list:
+def _problemas_evaluacion(e: dict, materias: set, laminas: set) -> list:
     out = []
     if e.get("materia") and e["materia"] not in materias:
         out.append("%s: la materia %s no existe" % (e["id"], e["materia"]))
     if not e.get("preguntas") and not e.get("mezcla"):
         out.append("%s: sin preguntas" % e["id"])
     for p in e.get("preguntas", []):
-        out += _problemas_pregunta(p)
+        out += _problemas_pregunta(p, laminas)
+    return out
+
+
+def _problemas_figuras(curso: dict) -> list:
+    """Cada esquema nombrado en una lámina existe en static/images/cursos/<curso>/."""
+    out = []
+    for m in curso.get("materias", []):
+        for l in m.get("laminas", []):
+            archivo = (l.get("figura") or {}).get("archivo")
+            if "figura" in l and not (archivo and os.path.isfile(os.path.join(IMAGENES, str(curso.get("id")), archivo))):
+                out.append("%s: falta la figura %s" % (l.get("id"), archivo))
     return out
 
 
@@ -65,9 +82,11 @@ def problemas(curso: dict) -> list:
     ids = _ids(curso)
     out += ["id repetido: %s" % i for i in sorted({i for i in ids if ids.count(i) > 1})]
     out += ["la materia %s no tiene láminas" % m["id"] for m in curso.get("materias", []) if not m.get("laminas")]
+    out += _problemas_figuras(curso)
     materias = {m["id"] for m in curso.get("materias", [])}
+    laminas = {l["id"] for m in curso.get("materias", []) for l in m.get("laminas", [])}
     for e in curso.get("evaluaciones", []):
-        out += _problemas_evaluacion(e, materias)
+        out += _problemas_evaluacion(e, materias, laminas)
     return out
 
 
@@ -139,7 +158,8 @@ def _preguntas_rendibles(curso: dict, ev: dict, respuestas: dict) -> dict:
 
 
 def corregir(curso: dict, ev_id: str, respuestas: dict) -> dict:
-    """{correctas, total, pct, detalle: [{id, elegida, correcta, ok, explicacion}]}."""
+    """{correctas, total, pct, detalle: [{id, elegida, correcta, ok, explicacion, lamina}]} (la lámina
+    es la que conviene repasar)."""
     ev = next((e for e in curso.get("evaluaciones", []) if e["id"] == ev_id), None)
     if not ev:
         raise ErrorCurso("Esa evaluación no existe.")
@@ -149,7 +169,7 @@ def corregir(curso: dict, ev_id: str, respuestas: dict) -> dict:
         raise ErrorCurso("Respuestas no válidas.")
     preguntas = _preguntas_rendibles(curso, ev, respuestas)
     detalle = [{"id": k, "elegida": respuestas[k], "correcta": p["correcta"], "ok": respuestas[k] == p["correcta"],
-                "explicacion": p.get("explicacion", "")} for k, p in preguntas.items()]
+                "explicacion": p.get("explicacion", ""), "lamina": p.get("lamina")} for k, p in preguntas.items()]
     bien = sum(1 for d in detalle if d["ok"])
     return {"correctas": bien, "total": len(detalle), "pct": round(100 * bien / len(detalle)) if detalle else 0,
             "detalle": detalle}

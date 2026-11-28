@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-label="CAD frente a BIM">
+  <style>
+    text { font-family: Arial, 'Segoe UI', sans-serif; fill: #292D32; }
+    .t { font-size: 16px; font-weight: 700; }
+    .s { font-size: 12px; fill: #667085; }
+    .b { font-size: 13px; font-weight: 700; }
+    .c { text-anchor: middle; }
+    .doc { fill: #FFFFFF; stroke: #98A2B3; stroke-width: 1.5; }
+    .lin { stroke: #98A2B3; stroke-width: 1.2; fill: none; }
+  </style>
+  <defs>
+    <marker id="fv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7EBA27"/></marker>
+    <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#D97706"/></marker>
+  </defs>
+  <rect width="760" height="290" fill="#FFFFFF"/>
+
+  <!-- CAD -->
+  <text x="28" y="34" class="t">CAD</text>
+  <text x="28" y="54" class="s">Cada documento se dibuja por separado</text>
+  <g>
+    <path class="doc" d="M30,78 h72 l14,14 v86 h-86 z"/><path class="lin" d="M102,78 v14 h14"/>
+    <rect x="44" y="100" width="58" height="56" class="lin"/>
+    <rect x="41" y="97" width="7" height="7" fill="#98A2B3"/><rect x="98" y="97" width="7" height="7" fill="#98A2B3"/>
+    <rect x="41" y="152" width="7" height="7" fill="#98A2B3"/><rect x="98" y="152" width="7" height="7" fill="#98A2B3"/>
+    <text x="73" y="198" class="b c">Planta</text>
+  </g>
+  <g>
+    <path class="doc" d="M140,78 h72 l14,14 v86 h-86 z"/><path class="lin" d="M212,78 v14 h14"/>
+    <rect x="160" y="98" width="46" height="62" fill="#E4E7EC" stroke="#98A2B3"/>
+    <rect x="166" y="104" width="34" height="50" fill="none" stroke="#7EBA27" stroke-width="1.5"/>
+    <circle cx="170" cy="108" r="2.6" fill="#7EBA27"/><circle cx="196" cy="108" r="2.6" fill="#7EBA27"/>
+    <circle cx="170" cy="150" r="2.6" fill="#7EBA27"/><circle cx="196" cy="150" r="2.6" fill="#7EBA27"/>
+    <text x="183" y="198" class="b c">Corte</text>
+  </g>
+  <g>
+    <path class="doc" d="M250,78 h72 l14,14 v86 h-86 z"/><path class="lin" d="M322,78 v14 h14"/>
+    <path class="lin" d="M260,102 h66 M260,114 h66 M260,126 h66 M260,138 h66 M260,150 h66 M260,162 h66 M280,102 v60"/>
+    <text x="293" y="198" class="b c">Planilla</text>
+  </g>
+  <rect x="48" y="236" width="270" height="30" rx="6" fill="#FEF3E2" stroke="#D97706"/>
+  <text x="183" y="256" class="c" style="font-size:12.5px;fill:#8A4B00">Un cambio se corrige en cada documento</text>
+  <path d="M73,234 V210" stroke="#D97706" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+  <path d="M183,234 V210" stroke="#D97706" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+  <path d="M293,234 V210" stroke="#D97706" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+
+  <line x1="380" y1="20" x2="380" y2="272" stroke="#D9DDE3" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <!-- BIM -->
+  <text x="404" y="34" class="t">BIM</text>
+  <text x="404" y="54" class="s">Los documentos se obtienen del modelo</text>
+  <g>
+    <polygon points="480,96 535,121 480,146 425,121" fill="#E4E7EC" stroke="#98A2B3"/>
+    <polygon points="425,121 480,146 480,206 425,181" fill="#D0D5DD" stroke="#98A2B3"/>
+    <polygon points="480,146 535,121 535,181 480,206" fill="#C3C9D2" stroke="#98A2B3"/>
+    <path d="M437,129 V184 M452,136 V191 M467,143 V198" stroke="#7EBA27" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M430,150 L477,172 M430,166 L477,188" stroke="#7EBA27" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="480" y="232" class="b c">Modelo</text>
+    <text x="480" y="250" class="s c">geometría + información</text>
+  </g>
+  <g>
+    <rect x="600" y="78" width="140" height="40" rx="6" fill="#EEF6E2" stroke="#7EBA27"/>
+    <text x="670" y="103" class="b c">Planos</text>
+    <rect x="600" y="134" width="140" height="40" rx="6" fill="#EEF6E2" stroke="#7EBA27"/>
+    <text x="670" y="159" class="b c">Cubicación</text>
+    <rect x="600" y="190" width="140" height="40" rx="6" fill="#EEF6E2" stroke="#7EBA27"/>
+    <text x="670" y="215" class="b c">Planilla de doblado</text>
+    <path d="M545,150 L596,100" stroke="#7EBA27" stroke-width="2" fill="none" marker-end="url(#fv)"/>
+  <path d="M545,154 L596,154" stroke="#7EBA27" stroke-width="2" fill="none" marker-end="url(#fv)"/>
+  <path d="M545,158 L596,208" stroke="#7EBA27" stroke-width="2" fill="none" marker-end="url(#fv)"/>
+    <text x="650" y="256" class="s c">Si el modelo cambia, se actualizan</text>
+  </g>
+</svg>
