@@ -2411,12 +2411,20 @@ Una lista de términos no es un curso. El documento que deja el usuario (entrada
 - **Evaluaciones de comprensión y aplicación**, no solo «¿qué es X?»: alternativas creíbles y de
   largo parejo (la correcta no puede ser casi siempre la más larga), la correcta repartida entre
   las cuatro posiciones, explicación y lámina que conviene repasar en cada pregunta.
+- **Se citan todas las fuentes** (usuario 28-nov: «no podemos robar conocimiento»): cada lámina
+  lleva sus `fuentes` (ids de la `bibliografia`), que se muestran al pie; el programa trae la
+  bibliografía completa y la `autoria` (elaboración propia, a partir de las fuentes citadas;
+  esquemas propios). El documento base del usuario también se cita. No se inventan datos de una
+  cita (año, versión, URL): si no se puede verificar, se cita sin ese dato. Lo que una fuente no
+  respalda no se afirma. Ojo con las licencias si un curso se vende: el estándar Planbim se
+  publica con licencia no comercial y la guía de Penn State con CC BY-SA.
 - **Extensión contenida.** Unas 20 a 25 láminas y una hora; si no cabe, son dos cursos.
 
 ### 17.2 Cómo se organiza el contenido
 - **Curso**: `objetivo`, `dirigido`, `bibliografia`, `minutos` → **unidades** (`materias`, con
   `resumen` y `objetivos`) → **láminas** (`texto`, `figura` {archivo, pie}, `items`, `tabla`,
-  `puntos`, `ejemplo`, `clave`). Más las **evaluaciones**.
+  `puntos`, `ejemplo`, `clave`, `fuentes`). La `bibliografia` es una lista de {id, corta, cita, url}.
+  Más las **evaluaciones**.
 - **Evaluación por unidad** (5 a 7 preguntas), un **caso aplicado** (con `intro`: la situación) y
   un **repaso** que sortea 15 preguntas de todo el curso cada vez. Pregunta de 4 alternativas, una
   correcta, con `explicacion` y `lamina` (la que conviene repasar).
@@ -2460,7 +2468,7 @@ Una lista de términos no es un curso. El documento que deja el usuario (entrada
   terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar
   desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 7 unidades
   y 23 láminas: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
-  común de datos (con las plataformas de uso frecuente en Chile y cómo se informa el avance) ·
+  común de datos (con las plataformas de uso frecuente y cómo se informa el avance) ·
   IFC y formatos de intercambio · Del modelo a la fabricación · La reunión de inicio. 9 esquemas,
   49 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15.
   Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
