@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-label="Las ocho actividades del proceso de gestión de la información según la ISO 19650-2">
+  <style>
+    text { font-family: Arial, 'Segoe UI', sans-serif; fill: #292D32; }
+    .b { font-size: 13px; font-weight: 700; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .proy { fill: #F3F4F6; stroke: #98A2B3; stroke-width: 1.2; }
+    .desig { fill: #E8F1FB; stroke: #1769C2; stroke-width: 1.2; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="290" fill="#FFFFFF"/>
+
+  <!-- Fila 1 -->
+  <rect x="24" y="30" width="160" height="60" rx="6" class="proy"/>
+  <circle cx="46" cy="60" r="11" fill="#667085"/><text x="46" y="64" class="n">1</text>
+  <text x="64" y="56" class="b">Evaluación</text><text x="64" y="72" class="b">y necesidad</text>
+
+  <rect x="208" y="30" width="160" height="60" rx="6" class="desig"/>
+  <circle cx="230" cy="60" r="11" fill="#1769C2"/><text x="230" y="64" class="n">2</text>
+  <text x="248" y="56" class="b">Invitación</text><text x="248" y="72" class="b">a licitar</text>
+
+  <rect x="392" y="30" width="160" height="60" rx="6" class="desig"/>
+  <circle cx="414" cy="60" r="11" fill="#1769C2"/><text x="414" y="64" class="n">3</text>
+  <text x="432" y="56" class="b">Respuesta a</text><text x="432" y="72" class="b">la licitación</text>
+
+  <rect x="576" y="30" width="160" height="60" rx="6" class="desig"/>
+  <circle cx="598" cy="60" r="11" fill="#1769C2"/><text x="598" y="64" class="n">4</text>
+  <text x="616" y="64" class="b">Designación</text>
+
+  <!-- Fila 2 -->
+  <rect x="24" y="150" width="160" height="60" rx="6" class="desig" style="stroke:#7EBA27;stroke-width:2.5"/>
+  <circle cx="46" cy="180" r="11" fill="#1769C2"/><text x="46" y="184" class="n">5</text>
+  <text x="64" y="184" class="b">Movilización</text>
+
+  <rect x="208" y="150" width="160" height="60" rx="6" class="desig"/>
+  <circle cx="230" cy="180" r="11" fill="#1769C2"/><text x="230" y="184" class="n">6</text>
+  <text x="248" y="176" class="b">Producción</text><text x="248" y="192" class="b">colaborativa</text>
+
+  <rect x="392" y="150" width="160" height="60" rx="6" class="desig"/>
+  <circle cx="414" cy="180" r="11" fill="#1769C2"/><text x="414" y="184" class="n">7</text>
+  <text x="432" y="176" class="b">Entrega</text><text x="432" y="192" class="b">del modelo</text>
+
+  <rect x="576" y="150" width="160" height="60" rx="6" class="proy"/>
+  <circle cx="598" cy="180" r="11" fill="#667085"/><text x="598" y="184" class="n">8</text>
+  <text x="616" y="176" class="b">Cierre</text><text x="616" y="192" class="b">del proyecto</text>
+
+  <!-- Flechas: una por tramo -->
+  <path d="M186,60 H204" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+  <path d="M370,60 H388" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+  <path d="M554,60 H572" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+  <path d="M656,92 V120 H104 V146" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+  <path d="M186,180 H204" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+  <path d="M370,180 H388" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+  <path d="M554,180 H572" stroke="#667085" stroke-width="1.8" fill="none" marker-end="url(#f)"/>
+
+  <text x="24" y="232" class="s" style="font-weight:700;fill:#3F6B12">Reunión de inicio y prueba piloto</text>
+
+  <!-- Leyenda -->
+  <rect x="24" y="258" width="16" height="12" rx="2" class="proy"/><text x="48" y="268" style="font-size:12px">Una vez por proyecto</text>
+  <rect x="210" y="258" width="16" height="12" rx="2" class="desig"/><text x="234" y="268" style="font-size:12px">En cada designación (cada encargo a un equipo)</text>
+</svg>

@@ -55,7 +55,7 @@ const plano = T.aplanar(curso);
 T.CUR.curso = curso; T.CUR.laminas = plano; T.CUR.vistas = {}; T.CUR.pos = 0;
 const prog = T.htmlPrograma();
 check('objetivo, a quién va dirigido y la extensión', prog.includes(curso.objetivo) && prog.includes('Dirigido a')
-      && prog.includes('7 unidades · 24 láminas'));
+      && prog.includes('7 unidades · 25 láminas'));
 check('las unidades con sus objetivos; cada una lleva a su primera lámina', prog.includes('data-lam="m1-l1"')
       && prog.includes('data-lam="m7-l1"') && prog.includes(curso.materias[0].objetivos[0]));
 check('la bibliografía y «Comenzar» si no ha visto nada', prog.includes('ISO 19650-1') && prog.includes('>Comenzar<'));
@@ -65,7 +65,7 @@ T.CUR.vistas = { 'm1-l1': true };
 check('...«Continuar» si ya empezó', T.htmlPrograma().includes('>Continuar<'));
 
 console.log('La lámina');
-check('todas las láminas en una fila, con su unidad', plano.length === 24 && plano[0].l.id === 'm1-l1' && plano[3].mi === 1
+check('todas las láminas en una fila, con su unidad', plano.length === 25 && plano[0].l.id === 'm1-l1' && plano[3].mi === 1
       && plano[3].li === 0);
 const l1 = T.cuerpoLamina(curso.materias[0].laminas[0]);
 check('explicación, esquema con su pie, términos y clave', l1.includes('class="cur-texto"') && l1.includes('<figure class="cur-fig">')

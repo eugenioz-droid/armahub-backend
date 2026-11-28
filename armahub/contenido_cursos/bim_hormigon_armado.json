@@ -7,7 +7,7 @@
   "objetivo": "Comprender y emplear con precisión la terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar las barras directamente desde el modelo.",
   "dirigido": "Equipo comercial, jefes de proyecto, cubicadores y detalladores que participan en reuniones de proyectos BIM con clientes.",
   "version": "2026-11-28",
-  "minutos": 65,
+  "minutos": 70,
   "bibliografia": [
     {
       "id": "armacero",
@@ -28,6 +28,12 @@
       "id": "bs19650-2",
       "corta": "BS EN ISO 19650-2, Anexo Nacional",
       "cita": "BSI. BS EN ISO 19650-2:2018, con el Anexo Nacional del Reino Unido (codificación de los nombres de archivo). Londres: BSI."
+    },
+    {
+      "id": "ukbim",
+      "corta": "UK BIM Framework (2020)",
+      "cita": "UK BIM Framework. Information management according to BS EN ISO 19650 — Guidance Part 2: Processes for Project Delivery, 3.ª edición. Londres: UK BIM Alliance, Centre for Digital Built Britain y BSI, enero de 2020.",
+      "url": "https://ukbimframework.org/wp-content/uploads/2020/02/ISO_19650_Guidance_Part_2_Processes_for_Project_Delivery_ThirdEdition.pdf"
     },
     {
       "id": "planbim",
@@ -929,89 +935,144 @@
     },
     {
       "id": "m7",
-      "titulo": "La reunión de inicio",
-      "resumen": "Cómo se ordena la primera reunión de un proyecto BIM y qué debe quedar acordado.",
+      "titulo": "El proceso de gestión de la información",
+      "resumen": "Las actividades que la ISO 19650-2 define para un proyecto, los roles que intervienen y lo que se acuerda y se prueba antes de producir el modelo.",
       "objetivos": [
-        "Preparar la agenda de una reunión de inicio BIM.",
-        "Responder con precisión las preguntas frecuentes del cliente.",
-        "Identificar los acuerdos que deben quedar por escrito."
+        "Ordenar las ocho actividades del proceso de gestión de la información de la ISO 19650-2.",
+        "Distinguir los roles de parte que designa, parte designada principal y parte designada.",
+        "Identificar lo que se confirma y se prueba en la movilización, antes de producir el modelo."
       ],
       "laminas": [
         {
           "id": "m7-l1",
-          "titulo": "La agenda de la reunión de inicio",
+          "titulo": "Las ocho actividades del proceso",
           "texto": [
-            "La reunión de inicio (kick-off) fija las reglas antes de modelar. Una agenda ordenada evita que temas como el formato de entrega o la aprobación queden implícitos. Los puntos que debe cubrir son:"
+            "La ISO 19650-2 ordena la gestión de la información de un proyecto en ocho actividades, desde que el cliente define lo que necesita hasta el cierre. La primera y la última ocurren una vez por proyecto; las seis intermedias se repiten en cada designación, es decir, en cada encargo a un equipo."
           ],
-          "puntos": [
-            "Alcance: qué estructuras, elementos y especialidades se modelan.",
-            "Usos del modelo y nivel de desarrollo por elemento.",
-            "Información de entrada: planos vigentes, modelos existentes y coordenadas.",
-            "Plataforma de trabajo, permisos y nomenclatura.",
-            "Calendario de entregas parciales e informes de avance.",
-            "Revisión y aprobación: quién revisa, en qué plazo y con qué criterio.",
-            "Canal de consultas (RFI) y gestión de cambios."
-          ],
-          "clave": "Cada punto de la agenda termina en un acuerdo, un responsable o una consulta pendiente.",
+          "figura": {
+            "archivo": "proceso.svg",
+            "pie": "Las ocho actividades del proceso de gestión de la información según la ISO 19650-2."
+          },
+          "tabla": {
+            "columnas": [
+              "Actividad",
+              "Qué se obtiene"
+            ],
+            "filas": [
+              [
+                "1. Evaluación y necesidad",
+                "Los requisitos de información del cliente y quién los gestiona."
+              ],
+              [
+                "2. Invitación a licitar",
+                "El EIR y la información de referencia que acompañan la invitación."
+              ],
+              [
+                "3. Respuesta a la licitación",
+                "El BEP preliminar y la evaluación de la capacidad del equipo."
+              ],
+              [
+                "4. Designación",
+                "El BEP confirmado, la matriz de responsabilidades y los planes de entrega (MIDP y TIDP)."
+              ],
+              [
+                "5. Movilización",
+                "Las personas, la plataforma y los procedimientos, disponibles y probados."
+              ],
+              [
+                "6. Producción colaborativa",
+                "La información, producida, revisada y compartida en el CDE."
+              ],
+              [
+                "7. Entrega del modelo",
+                "El modelo de información revisado y aceptado por el cliente."
+              ],
+              [
+                "8. Cierre del proyecto",
+                "La información archivada y las lecciones aprendidas."
+              ]
+            ]
+          },
+          "clave": "Cada documento del curso tiene su lugar en el proceso: el EIR en la invitación, el BEP en la respuesta y la designación, el CDE en la producción.",
           "fuentes": [
             "iso19650-2",
-            "armacero"
+            "ukbim"
           ]
         },
         {
           "id": "m7-l2",
-          "titulo": "Preguntas frecuentes del cliente",
+          "titulo": "Los roles del proceso",
           "texto": [
-            "Las siguientes preguntas son habituales en una reunión de inicio. Una respuesta precisa usa el término correcto y señala el paso siguiente."
+            "La ISO 19650 no habla de cliente y contratista, sino de quien designa y quien es designado. Una misma empresa puede tener dos roles: una constructora es designada por el mandante y, a la vez, designa a sus subcontratos."
           ],
-          "tabla": {
-            "columnas": [
-              "Pregunta",
-              "Respuesta recomendada"
+          "items": [
+            [
+              "Parte que designa (appointing party)",
+              "Quien encarga la información y la recibe: el mandante o el cliente."
             ],
-            "filas": [
-              [
-                "¿Con qué nivel de desarrollo trabajarán?",
-                "LOD 300 para el hormigón y LOD 400 para las armaduras, que es lo necesario para fabricar desde el modelo."
-              ],
-              [
-                "¿Entregan IFC?",
-                "Sí. Para puentes, IFC4.3 si su visor lo admite; si no, IFC4. Antes de entregar se revisan las clases y la georreferenciación."
-              ],
-              [
-                "¿Tienen un plan de ejecución BIM?",
-                "Se propone uno a partir de sus requisitos; si no los hay, el BEP fija usos, formatos, LOD, plataforma y calendario."
-              ],
-              [
-                "¿Qué plataforma usarán?",
-                "La que defina el proyecto. Si no hay una, se propone y se acuerdan permisos y nomenclatura."
-              ],
-              [
-                "¿Cómo verán el avance?",
-                "Con entregas parciales por elemento en la plataforma y un informe de avance periódico."
-              ],
-              [
-                "¿Qué pasa si cambian los planos?",
-                "Cada revisión se registra, se actualiza el modelo y se vuelve a aprobar antes de fabricar."
-              ]
+            [
+              "Parte designada principal (lead appointed party)",
+              "Quien coordina la información de su equipo y responde por ella ante la parte que designa."
+            ],
+            [
+              "Parte designada (appointed party)",
+              "Quien produce una parte de la información, como el modelo de armaduras."
+            ],
+            [
+              "Equipo de entrega (delivery team)",
+              "La parte designada principal junto con sus partes designadas."
+            ],
+            [
+              "Equipo de tareas (task team)",
+              "Grupo de personas que produce una tarea concreta, como el modelado de un puente."
+            ],
+            [
+              "Función de gestión de la información",
+              "Las tareas de gestionar la información que la norma asigna a cada parte. «BIM manager» y «coordinador BIM» son cargos de uso común que la norma no define."
             ]
-          },
-          "clave": "Una respuesta precisa nombra el término correcto e indica el paso siguiente.",
+          ],
+          "ejemplo": "En un puente, el mandante es la parte que designa; la constructora, la parte designada principal; y quien modela las armaduras, una parte designada del equipo de la constructora.",
+          "clave": "La norma nombra roles, no empresas: quién encarga, quién coordina y quién produce cada parte de la información.",
           "fuentes": [
-            "armacero"
+            "iso19650-1",
+            "iso19650-2",
+            "ukbim"
           ]
         },
         {
           "id": "m7-l3",
+          "titulo": "Designación y movilización",
+          "texto": [
+            "Antes de producir el modelo se confirman los documentos de la designación y se moviliza al equipo. La reunión de inicio es la instancia habitual en que estos puntos se revisan y se acuerdan.",
+            "La movilización comprende tres tareas: disponer de las personas y los recursos, habilitar la plataforma y los programas, y probar los procedimientos con un intercambio piloto antes de la primera entrega."
+          ],
+          "puntos": [
+            "Confirmar el BEP y la matriz detallada de responsabilidades.",
+            "Confirmar el plan de entregas: qué se entrega, cuándo y con qué nivel de desarrollo.",
+            "Habilitar los accesos al CDE y acordar los programas y sus versiones.",
+            "Probar la nomenclatura, los estados del CDE y la exportación a IFC con un elemento piloto.",
+            "Verificar la información de entrada: planos vigentes, coordenadas y modelos de otras especialidades."
+          ],
+          "ejemplo": "En un puente, el elemento piloto puede ser una cepa: se modela, se exporta a IFC, se sube al CDE con su nombre normado y el cliente confirma que la abre y la puede revisar antes de modelar el resto.",
+          "clave": "La movilización prueba el método antes de que exista un modelo completo que corregir.",
+          "fuentes": [
+            "iso19650-2",
+            "ukbim",
+            "armacero"
+          ]
+        },
+        {
+          "id": "m7-l4",
           "titulo": "Acuerdos que deben quedar por escrito",
           "texto": [
-            "Lo conversado en la reunión de inicio debe quedar registrado en el BEP o en un acta. Los puntos siguientes son los que más conflictos generan cuando quedan solo de palabra:"
+            "Lo acordado en la designación debe quedar registrado en el BEP o en el acta de la reunión de inicio. Los puntos siguientes son los que más conflictos generan cuando quedan solo de palabra:"
           ],
           "puntos": [
             "El alcance del modelado y lo que no incluye (por ejemplo, la estructura metálica o el postensado, si los modela otro).",
             "El nivel de desarrollo comprometido por elemento.",
             "Los formatos y la frecuencia de las entregas.",
             "Quién aprueba el modelo y en qué plazo, como condición para fabricar.",
+            "Qué documento prevalece si el modelo y los planos firmados difieren.",
             "Cómo se valoran y programan los cambios posteriores a la aprobación.",
             "Qué información de entrada falta y quién la entrega."
           ],
@@ -1576,36 +1637,88 @@
     },
     {
       "id": "e7",
-      "titulo": "La reunión de inicio",
+      "titulo": "El proceso de gestión de la información",
       "preguntas": [
         {
           "id": "e7-p1",
-          "texto": "¿Cuál es el propósito de la reunión de inicio?",
+          "texto": "¿Qué documento presenta el equipo en la respuesta a la licitación?",
           "opciones": [
-            "Presentar el modelo terminado",
-            "Fijar las reglas antes de modelar",
-            "Revisar las interferencias",
-            "Aprobar la planilla de doblado"
+            "El EIR, con los requisitos de intercambio del cliente",
+            "El BEP preliminar, con su propuesta de método",
+            "El modelo de información ya revisado y aceptado",
+            "El plan de cierre y de archivo del proyecto"
           ],
           "correcta": 1,
-          "explicacion": "La reunión de inicio acuerda alcance, formatos, plataforma, calendario y aprobación antes de modelar.",
+          "explicacion": "El EIR lo emite el cliente; el equipo responde con un BEP preliminar, que se confirma en la designación.",
           "lamina": "m7-l1"
         },
         {
           "id": "e7-p2",
-          "texto": "El cliente pregunta con qué nivel de desarrollo se trabajará. ¿Qué respuesta es precisa?",
+          "texto": "¿Qué actividades del proceso se repiten en cada designación?",
           "opciones": [
-            "LOD 500 en todos los elementos",
-            "El nivel que el plazo del proyecto permita alcanzar",
-            "LOD 300 en hormigón y LOD 400 en armaduras",
-            "LOD 200, para avanzar más rápido"
+            "Solo la evaluación de las necesidades del cliente",
+            "Solo el cierre y el archivo de la información",
+            "Ninguna: el proceso completo ocurre una sola vez",
+            "Las seis que van de la invitación a la entrega"
           ],
-          "correcta": 2,
-          "explicacion": "Es el compromiso habitual cuando las barras se fabrican desde el modelo.",
-          "lamina": "m7-l2"
+          "correcta": 3,
+          "explicacion": "La evaluación y el cierre ocurren una vez por proyecto; de la invitación a la entrega se repite en cada encargo.",
+          "lamina": "m7-l1"
         },
         {
           "id": "e7-p3",
+          "texto": "Un mandante encarga un puente a una constructora y esta encarga el modelo de armaduras a un especialista. ¿Qué rol tiene la constructora?",
+          "opciones": [
+            "Parte designada principal",
+            "Parte que designa",
+            "Parte designada",
+            "Equipo de tareas"
+          ],
+          "correcta": 0,
+          "explicacion": "Coordina la información de su equipo y responde por ella ante el mandante, que es la parte que designa.",
+          "lamina": "m7-l2"
+        },
+        {
+          "id": "e7-p4",
+          "texto": "¿Qué cargo define la ISO 19650 para gestionar la información?",
+          "opciones": [
+            "El BIM manager del proyecto",
+            "Ninguno: asigna funciones, no cargos",
+            "El coordinador BIM de cada equipo",
+            "El administrador de la plataforma CDE"
+          ],
+          "correcta": 1,
+          "explicacion": "La norma asigna la función de gestión de la información a cada parte; los cargos los define cada empresa.",
+          "lamina": "m7-l2"
+        },
+        {
+          "id": "e7-p5",
+          "texto": "¿Para qué sirve el intercambio piloto de la movilización?",
+          "opciones": [
+            "Para entregar al cliente un adelanto del modelo terminado",
+            "Para reemplazar la aprobación del modelo por parte del cliente",
+            "Para probar nomenclatura, estados y formatos antes de entregar",
+            "Para medir el avance físico de la obra en el terreno"
+          ],
+          "correcta": 2,
+          "explicacion": "Se prueba el método con un elemento antes de producir el resto del modelo.",
+          "lamina": "m7-l3"
+        },
+        {
+          "id": "e7-p6",
+          "texto": "¿Cuál es el propósito de la reunión de inicio?",
+          "opciones": [
+            "Presentar el modelo terminado al cliente",
+            "Fijar las reglas antes de modelar",
+            "Revisar las interferencias del modelo",
+            "Aprobar la planilla de doblado"
+          ],
+          "correcta": 1,
+          "explicacion": "La reunión de inicio acuerda alcance, formatos, plataforma, calendario y aprobación antes de modelar.",
+          "lamina": "m7-l3"
+        },
+        {
+          "id": "e7-p7",
           "texto": "¿Qué acuerdo es condición para enviar barras a fabricar?",
           "opciones": [
             "La exportación del modelo a IFC",
@@ -1615,10 +1728,10 @@
           ],
           "correcta": 3,
           "explicacion": "Solo se fabrica desde el modelo aprobado (publicado).",
-          "lamina": "m7-l3"
+          "lamina": "m7-l4"
         },
         {
-          "id": "e7-p4",
+          "id": "e7-p8",
           "texto": "¿Qué debe ocurrir con lo que no se sabe responder en la reunión?",
           "opciones": [
             "Registrarlo como consulta pendiente",
@@ -1628,20 +1741,7 @@
           ],
           "correcta": 0,
           "explicacion": "No se comprometen cifras ni plazos sin respaldo: se registra como consulta y se responde por escrito.",
-          "lamina": "m7-l3"
-        },
-        {
-          "id": "e7-p5",
-          "texto": "¿Por qué conviene dejar por escrito lo que no incluye el modelado?",
-          "opciones": [
-            "Para cobrar más por el proyecto",
-            "Porque lo exige la norma de intercambio ISO 16739",
-            "Para evitar conflictos de alcance posteriores",
-            "Para reducir el tamaño del archivo"
-          ],
-          "correcta": 2,
-          "explicacion": "El alcance no escrito es la fuente más común de conflictos durante el proyecto.",
-          "lamina": "m7-l3"
+          "lamina": "m7-l4"
         }
       ],
       "materia": "m7"
@@ -1739,7 +1839,7 @@
           ],
           "correcta": 1,
           "explicacion": "Lo que no incluye el modelado se declara por escrito, y el modelo ajeno se usa como vínculo para coordinar.",
-          "lamina": "m7-l3"
+          "lamina": "m7-l4"
         }
       ],
       "intro": "Una constructora encarga el modelado BIM del hormigón y las armaduras de dos puentes, con el objetivo de fabricar las barras directamente desde el modelo. No entrega requisitos de información, plan de ejecución ni indicaciones de plataforma o formato."
