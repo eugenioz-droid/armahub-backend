@@ -87,22 +87,25 @@
     return (comp && comp.uid != null && String(comp.uid) !== '') ? String(comp.uid) : ('c' + ci);
   }
 
+  // `v || null`: el vacío de la ubicación viaja como null.
+  function _oNull(v) { return v || null; }
+
   function placementABarra(pl, ctx) {
     var spec = specFigura(pl.figura);
     if (!spec) return null;
     var diamMm = Math.round(pl.diam * 10);   // cm → mm (diámetro estándar)
     var b = {
       // Ubicación: del contexto del lote (AC2), no de la receta.
-      sector: ctx.sector || null, ciclo: ctx.ciclo || null,
-      piso: ctx.piso || null, eje: ctx.eje || null,
-      nombre_plano: ctx.nombre_plano || null,
+      sector: _oNull(ctx.sector), ciclo: _oNull(ctx.ciclo),
+      piso: _oNull(ctx.piso), eje: _oNull(ctx.eje),
+      nombre_plano: _oNull(ctx.nombre_plano),
       diam: diamMm,
       figura: pl.figura,
-      marca: pl.tipologia || null,
+      marca: _oNull(pl.tipologia),
       cant: 1, mult: 1,
       radio: null,
       revisada: false,
-      suf_tipo: (pl.suf_tipo || '').trim() || null,
+      suf_tipo: _oNull((pl.suf_tipo || '').trim()),
       // origen/template — el backend los aceptará (T1.1). Default seguro.
       origen: 'template',
       template_instancia_id: (ctx.template_instancia_id != null ? ctx.template_instancia_id : null)
@@ -114,21 +117,25 @@
       var col = 'dim_' + L.toLowerCase();
       b[col] = (spec.parciales.indexOf(L) !== -1 && pl.dims[L] != null) ? Number(pl.dims[L]) : null;
     });
-    // ang1..ang4: los ángulos EFECTIVOS de ESTA barra (convención del catálogo = el
-    // GIRO del doblez). El catálogo SUGIERE y el componente decide: `pl.angulos` es
-    // lo que la receta escribió y figura_puntos.angulosEfectivos aplica los que están
-    // dentro del rango de su doblez (los demás quedan en el valor del catálogo).
-    // Se resuelve ACÁ y no en el motor a propósito: es la MISMA función que consume
-    // el trazador (derivarTramos), así que el ángulo que se factura y el que se
-    // dibuja no pueden ser dos números distintos. Sin `pl.angulos` —o sin overrides
-    // válidos— devuelve el catálogo tal cual y el payload queda byte-idéntico.
+    _angulosDeBarra(b, pl, spec);
+    return b;
+  }
+
+  // ang1..ang4: los ángulos EFECTIVOS de ESTA barra (convención del catálogo = el
+  // GIRO del doblez). El catálogo SUGIERE y el componente decide: `pl.angulos` es
+  // lo que la receta escribió y figura_puntos.angulosEfectivos aplica los que están
+  // dentro del rango de su doblez (los demás quedan en el valor del catálogo).
+  // Se resuelve ACÁ y no en el motor a propósito: es la MISMA función que consume
+  // el trazador (derivarTramos), así que el ángulo que se factura y el que se
+  // dibuja no pueden ser dos números distintos. Sin `pl.angulos` —o sin overrides
+  // válidos— devuelve el catálogo tal cual y el payload queda byte-idéntico.
+  function _angulosDeBarra(b, pl, spec) {
     var fpA = _fp();
     var angEf = (fpA && fpA.angulosEfectivos)
       ? fpA.angulosEfectivos(pl.figura, pl.angulos) : spec.angulos;
     for (var a = 0; a < 4; a++) {
       b['ang' + (a + 1)] = (a < angEf.length) ? Number(angEf[a]) : null;
     }
-    return b;
   }
 
   // AGRUPACIÓN por item/etiqueta: barras IDÉNTICAS (misma figura/diam/dims/marca/
@@ -211,6 +218,13 @@
         ') — no se genera barra para este componente.');
       return false;
     }
+    _avisarLadosSinTrazar(comp, rol, fig, spec, fp);
+    return true;
+  }
+
+  // Lo que el dibujo de la figura NO muestra según la familia que la traza (la figura
+  // ya pasó el catálogo y es dibujable). Sólo avisa: la barra igual sale.
+  function _avisarLadosSinTrazar(comp, rol, fig, spec, fp) {
     var fam = fp.familiaDeDibujo ? fp.familiaDeDibujo(fig, rol) : 'cabezal';
     var n = spec.parciales.length;
     var trazados = (fam === 'cadena') ? n : (LADOS_TRAZADOS[fam] || 3);
@@ -220,25 +234,31 @@
     // como CBS): _baseDeComponente lo fuerza a estribo por topología, así que
     // avisar "colocada como cabezal: se dibujan 3 de 6" describiría un dibujo
     // que no existe.
-    if (fp.esEstriboConGanchos && fp.esEstriboConGanchos(fig)) { fam = 'estribo'; trazados = n; }
-    if (n > trazados) {
-      var sinTrazar = spec.parciales.slice(trazados);
-      _avisarComp(comp, 'Figura ' + fig + ' colocada como ' + (rol || 'cabezal') +
-        ': se dibujan ' + trazados + ' de sus ' + n + ' lados (' + sinTrazar.join('/') +
-        ' no se traza' + (sinTrazar.length > 1 ? 'n' : '') + '). Las dims viajan completas.');
-    }
+    if (_conGanchos(fp, fig)) { fam = 'estribo'; trazados = n; }
+    if (n > trazados) _avisarSinTrazar(comp, rol, fig, spec, trazados);
     // …Y EL OTRO SENTIDO (15-ago): el chequeo era unilateral. Una figura de 1-3
     // lados bajo rol ESTRIBO se dibuja como MARCO COMPLETO (familia estribo) y el
     // payload factura solo los lados que la figura declara — medido: 101A como ES
     // dibujaba 169 cm y facturaba 24, en silencio. El dibujo miente al revés:
     // ahora también se DICE.
-    if (fam === 'estribo' && n < 4 && !(fp.esEstriboConGanchos && fp.esEstriboConGanchos(fig))) {
+    if (fam === 'estribo' && n < 4 && !_conGanchos(fp, fig)) {
       _avisarComp(comp, 'Figura ' + fig + ' (' + n + ' lado' + (n > 1 ? 's' : '') +
         ') colocada como estribo: el 3D dibuja el MARCO completo pero el despiece ' +
         'factura solo lo que la figura declara (' + spec.parciales.join('/') +
         '). Usa una figura de marco (104x/106x) o revisa la tipología.');
     }
-    return true;
+  }
+
+  function _conGanchos(fp, fig) {
+    return !!(fp.esEstriboConGanchos && fp.esEstriboConGanchos(fig));
+  }
+
+  function _avisarSinTrazar(comp, rol, fig, spec, trazados) {
+    var n = spec.parciales.length;
+    var sinTrazar = spec.parciales.slice(trazados);
+    _avisarComp(comp, 'Figura ' + fig + ' colocada como ' + (rol || 'cabezal') +
+      ': se dibujan ' + trazados + ' de sus ' + n + ' lados (' + sinTrazar.join('/') +
+      ' no se traza' + (sinTrazar.length > 1 ? 'n' : '') + '). Las dims viajan completas.');
   }
 
   // IDENTIFICADOR DE ORIGEN (`origen_ref`) — sólo con trazar=true (modo obra).
@@ -397,26 +417,11 @@
     placements.forEach(function (pl) {
       if (pl.prioridad == null) return;
       var miOrient = _orientacion(pl);
-      // Suma de φ de TODAS las prioritarias MÁS EXTERNAS (prioridad menor) cuya
-      // orientación es transversal a la mía (la cruzan).
-      var offset = 0;
-      prios.forEach(function (pr) {
-        if (pr >= pl.prioridad) return;            // sólo las más externas
-        var info = porPrio[pr];
-        if (info.orient === miOrient) return;      // paralelas: no se cruzan
-        offset += info.diam;                       // cruza → retranquea 1·φ
-      });
+      var offset = _offsetPrioritarias(pl, miOrient, prios, porPrio);
       if (offset <= 0) return;
       pl._retranqueo = offset;
-      if (miOrient === 'X') {
-        // Cabezal: se corre en Y hacia el núcleo. Dirección: cara sup → -Y, inf → +Y.
-        var cara = (pl.meta && pl.meta.cara) || (pl.puntos[1] && pl.puntos[1].y > 0 ? 'sup' : 'inf');
-        var s = (cara === 'sup') ? -1 : 1;
-        pl.puntos = _trasladar(pl.puntos, 0, s * offset, 0);
-        // Patas A/C (103x) se ACORTAN en el offset (el tramo B se corrió adentro,
-        // el extremo de la pata sigue anclado al recubrimiento externo).
-        _acortarPatas(pl, offset);
-      } else {
+      if (miOrient === 'X') _retranquearCabezal(pl, offset);
+      else {
         // Estribo/traba transversal: se corre en Z hacia el núcleo (aprox por el
         // signo del primer punto). Límite MVP: sin lado-por-lado.
         var sz = (pl.puntos[0] && pl.puntos[0].z > 0) ? -1 : 1;
@@ -424,6 +429,29 @@
       }
     });
     return placements;
+  }
+
+  // Suma de φ de TODAS las prioritarias MÁS EXTERNAS (prioridad menor) cuya
+  // orientación es transversal a la mía (la cruzan).
+  function _offsetPrioritarias(pl, miOrient, prios, porPrio) {
+    var offset = 0;
+    prios.forEach(function (pr) {
+      if (pr >= pl.prioridad) return;            // sólo las más externas
+      var info = porPrio[pr];
+      if (info.orient === miOrient) return;      // paralelas: no se cruzan
+      offset += info.diam;                       // cruza → retranquea 1·φ
+    });
+    return offset;
+  }
+
+  // Cabezal: se corre en Y hacia el núcleo. Dirección: cara sup → -Y, inf → +Y.
+  function _retranquearCabezal(pl, offset) {
+    var cara = (pl.meta && pl.meta.cara) || (pl.puntos[1] && pl.puntos[1].y > 0 ? 'sup' : 'inf');
+    var s = (cara === 'sup') ? -1 : 1;
+    pl.puntos = _trasladar(pl.puntos, 0, s * offset, 0);
+    // Patas A/C (103x) se ACORTAN en el offset (el tramo B se corrió adentro,
+    // el extremo de la pata sigue anclado al recubrimiento externo).
+    _acortarPatas(pl, offset);
   }
 
   // Acorta las patas (A al inicio, C al final) de un placement retranqueado en
@@ -436,11 +464,13 @@
     var fp = _fp();
     var patas = (fp && fp.patasDeFigura) ? fp.patasDeFigura(pl.figura) : null;
     if (!patas || (!patas.inicio && !patas.fin)) return;
-    if (patas.inicio && pl.dims && pl.dims.A != null) pl.dims.A = Math.max(0, Number(pl.dims.A) - off);
-    if (patas.fin && pl.dims && pl.dims.C != null) pl.dims.C = Math.max(0, Number(pl.dims.C) - off);
-    // Polilínea: el punto de gancho (primero / último) se acerca `off` al tramo
-    // en Y. Patrón del cabezal con dos patas = [pataA, x0, x1, pataC].
-    var pts = pl.puntos;
+    _acortarDimsPatas(pl, patas, off);
+    _acortarPolilinea(pl.puntos, patas, off);
+  }
+
+  // Polilínea: el punto de gancho (primero / último) se acerca `off` al tramo
+  // en Y. Patrón del cabezal con dos patas = [pataA, x0, x1, pataC].
+  function _acortarPolilinea(pts, patas, off) {
     if (!pts || pts.length < 3) return;
     if (patas.inicio) {
       var first = pts[0], second = pts[1];
@@ -451,6 +481,11 @@
       var last = pts[pts.length - 1], prev = pts[pts.length - 2];
       last.y -= (Math.sign(last.y - prev.y) || 0) * off;
     }
+  }
+
+  function _acortarDimsPatas(pl, patas, off) {
+    if (patas.inicio && pl.dims && pl.dims.A != null) pl.dims.A = Math.max(0, Number(pl.dims.A) - off);
+    if (patas.fin && pl.dims && pl.dims.C != null) pl.dims.C = Math.max(0, Number(pl.dims.C) - off);
   }
 
   // generarViga(receta) → { placements, barras, resumen }

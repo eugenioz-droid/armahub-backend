@@ -195,6 +195,16 @@
     chip.appendChild(im); chip.appendChild(tx); chip.appendChild(x);
   }
 
+  // El turno del usuario al historial y a la pantalla. La foto entra AL HISTORIAL
+  // como parte del turno: el backend la convierte en bloque de imagen. `_thumb` es
+  // solo para pintar la burbuja y NO viaja.
+  function _turnoUsuario(txt, foto) {
+    CHAT.push({ rol: 'user', texto: txt,
+                imagen: foto ? { media_type: foto.media_type, data: foto.data } : undefined,
+                _thumb: foto ? foto.url : undefined });
+    _burbuja('user', txt || '📷 recorte del plano', foto ? foto.url : null);
+  }
+
   function _enviar() {
     if (PENSANDO) return;
     _reiniciarSiOtroElemento();
@@ -205,12 +215,7 @@
     if (!txt && !foto) return;
     inp.value = '';
     _autoAltoInput();                 // vuelve a una linea al vaciarse
-    // La foto entra AL HISTORIAL como parte del turno: el backend la convierte en
-    // bloque de imagen. `_thumb` es solo para pintar la burbuja y NO viaja.
-    CHAT.push({ rol: 'user', texto: txt,
-                imagen: foto ? { media_type: foto.media_type, data: foto.data } : undefined,
-                _thumb: foto ? foto.url : undefined });
-    _burbuja('user', txt || '📷 recorte del plano', foto ? foto.url : null);
+    _turnoUsuario(txt, foto);
     IMG_PENDIENTE = null;
     _pintarAdjunto();
 
@@ -396,27 +401,33 @@
   var PASO_MS = 320;
   var _instalando = false;
 
+  // El editor tiene la puerta para colocar componentes de a uno (si no, es un editor
+  // viejo y la receta se carga de una).
+  function _editorConPuerta() {
+    return typeof global.templateEditorAbrir === 'function'
+      && typeof global.templateEditorAgregarComponente === 'function';
+  }
+
+  // CON BARRAS YA EN EL EDITOR NO HAY SHOW (usuario 8-sep: «me vuelve a dibujar
+  // todo de nuevo»). La instalacion en vivo era para VER armarse el muro la
+  // primera vez; en un cambio puntual («agregale la tercera capa») volver a
+  // colocar todo de a una se lee como que el asistente redibujo el muro entero.
+  // Asi que con el editor ocupado la receta se aplica DE UNA y lo que cambio
+  // simplemente cambia en pantalla.
+  function _editorConBarras(est) {
+    return est.abierto && ((est.receta || {}).componentes || []).length > 0;
+  }
+
   function _instalarEnVivo() {
     if (!PROPUESTA || !PROPUESTA.receta) return;
-    if (typeof global.templateEditorAbrir !== 'function'
-      || typeof global.templateEditorAgregarComponente !== 'function') {
+    if (!_editorConPuerta()) {
       _cargarBorrador(true);   // editor viejo sin la puerta: carga de una
       return;
     }
     var est = _estadoEditor() || {};
     if (est.soloVista) return;
     var comps = (PROPUESTA.receta.componentes || []).slice();
-    if (!comps.length) { _cargarBorrador(true); return; }
-    // CON BARRAS YA EN EL EDITOR NO HAY SHOW (usuario 8-sep: «me vuelve a dibujar
-    // todo de nuevo»). La instalacion en vivo era para VER armarse el muro la
-    // primera vez; en un cambio puntual («agregale la tercera capa») volver a
-    // colocar todo de a una se lee como que el asistente redibujo el muro entero.
-    // Asi que con el editor ocupado la receta se aplica DE UNA y lo que cambio
-    // simplemente cambia en pantalla.
-    if (est.abierto && ((est.receta || {}).componentes || []).length > 0) {
-      _cargarBorrador(true);
-      return;
-    }
+    if (!comps.length || _editorConBarras(est)) { _cargarBorrador(true); return; }
 
     _abrirConReceta({ tipo: PROPUESTA.receta.tipo,
                       geometria: PROPUESTA.receta.geometria,

@@ -84,26 +84,33 @@
       // idéntica. Con `opciones.sinFilletEnArcos:false` se recupera el comportamiento
       // anterior (escape hatch para depurar).
       if (sinArcos && pts[i].esArco) continue;
-      var d1 = _norm(_sub(pts[i], pts[i - 1]));
-      var d2 = _norm(_sub(pts[i + 1], pts[i]));
-      var ang = Math.acos(_clamp(_dot(d1, d2), -1, 1));
-      if (ang < 0.01) continue;   // colineal
-      var R = Rc;
-      var t = R * Math.tan(ang / 2);   // tangencia desde el vértice
-      var tMax = 0.49 * Math.min(_dist(pts[i], pts[i - 1]), _dist(pts[i + 1], pts[i]));
-      if (t > tMax) { t = tMax; R = t / Math.tan(ang / 2); }   // reducir radio si no cabe
-      var T1 = _addS(pts[i], d1, -t);
-      var T2 = _addS(pts[i], d2, t);
-      var eje = _norm(_cross(d1, d2));
-      var haciaCentro = _norm(_cross(eje, d1));
-      var O = _addS(T1, haciaCentro, R);
-      dobleces[i] = {
-        T1: T1, T2: T2, O: O, ang: ang, R: R,
-        u: { x: -haciaCentro.x, y: -haciaCentro.y, z: -haciaCentro.z },   // O->T1
-        d1: d1, eje: eje
-      };
+      var dob = _doblezEn(pts, i, Rc);
+      if (dob) dobleces[i] = dob;
     }
     return { pts: pts, dobleces: dobleces, Rc: Rc, rTubo: rTubo };
+  }
+
+  // El doblez del vértice i (fillet tangente de radio Rc, achicado si no cabe), o
+  // null si los dos tramos son colineales.
+  function _doblezEn(pts, i, Rc) {
+    var d1 = _norm(_sub(pts[i], pts[i - 1]));
+    var d2 = _norm(_sub(pts[i + 1], pts[i]));
+    var ang = Math.acos(_clamp(_dot(d1, d2), -1, 1));
+    if (ang < 0.01) return null;   // colineal
+    var R = Rc;
+    var t = R * Math.tan(ang / 2);   // tangencia desde el vértice
+    var tMax = 0.49 * Math.min(_dist(pts[i], pts[i - 1]), _dist(pts[i + 1], pts[i]));
+    if (t > tMax) { t = tMax; R = t / Math.tan(ang / 2); }   // reducir radio si no cabe
+    var T1 = _addS(pts[i], d1, -t);
+    var T2 = _addS(pts[i], d2, t);
+    var eje = _norm(_cross(d1, d2));
+    var haciaCentro = _norm(_cross(eje, d1));
+    var O = _addS(T1, haciaCentro, R);
+    return {
+      T1: T1, T2: T2, O: O, ang: ang, R: R,
+      u: { x: -haciaCentro.x, y: -haciaCentro.y, z: -haciaCentro.z },   // O->T1
+      d1: d1, eje: eje
+    };
   }
 
   // ---- Fusión de geometrías (three.min.js no trae BufferGeometryUtils) ------
@@ -198,31 +205,40 @@
     var cursor = pts[0];
     for (var i = 1; i < pts.length; i++) {
       var d = dobleces[i];
-      // TAPAS sólo en los extremos REALES de la barra (ver _cilindroParte):
-      //   · el tramo i=1 arranca en pts[0]  → tapa inicial;
-      //   · el tramo i=n-1 sin doblez termina en pts[n-1] → tapa final.
-      // El resto va openEnded (ahorro ~2·segRad triángulos por tramo).
-      var tapaIni = (i === 1);
-      var tapaFin = (i === pts.length - 1) && !d;
-      var openEnded = !(tapaIni || tapaFin);
+      var openEnded = _sinTapas(i, pts.length, d);
       var recto = _cilindroParte(cursor, d ? d.T1 : pts[i], rTubo, segRad, openEnded);
       if (recto) partes.push(recto);
       if (d) {
-        var nSeg = Math.max(4, Math.ceil(d.ang / (Math.PI / 16)));   // ~11° por segmento
-        var geoCodo = new THREE.TorusGeometry(d.R, rTubo, segRad, nSeg, d.ang);
-        // base local del toro: X = u (O->T1), Y = d1, Z = eje del doblez
-        var m = new THREE.Matrix4().makeBasis(
-          new THREE.Vector3(d.u.x, d.u.y, d.u.z),
-          new THREE.Vector3(d.d1.x, d.d1.y, d.d1.z),
-          new THREE.Vector3(d.eje.x, d.eje.y, d.eje.z));
-        m.setPosition(new THREE.Vector3(d.O.x, d.O.y, d.O.z));
-        partes.push({ geo: geoCodo, matriz: m });
+        partes.push(_codoParte(THREE, d, rTubo, segRad));
         cursor = d.T2;
       } else {
         cursor = pts[i];
       }
     }
     return partes;
+  }
+
+  // TAPAS sólo en los extremos REALES de la barra (ver _cilindroParte):
+  //   · el tramo i=1 arranca en pts[0]  → tapa inicial;
+  //   · el tramo i=n-1 sin doblez termina en pts[n-1] → tapa final.
+  // El resto va openEnded (ahorro ~2·segRad triángulos por tramo).
+  function _sinTapas(i, n, d) {
+    var tapaIni = (i === 1);
+    var tapaFin = (i === n - 1) && !d;
+    return !(tapaIni || tapaFin);
+  }
+
+  // El toro de un doblez, ubicado en su centro y orientado en su plano.
+  function _codoParte(THREE, d, rTubo, segRad) {
+    var nSeg = Math.max(4, Math.ceil(d.ang / (Math.PI / 16)));   // ~11° por segmento
+    var geoCodo = new THREE.TorusGeometry(d.R, rTubo, segRad, nSeg, d.ang);
+    // base local del toro: X = u (O->T1), Y = d1, Z = eje del doblez
+    var m = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(d.u.x, d.u.y, d.u.z),
+      new THREE.Vector3(d.d1.x, d.d1.y, d.d1.z),
+      new THREE.Vector3(d.eje.x, d.eje.y, d.eje.z));
+    m.setPosition(new THREE.Vector3(d.O.x, d.O.y, d.O.z));
+    return { geo: geoCodo, matriz: m };
   }
 
   // ---- Generador central: barra sólida (Mesh) desde polilínea + diámetro ----

@@ -208,18 +208,33 @@
   // que lo haya capturado siga viendo la verdad. Una respuesta VACÍA o inválida
   // NO pisa nada: mejor el espejo estático que un catálogo en blanco (que dejaría
   // toda figura como "desconocida").
+  function _parcialesDe(f) {
+    var par = [];
+    var pIn = (f && f.parciales) || [];
+    for (var i = 0; i < pIn.length; i++) { var L = _norm(pIn[i]); if (L) par.push(L); }
+    return par;
+  }
+
+  function _angulosDe(f) {
+    var ang = [];
+    var aIn = (f && f.angulos) || [];
+    for (var i = 0; i < aIn.length; i++) { var n = Number(aIn[i]); if (isFinite(n)) ang.push(n); }
+    return ang;
+  }
+
+  // El campo `k` de la figura, o null si no viene.
+  function _campoONull(f, k) {
+    return (f && f[k] != null) ? f[k] : null;
+  }
+
   function _specDesde(f) {
     var cod = _norm(f && (f.codigo || f.code));
     if (!cod) return null;
-    var par = [], ang = [], i;
-    var pIn = (f && f.parciales) || [];
-    for (i = 0; i < pIn.length; i++) { var L = _norm(pIn[i]); if (L) par.push(L); }
-    var aIn = (f && f.angulos) || [];
-    for (i = 0; i < aIn.length; i++) { var n = Number(aIn[i]); if (isFinite(n)) ang.push(n); }
+    var par = _parcialesDe(f), ang = _angulosDe(f);
     return {
       codigo: cod, parciales: par, angulos: ang, radio: !!(f && f.radio),
-      descripcion: (f && f.descripcion != null) ? f.descripcion : null,
-      geometria: (f && f.geometria != null) ? f.geometria : null,
+      descripcion: _campoONull(f, 'descripcion'),
+      geometria: _campoONull(f, 'geometria'),
       // RETIRADA DEL CATALOGO (26-ago, soft erase). Una figura obsoleta SIGUE
       // RESOLVIENDO -- hay recetas repuntadas a ella que tienen que poder dibujarse
       // y generar barras -- pero NO se ofrece en los selectores. Por eso el dato
@@ -228,24 +243,35 @@
       // `activo` por defecto TRUE: el espejo estatico no trae el campo y todas sus
       // figuras estan vivas; leerlo como undefined las habria escondido a todas.
       activo: (f && f.activo != null) ? !!f.activo : true,
-      obsoleta_de: (f && f.obsoleta_de != null) ? f.obsoleta_de : null
+      obsoleta_de: _campoONull(f, 'obsoleta_de')
     };
   }
 
+  // La lista de figuras de la respuesta (el array o {figuras:[…]}), o null.
+  function _listaDe(data) {
+    return Array.isArray(data) ? data : ((data && data.figuras) || null);
+  }
+
+  // Reemplaza el contenido de FIGURAS IN PLACE (mismo objeto) por `nuevo`.
+  function _reemplazarFiguras(nuevo) {
+    var k;
+    for (k in FIGURAS) if (Object.prototype.hasOwnProperty.call(FIGURAS, k)) delete FIGURAS[k];
+    for (k in nuevo) if (Object.prototype.hasOwnProperty.call(nuevo, k)) FIGURAS[k] = nuevo[k];
+  }
+
   function actualizar(data) {
-    var lista = Array.isArray(data) ? data : ((data && data.figuras) || null);
+    var lista = _listaDe(data);
     if (!lista || !lista.length) {
       return { ok: false, n: codigos().length, motivo: 'respuesta vacía: se conserva el espejo estático' };
     }
-    var nuevo = {}, n = 0, k;
+    var nuevo = {}, n = 0;
     for (var i = 0; i < lista.length; i++) {
       var s = _specDesde(lista[i]);
       if (s) { nuevo[s.codigo] = s; n++; }
     }
     if (!n) return { ok: false, n: codigos().length, motivo: 'ninguna figura utilizable en la respuesta' };
     var antes = codigos();
-    for (k in FIGURAS) if (Object.prototype.hasOwnProperty.call(FIGURAS, k)) delete FIGURAS[k];
-    for (k in nuevo) if (Object.prototype.hasOwnProperty.call(nuevo, k)) FIGURAS[k] = nuevo[k];
+    _reemplazarFiguras(nuevo);
     _fresco = true;
     var perdidas = antes.filter(function (c) { return !Object.prototype.hasOwnProperty.call(FIGURAS, c); });
     return { ok: true, n: n, fuente: 'GET /figuras-catalogo', ya_no_estan: perdidas };
