@@ -68,10 +68,15 @@ check("...y ni guardar análisis ni enviar a validación lo mandan",
 # #btnAbrirIshikawa y el botón 🔍 no tenía ese id.
 PERM = open(os.path.join(ROOT, "armahub", "static", "js", "features", "reclamos", "detail-permissions.js"),
             encoding="utf-8").read()
-check("fuera de análisis, la causa no se puede cambiar: el 🔍 lleva el id que apaga el bloqueo",
+# 30-nov: el usuario pidió que la 🔍 siga abriendo la matriz para revisar la causa
+# frente a las alternativas; fuera de análisis abre en sólo consulta (sin Confirmar).
+check("fuera de análisis, la causa no se puede cambiar: el 🔍 abre la matriz en sólo consulta",
       'id="btnAbrirIshikawa"' in HTM and "onclick=\"abrirIshikawaModal('detail')\">🔍</button>" in HTM
-      and "btnIshikawa.disabled = !puedeResponder" in PERM
-      and "'recDetailCausaDisplay'" in PERM)
+      and "window._ishikawaSoloLectura = !puedeResponder" in PERM
+      and "'recDetailCausaDisplay'" in PERM
+      and "(soloLectura ? ' disabled' : '')" in EDIT
+      and "ishikawaBtnConfirmar').style.display = soloLectura ? 'none'" in EDIT
+      and 'id="ishikawaBtnConfirmar"' in HTM)
 
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)

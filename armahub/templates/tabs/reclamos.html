@@ -1207,10 +1207,11 @@
         <div>
           <strong>Causa seleccionada:</strong>
           <span id="ishikawaSelectedDisplay" style="margin-left:8px; color:#666;">Ninguna</span>
+          <span id="ishikawaSoloLectura" style="display:none; margin-left:10px; color:#667085; font-size:12px;">Solo consulta: el reclamo ya fue enviado</span>
         </div>
         <div style="display:flex; gap:8px;">
-          <button class="secondary" onclick="cerrarIshikawaModal()" style="font-size:13px; padding:6px 16px;">Cancelar</button>
-          <button onclick="confirmarIshikawa()" style="font-size:13px; padding:6px 20px;">Confirmar</button>
+          <button id="ishikawaBtnCancelar" class="secondary" onclick="cerrarIshikawaModal()" style="font-size:13px; padding:6px 16px;">Cancelar</button>
+          <button id="ishikawaBtnConfirmar" onclick="confirmarIshikawa()" style="font-size:13px; padding:6px 20px;">Confirmar</button>
         </div>
       </div>
     </div>

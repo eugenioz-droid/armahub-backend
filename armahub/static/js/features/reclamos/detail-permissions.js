@@ -121,7 +121,10 @@ function _applyReclamoDetailPermissions(data) {
     el.disabled = !puedeResponder || (esIsh && sinMatrizIsh);
   });
   var btnIshikawa = document.getElementById('btnAbrirIshikawa');
-  if (btnIshikawa) btnIshikawa.disabled = !puedeResponder || sinMatrizIsh;
+  // La lupa queda activa aunque el reclamo ya no se pueda editar: abre la matriz en
+  // modo consulta (ver la causa elegida frente a las alternativas), sin confirmar.
+  if (btnIshikawa) btnIshikawa.disabled = sinMatrizIsh;
+  window._ishikawaSoloLectura = !puedeResponder;
   // Bloquear controles de 5 por qué
   var btn5PQ = document.getElementById('rec5PQAgregarBtn');
   if (btn5PQ) btn5PQ.disabled = !puedeResponder;
