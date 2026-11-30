@@ -468,11 +468,7 @@ def semana_real(desde: Optional[str] = None, user=Depends(get_current_user)):
     cumplimiento por día; 4) el cierre acumula por cubicador. Hoy es MAQUETA: el programa
     vive en el navegador; sólo el lado real es de verdad."""
     _exigir_lectura(user)
-    try:
-        base = date.fromisoformat(desde) if desde else date.today()
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Fecha inválida.")
-    lunes = base - timedelta(days=base.weekday())
+    lunes = _lunes_de_la_semana(desde)
     viernes = lunes + timedelta(days=4)
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -508,8 +504,7 @@ def semana_real(desde: Optional[str] = None, user=Depends(get_current_user)):
                       AND COALESCE(estado,'') <> %s AND job_name !~* %s AND asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)
                     GROUP BY 1 ORDER BY 1""",
                 (VENTANA_ACTIVO_MESES, ESTADO_NUNCA, PATRON_OBRAS_FUERA))
-            personas = [{"persona": r[0], "kg": float(r[1] or 0), "activo": float(r[1] or 0) > 0,
-                         "ultimo": r[2].isoformat() if r[2] else None} for r in cur.fetchall()]
+            personas = [_persona_de_la_semana(r) for r in cur.fetchall()]
             # LAS OBRAS DE CADA UNO: en las que cubicó en los últimos VENTANA_OBRAS_MESES.
             # Es lo que se ofrece al armar su semana —«sus obras actuales»—; para cualquier
             # otra está el buscador con las 319 de aSa.
@@ -521,14 +516,42 @@ def semana_real(desde: Optional[str] = None, user=Depends(get_current_user)):
                       AND order_date >= CURRENT_DATE - make_interval(months => %s)
                     GROUP BY 1, 2 ORDER BY 1, 4 DESC""",
                 (ESTADO_NUNCA, PATRON_OBRAS_FUERA, VENTANA_OBRAS_MESES))
-            suyas: dict = {}
-            for r in cur.fetchall():
-                suyas.setdefault(r[0], []).append(
-                    {"obra": r[1], "job": r[2], "kg": float(r[3] or 0),
-                     "ultimo": r[4].isoformat() if r[4] else None})
+            suyas = _obras_por_persona(cur.fetchall())
     return {"lunes": lunes.isoformat(), "viernes": viernes.isoformat(),
             "real": real, "obras": obras, "personas": personas, "obras_persona": suyas,
             "meses_activo": VENTANA_ACTIVO_MESES, "meses_obras": VENTANA_OBRAS_MESES}
+
+
+def _iso_o_nada(fecha):
+    """La fecha en ISO, o None si no hay."""
+    return fecha.isoformat() if fecha else None
+
+
+def _lunes_de_la_semana(desde):
+    """El lunes de la semana de `desde` (ISO; vacío = hoy). 400 si no es una fecha."""
+    try:
+        base = date.fromisoformat(desde) if desde else date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Fecha inválida.")
+    return base - timedelta(days=base.weekday())
+
+
+def _persona_de_la_semana(r):
+    """(detail_person, kg en la ventana de activos, último pedido) → la persona del
+    selector, activa si cubicó algo en la ventana."""
+    return {"persona": r[0], "kg": float(r[1] or 0), "activo": float(r[1] or 0) > 0,
+            "ultimo": _iso_o_nada(r[2])}
+
+
+def _obras_por_persona(filas):
+    """(persona, obra, job, kg, último pedido) → {persona: [obras suyas]}, en el orden
+    de la consulta."""
+    suyas: dict = {}
+    for r in filas:
+        suyas.setdefault(r[0], []).append(
+            {"obra": r[1], "job": r[2], "kg": float(r[3] or 0),
+             "ultimo": _iso_o_nada(r[4])})
+    return suyas
 
 
 # ---------------------------------------------------------------------------
@@ -952,16 +975,9 @@ def asa_reporte(anio: Optional[int] = None, meses: str = "",
     # ya quería decir «el actual»: el usuario pide que volver a tocar el año encendido lo
     # suelte y muestre la historia completa, y eso no se puede expresar con la ausencia
     # del parámetro sin romper la primera carga.
-    todos = (anio is not None and int(anio) == 0)
-    anio = 0 if todos else int(anio or date.today().year)
-    lista_meses = [int(m) for m in meses.split(",") if m.strip().isdigit() and 1 <= int(m) <= 12]
-
-    where = [] if todos else ["anio = %s"]
-    params: list = [] if todos else [anio]
-    if lista_meses:
-        where.append("EXTRACT(MONTH FROM order_date) = ANY(%s)")
-        params.append(lista_meses)
-    cond_periodo = (" WHERE " + " AND ".join(where)) if where else ""
+    todos, anio = _anio_o_todos(anio)
+    lista_meses = _lista_meses(meses)
+    cond_periodo, params = _periodo_del_reporte(todos, anio, lista_meses)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -998,30 +1014,11 @@ def asa_reporte(anio: Optional[int] = None, meses: str = "",
                 # Los ANULADOS sí viajan (antes no): la lista de obras de «Obras aSa» los
                 # muestra en su barra por estado. El front los separa (`estado_nunca`) y
                 # ningún otro cuadro los cuenta.
-                (" AND " if cond_periodo else " WHERE ") + "job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)"
+                _y_o_donde(cond_periodo) + "job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)"
                 " ORDER BY COALESCE(proj_ship_date, promised_date) DESC NULLS LAST,"
                 "          job_name, descr, control_code",
                 params + [PATRON_OBRAS_FUERA])
-            filas = [
-                # `promesa` es la fecha que decide en qué caja cae la fila; `guia` la
-                # acompaña porque un pedido CON GUÍA salió de verdad aunque no tenga
-                # fecha en ninguna de las dos fuentes (pasa: 1 caso en 2026).
-                # `programado` lo decide el BACKEND y viaja resuelto: es la regla de
-                # negocio y no puede quedar repartida entre el servidor y el navegador.
-                # Un pedido CON GUÍA salió de verdad aunque aSa lo tenga sin agendar
-                # (pasa: 4 casos en 2026), así que tampoco es stock.
-                {"cc": r[0], "obra": r[1], "descr": r[2] or "", "persona": r[3],
-                 "promesa": r[4].isoformat() if r[4] else None,
-                 "estado": r[5], "kg": float(r[6] or 0),
-                 "guia": r[7], "planta": r[8],
-                 "fab": r[9].isoformat() if r[9] else None,
-                 "mes": r[10], "job": r[11], "anio": r[12],
-                 "tipo": r[13], "segmento": r[14],
-                 "pedido": r[15].isoformat() if r[15] else None,
-                 "ultima_mod": r[16].isoformat() if r[16] else None,
-                 "programado": bool(r[8] in ESTADOS_PLANTA_PROGRAMADO or r[7])}
-                for r in cur.fetchall()
-            ]
+            filas = [_fila_del_reporte(r) for r in cur.fetchall()]
             # Los años y las personas salen de TODO el espejo, no del filtro: si salieran
             # del filtro, al elegir un mes desaparecerían los botones de los otros.
             cur.execute("SELECT DISTINCT anio FROM asa_pedidos WHERE anio IS NOT NULL ORDER BY anio")
@@ -1034,36 +1031,11 @@ def asa_reporte(anio: Optional[int] = None, meses: str = "",
             # distinto los dos números no cuadran. Se notó al sacar las obras «- BARRAS»:
             # la lista dejó de traerlas y el contador las seguía sumando.
             cur.execute("SELECT COUNT(*) FROM asa_pedidos" + cond_periodo +
-                        (" AND " if cond_periodo else " WHERE ") +
+                        _y_o_donde(cond_periodo) +
                         "estado = %s AND job_name !~* %s AND asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)",
                         params + [ESTADO_NUNCA, PATRON_OBRAS_FUERA])
             anulados = cur.fetchone()[0]
-            if todos:
-                cur.execute("SELECT COUNT(*), MAX(visto_el) FROM asa_pedidos")
-            else:
-                cur.execute("SELECT COUNT(*), MAX(visto_el) FROM asa_pedidos WHERE anio = %s", (anio,))
-            n_anio, ultimo = cur.fetchone()
-            # CÓMO FUE EL ÚLTIMO INTENTO DE TRAER ESTE AÑO. `ultima_sync` dice cuándo se
-            # trajo la info; esto dice si lo último que se intentó funcionó. Hacían falta
-            # los dos: el 6-oct la carga de 2026 se atoró, el espejo se quedó con los
-            # datos de una semana antes y en pantalla no se veía nada raro.
-            cur.execute("""SELECT endpoint, fin, filas, ok, detalle FROM asa_sync
-                             WHERE endpoint = %s ORDER BY id DESC LIMIT 1""",
-                        ("getOrderSummary/%d" % anio,) if not todos else ("getOrderSummary",))
-            intento = cur.fetchone()
-            # CUÁNDO SE MIRÓ, QUE NO ES CUÁNDO CAMBIÓ (29-oct). `ultima_sync` sale de la
-            # última fila que cambió: si el reloj corre bien y no hay novedades, esa fecha
-            # no se mueve y el dato se ve viejo sin estarlo. Esto dice cuándo fue la última
-            # corrida BUENA de pedidos —traiga lo que traiga— y cuántas van fallando desde
-            # entonces, que es lo único que responde «¿está al día?».
-            cur.execute("""SELECT MAX(fin) FROM asa_sync
-                            WHERE ok AND endpoint LIKE 'getOrderSummary%' AND fin IS NOT NULL""")
-            ultima_ok = cur.fetchone()[0]
-            # El %% va doble: con parámetros, psycopg lee «%'» como un marcador y revienta.
-            cur.execute("""SELECT COUNT(*), MAX(detalle) FROM asa_sync
-                            WHERE endpoint LIKE 'getOrderSummary%%' AND NOT ok
-                              AND inicio > COALESCE(%s, '-infinity'::timestamptz)""", (ultima_ok,))
-            fallos_desde, ultimo_detalle = cur.fetchone()
+            espejo = _espejo_del_reporte(cur, todos, anio)
 
     return {
         "anio": anio, "meses": lista_meses,
@@ -1081,15 +1053,96 @@ def asa_reporte(anio: Optional[int] = None, meses: str = "",
         # el espejo tiene la edad que tiene. El reloj vive en el proceso web y sólo se
         # enciende con ASA_SYNC_ACTIVO=1; apagado, el espejo sólo se mueve con el botón.
         "reloj": _estado_reloj(),
-        "espejo": {"filas_anio": n_anio or 0,
-                   "ultima_sync": ultimo.isoformat() if ultimo else None,
-                   "ultima_corrida_ok": ultima_ok.isoformat() if ultima_ok else None,
-                   "fallos_desde": fallos_desde or 0,
-                   "fallo_detalle": ultimo_detalle,
-                   "ultimo_intento": ({"fin": intento[1].isoformat() if intento[1] else None,
-                                       "filas": intento[2], "ok": intento[3], "detalle": intento[4]}
-                                      if intento else None)},
+        "espejo": espejo,
     }
+
+
+def _anio_o_todos(anio):
+    """(todos, año) del parámetro `anio`: 0 = todos los años, vacío = el actual."""
+    todos = (anio is not None and int(anio) == 0)
+    anio = 0 if todos else int(anio or date.today().year)
+    return todos, anio
+
+
+def _lista_meses(meses):
+    """«1,2,13,x» → [1, 2]: sólo los meses válidos."""
+    return [int(m) for m in meses.split(",") if m.strip().isdigit() and 1 <= int(m) <= 12]
+
+
+def _periodo_del_reporte(todos, anio, lista_meses):
+    """El WHERE del año y los meses (vacío si no se filtra) y sus parámetros."""
+    where = [] if todos else ["anio = %s"]
+    params: list = [] if todos else [anio]
+    if lista_meses:
+        where.append("EXTRACT(MONTH FROM order_date) = ANY(%s)")
+        params.append(lista_meses)
+    cond_periodo = (" WHERE " + " AND ".join(where)) if where else ""
+    return cond_periodo, params
+
+
+def _y_o_donde(cond_periodo):
+    """Cómo se pega la siguiente condición: con AND si ya hay WHERE, si no con WHERE."""
+    return (" AND " if cond_periodo else " WHERE ")
+
+
+def _fila_del_reporte(r):
+    """Una fila de pedido del reporte.
+
+    `promesa` es la fecha que decide en qué caja cae la fila; `guia` la acompaña porque un
+    pedido CON GUÍA salió de verdad aunque no tenga fecha en ninguna de las dos fuentes
+    (pasa: 1 caso en 2026). `programado` lo decide el BACKEND y viaja resuelto: es la
+    regla de negocio y no puede quedar repartida entre el servidor y el navegador. Un
+    pedido CON GUÍA salió de verdad aunque aSa lo tenga sin agendar (pasa: 4 casos en
+    2026), así que tampoco es stock."""
+    return {"cc": r[0], "obra": r[1], "descr": r[2] or "", "persona": r[3],
+            "promesa": _iso_o_nada(r[4]),
+            "estado": r[5], "kg": float(r[6] or 0),
+            "guia": r[7], "planta": r[8],
+            "fab": _iso_o_nada(r[9]),
+            "mes": r[10], "job": r[11], "anio": r[12],
+            "tipo": r[13], "segmento": r[14],
+            "pedido": r[15].isoformat() if r[15] else None,
+            "ultima_mod": r[16].isoformat() if r[16] else None,
+            "programado": bool(r[8] in ESTADOS_PLANTA_PROGRAMADO or r[7])}
+
+
+def _espejo_del_reporte(cur, todos, anio):
+    """El estado del espejo de pedidos del año (o de todos): cuántas filas, cuándo se
+    trajo, cómo fue el último intento y cuántas corridas van fallando."""
+    if todos:
+        cur.execute("SELECT COUNT(*), MAX(visto_el) FROM asa_pedidos")
+    else:
+        cur.execute("SELECT COUNT(*), MAX(visto_el) FROM asa_pedidos WHERE anio = %s", (anio,))
+    n_anio, ultimo = cur.fetchone()
+    # CÓMO FUE EL ÚLTIMO INTENTO DE TRAER ESTE AÑO. `ultima_sync` dice cuándo se
+    # trajo la info; esto dice si lo último que se intentó funcionó. Hacían falta
+    # los dos: el 6-oct la carga de 2026 se atoró, el espejo se quedó con los
+    # datos de una semana antes y en pantalla no se veía nada raro.
+    cur.execute("""SELECT endpoint, fin, filas, ok, detalle FROM asa_sync
+                     WHERE endpoint = %s ORDER BY id DESC LIMIT 1""",
+                ("getOrderSummary/%d" % anio,) if not todos else ("getOrderSummary",))
+    intento = cur.fetchone()
+    # CUÁNDO SE MIRÓ, QUE NO ES CUÁNDO CAMBIÓ (29-oct). `ultima_sync` sale de la
+    # última fila que cambió: si el reloj corre bien y no hay novedades, esa fecha
+    # no se mueve y el dato se ve viejo sin estarlo. Esto dice cuándo fue la última
+    # corrida BUENA de pedidos —traiga lo que traiga— y cuántas van fallando desde
+    # entonces, que es lo único que responde «¿está al día?».
+    cur.execute("""SELECT MAX(fin) FROM asa_sync
+                    WHERE ok AND endpoint LIKE 'getOrderSummary%' AND fin IS NOT NULL""")
+    ultima_ok = cur.fetchone()[0]
+    # El %% va doble: con parámetros, psycopg lee «%'» como un marcador y revienta.
+    cur.execute("""SELECT COUNT(*), MAX(detalle) FROM asa_sync
+                    WHERE endpoint LIKE 'getOrderSummary%%' AND NOT ok
+                      AND inicio > COALESCE(%s, '-infinity'::timestamptz)""", (ultima_ok,))
+    fallos_desde, ultimo_detalle = cur.fetchone()
+    return {"filas_anio": n_anio or 0,
+            "ultima_sync": _iso_o_nada(ultimo),
+            "ultima_corrida_ok": _iso_o_nada(ultima_ok),
+            "fallos_desde": fallos_desde or 0,
+            "fallo_detalle": ultimo_detalle,
+            "ultimo_intento": ({"fin": _iso_o_nada(intento[1]),
+                                "filas": intento[2], "ok": intento[3], "detalle": intento[4]}
+                               if intento else None)}
 
 
 # A partir de cuántos meses un stock deja de ser stock. Medido sobre el espejo: de las
@@ -1304,19 +1357,7 @@ def asa_mensual(anio: Optional[int] = None, obras: str = "", personas: str = "",
     # EL AÑO Y EL MES SON LA EXCEPCIÓN, a propósito. El año lo elige este panel —comparar
     # años es justamente lo que hace— y el mes NO se aplica: con un mes marcado quedaría
     # una sola barra y los doce meses son el eje del gráfico. Eso se dice en pantalla.
-    cond, args = [], []
-    for valores, sql in ((_csv(obras), "p.job_name = ANY(%s)"),
-                         (_csv(personas), "NULLIF(TRIM(p.detail_person),'') = ANY(%s)"),
-                         (_csv(segmentos), "COALESCE(NULLIF(TRIM(at.segmento,''),''), %s) = ANY(%s)"),
-                         (_csv(tipos), "COALESCE(NULLIF(TRIM(at.tipo), ''), %s) = ANY(%s)")):
-        if not valores:
-            continue
-        if "%s) = ANY" in sql:          # los que caen a «(sin)» cuando están vacíos
-            cond.append(sql.replace("TRIM(at.segmento,'')", "TRIM(at.segmento)"))
-            args.extend([SIN_FILTRO, valores])
-        else:
-            cond.append(sql)
-            args.append(valores)
+    cond, args = _filtros_del_mensual(obras, personas, segmentos, tipos)
     filtro = (" AND " + " AND ".join(cond)) if cond else ""
     # El JOIN con los atributos hace falta sólo si se filtra por segmento o tipo, pero
     # ponerlo siempre no cuesta nada y evita armar dos consultas distintas.
@@ -1335,10 +1376,7 @@ def asa_mensual(anio: Optional[int] = None, obras: str = "", personas: str = "",
                       AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + filtro + """
                     GROUP BY 1, 2 ORDER BY 1, 2""",
                 tuple([anio, anio - 1, PATRON_OBRAS_FUERA] + args))
-            meses = {}
-            for a, m, kg, cod, obras, gente in cur.fetchall():
-                meses.setdefault(a, {})[m] = {"kg": float(kg or 0), "codigos": cod,
-                                              "obras": obras, "gente": gente}
+            meses = _meses_del_mensual(cur.fetchall())
             # La mezcla por segmento. El segmento no está en aSa: lo cargan los cubicadores
             # en el tab de Atributos, así que lo que no tiene va a «(sin segmento)» y se
             # muestra — esconderlo haría que los porcentajes no sumen cien y nadie sepa por qué.
@@ -1351,9 +1389,7 @@ def asa_mensual(anio: Optional[int] = None, obras: str = "", personas: str = "",
                       AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + filtro + """
                     GROUP BY 1, 2 ORDER BY 1, 2""",
                 tuple([SIN_SEGMENTO, anio, PATRON_OBRAS_FUERA] + args))
-            segmentos = {}
-            for m, seg, kg in cur.fetchall():
-                segmentos.setdefault(m, {})[seg] = float(kg or 0)
+            segmentos = _segmentos_del_mensual(cur.fetchall())
             cur.execute(
                 """SELECT DISTINCT EXTRACT(YEAR FROM order_date)::int
                      FROM asa_pedidos WHERE order_date IS NOT NULL ORDER BY 1 DESC""")
@@ -1367,9 +1403,7 @@ def asa_mensual(anio: Optional[int] = None, obras: str = "", personas: str = "",
                      FROM asa_pedidos p""" + unir + """
                     WHERE p.order_date IS NOT NULL AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + filtro + """
                     GROUP BY 1, 2 ORDER BY 1, 2""", tuple([PATRON_OBRAS_FUERA] + args))
-            por_anio = {}
-            for a, m, kg in cur.fetchall():
-                por_anio.setdefault(a, [0.0] * 12)[m - 1] = float(kg or 0)
+            por_anio = _doce_meses_por(cur.fetchall())
             # CADA CUBICADOR, MES A MES, en el año elegido. Y quién sigue VIGENTE: no se
             # escribe a mano una lista de nombres —se desactualiza sola en cuanto alguien
             # entra o sale— sino que se mira quién cubicó en los últimos meses.
@@ -1381,9 +1415,7 @@ def asa_mensual(anio: Optional[int] = None, obras: str = "", personas: str = "",
                       AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)
                       AND NULLIF(TRIM(p.detail_person), '') IS NOT NULL""" + filtro + """
                     GROUP BY 1, 2""", tuple([anio, PATRON_OBRAS_FUERA] + args))
-            porcub = {}
-            for p, m, kg in cur.fetchall():
-                porcub.setdefault(p, [0.0] * 12)[m - 1] = float(kg or 0)
+            porcub = _doce_meses_por(cur.fetchall())
             cur.execute(
                 """SELECT DISTINCT NULLIF(TRIM(detail_person), '')
                      FROM asa_pedidos
@@ -1430,6 +1462,50 @@ def asa_mensual(anio: Optional[int] = None, obras: str = "", personas: str = "",
             "obras": 0, "obras_previo": 0,
         },
     }
+
+
+def _filtros_del_mensual(obras, personas, segmentos, tipos):
+    """Las condiciones de los filtros del tab (obra, cubicador, segmento, tipo) y sus
+    parámetros. Segmento y tipo caen a «(sin)» cuando la obra no los tiene cargados."""
+    cond, args = [], []
+    for valores, sql in ((_csv(obras), "p.job_name = ANY(%s)"),
+                         (_csv(personas), "NULLIF(TRIM(p.detail_person),'') = ANY(%s)"),
+                         (_csv(segmentos), "COALESCE(NULLIF(TRIM(at.segmento,''),''), %s) = ANY(%s)"),
+                         (_csv(tipos), "COALESCE(NULLIF(TRIM(at.tipo), ''), %s) = ANY(%s)")):
+        if not valores:
+            continue
+        if "%s) = ANY" in sql:          # los que caen a «(sin)» cuando están vacíos
+            cond.append(sql.replace("TRIM(at.segmento,'')", "TRIM(at.segmento)"))
+            args.extend([SIN_FILTRO, valores])
+        else:
+            cond.append(sql)
+            args.append(valores)
+    return cond, args
+
+
+def _meses_del_mensual(filas):
+    """(año, mes, kg, códigos, obras, gente) → {año: {mes: {...}}}."""
+    meses = {}
+    for a, m, kg, cod, obras, gente in filas:
+        meses.setdefault(a, {})[m] = {"kg": float(kg or 0), "codigos": cod,
+                                      "obras": obras, "gente": gente}
+    return meses
+
+
+def _segmentos_del_mensual(filas):
+    """(mes, segmento, kg) → {mes: {segmento: kg}}."""
+    segmentos = {}
+    for m, seg, kg in filas:
+        segmentos.setdefault(m, {})[seg] = float(kg or 0)
+    return segmentos
+
+
+def _doce_meses_por(filas):
+    """(clave, mes, kg) → {clave: [kg de enero … diciembre]} (0 en los meses sin fila)."""
+    serie = {}
+    for clave, m, kg in filas:
+        serie.setdefault(clave, [0.0] * 12)[m - 1] = float(kg or 0)
+    return serie
 
 
 @router.get("/programacion/asa/atributos")
@@ -1485,13 +1561,7 @@ def asa_atributos_guardar(job: str, body: AtributosBody, user=Depends(get_curren
     job = (job or "").strip()
     if not job:
         raise HTTPException(status_code=400, detail="Falta el job de aSa.")
-    enviados = body.model_fields_set
-    if not enviados:
-        raise HTTPException(status_code=400, detail="No viene nada que guardar.")
-    if "tipo" in enviados and body.tipo is not None and body.tipo not in TIPOS_OBRA:
-        raise HTTPException(status_code=422, detail="Tipo no válido: " + " / ".join(TIPOS_OBRA))
-    if "segmento" in enviados and body.segmento is not None and body.segmento not in SEGMENTOS_OBRA:
-        raise HTTPException(status_code=422, detail="Segmento no válido: " + " / ".join(SEGMENTOS_OBRA))
+    enviados = _atributos_enviados(body)
     email = user.get("email", "?")
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -1513,7 +1583,20 @@ def asa_atributos_guardar(job: str, body: AtributosBody, user=Depends(get_curren
             audit(email, "asa_atributos", f"{job}: " + ", ".join(
                 f"{k}={getattr(body, k)!r}" for k in sorted(enviados)))
     return {"ok": True, "job": job, "tipo": r[0], "segmento": r[1],
-            "editado_por": r[2], "editado_el": r[3].isoformat() if r[3] else None}
+            "editado_por": r[2], "editado_el": _iso_o_nada(r[3])}
+
+
+def _atributos_enviados(body):
+    """Los campos que vienen en el cuerpo, validados: 400 si no viene ninguno, 422 si
+    el tipo o el segmento no es uno de los aceptados (None = borrarlo, vale)."""
+    enviados = body.model_fields_set
+    if not enviados:
+        raise HTTPException(status_code=400, detail="No viene nada que guardar.")
+    if "tipo" in enviados and body.tipo is not None and body.tipo not in TIPOS_OBRA:
+        raise HTTPException(status_code=422, detail="Tipo no válido: " + " / ".join(TIPOS_OBRA))
+    if "segmento" in enviados and body.segmento is not None and body.segmento not in SEGMENTOS_OBRA:
+        raise HTTPException(status_code=422, detail="Segmento no válido: " + " / ".join(SEGMENTOS_OBRA))
+    return enviados
 
 
 @router.get("/programacion/usc")
@@ -1658,29 +1741,16 @@ def asa_consumo(anio: Optional[int] = None, meses: str = "", segmentos: str = ""
     Período por fecha de pedido, como el resto de aSa Data. Sin los anulados. `anio=0` =
     toda la historia cargada."""
     _exigir_lectura(user)
-    todos = (anio is not None and int(anio) == 0)
-    anio = 0 if todos else int(anio or date.today().year)
-    lista_meses = [int(m) for m in meses.split(",") if m.strip().isdigit() and 1 <= int(m) <= 12]
+    todos, anio = _anio_o_todos(anio)
+    lista_meses = _lista_meses(meses)
     segs, tips = _csv(segmentos), _csv(tipos)
-
-    cond, args = ["p.estado IS DISTINCT FROM %s"], [ESTADO_NUNCA]
-    if not todos:
-        cond.append("p.anio = %s")
-        args.append(anio)
-    if lista_meses:
-        cond.append("EXTRACT(MONTH FROM p.order_date)::int = ANY(%s)")
-        args.append(lista_meses)
+    cond, args = _condiciones_del_consumo(todos, anio, lista_meses)
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("""SELECT asa_job_id, COALESCE(nombre, ''), COALESCE(cliente, ''),
                                   COALESCE(excluida, false)
                              FROM asa_obras""")
-            obras = {}
-            for j, nom, cli, excl in cur.fetchall():
-                up = nom.upper()
-                if excl or _RE_FUERA_CONSUMO.search(up):
-                    continue
-                obras[j] = {"nombre": nom, "cliente": cli, "barras": bool(_RE_BARRAS.search(up))}
+            obras = _obras_del_consumo(cur.fetchall())
             cur.execute("SELECT asa_job_id, tipo, segmento FROM asa_obra_atributos")
             atr = {j: (t, s) for j, t, s in cur.fetchall()}
             cur.execute(
@@ -1702,6 +1772,38 @@ def asa_consumo(anio: Optional[int] = None, meses: str = "", segmentos: str = ""
             ultima = cur.fetchone()[0]
 
     pareja = _pareja_de_obras(obras)
+    grupos = _agrupar_consumo(filas, obras, atr, pareja)
+    salida = _salida_del_consumo(grupos, segs, tips)
+    return {"anio": anio, "meses": lista_meses, "obras": salida, "anios_cargados": cargados,
+            "ultima": _iso_o_nada(ultima)}
+
+
+def _condiciones_del_consumo(todos, anio, lista_meses):
+    """El WHERE del consumo (sin anulados; año y meses si se eligieron) y sus parámetros."""
+    cond, args = ["p.estado IS DISTINCT FROM %s"], [ESTADO_NUNCA]
+    if not todos:
+        cond.append("p.anio = %s")
+        args.append(anio)
+    if lista_meses:
+        cond.append("EXTRACT(MONTH FROM p.order_date)::int = ANY(%s)")
+        args.append(lista_meses)
+    return cond, args
+
+
+def _obras_del_consumo(filas):
+    """(job, nombre, cliente, excluida) → {job: {nombre, cliente, barras}}, sin las
+    excluidas ni las de prueba / «NO USAR»."""
+    obras = {}
+    for j, nom, cli, excl in filas:
+        up = nom.upper()
+        if excl or _RE_FUERA_CONSUMO.search(up):
+            continue
+        obras[j] = {"nombre": nom, "cliente": cli, "barras": bool(_RE_BARRAS.search(up))}
+    return obras
+
+
+def _agrupar_consumo(filas, obras, atr, pareja):
+    """Junta las filas de consumo (job, Ø, clase, largo, kg, piezas) por obra emparejada."""
     grupos = {}
     for job, diam, clase, largo, kg, pzs in filas:
         if job not in obras:
@@ -1709,35 +1811,52 @@ def asa_consumo(anio: Optional[int] = None, meses: str = "", segmentos: str = ""
         k = pareja.get(job, job)
         g = grupos.get(k)
         if g is None:
-            madre = obras.get(k, obras[job])
-            t, s = atr.get(k) or atr.get(job) or (None, None)
-            g = grupos[k] = {"key": k, "nombre": _RE_SUFIJO_BARRAS.sub("", madre["nombre"].strip()).strip() or madre["nombre"],
-                             "cliente": madre["cliente"], "tipo": t, "segmento": s,
-                             "jobs": [], "cyd": 0.0, "barra": 0.0, "otro": 0.0,
-                             "barra_pzs": 0, "diam": {}, "largos": {}}
+            g = grupos[k] = _grupo_de_consumo(k, job, obras, atr)
         if job not in g["jobs"]:
             g["jobs"].append(job)
-        kg, pzs = float(kg or 0), int(pzs or 0)
-        g[clase] += kg
-        d = g["diam"].setdefault(int(diam or 0), {"d": int(diam or 0), "cyd": 0.0, "barra": 0.0, "otro": 0.0, "pzs": 0})
-        d[clase] += kg
-        if clase == "barra":
-            g["barra_pzs"] += pzs
-            d["pzs"] += pzs
-            if largo:
-                lm = ("%g" % float(largo))
-                g["largos"][lm] = g["largos"].get(lm, 0) + pzs
+        _sumar_al_grupo(g, diam, clase, largo, kg, pzs)
+    return grupos
 
-    def pasa(g):
-        if segs and (g["segmento"] or SIN_FILTRO) not in segs:
-            return False
-        if tips and (g["tipo"] or SIN_FILTRO) not in tips:
-            return False
-        return True
 
+def _grupo_de_consumo(k, job, obras, atr):
+    """El grupo vacío de la obra `k` (la madre de la pareja; si no está, la del job)."""
+    madre = obras.get(k, obras[job])
+    t, s = atr.get(k) or atr.get(job) or (None, None)
+    return {"key": k, "nombre": _RE_SUFIJO_BARRAS.sub("", madre["nombre"].strip()).strip() or madre["nombre"],
+            "cliente": madre["cliente"], "tipo": t, "segmento": s,
+            "jobs": [], "cyd": 0.0, "barra": 0.0, "otro": 0.0,
+            "barra_pzs": 0, "diam": {}, "largos": {}}
+
+
+def _sumar_al_grupo(g, diam, clase, largo, kg, pzs):
+    """Suma una fila de consumo al grupo: kilos por clase y por Ø; piezas y largos
+    comerciales sólo para las barras en punta."""
+    kg, pzs = float(kg or 0), int(pzs or 0)
+    g[clase] += kg
+    d = g["diam"].setdefault(int(diam or 0), {"d": int(diam or 0), "cyd": 0.0, "barra": 0.0, "otro": 0.0, "pzs": 0})
+    d[clase] += kg
+    if clase == "barra":
+        g["barra_pzs"] += pzs
+        d["pzs"] += pzs
+        if largo:
+            lm = ("%g" % float(largo))
+            g["largos"][lm] = g["largos"].get(lm, 0) + pzs
+
+
+def _pasa_filtro_consumo(g, segs, tips):
+    """¿El grupo entra con los segmentos y tipos elegidos? (vacío = sin filtro)."""
+    if segs and (g["segmento"] or SIN_FILTRO) not in segs:
+        return False
+    if tips and (g["tipo"] or SIN_FILTRO) not in tips:
+        return False
+    return True
+
+
+def _salida_del_consumo(grupos, segs, tips):
+    """Los grupos que pasan el filtro, redondeados, de mayor a menor consumo total."""
     salida = []
     for g in grupos.values():
-        if not pasa(g):
+        if not _pasa_filtro_consumo(g, segs, tips):
             continue
         g["pareada"] = len(g["jobs"]) > 1
         g["diam"] = sorted(({**v, "cyd": round(v["cyd"]), "barra": round(v["barra"]), "otro": round(v["otro"])}
@@ -1746,5 +1865,4 @@ def asa_consumo(anio: Optional[int] = None, meses: str = "", segmentos: str = ""
             g[c] = round(g[c])
         salida.append(g)
     salida.sort(key=lambda g: -(g["cyd"] + g["barra"] + g["otro"]))
-    return {"anio": anio, "meses": lista_meses, "obras": salida, "anios_cargados": cargados,
-            "ultima": ultima.isoformat() if ultima else None}
+    return salida
