@@ -257,12 +257,16 @@
     // Sólo en 'fija': en un lado 'auto' sin Δ el extremo no describe nada y
     // escribirlo cambiaría la canónica de recetas que hoy no lo usan.
     if (res.modo === 'fija' && res.extremo == null && decl && typeof decl === 'object') {
-      var exF = String(decl.extremo == null ? '' : decl.extremo).toLowerCase().trim();
-      if (exF === 'ini' || exF === 'inicio') res.extremo = 'ini';
-      else if (exF === 'fin') res.extremo = 'fin';
-      else if (exF === 'centro') res.extremo = 'centro';
+      _rescatarExtremoDeFija(res, decl);
     }
     return res;
+  }
+
+  function _rescatarExtremoDeFija(res, decl) {
+    var exF = String(decl.extremo == null ? '' : decl.extremo).toLowerCase().trim();
+    if (exF === 'ini' || exF === 'inicio') res.extremo = 'ini';
+    else if (exF === 'fin') res.extremo = 'fin';
+    else if (exF === 'centro') res.extremo = 'centro';
   }
 
   // Δ de UNA dim → se agrega al objeto canónico `out` (y se devuelve `out`).
@@ -289,45 +293,53 @@
     // crece simétrico salvo que el usuario lo cargue a un borde, así que hay tres
     // estados y no dos. En una figura abierta 'centro' no significa nada y el
     // consumidor lo lee como el default de siempre ('fin').
-    out.extremo = (ex === 'ini' || ex === 'inicio') ? 'ini'
-      : (ex === 'centro' ? 'centro' : 'fin');
+    out.extremo = _extremoDelDelta(ex);
     return out;
   }
 
+  function _extremoDelDelta(ex) {
+    return (ex === 'ini' || ex === 'inicio') ? 'ini'
+      : (ex === 'centro' ? 'centro' : 'fin');
+  }
+
   function _dimCanonModo(letra, decl, mig) {
-    if (typeof decl === 'number' || typeof decl === 'string') {
-      // SHAPE DEL ENFIERRADOR: la dim es el número pelado. Hasta acá caía en la
-      // rama 'auto' de _dimsEfectivas (`decl.modo` no existe en un número) y el
-      // valor que el usuario había fijado se perdía sin un solo aviso — medido:
-      // un 103B con dims {A:30,B:500,C:30} resolvía A = C = 9.6 (el gancho
-      // normativo) y B contra el largo útil.
-      var n = _numFinito(decl);
-      if (n != null) {
-        _derivado(mig, 'dims.' + letra, 'número plano ' + n + ' → {modo:fija}');
-        return { modo: 'fija', valor: n };
-      }
-      _problema(mig, 'La dim ' + letra + ' vale "' + decl + '", que no es un número: ' +
-        'el motor no puede resolverla y la deja como está.');
-      return null;
-    }
+    if (typeof decl === 'number' || typeof decl === 'string') return _dimDeNumeroPlano(letra, decl, mig);
     if (!decl || typeof decl !== 'object') return null;
     var modo = String(decl.modo == null ? '' : decl.modo).toLowerCase().trim();
     var val = _numFinito(decl.valor);
     if (modo === 'auto') return { modo: 'auto' };
-    if (modo === 'fija') {
-      if (val != null) return { modo: 'fija', valor: val };
-      // 'fija' sin número NO se convierte a 'auto': el usuario pidió una medida
-      // concreta y el motor no sabe cuál. Inventarle el auto sería dibujar una
-      // barra que nadie pidió con un largo que nadie eligió.
-      _problema(mig, 'La dim ' + letra + ' está en Fija pero no tiene valor: ' +
-        'no se puede derivar (elige un valor o ponla en Auto).');
-      return null;
-    }
+    if (modo === 'fija') return _dimFijaDeclarada(letra, val, mig);
     if (val != null) {                       // {valor: 30} sin modo
       _derivado(mig, 'dims.' + letra, 'valor ' + val + ' sin modo → {modo:fija}');
       return { modo: 'fija', valor: val };
     }
     return { modo: 'auto' };                 // sin modo y sin valor = auto (lo de siempre)
+  }
+
+  // SHAPE DEL ENFIERRADOR: la dim es el número pelado. Hasta acá caía en la
+  // rama 'auto' de _dimsEfectivas (`decl.modo` no existe en un número) y el
+  // valor que el usuario había fijado se perdía sin un solo aviso — medido:
+  // un 103B con dims {A:30,B:500,C:30} resolvía A = C = 9.6 (el gancho
+  // normativo) y B contra el largo útil.
+  function _dimDeNumeroPlano(letra, decl, mig) {
+    var n = _numFinito(decl);
+    if (n != null) {
+      _derivado(mig, 'dims.' + letra, 'número plano ' + n + ' → {modo:fija}');
+      return { modo: 'fija', valor: n };
+    }
+    _problema(mig, 'La dim ' + letra + ' vale "' + decl + '", que no es un número: ' +
+      'el motor no puede resolverla y la deja como está.');
+    return null;
+  }
+
+  function _dimFijaDeclarada(letra, val, mig) {
+    if (val != null) return { modo: 'fija', valor: val };
+    // 'fija' sin número NO se convierte a 'auto': el usuario pidió una medida
+    // concreta y el motor no sabe cuál. Inventarle el auto sería dibujar una
+    // barra que nadie pidió con un largo que nadie eligió.
+    _problema(mig, 'La dim ' + letra + ' está en Fija pero no tiene valor: ' +
+      'no se puede derivar (elige un valor o ponla en Auto).');
+    return null;
   }
 
   // Mapa de dims CANÓNICO del componente. Lo consume _dimsEfectivas.
@@ -347,28 +359,36 @@
     }
     var spec = _specDe(comp);
     if (!spec) return out;                   // sin catálogo no hay de dónde derivar
+    _completarParciales(out, spec, mig);
+    _avisarDimsHuerfanas(out, spec, mig);
+    return out;
+  }
+
+  // Parciales que la FIGURA usa y la receta no declara: sin ellos _dimsEfectivas
+  // ni siquiera los recorre → el payload va con dim_x = null (el backend lo
+  // rechaza) y el trazado se dibuja con el lado en NaN. 'auto' es el default
+  // documentado de una dim y es lo que escribe el editor al elegir la figura.
+  function _completarParciales(out, spec, mig) {
     var i, L;
-    // Parciales que la FIGURA usa y la receta no declara: sin ellos _dimsEfectivas
-    // ni siquiera los recorre → el payload va con dim_x = null (el backend lo
-    // rechaza) y el trazado se dibuja con el lado en NaN. 'auto' es el default
-    // documentado de una dim y es lo que escribe el editor al elegir la figura.
     for (i = 0; i < spec.parciales.length; i++) {
       L = spec.parciales[i];
       if (Object.prototype.hasOwnProperty.call(out, L)) continue;
       out[L] = { modo: 'auto' };
       _derivado(mig, 'dims.' + L, 'parcial de ' + spec.codigo + ' sin declarar → {modo:auto}');
     }
-    // …y al revés: dims que la figura NO usa (la receta cambió de figura y quedó la
-    // letra huérfana). No se borran —son dato del usuario— pero se dicen: no se
-    // dibujan ni viajan al despiece (generar.js sólo escribe los parciales del spec).
-    for (k in out) {
+  }
+
+  // …y al revés: dims que la figura NO usa (la receta cambió de figura y quedó la
+  // letra huérfana). No se borran —son dato del usuario— pero se dicen: no se
+  // dibujan ni viajan al despiece (generar.js sólo escribe los parciales del spec).
+  function _avisarDimsHuerfanas(out, spec, mig) {
+    for (var k in out) {
       if (!Object.prototype.hasOwnProperty.call(out, k)) continue;
       if (spec.parciales.indexOf(k) < 0) {
         _problema(mig, 'La receta trae la dim ' + k + ', que la figura ' + spec.codigo +
           ' no usa: no se dibuja ni viaja al despiece.');
       }
     }
-    return out;
   }
 
   // MODO DE USO → modo de DISTRIBUCIÓN. Es la misma materialización que hace el
@@ -388,43 +408,54 @@
     }
     var modo = String(d.modo == null ? '' : d.modo).toLowerCase().trim();
     var conocido = (MODOS_DIST.indexOf(modo) >= 0);
-    var out = d;
-    if (!conocido || modo !== d.modo) {
-      out = {};
-      for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) out[k] = d[k];
-      if (conocido) {
-        out.modo = modo;                     // 'LINEAR' / ' linear ' escritos a mano
-        _derivado(mig, 'distribucion.modo', '"' + d.modo + '" normalizado a ' + modo);
-      } else {
-        // De la FORMA de la distribución (lo que la receta ya decía) y, si no dice
-        // nada, del MODO DE USO del componente. Sin esto el switch de _despachar
-        // cae en `default` y el componente sale con CERO barras, en silencio.
-        var der = (d.zonas && d.zonas.length) ? 'linear'
-          : ((d.n_capas != null || d.barras_capa != null) ? 'layered'
-            : (MODO_A_DIST[comp.modo] || null));
-        if (der) {
-          out.modo = der;
-          _derivado(mig, 'distribucion.modo', (d.modo == null ? 'ausente' : '"' + d.modo + '"') +
-            ' → ' + der + ((d.zonas && d.zonas.length) ? ' (trae zonas)'
-              : ((d.n_capas != null || d.barras_capa != null) ? ' (trae capas)'
-                : ' (modo de uso ' + comp.modo + ')')));
-        } else {
-          _problema(mig, 'La distribución no dice de qué modo se coloca la barra ' +
-            'y no hay de dónde deducirlo: este componente no genera barras.');
-        }
-      }
+    var out = (!conocido || modo !== d.modo) ? _distConModo(comp, d, modo, conocido, mig) : d;
+    _avisarRepartoVacio(out, mig);
+    return out;
+  }
+
+  // Clon superficial de la distribución con su `modo` completado.
+  function _distConModo(comp, d, modo, conocido, mig) {
+    var out = {};
+    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) out[k] = d[k];
+    if (conocido) {
+      out.modo = modo;                     // 'LINEAR' / ' linear ' escritos a mano
+      _derivado(mig, 'distribucion.modo', '"' + d.modo + '" normalizado a ' + modo);
+      return out;
     }
-    // Un reparto que no reparte NADA: se dice acá, en la apertura, en vez de dejar
-    // al usuario contando cero barras sin motivo.
-    if (out.modo === 'linear' && !(out.zonas && out.zonas.length)) {
-      if (!out.rango) {
-        _problema(mig, 'La distribución lineal no trae ni zonas ni rango: no coloca ' +
-          'ninguna barra.');
-      } else if (out.rango.from == null || out.rango.to == null) {
-        _problema(mig, 'El rango no dice desde/hasta: no coloca ninguna barra.');
-      }
+    // De la FORMA de la distribución (lo que la receta ya decía) y, si no dice
+    // nada, del MODO DE USO del componente. Sin esto el switch de _despachar
+    // cae en `default` y el componente sale con CERO barras, en silencio.
+    var der = _traeZonas(d) ? 'linear'
+      : (_traeCapas(d) ? 'layered' : (MODO_A_DIST[comp.modo] || null));
+    if (der) {
+      out.modo = der;
+      _derivado(mig, 'distribucion.modo', (d.modo == null ? 'ausente' : '"' + d.modo + '"') +
+        ' → ' + der + _deDondeSaleElModo(comp, d));
+    } else {
+      _problema(mig, 'La distribución no dice de qué modo se coloca la barra ' +
+        'y no hay de dónde deducirlo: este componente no genera barras.');
     }
     return out;
+  }
+
+  function _deDondeSaleElModo(comp, d) {
+    return _traeZonas(d) ? ' (trae zonas)'
+      : (_traeCapas(d) ? ' (trae capas)' : ' (modo de uso ' + comp.modo + ')');
+  }
+
+  function _traeZonas(d) { return d.zonas && d.zonas.length; }
+  function _traeCapas(d) { return d.n_capas != null || d.barras_capa != null; }
+
+  // Un reparto que no reparte NADA: se dice acá, en la apertura, en vez de dejar
+  // al usuario contando cero barras sin motivo.
+  function _avisarRepartoVacio(out, mig) {
+    if (out.modo !== 'linear' || (out.zonas && out.zonas.length)) return;
+    if (!out.rango) {
+      _problema(mig, 'La distribución lineal no trae ni zonas ni rango: no coloca ' +
+        'ninguna barra.');
+    } else if (out.rango.from == null || out.rango.to == null) {
+      _problema(mig, 'El rango no dice desde/hasta: no coloca ninguna barra.');
+    }
   }
 
   // Jerarquía CANÓNICA: { declarada, efectiva, rol }. `declarada` es lo que gobierna
@@ -488,7 +519,7 @@
       if (!Object.prototype.hasOwnProperty.call(g, k)) continue;
       d = g[k];
       if (!d || typeof d !== 'object' || !d.delta) continue;
-      out[k] = { delta: Number(d.delta), extremo: (d.extremo === 'ini') ? 'ini' : (d.extremo === 'centro' ? 'centro' : 'fin'),
+      out[k] = { delta: Number(d.delta), extremo: _extremoCanonDelta(d.extremo),
         origen: 'propio', de: null };
     }
     var fp = _fp();
@@ -502,6 +533,10 @@
       out[P] = { delta: out[L].delta, extremo: out[L].extremo, origen: 'espejo', de: L };
     });
     return out;
+  }
+
+  function _extremoCanonDelta(x) {
+    return (x === 'ini') ? 'ini' : (x === 'centro' ? 'centro' : 'fin');
   }
 
   // ---------------------------------------------------------------------------
@@ -536,25 +571,40 @@
   function _fijasEspejo(comp) {
     var out = {};
     if (!comp || comp._rol !== 'estribo') return out;
-    var fp = _fp();
-    if (!fp || !fp.ejesMarcoSeccion || !fp.paresEspejoFigura) return out;
-    var ejes = fp.ejesMarcoSeccion(comp.figura, comp._rol);
-    if (!ejes) return out;
-    var pares = fp.paresEspejoFigura(comp.figura);
-    if (!pares) return out;
-    var g = _dimsDecl(comp), k, d, P, dP;
+    var M = _ejesYParesDelMarco(comp);
+    if (!M) return out;
+    var g = _dimsDecl(comp), k, P;
     for (k in g) {
       if (!Object.prototype.hasOwnProperty.call(g, k)) continue;
-      if (ejes[k] !== 'u' && ejes[k] !== 'v') continue;   // gancho: no mide el marco
-      d = g[k];
-      if (!d || d.modo !== 'fija' || !isFinite(Number(d.valor))) continue;
-      P = pares[k];
-      if (!P || ejes[P] !== ejes[k] || out[P]) continue;  // sin par, o par de otro eje
-      dP = g[P];
-      if (dP && dP.modo === 'fija') continue;             // el par trae la SUYA
-      out[P] = { de: k };
+      P = _parQueRecibeLaFija(g, M.ejes, M.pares, out, k);
+      if (P) out[P] = { de: k };
     }
     return out;
+  }
+
+  function _ejesYParesDelMarco(comp) {
+    var fp = _fp();
+    if (!fp || !fp.ejesMarcoSeccion || !fp.paresEspejoFigura) return null;
+    var ejes = fp.ejesMarcoSeccion(comp.figura, comp._rol);
+    if (!ejes) return null;
+    var pares = fp.paresEspejoFigura(comp.figura);
+    if (!pares) return null;
+    return { ejes: ejes, pares: pares };
+  }
+
+  // El par del lado k que RECIBE su medida fija (o null si no corresponde).
+  function _parQueRecibeLaFija(g, ejes, pares, out, k) {
+    if (ejes[k] !== 'u' && ejes[k] !== 'v') return null;   // gancho: no mide el marco
+    if (!_fijaLegible(g[k])) return null;
+    var P = pares[k];
+    if (!P || ejes[P] !== ejes[k] || out[P]) return null;  // sin par, o par de otro eje
+    var dP = g[P];
+    if (dP && dP.modo === 'fija') return null;             // el par trae la SUYA
+    return P;
+  }
+
+  function _fijaLegible(d) {
+    return !!d && d.modo === 'fija' && isFinite(Number(d.valor));
   }
 
   // ---------------------------------------------------------------------------
@@ -886,6 +936,10 @@
     // soporta   k*phi (+|-) c   /   k*phi   /   c   (k, c números; phi = diamCm).
     var num = Number(s);
     if (isFinite(num)) return num;
+    return _empalmeDeFormula(s, diamCm);
+  }
+
+  function _empalmeDeFormula(s, diamCm) {
     var m = s.replace(/\s+/g, '').toLowerCase()
       .match(/^([0-9]*\.?[0-9]+)\*phi([+-][0-9]*\.?[0-9]+)?$/);
     if (m) {
@@ -923,6 +977,10 @@
       return { ini: vi > 0 ? vi : 0, fin: vf > 0 ? vf : 0 };
     }
     if (!e.extremo) return { ini: 0, fin: 0 };        // shape VIEJO
+    return _empalmeDeUnValor(e, diamCm);
+  }
+
+  function _empalmeDeUnValor(e, diamCm) {
     var v = evalEmpalme(e.valor, diamCm);
     if (v <= 0) return { ini: 0, fin: 0 };
     if (e.extremo === 'inicio') return { ini: v, fin: 0 };
@@ -1208,6 +1266,10 @@
     if (p && typeof p === 'object' && (_caraCanon(p.cara) || _ejeCanon(p.rumbo))) {
       return normalizarPose(p);
     }
+    return _poseDeCamposViejos(comp);
+  }
+
+  function _poseDeCamposViejos(comp) {
     var ori = _orientacionLegacy(comp);
     var caraDecl = _caraCanon(comp && comp.cara);
     var rumbo = ORIENT_A_RUMBO[ori] || 'x';
@@ -1219,12 +1281,20 @@
     }
     var P = ORIENTACIONES[ori] || null;
     var ejeLocal = (caraDecl === 'lateral') ? 'z' : 'y';
-    var sLocal = (caraDecl === 'inf') ? -1
-      : ((caraDecl === 'lateral') ? ((Number(comp && comp.lado) < 0) ? -1 : 1) : 1);
+    var sLocal = _signoCaraLocal(comp, caraDecl);
     var ejeMundo = P ? P[ejeLocal] : ejeLocal;
-    var cara = (ejeMundo === 'y') ? ((sLocal > 0) ? 'sup' : 'inf')
-      : ((ejeMundo === 'z') ? 'lateral' : 'extremo');
+    var cara = _caraDeEjeMundo(ejeMundo, sLocal);
     return normalizarPose({ cara: cara, lado: sLocal, rumbo: rumbo, espejo: comp && comp.espejo });
+  }
+
+  function _signoCaraLocal(comp, caraDecl) {
+    return (caraDecl === 'inf') ? -1
+      : ((caraDecl === 'lateral') ? ((Number(comp && comp.lado) < 0) ? -1 : 1) : 1);
+  }
+
+  function _caraDeEjeMundo(ejeMundo, sLocal) {
+    return (ejeMundo === 'y') ? ((sLocal > 0) ? 'sup' : 'inf')
+      : ((ejeMundo === 'z') ? 'lateral' : 'extremo');
   }
 
   // ---------------------------------------------------------------------------
@@ -1605,15 +1675,23 @@
     for (var i = 0; i < _EJES_OFF.length; i++) {
       var e = _EJES_OFF[i], par = o[e];
       if (!par || typeof par !== 'object') continue;
-      for (var j = 0; j < 2; j++) {
-        var ref = j ? 'max' : 'min', v = Number(par[ref]);
-        // Un offset ilegible NO se adivina ni se pone en 0 en silencio: se ignora,
-        // que es lo mismo que no haberlo escrito (mismo criterio que el Δ).
-        if (!isFinite(v) || v === 0) continue;
-        out[e][ref] = v; hay = true;
-      }
+      if (_leerOffPar(par, out[e])) hay = true;
     }
     return hay ? out : null;
+  }
+
+  // Copia a `dst` los extremos legibles y distintos de 0 de un par {min, max}.
+  // → true si copió alguno.
+  function _leerOffPar(par, dst) {
+    var hay = false;
+    for (var j = 0; j < 2; j++) {
+      var ref = j ? 'max' : 'min', v = Number(par[ref]);
+      // Un offset ilegible NO se adivina ni se pone en 0 en silencio: se ignora,
+      // que es lo mismo que no haberlo escrito (mismo criterio que el Δ).
+      if (!isFinite(v) || v === 0) continue;
+      dst[ref] = v; hay = true;
+    }
+    return hay;
   }
 
   // Host RECORTADO: el mismo hormigón con cada eje acortado por sus dos offsets.
@@ -1680,9 +1758,15 @@
   function _cfgLocal(dist, P) {
     if (!dist || !P) return dist;
     var tieneCapas = (dist.eje_capas != null);
-    var tieneRango = !!(dist.rango && dist.rango.eje != null);
-    var tieneRango2 = !!(dist.rango2 && dist.rango2.eje != null);
+    var tieneRango = _rangoConEje(dist.rango);
+    var tieneRango2 = _rangoConEje(dist.rango2);
     if (!tieneCapas && !tieneRango && !tieneRango2) return dist;
+    return _distEnMarcoLocal(dist, P, tieneCapas, tieneRango, tieneRango2);
+  }
+
+  function _rangoConEje(r) { return !!(r && r.eje != null); }
+
+  function _distEnMarcoLocal(dist, P, tieneCapas, tieneRango, tieneRango2) {
     var c = {};
     for (var k in dist) if (dist.hasOwnProperty(k)) c[k] = dist[k];
     if (tieneCapas) c.eje_capas = P[String(dist.eje_capas)] || dist.eje_capas;
@@ -1819,11 +1903,12 @@
   // (eso es lo que hace una edición del usuario: mueve la INTENCIÓN, no sólo el
   // número). MUTA el rango y devuelve el mismo objeto.
   function anclarRango(rango, host, eje, forzar) {
-    if (!rango || rango.from == null || rango.to == null) return rango;
+    if (!_rangoDesdeHasta(rango)) return rango;
     if (!forzar && _tieneAncla(rango)) return rango;
-    var D = _dimEje(host, eje || rango.eje || 'x');
+    var ej = eje || rango.eje || 'x';
+    var D = _dimEje(host, ej);
     if (!isFinite(D) || D <= 0) return rango;
-    var rl = _recubLadosEje(host, eje || rango.eje || 'x');
+    var rl = _recubLadosEje(host, ej);
     var ini = anclaDeCoord(rango.from, D, rl.min, rl.max),
         fin = anclaDeCoord(rango.to, D, rl.min, rl.max);
     if (!ini || !fin) return rango;
@@ -1845,17 +1930,23 @@
     if (n < 2 || !isFinite(diff) || Math.abs(diff) <= _EPS_POS) return tramos;
     var out = tramos.map(function (t) { return { long: Number(t.long) || 0, sep: t.sep }; });
     var idx = (n % 2) ? [(n - 1) / 2] : [n / 2 - 1, n / 2];
-    var cuota = diff / idx.length, sobra = 0, i, v;
-    for (i = 0; i < idx.length; i++) {
-      v = out[idx[i]].long + cuota;
-      if (v < 0) { sobra += v; v = 0; }
-      out[idx[i]].long = _r6(v);
-    }
+    var sobra = _repartirEnLosCentrales(out, idx, diff / idx.length);
     if (sobra < -_EPS_POS && avisos) {
       avisos.push('El elemento se achicó ' + _num(-sobra) + ' cm más de lo que el tramo central ' +
         'puede absorber: los tramos del extremo se recortan contra el fin del rango.');
     }
     return out;
+  }
+
+  // Suma `cuota` a cada tramo central; → lo que no pudieron absorber (≤ 0).
+  function _repartirEnLosCentrales(out, idx, cuota) {
+    var sobra = 0, i, v;
+    for (i = 0; i < idx.length; i++) {
+      v = out[idx[i]].long + cuota;
+      if (v < 0) { sobra += v; v = 0; }
+      out[idx[i]].long = _r6(v);
+    }
+    return sobra;
   }
 
   // RESOLUCIÓN DEL RANGO contra un host. NO muta el rango.
@@ -1870,55 +1961,13 @@
   // volver a agrandar—: el clampeo ocurre sólo AL RESOLVER, y SE AVISA con el número
   // que lo causó (mismo canal `_avisar`/`comp._avisos` que lee la barra de estado).
   function resolverRango(rango, host, eje) {
-    var out = {
-      from: Number(rango && rango.from), to: Number(rango && rango.to),
-      tramos: (rango && rango.tramos && rango.tramos.length) ? rango.tramos : null,
-      clamp: false, avisos: []
-    };
+    var out = _rangoSinResolver(rango);
     if (!_tieneAncla(rango)) return out;
     var ej = eje || rango.eje || 'x';
     var D = _dimEje(host, ej);
     if (!isFinite(D) || D <= 0) return out;
-    var rlr = _recubLadosEje(host, ej);
-    var fr = coordDeAncla(rango.ancla.ini, D, rlr.min, rlr.max),
-        to = coordDeAncla(rango.ancla.fin, D, rlr.min, rlr.max);
-    // Bordes: el del HORMIGÓN (±D/2) y el ÚTIL (±D/2 ∓ recub). Un elemento cuyo
-    // recubrimiento se come el eje entero no tiene borde útil: ahí manda el hormigón.
-    var loU = -D / 2 + _recubBordeEje(host, ej, 'min');
-    var hiU = D / 2 - _recubBordeEje(host, ej, 'max');
-    if (!(loU < hiU)) { loU = -D / 2; hiU = D / 2; }
-    var sgn = (Number(rango.to) >= Number(rango.from)) ? 1 : -1;
-    var bordeDe = function (a) { return (a.ref === 'min') ? loU : hiU; };
-    if ((to - fr) * sgn < -_EPS_POS) {
-      // COLISIÓN: las dos distancias no caben en el elemento. Cada extremo a SU borde.
-      out.avisos.push('El elemento no da para las distancias a borde declaradas (' +
-        _num(rango.ancla.ini.d) + ' y ' + _num(rango.ancla.fin.d) + ' cm sobre el eje ' + ej +
-        ', que mide ' + _num(D) + ' cm): la distribución se topa en los bordes del hormigón. ' +
-        'El anclaje NO se tocó — vuelve solo al agrandar el elemento.');
-      fr = bordeDe(rango.ancla.ini); to = bordeDe(rango.ancla.fin);
-      out.clamp = true;
-    } else if (Math.abs(fr - Number(rango.from)) > _EPS_POS ||
-               Math.abs(to - Number(rango.to)) > _EPS_POS) {
-      // Un extremo que se pasa del HORMIGÓN sin llegar a cruzarse con el otro: cae en
-      // su borde útil, y se dice con el número.
-      // SÓLO SI EL ANCLAJE LO MOVIÓ (el `else if` de arriba). Un rango que el usuario
-      // ya tenía fuera del hormigón a SU geometría es dato suyo y no se toca: taparlo
-      // acá cambiaría de forma un template al abrirlo (medido: test_jerarquia J4
-      // reparte de −100 a 100 en un ancho de 30 a propósito, y el aviso de "fierro
-      // fuera del hormigón" ya dice lo que hay que decir). El tope es para lo que el
-      // anclaje mueve, no para reescribir la receta de nadie.
-      var fueraFr = (fr < -D / 2 - _EPS_POS || fr > D / 2 + _EPS_POS);
-      var fueraTo = (to < -D / 2 - _EPS_POS || to > D / 2 + _EPS_POS);
-      if (fueraFr || fueraTo) {
-        out.avisos.push('La distribución pedía llegar a ' + _num(fueraFr ? fr : to) +
-          ' cm sobre el eje ' + ej + ', fuera del hormigón (' + _num(D) +
-          ' cm): ese extremo se topó en el borde útil. El anclaje NO se tocó.');
-        if (fueraFr) fr = bordeDe(rango.ancla.ini);
-        if (fueraTo) to = bordeDe(rango.ancla.fin);
-        out.clamp = true;
-      }
-    }
-    out.from = _r6(fr); out.to = _r6(to);
+    var ext = _extremosAnclados(rango, host, ej, D, out);
+    out.from = _r6(ext.fr); out.to = _r6(ext.to);
     // TRAMOS: la diferencia de largo respecto del span DECLARADO en la receta la
     // absorbe el tramo del medio. Cuando la receta ya viene resuelta contra este
     // mismo host (el caso normal en el editor, que reancla en cada regeneración) la
@@ -1929,6 +1978,68 @@
       out.tramos = _tramosElasticos(out.tramos, spanRes - spanDecl, out.avisos);
     }
     return out;
+  }
+
+  function _rangoSinResolver(rango) {
+    return {
+      from: Number(rango && rango.from), to: Number(rango && rango.to),
+      tramos: (rango && rango.tramos && rango.tramos.length) ? rango.tramos : null,
+      clamp: false, avisos: []
+    };
+  }
+
+  // Los dos extremos del rango derivados de su ancla contra este host → {fr, to}.
+  function _extremosAnclados(rango, host, ej, D, out) {
+    var rlr = _recubLadosEje(host, ej);
+    var fr = coordDeAncla(rango.ancla.ini, D, rlr.min, rlr.max),
+        to = coordDeAncla(rango.ancla.fin, D, rlr.min, rlr.max);
+    var bu = _bordesUtilesEje(host, ej, D);
+    var sgn = (Number(rango.to) >= Number(rango.from)) ? 1 : -1;
+    var bordeDe = function (a) { return (a.ref === 'min') ? bu.loU : bu.hiU; };
+    if ((to - fr) * sgn < -_EPS_POS) {
+      // COLISIÓN: las dos distancias no caben en el elemento. Cada extremo a SU borde.
+      out.avisos.push('El elemento no da para las distancias a borde declaradas (' +
+        _num(rango.ancla.ini.d) + ' y ' + _num(rango.ancla.fin.d) + ' cm sobre el eje ' + ej +
+        ', que mide ' + _num(D) + ' cm): la distribución se topa en los bordes del hormigón. ' +
+        'El anclaje NO se tocó — vuelve solo al agrandar el elemento.');
+      out.clamp = true;
+      return { fr: bordeDe(rango.ancla.ini), to: bordeDe(rango.ancla.fin) };
+    }
+    if (Math.abs(fr - Number(rango.from)) > _EPS_POS ||
+        Math.abs(to - Number(rango.to)) > _EPS_POS) {
+      return _toparFueraDelHormigon(rango, ej, D, { fr: fr, to: to }, bordeDe, out);
+    }
+    return { fr: fr, to: to };
+  }
+
+  // Bordes: el del HORMIGÓN (±D/2) y el ÚTIL (±D/2 ∓ recub). Un elemento cuyo
+  // recubrimiento se come el eje entero no tiene borde útil: ahí manda el hormigón.
+  function _bordesUtilesEje(host, ej, D) {
+    var loU = -D / 2 + _recubBordeEje(host, ej, 'min');
+    var hiU = D / 2 - _recubBordeEje(host, ej, 'max');
+    if (!(loU < hiU)) { loU = -D / 2; hiU = D / 2; }
+    return { loU: loU, hiU: hiU };
+  }
+
+  // Un extremo que se pasa del HORMIGÓN sin llegar a cruzarse con el otro: cae en
+  // su borde útil, y se dice con el número.
+  // SÓLO SI EL ANCLAJE LO MOVIÓ (lo decide _extremosAnclados). Un rango que el usuario
+  // ya tenía fuera del hormigón a SU geometría es dato suyo y no se toca: taparlo
+  // acá cambiaría de forma un template al abrirlo (medido: test_jerarquia J4
+  // reparte de −100 a 100 en un ancho de 30 a propósito, y el aviso de "fierro
+  // fuera del hormigón" ya dice lo que hay que decir). El tope es para lo que el
+  // anclaje mueve, no para reescribir la receta de nadie.
+  function _toparFueraDelHormigon(rango, ej, D, x, bordeDe, out) {
+    var fueraFr = (x.fr < -D / 2 - _EPS_POS || x.fr > D / 2 + _EPS_POS);
+    var fueraTo = (x.to < -D / 2 - _EPS_POS || x.to > D / 2 + _EPS_POS);
+    if (!fueraFr && !fueraTo) return x;
+    out.avisos.push('La distribución pedía llegar a ' + _num(fueraFr ? x.fr : x.to) +
+      ' cm sobre el eje ' + ej + ', fuera del hormigón (' + _num(D) +
+      ' cm): ese extremo se topó en el borde útil. El anclaje NO se tocó.');
+    if (fueraFr) x.fr = bordeDe(rango.ancla.ini);
+    if (fueraTo) x.to = bordeDe(rango.ancla.fin);
+    out.clamp = true;
+    return x;
   }
 
   // Rango LISTO PARA REPARTIR: el MISMO objeto cuando la resolución no cambió nada
@@ -2014,10 +2125,10 @@
   function anclarPosHint(comp, host, forzar, base) {
     var ph = comp && comp.pos_hint;
     if (!ph || typeof ph !== 'object') return comp;
-    var pa = (comp.pos_ancla && typeof comp.pos_ancla === 'object') ? comp.pos_ancla : null;
+    var pa = _posAnclaDe(comp);
     for (var i = 0; i < _EJES_HINT.length; i++) {
       var e = _EJES_HINT[i];
-      if (ph[e] == null || !isFinite(Number(ph[e]))) continue;
+      if (!_hintEjeValido(ph, e)) continue;
       if (!base) {
         // Sin base no se puede anclar la POSICIÓN (ver arriba): quien escribe el
         // hint sólo puede decir «esto que había ya no vale». Se BORRA en vez de
@@ -2025,14 +2136,28 @@
         if (forzar && pa) delete pa[e];
         continue;
       }
-      if (!forzar && _posAnclaValida(pa && pa[e])) continue;
-      var a = anclaDeCoord(Number(base[e]) + Number(ph[e]), _dimEje(host, e));
-      if (!a) continue;
-      a.mide = _MIDE_POS;               // esto ancla una POSICIÓN, no un desplazamiento
-      if (!pa) pa = comp.pos_ancla = {};
-      pa[e] = a;
+      pa = _anclarEjeDelHint(comp, host, forzar, base, ph, pa, e);
     }
     return comp;
+  }
+
+  function _posAnclaDe(comp) {
+    return (comp.pos_ancla && typeof comp.pos_ancla === 'object') ? comp.pos_ancla : null;
+  }
+
+  function _hintEjeValido(ph, e) {
+    return !(ph[e] == null || !isFinite(Number(ph[e])));
+  }
+
+  // Ancla la POSICIÓN del eje `e` (base + hint). → el pos_ancla (puede crearlo).
+  function _anclarEjeDelHint(comp, host, forzar, base, ph, pa, e) {
+    if (!forzar && _posAnclaValida(pa && pa[e])) return pa;
+    var a = anclaDeCoord(Number(base[e]) + Number(ph[e]), _dimEje(host, e));
+    if (!a) return pa;
+    a.mide = _MIDE_POS;               // esto ancla una POSICIÓN, no un desplazamiento
+    if (!pa) pa = comp.pos_ancla = {};
+    pa[e] = a;
+    return pa;
   }
 
   // TRASLACIÓN { x, y, z } ya resuelta contra el host (los ejes sin hint valen 0).
@@ -2047,16 +2172,21 @@
     var out = { x: 0, y: 0, z: 0, _hay: false };
     for (var i = 0; i < _EJES_HINT.length; i++) {
       var e = _EJES_HINT[i];
-      if (!ph || ph[e] == null || !isFinite(Number(ph[e]))) continue;
+      if (!ph || !_hintEjeValido(ph, e)) continue;
       out._hay = true;
-      var v = Number(ph[e]);
-      if (base && pa && _posAnclaValida(pa[e])) {
-        var c = coordDeAncla(pa[e], _dimEje(host, e));
-        if (c != null && isFinite(c)) v = _r6(c - Number(base[e]));
-      }
-      out[e] = v;
+      out[e] = _hintEjeResuelto(ph, pa, host, base, e);
     }
     return out;
+  }
+
+  // El hint del eje `e`; si su ancla es válida y hay base, el que la reproduce.
+  function _hintEjeResuelto(ph, pa, host, base, e) {
+    var v = Number(ph[e]);
+    if (base && pa && _posAnclaValida(pa[e])) {
+      var c = coordDeAncla(pa[e], _dimEje(host, e));
+      if (c != null && isFinite(c)) v = _r6(c - Number(base[e]));
+    }
+    return v;
   }
 
   // Host desde la `geometria` de una receta — MISMOS defaults que generar.js (que es
@@ -2198,21 +2328,32 @@
     // `from`, así que su lista también se invierte.
     var d = copia.distribucion;
     if (d && typeof d === 'object') {
-      ['rango', 'rango2'].forEach(function (k) {
-        var r = d[k];
-        if (!r || r.from == null || r.to == null) return;
-        var ejeR = r.eje || ((k === 'rango') ? 'x' : 'y');
-        if (ejeR !== e) return;
-        var f = Number(r.from), tt = Number(r.to);
-        if (!isFinite(f) || !isFinite(tt)) return;
-        r.from = -tt; r.to = -f;
-        if (r.tramos && r.tramos.length) r.tramos = r.tramos.slice().reverse();
-        delete r.ancla;                       // apuntaba al borde de enfrente
-        anclarRango(r, host, ejeR, true);
-      });
+      ['rango', 'rango2'].forEach(function (k) { _reflejarRango(d[k], k, host, e); });
     }
 
     // 2 · LA POSE que reproduce el reflejo. Se le pregunta al motor.
+    _poseDelEspejo(comp, copia, host, e, pts0, out);
+
+    // 3 · LA POSICIÓN. Dónde cayó la copia contra dónde tendría que caer (el
+    // reflejo del original). Si el reparto ya la llevó, la diferencia es 0 y no se
+    // escribe nada: en el eje del abanico un hint no tendría a quién mandarle.
+    _posicionDelEspejo(copia, host, e, centro0, out);
+    return out;
+  }
+
+  function _reflejarRango(r, k, host, e) {
+    if (!_rangoDesdeHasta(r)) return;
+    var ejeR = r.eje || ((k === 'rango') ? 'x' : 'y');
+    if (ejeR !== e) return;
+    var f = Number(r.from), tt = Number(r.to);
+    if (!isFinite(f) || !isFinite(tt)) return;
+    r.from = -tt; r.to = -f;
+    if (r.tramos && r.tramos.length) r.tramos = r.tramos.slice().reverse();
+    delete r.ancla;                       // apuntaba al borde de enfrente
+    anclarRango(r, host, ejeR, true);
+  }
+
+  function _poseDelEspejo(comp, copia, host, e, pts0, out) {
     var objetivo = _firmaForma(pts0.map(function (q) {
       var w = { x: Number(q.x), y: Number(q.y), z: Number(q.z) };
       w[e] = -w[e];
@@ -2226,38 +2367,32 @@
       var f = _firmaForma(_ptsDe(_expandirClon(prueba, host)));
       if (f && f === objetivo) { copia.pose = poses[i]; out.formaExacta = true; break; }
     }
+  }
 
-    // 3 · LA POSICIÓN. Dónde cayó la copia contra dónde tendría que caer (el
-    // reflejo del original). Si el reparto ya la llevó, la diferencia es 0 y no se
-    // escribe nada: en el eje del abanico un hint no tendría a quién mandarle.
-    //
-    // EL ANCLA VIEJA SE TIRA ANTES DE MEDIR (25-ago, defecto reportado: «parece que
-    // lo tomó como punto medio o algo así»). `pos_ancla` guarda la posición como
-    // distancia a una cara y la resuelve ELLA, ignorando el hint; pero la corrección
-    // se escribe EN EL HINT. Midiendo con el ancla viva se medía un régimen que
-    // después no iba a existir, y encima el ancla de la pieza ORIGINAL pincha la cara
-    // de la que ya no es: la copia cambió de pose y su punto de nacimiento se mudó al
-    // testero de enfrente. MEDIDO —cabezal de borde con hint en x, muro de 600— la
-    // copia terminaba a 1450 cm del testero en vez de a 866: se pasaba por el doble
-    // del salto del punto de nacimiento. Tirando el ancla acá, medir y escribir
-    // hablan del mismo estado. El motor la vuelve a estampar al expandir.
+  // EL ANCLA VIEJA SE TIRA ANTES DE MEDIR (25-ago, defecto reportado: «parece que
+  // lo tomó como punto medio o algo así»). `pos_ancla` guarda la posición como
+  // distancia a una cara y la resuelve ELLA, ignorando el hint; pero la corrección
+  // se escribe EN EL HINT. Midiendo con el ancla viva se medía un régimen que
+  // después no iba a existir, y encima el ancla de la pieza ORIGINAL pincha la cara
+  // de la que ya no es: la copia cambió de pose y su punto de nacimiento se mudó al
+  // testero de enfrente. MEDIDO —cabezal de borde con hint en x, muro de 600— la
+  // copia terminaba a 1450 cm del testero en vez de a 866: se pasaba por el doble
+  // del salto del punto de nacimiento. Tirando el ancla acá, medir y escribir
+  // hablan del mismo estado. El motor la vuelve a estampar al expandir.
+  function _posicionDelEspejo(copia, host, e, centro0, out) {
     if (copia.pos_ancla) delete copia.pos_ancla[e];
     var pls1 = _expandirClon(copia, host);
     var centro1 = _centroUnion(pls1, e);
-    if (isFinite(centro0) && isFinite(centro1)) {
-      var delta = (-centro0) - centro1;
-      if (Math.abs(delta) <= 1e-6) out.posicionExacta = true;
-      else {
-        copia.pos_hint = copia.pos_hint || {};
-        copia.pos_hint[e] = (Number(copia.pos_hint[e]) || 0) + delta;
-        // VERIFICAR, no suponer: hay ejes donde la posición no es nuestra (las
-        // capas de un cabezal). Ahí el hint se escribe y no pasa nada, y eso hay
-        // que decirlo.
-        var centro2 = _centroUnion(_expandirClon(copia, host), e);
-        out.posicionExacta = isFinite(centro2) && Math.abs((-centro0) - centro2) <= 0.01;
-      }
-    }
-    return out;
+    if (!(isFinite(centro0) && isFinite(centro1))) return;
+    var delta = (-centro0) - centro1;
+    if (Math.abs(delta) <= 1e-6) { out.posicionExacta = true; return; }
+    copia.pos_hint = copia.pos_hint || {};
+    copia.pos_hint[e] = (Number(copia.pos_hint[e]) || 0) + delta;
+    // VERIFICAR, no suponer: hay ejes donde la posición no es nuestra (las
+    // capas de un cabezal). Ahí el hint se escribe y no pasa nada, y eso hay
+    // que decirlo.
+    var centro2 = _centroUnion(_expandirClon(copia, host), e);
+    out.posicionExacta = isFinite(centro2) && Math.abs((-centro0) - centro2) <= 0.01;
   }
 
   function reanclarReceta(receta) {
@@ -2266,20 +2401,21 @@
     if (Object.prototype.toString.call(comps) !== '[object Array]') return receta;
     var host = _hostDeGeometria(receta.geometria);
     if (!(host.largo > 0) || !(host.alto > 0) || !(host.ancho > 0)) return receta;
-    for (var i = 0; i < comps.length; i++) {
-      var c = comps[i];
-      if (!c || typeof c !== 'object') continue;
-      var d = c.distribucion;
-      if (d && typeof d === 'object') {
-        _reanclarUno(d.rango, host, 'x');
-        _reanclarUno(d.rango2, host, 'y');
-      }
-      // `pos_hint` NO se toca acá: anclarlo pide la BASE de la pieza (dónde nace sin
-      // traslación) y eso sólo lo sabe el motor mientras expande. Lo estampa y lo
-      // re-deriva _aplicarPostTransform, que corre en la misma regeneración —
-      // reanclarReceta va justo antes de generar.
-    }
+    for (var i = 0; i < comps.length; i++) _reanclarComp(comps[i], host);
+    // `pos_hint` NO se toca acá: anclarlo pide la BASE de la pieza (dónde nace sin
+    // traslación) y eso sólo lo sabe el motor mientras expande. Lo estampa y lo
+    // re-deriva _aplicarPostTransform, que corre en la misma regeneración —
+    // reanclarReceta va justo antes de generar.
     return receta;
+  }
+
+  function _reanclarComp(c, host) {
+    if (!c || typeof c !== 'object') return;
+    var d = c.distribucion;
+    if (d && typeof d === 'object') {
+      _reanclarUno(d.rango, host, 'x');
+      _reanclarUno(d.rango2, host, 'y');
+    }
   }
 
   function _reanclarUno(rango, host, ejeDefault) {
@@ -2420,33 +2556,45 @@
     // dejaba el @10 en el extremo equivocado, en silencio). Si from > to se
     // reparte en el espejo y se reflejan las posiciones al final.
     var invertido = Number(rango.from) > Number(rango.to);
-    var cur = rf;
-    var ultSep = sep;                    // el @ que CONTINÚA si los tramos no llegan
-    var truncado = false;
-    for (var t = 0; t < tramos.length && cur < rt - _EPS_POS; t++) {
-      var tr = tramos[t] || {};
-      var lt = Number(tr.long) || 0;
-      var st = Number(tr.sep) || 0;
-      if (st > 0) ultSep = st;
-      if (lt <= 0) continue;             // tramo sin largo = no consume nada
-      var fin = Math.min(cur + lt, rt);  // CLAMP al rango
-      // Un tramo con @ imposible frena TODA la cadena: los siguientes no se
-      // colocan (el reparto ya no representa la receta y hay que corregirla).
-      if (!_repartirTramo(pos, cur, fin, ultSep, rt)) { truncado = true; break; }
-      cur = fin;
-    }
-    // COLA: los tramos no cubrieron el rango → el último @ sigue hasta `to`.
-    if (!truncado && cur < rt - _EPS_POS && !_repartirTramo(pos, cur, rt, ultSep, rt)) truncado = true;
+    _repartirTramos(pos, rf, rt, sep, tramos);
     // Caso borde: tramos = [{long:0}] y nada colocado → al menos la barra de `from`.
     if (!pos.length) _pushPos(pos, rf);
     // Reflejo para el rango invertido: el 1er tramo queda pegado al `from` real.
-    if (invertido) {
-      var cen = (rf + rt) / 2;
-      var marca = pos._tope;             // map+reverse hacen array NUEVO: la marca no viaja sola
-      pos = pos.map(function (p) { return 2 * cen - p; }).reverse();
-      if (marca) _marcarTope(pos, marca.sep);
-    }
+    if (invertido) pos = _reflejarPosiciones(pos, rf, rt);
     return pos;
+  }
+
+  function _repartirTramos(pos, rf, rt, sep, tramos) {
+    // ultSep = el @ que CONTINÚA si los tramos no llegan
+    var st = { cur: rf, ultSep: sep, truncado: false };
+    for (var t = 0; t < tramos.length && st.cur < rt - _EPS_POS; t++) {
+      if (!_repartirUnTramo(pos, tramos[t], rt, st)) break;
+    }
+    // COLA: los tramos no cubrieron el rango → el último @ sigue hasta `to`.
+    if (!st.truncado && st.cur < rt - _EPS_POS) _repartirTramo(pos, st.cur, rt, st.ultSep, rt);
+  }
+
+  // Un tramo de la cadena. → false cuando la cadena se frena (tramo con @ imposible).
+  function _repartirUnTramo(pos, tramo, rt, st) {
+    var tr = tramo || {};
+    var lt = Number(tr.long) || 0;
+    var s = Number(tr.sep) || 0;
+    if (s > 0) st.ultSep = s;
+    if (lt <= 0) return true;            // tramo sin largo = no consume nada
+    var fin = Math.min(st.cur + lt, rt);  // CLAMP al rango
+    // Un tramo con @ imposible frena TODA la cadena: los siguientes no se
+    // colocan (el reparto ya no representa la receta y hay que corregirla).
+    if (!_repartirTramo(pos, st.cur, fin, st.ultSep, rt)) { st.truncado = true; return false; }
+    st.cur = fin;
+    return true;
+  }
+
+  function _reflejarPosiciones(pos, rf, rt) {
+    var cen = (rf + rt) / 2;
+    var marca = pos._tope;             // map+reverse hacen array NUEVO: la marca no viaja sola
+    var out = pos.map(function (p) { return 2 * cen - p; }).reverse();
+    if (marca) _marcarTope(out, marca.sep);
+    return out;
   }
 
   // ---------------------------------------------------------------------------
@@ -2458,85 +2606,104 @@
   // repartidos por la zona. Usado por estribos (con confinamiento por zonas).
   // base: { figura, diam, tipologia, suf, dims, angulos, host, anchorBase, rol }
   function distribuidorLinear(base, cfg, host) {
-    var placements = [];
     // RANGO (Template Editor): distribución @sep entre 2 X absolutas (from/to en
     // cm host), en vez de zonas. ADITIVO: solo si cfg.rango está presente.
-    if (cfg && cfg.rango && cfg.rango.from != null && cfg.rango.to != null) {
-      // Eje del reparto: 'x' (default, estribos a lo largo) o el que declare el
-      // rango — un CABEZAL corre en x, así que su rango reparte copias en 'z'
-      // (a lo ancho); repartirlo en x lo apilaría sobre sí mismo.
-      // …y `eje: null` + UNA sola posición cuando ese eje es el del ANCLAJE DE CARA
-      // (ver _rangoReparto): ahí la coordenada no es un dato del rango sino el
-      // recubrimiento, así que ni se escribe ni se replica la barra.
-      var rr = _rangoReparto(base, cfg, host);
-      var ejeR = rr.eje, posR = rr.pos;
-      for (var ri = 0; ri < posR.length; ri++) {
-        var xr = posR[ri];
-        var extraR = {};
-        if (ejeR) extraR[ejeR] = xr;   // sin eje libre → la única copia va EN el anclaje
-        // El distribuidor sólo fija el EJE QUE REPARTE; el resto de la pose sale
-        // del anchor base (que ya trae la Y de cara y la Z del cabezal). Antes se
-        // parcheaba aquí sólo la Y y sólo en este distribuidor: los otros dos
-        // (arreglo/points) seguían emitiendo puntos con coordenadas undefined.
-        var anchorR = _mezclarAnchor(base.anchorBase, extraR);
-        var puntosR = _fp().figuraAPuntos(base.figura, base.dims, host, anchorR,
-          { rol: base.rol || 'estribo', diamCm: base.diam });
-        placements.push(_placement(base, puntosR, { rango: 1 }));
-      }
-      return placements;
-    }
-    // ZONAS — SIN ANCLAJE, a propósito (18-ago). Se anclan el `rango` y el `rango2`,
-    // no las zonas, y esto es una LIMITACIÓN CONOCIDA, no un olvido:
-    //   · el editor de HOY no emite zonas de verdad para un componente nuevo: nacen
-    //     con `zonas:[{long:0}]` de relleno y con `rango` (la rama de arriba, que
-    //     corta antes de llegar acá). Zonas con largo real sólo quedan en la
-    //     viga-semilla y en recetas guardadas de antes del rango;
-    //   · y sus conteos NO se pueden conservar si se las reencuadra. Medido sobre la
-    //     semilla (150@10 / 300@20 / 150@10, start 4) en su viga de 600:
-    //       hoy                              → 47 estribos (el último en x = 294)
-    //       con el tramo del medio elástico  → 48 estribos  ← cambia a geometría fija
-    //       reencuadradas en proporción      → 47 pero el último en 288  ← también
-    //     La causa es que las zonas avanzan con el @ NOMINAL y duplican la barra de
-    //     unión (ver la nota de posicionesRango): cualquier cambio de sus largos
-    //     mueve dónde corta el clamp del borde. Tocarlas rompería «a geometría fija,
-    //     los conteos de la semilla no pueden cambiar».
-    // Consecuencia a la vista: una receta que todavía reparta por zonas sigue pegada
-    // al borde de partida (no sigue al hormigón). La salida es convertirla a
-    // rango+tramos —que sí se anclan y ya tienen el tramo elástico—, y eso es una
-    // decisión de producto (cambia conteos), no algo que se pueda hacer por detrás.
-    var zonas = (cfg && cfg.zonas) || [];
-    var start = (cfg && cfg.start_offset) || (base.anchorBase && base.anchorBase.recubExtremo) || 0;
-    var xcur = -host.largo / 2 + start;   // arranca tras el recubrimiento
-    var x1 = host.largo / 2 - start;
-    // …Y LA PIEZA QUE CORRE POR ESTE MISMO EJE NO SE MUEVE DE SITIO (24-ago). Las
-    // zonas reparten a lo largo del eje longitudinal local, que es donde vive un
-    // ESTRIBO (plano ⊥, span x = 0: la coordenada es su posición) pero también donde
-    // CORRE un longitudinal (span x = el largo útil: ahí no hay posición que
-    // repartir). Escribirle la x a éste lo saca del hormigón — medido en la viga
-    // 600×60×30, 101A con zonas 600@40: la última copia a x = 292.4 dibuja la barra
-    // de 292.4 a 884.4, o sea 292.4 cm fuera. Es la MISMA pregunta que el rango ya
-    // hacía (_recorreSuPropioEje) y ahora la hacen las dos: la pieza se queda
-    // centrada y las copias salen donde salían.
-    var quieta = _recorreSuPropioEje(base, host);
-    for (var zi = 0; zi < zonas.length; zi++) {
-      var z = zonas[zi];
-      var n = redondeoCantidadZona(z.long, z.sep);
-      for (var k = 0; k < n; k++) {
-        // MISMO techo que el rango: una zona con @ 0.1 pedía miles de estribos.
-        if (placements.length >= TOPE_PLACEMENTS_COMP) {
-          _avisar(base, _avisoTope(z.sep));
-          return placements;
-        }
-        var xx = xcur + k * (Number(z.sep) || 0);
-        if (xx > x1 + 1e-6) break;
-        var anchor = _mezclarAnchor(base.anchorBase, quieta ? {} : { x: xx });
-        var puntos = _fp().figuraAPuntos(base.figura, base.dims, host, anchor,
-          { rol: base.rol || 'estribo', diamCm: base.diam });
-        placements.push(_placement(base, puntos, { zona: zi + 1 }));
-      }
-      xcur += Number(z.long) || 0;
+    if (cfg && _rangoDesdeHasta(cfg.rango)) return _linealPorRango(base, cfg, host);
+    return _linealPorZonas(base, cfg, host);
+  }
+
+  function _linealPorRango(base, cfg, host) {
+    var placements = [];
+    // Eje del reparto: 'x' (default, estribos a lo largo) o el que declare el
+    // rango — un CABEZAL corre en x, así que su rango reparte copias en 'z'
+    // (a lo ancho); repartirlo en x lo apilaría sobre sí mismo.
+    // …y `eje: null` + UNA sola posición cuando ese eje es el del ANCLAJE DE CARA
+    // (ver _rangoReparto): ahí la coordenada no es un dato del rango sino el
+    // recubrimiento, así que ni se escribe ni se replica la barra.
+    var rr = _rangoReparto(base, cfg, host);
+    var ejeR = rr.eje, posR = rr.pos;
+    for (var ri = 0; ri < posR.length; ri++) {
+      var xr = posR[ri];
+      var extraR = {};
+      if (ejeR) extraR[ejeR] = xr;   // sin eje libre → la única copia va EN el anclaje
+      // El distribuidor sólo fija el EJE QUE REPARTE; el resto de la pose sale
+      // del anchor base (que ya trae la Y de cara y la Z del cabezal). Antes se
+      // parcheaba aquí sólo la Y y sólo en este distribuidor: los otros dos
+      // (arreglo/points) seguían emitiendo puntos con coordenadas undefined.
+      var anchorR = _mezclarAnchor(base.anchorBase, extraR);
+      var puntosR = _fp().figuraAPuntos(base.figura, base.dims, host, anchorR,
+        { rol: base.rol || 'estribo', diamCm: base.diam });
+      placements.push(_placement(base, puntosR, { rango: 1 }));
     }
     return placements;
+  }
+
+  // ZONAS — SIN ANCLAJE, a propósito (18-ago). Se anclan el `rango` y el `rango2`,
+  // no las zonas, y esto es una LIMITACIÓN CONOCIDA, no un olvido:
+  //   · el editor de HOY no emite zonas de verdad para un componente nuevo: nacen
+  //     con `zonas:[{long:0}]` de relleno y con `rango` (la rama del rango, que
+  //     corta antes de llegar acá). Zonas con largo real sólo quedan en la
+  //     viga-semilla y en recetas guardadas de antes del rango;
+  //   · y sus conteos NO se pueden conservar si se las reencuadra. Medido sobre la
+  //     semilla (150@10 / 300@20 / 150@10, start 4) en su viga de 600:
+  //       hoy                              → 47 estribos (el último en x = 294)
+  //       con el tramo del medio elástico  → 48 estribos  ← cambia a geometría fija
+  //       reencuadradas en proporción      → 47 pero el último en 288  ← también
+  //     La causa es que las zonas avanzan con el @ NOMINAL y duplican la barra de
+  //     unión (ver la nota de posicionesRango): cualquier cambio de sus largos
+  //     mueve dónde corta el clamp del borde. Tocarlas rompería «a geometría fija,
+  //     los conteos de la semilla no pueden cambiar».
+  // Consecuencia a la vista: una receta que todavía reparta por zonas sigue pegada
+  // al borde de partida (no sigue al hormigón). La salida es convertirla a
+  // rango+tramos —que sí se anclan y ya tienen el tramo elástico—, y eso es una
+  // decisión de producto (cambia conteos), no algo que se pueda hacer por detrás.
+  function _linealPorZonas(base, cfg, host) {
+    var placements = [];
+    var zonas = (cfg && cfg.zonas) || [];
+    var start = _inicioZonas(base, cfg);
+    var Z = {
+      xcur: -host.largo / 2 + start,   // arranca tras el recubrimiento
+      x1: host.largo / 2 - start,
+      // …Y LA PIEZA QUE CORRE POR ESTE MISMO EJE NO SE MUEVE DE SITIO (24-ago). Las
+      // zonas reparten a lo largo del eje longitudinal local, que es donde vive un
+      // ESTRIBO (plano ⊥, span x = 0: la coordenada es su posición) pero también donde
+      // CORRE un longitudinal (span x = el largo útil: ahí no hay posición que
+      // repartir). Escribirle la x a éste lo saca del hormigón — medido en la viga
+      // 600×60×30, 101A con zonas 600@40: la última copia a x = 292.4 dibuja la barra
+      // de 292.4 a 884.4, o sea 292.4 cm fuera. Es la MISMA pregunta que el rango ya
+      // hacía (_recorreSuPropioEje) y ahora la hacen las dos: la pieza se queda
+      // centrada y las copias salen donde salían.
+      quieta: _recorreSuPropioEje(base, host)
+    };
+    for (var zi = 0; zi < zonas.length; zi++) {
+      var z = zonas[zi];
+      if (!_pintarZona(base, host, z, zi, Z, placements)) return placements;
+      Z.xcur += Number(z.long) || 0;
+    }
+    return placements;
+  }
+
+  function _inicioZonas(base, cfg) {
+    return (cfg && cfg.start_offset) || (base.anchorBase && base.anchorBase.recubExtremo) || 0;
+  }
+
+  // Las barras de UNA zona. → false si se llegó al TECHO del componente.
+  function _pintarZona(base, host, z, zi, Z, placements) {
+    var n = redondeoCantidadZona(z.long, z.sep);
+    for (var k = 0; k < n; k++) {
+      // MISMO techo que el rango: una zona con @ 0.1 pedía miles de estribos.
+      if (placements.length >= TOPE_PLACEMENTS_COMP) {
+        _avisar(base, _avisoTope(z.sep));
+        return false;
+      }
+      var xx = Z.xcur + k * (Number(z.sep) || 0);
+      if (xx > Z.x1 + 1e-6) break;
+      var anchor = _mezclarAnchor(base.anchorBase, Z.quieta ? {} : { x: xx });
+      var puntos = _fp().figuraAPuntos(base.figura, base.dims, host, anchor,
+        { rol: base.rol || 'estribo', diamCm: base.diam });
+      placements.push(_placement(base, puntos, { zona: zi + 1 }));
+    }
+    return true;
   }
 
   // LAYERED — n_capas × barras_capa, apiladas hacia el núcleo con gap. Usado por
@@ -2573,10 +2740,14 @@
   // recub_lat: su dim quedaba 2·(recub_sup − recub_lat) corta y la punta NO era
   // tangente al estribo lateral.
   function _recubDeCara(host, cara) {
-    if (cara === 'inf') return (host && host.recub_inf != null) ? Number(host.recub_inf) : 4;
-    if (cara === 'lat') return (host && host.recub_lat != null) ? Number(host.recub_lat) : 3;
+    if (cara === 'inf') return _recubDelHost(host, 'recub_inf', 4);
+    if (cara === 'lat') return _recubDelHost(host, 'recub_lat', 3);
     if (cara === 'ext' && host && host.recub_ext != null) return Number(host.recub_ext);
-    return (host && host.recub_sup != null) ? Number(host.recub_sup) : 4;   // 'sup' y 'ext'
+    return _recubDelHost(host, 'recub_sup', 4);   // 'sup' y 'ext'
+  }
+
+  function _recubDelHost(host, campo, defecto) {
+    return (host && host[campo] != null) ? Number(host[campo]) : defecto;
   }
 
   // Σ de los φmax que las capas ANTERIORES a `nivel` dejaron en la cara `cara`
@@ -2590,19 +2761,22 @@
     if (nivel === 'no' || nivel == null) return 0;
     var n = Number(nivel);
     if (!isFinite(n) || n <= 1) return 0;
-    var s = 0, i;
+    return _sumaPilaDeHost(host, cara, n);
+  }
+
+  function _sumaPilaDeHost(host, cara, n) {
     var jc = host && host.jer_caras;
-    if (jc) {
-      var arr = jc[cara] || [];
-      for (i = 1; i < n && i < arr.length; i++) s += Number(arr[i]) || 0;
-      return s;
-    }
+    if (jc) return _sumaDesdeElSegundo(jc[cara] || [], n);
     var phis = host && host.jer_phi;
-    if (phis && phis.length) {
-      for (i = 1; i < n && i < phis.length; i++) s += Number(phis[i]) || 0;
-      return s;
-    }
+    if (phis && phis.length) return _sumaDesdeElSegundo(phis, n);
     return (host && host.phi_est) ? Number(host.phi_est) : 0;
+  }
+
+  // Σ arr[i] para i = 1 … n−1 (sin el índice 0).
+  function _sumaDesdeElSegundo(arr, n) {
+    var s = 0;
+    for (var i = 1; i < n && i < arr.length; i++) s += Number(arr[i]) || 0;
+    return s;
   }
 
   // Profundidad ocupada en `cara` justo ANTES de `nivel` (recub incluido).
@@ -2709,21 +2883,10 @@
     // siempre → su reparto sigue yendo a lo ancho (Z), como antes de que la cortina
     // existiera.
     if (base.rol !== 'cabezal' && cara === 'lat') cara = 'sup';
-    var nivel = _nivelDeBase(base);
-    var r = (Number(base.diam) || 0) / 2;
-    var ab = base.anchorBase || {};
-    // El recub del anchor (recub_override incluido) manda SOBRE SU PROPIA cara.
-    var rAnc = (ab.recub != null) ? Number(ab.recub) : null;
-    var rLat = (cara === 'lat') ? rAnc : ((ab.recubLat != null) ? Number(ab.recubLat) : null);
-    var pSup = profundidadCara(host, 'sup', nivel, (cara === 'sup') ? rAnc : null);
-    var pInf = profundidadCara(host, 'inf', nivel, (cara === 'inf') ? rAnc : null);
-    var pLat = profundidadCara(host, 'lat', nivel, rLat);
-    var yHi = Number(host.alto) / 2 - pSup - r;
-    var yLo = -Number(host.alto) / 2 + pInf + r;
-    var zHi = Number(host.ancho) / 2 - pLat - r;
+    var F = _fronterasDeCara(base, host, cara);
     if (cara === 'lat') {
       var lado = (base.ladoCara === -1) ? -1 : 1;
-      return { eje: 'z', ancla: lado * zHi, sentido: -lado, ejeReparto: 'y', lo: yLo, hi: yHi };
+      return { eje: 'z', ancla: lado * F.zHi, sentido: -lado, ejeReparto: 'y', lo: F.yLo, hi: F.yHi };
     }
     // ANCLA DE UNA PIEZA DE SECCIÓN = EL CENTRO DE SU MARCO, NO EL BORDE DE UNA CARA
     // (regresión N1). Un cabezal se PEGA a la cara y por eso su ancla es el borde;
@@ -2737,11 +2900,29 @@
     // fronteras salen de profundidadCara = recub + Σpilas, exactamente lo que
     // figura_puntos._marcoNucleo suma como recub + inset. Una sola cuenta, dos
     // lecturas que no pueden divergir.
-    var yC = (yLo + yHi) / 2;
+    var yC = (F.yLo + F.yHi) / 2;
     if (cara === 'inf') {
-      return { eje: 'y', ancla: (base.rol === 'cabezal') ? yLo : yC, sentido: 1, ejeReparto: 'z', lo: -zHi, hi: zHi };
+      return { eje: 'y', ancla: (base.rol === 'cabezal') ? F.yLo : yC, sentido: 1, ejeReparto: 'z', lo: -F.zHi, hi: F.zHi };
     }
-    return { eje: 'y', ancla: (base.rol === 'cabezal') ? yHi : yC, sentido: -1, ejeReparto: 'z', lo: -zHi, hi: zHi };
+    return { eje: 'y', ancla: (base.rol === 'cabezal') ? F.yHi : yC, sentido: -1, ejeReparto: 'z', lo: -F.zHi, hi: F.zHi };
+  }
+
+  // Fronteras (eje del fierro) que deja la pila de cada cara: yHi (sup), yLo (inf), zHi (lat).
+  function _fronterasDeCara(base, host, cara) {
+    var nivel = _nivelDeBase(base);
+    var r = (Number(base.diam) || 0) / 2;
+    var ab = base.anchorBase || {};
+    // El recub del anchor (recub_override incluido) manda SOBRE SU PROPIA cara.
+    var rAnc = (ab.recub != null) ? Number(ab.recub) : null;
+    var rLat = (cara === 'lat') ? rAnc : ((ab.recubLat != null) ? Number(ab.recubLat) : null);
+    var pSup = profundidadCara(host, 'sup', nivel, (cara === 'sup') ? rAnc : null);
+    var pInf = profundidadCara(host, 'inf', nivel, (cara === 'inf') ? rAnc : null);
+    var pLat = profundidadCara(host, 'lat', nivel, rLat);
+    return {
+      yHi: Number(host.alto) / 2 - pSup - r,
+      yLo: -Number(host.alto) / 2 + pInf + r,
+      zHi: Number(host.ancho) / 2 - pLat - r
+    };
   }
 
   // Coordenada de la barra i de una capa de n sobre el eje de reparto del marco.
@@ -2933,10 +3114,7 @@
   // cabezal se apoya.
   function _ejeRangoReparto(base, cfg, host, campo) {
     var cual = campo || 'rango';
-    var r = cfg && cfg[cual];
-    var decl = r && r.eje;
-    var eje = (decl === 'y' || decl === 'z') ? decl
-      : ((cual === 'rango2' && decl !== 'x') ? _ejeLibreArreglo(base, cfg, host) : 'x');
+    var eje = _ejeDeclaradoDelRango(base, cfg, host, cual);
     // Sólo un cabezal se apoya CONTRA una cara. Estribo/traba/cadena de sección
     // encuadran el marco de núcleo: no tienen eje de anclaje que proteger y su
     // reparto sigue exactamente como estaba.
@@ -2947,10 +3125,7 @@
     // estirado al útil): cada copia cae encima de la anterior — medido 14-ago:
     // traba volteada legacy con rango sin eje → 3 barras idénticas encimadas en
     // silencio. Ahí: null → 1 barra + aviso, como el guard de la cara.
-    if (eje === 'x') {
-      if (_recorreSuPropioEje(base, host)) return '__propio';
-      return eje;
-    }
+    if (eje === 'x') return _recorreSuPropioEje(base, host) ? '__propio' : eje;
     if (eje !== _marcoCara(base, host).eje) return eje;   // otro eje: nada que decidir
     // LA 2ª LÍNEA DEL ARREGLO SÍ PUEDE REPARTIR POR EL EJE DE LA CARA (15-ago).
     // El guard de abajo protege la línea PRINCIPAL: ahí la coordenada contra la
@@ -2969,6 +3144,13 @@
     // salida correcta es la POSE: una pieza que cruza se reparte con cara
     // 'extremo', puntual en ambos ejes del reparto, y este guard ni se entera.)
     return (_spanEnEje(base, host, eje) > _EPS_POS) ? null : eje;
+  }
+
+  function _ejeDeclaradoDelRango(base, cfg, host, cual) {
+    var r = cfg && cfg[cual];
+    var decl = r && r.eje;
+    return (decl === 'y' || decl === 'z') ? decl
+      : ((cual === 'rango2' && decl !== 'x') ? _ejeLibreArreglo(base, cfg, host) : 'x');
   }
 
   // EJE POR DEFECTO DE LA 2ª LÍNEA — «nunca el eje del desarrollo de la barra».
@@ -3389,32 +3571,47 @@
   // la resta la hace `lim`, no un `if` que apague el canal.
   function _avisarFueraDelHormigon(base, comp, placements, host) {
     if (!base || !host || !placements || !placements.length) return;
-    var emp = (base.anchorBase && base.anchorBase.empalme) || null;
-    var holgura = emp ? ((Number(emp.ini) || 0) + (Number(emp.fin) || 0)) : 0;
-    var dlt = (base.anchorBase && base.anchorBase.delta) || null;
-    if (dlt) holgura += Math.max(0, (Number(dlt.ini) || 0) + (Number(dlt.fin) || 0));
+    var holgura = _holguraDelRumbo(base);
     var ejeRumbo = poseDe(comp).rumbo;
     var r = (Number(base.diam) || 0) / 2;
-    var peor = 0, ejePeor = null, capaPeor = null, i, k, e, lim, bb, exc, ejes = ['x', 'y', 'z'];
-    for (i = 0; i < placements.length; i++) {
-      bb = _bboxPuntos(placements[i].puntos);
-      if (!bb) continue;
-      for (k = 0; k < 3; k++) {
-        e = ejes[k];
-        lim = _semiHost(host, e) + (e === ejeRumbo ? holgura : 0);
-        if (!(lim > 0)) continue;
-        exc = Math.max(bb.max[e] + r - lim, -lim - (bb.min[e] - r));
-        if (exc > peor) {
-          peor = exc; ejePeor = e;
-          capaPeor = (placements[i].meta && placements[i].meta.capa) || null;
-        }
-      }
+    var peor = { exc: 0, eje: null, capa: null };
+    for (var i = 0; i < placements.length; i++) {
+      _peorExcesoDe(placements[i], host, r, ejeRumbo, holgura, peor);
     }
-    if (peor <= _EPS_POS || !ejePeor) return;
-    _avisar(base, 'Fierro FUERA del hormigón: ' + (Math.round(peor * 100) / 100) +
-      ' cm por el eje ' + ejePeor + (capaPeor > 1 ? ' (capa ' + capaPeor + ')' : '') +
+    if (peor.exc <= _EPS_POS || !peor.eje) return;
+    _avisar(base, 'Fierro FUERA del hormigón: ' + (Math.round(peor.exc * 100) / 100) +
+      ' cm por el eje ' + peor.eje + (peor.capa > 1 ? ' (capa ' + peor.capa + ')' : '') +
       '. Se dibuja igual —el dato tiene que verse—, pero esa barra no es construible: ' +
       'revisa la figura, el diámetro (el gancho normativo es 10φ) o el Sep de las capas.');
+  }
+
+  // Lo que la barra puede asomar A PROPÓSITO por el eje de su rumbo: los dos Δ de
+  // empalme y el Δ del dominante (ver la nota de _avisarFueraDelHormigon).
+  function _holguraDelRumbo(base) {
+    var emp = (base.anchorBase && base.anchorBase.empalme) || null;
+    var holgura = emp ? _sumaIniFin(emp) : 0;
+    var dlt = (base.anchorBase && base.anchorBase.delta) || null;
+    if (dlt) holgura += Math.max(0, _sumaIniFin(dlt));
+    return holgura;
+  }
+
+  function _sumaIniFin(o) { return (Number(o.ini) || 0) + (Number(o.fin) || 0); }
+
+  // El mayor exceso de UNA barra sobre la caja del hormigón; actualiza `peor`.
+  function _peorExcesoDe(pl, host, r, ejeRumbo, holgura, peor) {
+    var bb = _bboxPuntos(pl.puntos);
+    if (!bb) return;
+    var ejes = ['x', 'y', 'z'], k, e, lim, exc;
+    for (k = 0; k < 3; k++) {
+      e = ejes[k];
+      lim = _semiHost(host, e) + (e === ejeRumbo ? holgura : 0);
+      if (!(lim > 0)) continue;
+      exc = Math.max(bb.max[e] + r - lim, -lim - (bb.min[e] - r));
+      if (exc > peor.exc) {
+        peor.exc = exc; peor.eje = e;
+        peor.capa = (pl.meta && pl.meta.capa) || null;
+      }
+    }
   }
 
   // ¿El bbox `a` está CONTENIDO en `b`? (tolerancia de coma flotante; con gap 0 las
@@ -3783,13 +3980,20 @@
     var mx = { x: -Infinity, y: -Infinity, z: -Infinity };
     for (var i = 0; i < (lista || []).length; i++) {
       var pts = lista[i] || [];
-      for (var k = 0; k < pts.length; k++) {
-        var p = pts[k];
-        if (p.x < mn.x) mn.x = p.x; if (p.x > mx.x) mx.x = p.x;
-        if (p.y < mn.y) mn.y = p.y; if (p.y > mx.y) mx.y = p.y;
-        if (p.z < mn.z) mn.z = p.z; if (p.z > mx.z) mx.z = p.z;
-      }
+      for (var k = 0; k < pts.length; k++) _ampliarCaja(mn, mx, pts[k]);
     }
+    return _cajaConCentro(mn, mx);
+  }
+
+  // Estira la caja [mn, mx] para que contenga el punto p.
+  function _ampliarCaja(mn, mx, p) {
+    if (p.x < mn.x) mn.x = p.x; if (p.x > mx.x) mx.x = p.x;
+    if (p.y < mn.y) mn.y = p.y; if (p.y > mx.y) mx.y = p.y;
+    if (p.z < mn.z) mn.z = p.z; if (p.z > mx.z) mx.z = p.z;
+  }
+
+  // {min, max, c} de la caja, o null si quedó vacía (sin ningún punto válido).
+  function _cajaConCentro(mn, mx) {
     if (!isFinite(mn.x) || !isFinite(mn.y) || !isFinite(mn.z)) return null;
     return { min: mn, max: mx, c: { x: (mn.x + mx.x) / 2, y: (mn.y + mx.y) / 2, z: (mn.z + mx.z) / 2 } };
   }
@@ -3799,14 +4003,8 @@
     if (!pts || !pts.length) return null;
     var mn = { x: Infinity, y: Infinity, z: Infinity };
     var mx = { x: -Infinity, y: -Infinity, z: -Infinity };
-    for (var i = 0; i < pts.length; i++) {
-      var p = pts[i];
-      if (p.x < mn.x) mn.x = p.x; if (p.x > mx.x) mx.x = p.x;
-      if (p.y < mn.y) mn.y = p.y; if (p.y > mx.y) mx.y = p.y;
-      if (p.z < mn.z) mn.z = p.z; if (p.z > mx.z) mx.z = p.z;
-    }
-    if (!isFinite(mn.x) || !isFinite(mn.y) || !isFinite(mn.z)) return null;
-    return { min: mn, max: mx, c: { x: (mn.x + mx.x) / 2, y: (mn.y + mx.y) / 2, z: (mn.z + mx.z) / 2 } };
+    for (var i = 0; i < pts.length; i++) _ampliarCaja(mn, mx, pts[i]);
+    return _cajaConCentro(mn, mx);
   }
 
   // MARCO ÚTIL DEL NIVEL, por eje del MUNDO — el hueco que le dejan a esta pieza
@@ -3928,19 +4126,8 @@
 
   function _aplicarPostTransform(placements, comp, host) {
     var orient = comp.orient;
-    var tieneRot = orient && orient.deg && isFinite(orient.deg);
-    var tieneSpin = orient && orient.spin && isFinite(orient.spin);
-    // TRASLACIÓN ANCLADA (ver «ANCLAJE POR DISTANCIA AL BORDE»): el hint se ancla
-    // contra ESTE host si todavía no lo estaba —derivado de la posición que la barra
-    // tiene AHORA, así que una receta abierta con su geometría original no se mueve—
-    // y se resuelve. Sin esto la barra arrastrada se quedaba en su x ABSOLUTA: 50 cm
-    // del testero en una viga de 600 pasaban a ser 150 cm al llevarla a 800. El
-    // anclaje ocurre más abajo, cuando ya está calculada la BASE (§2bis).
-    var tieneTras = _hayPosHint(comp);
-    if (!tieneRot && !tieneSpin && !tieneTras) return placements;
-    var rad = tieneRot ? (Number(orient.deg) * Math.PI / 180) : 0;
-    var radSpin = tieneSpin ? (Number(orient.spin) * Math.PI / 180) : 0;
-    var eje = (orient && orient.eje) || 'x';
+    var T = _transformDeComp(comp, orient);
+    if (!T.rot && !T.spin && !T.tras) return placements;
     // El re-anclaje sólo tiene sentido tras GIRAR y con un host conocido; el
     // arrastre (pos_hint) NO se clampea aquí (el clamp de la UI ya lo gobierna).
     // El marco es EL DE SU NIVEL (con las pilas del host REAL: los placements ya
@@ -3960,21 +4147,11 @@
     //     automática era mentirle sobre dónde está el fierro.
     //   · Con `deg` (rotación real de la pieza, con o sin spin): el flujo NO
     //     cambia — ahí sí el usuario reorientó la PIEZA y el marco manda.
-    var nivelPT = nivelJerarquiaEfectivo(
-      (comp && comp.jerarquia !== undefined) ? nivelJerarquia(comp.jerarquia) : null,
-      (comp && comp._rol) || _rolDeTipologia(comp && comp.tipologia, comp && comp.cara));
-    var marcos = (tieneRot && (!orient || orient.pivot !== 'host'))
+    var nivelPT = _nivelEfectivoDeComp(comp);
+    var marcos = (T.rot && (!orient || orient.pivot !== 'host'))
       ? _marcosReanclaje(host, nivelPT) : null;
     // 1) GIRO de cada barra (rotación sobre su pivote + spin sobre su propio eje).
-    var giradas = placements.map(function (pl) {
-      var piv = tieneRot ? _pivoteDeRotacion(pl, orient) : null;
-      var pts = (pl.puntos || []).map(function (p) {
-        if (!tieneRot) return { x: p.x, y: p.y, z: p.z, esArco: p.esArco };
-        var q = _rotarPunto({ x: p.x - piv.x, y: p.y - piv.y, z: p.z - piv.z }, eje, rad);
-        return { x: q.x + piv.x, y: q.y + piv.y, z: q.z + piv.z, esArco: p.esArco };
-      });
-      return tieneSpin ? _girarSobreEjeBarra(pts, radSpin) : pts;
-    });
+    var giradas = placements.map(function (pl) { return _girarPlacement(pl, orient, T); });
     // 2) RE-ANCLAJE (boundaries): UN SOLO delta para TODO el componente, medido
     //    sobre el bbox que envuelve a TODAS sus barras. El componente es un
     //    CUERPO RÍGIDO: el usuario gira la pieza entera, así que volver adentro
@@ -3986,43 +4163,83 @@
     //    por un caso especial. La cascada de marcos (nivel → recubrimiento →
     //    hormigón) vale igual para rotación y para spin.
     var r = marcos ? _deltaReanclaje(_bboxLista(giradas), marcos) : { x: 0, y: 0, z: 0 };
-    // 2bis) LA BASE: dónde queda la pieza SIN traslación manual (ya girada y ya
-    //    re-anclada), medida en el centro de su bbox. Es la referencia contra la que
-    //    el hint deja de ser un delta suelto y pasa a describir una POSICIÓN: el
-    //    ancla guarda `base + hint` y el hint se re-deriva de ella en cada
-    //    generación. Se calcula acá y no antes porque antes NO EXISTE: los puntos
-    //    todavía no están girados ni re-anclados.
-    //    El bbox es el de TODAS las barras del componente: el hint mueve el
-    //    componente entero como cuerpo rígido, así que su posición es la del grupo.
-    var dx = 0, dy = 0, dz = 0;
-    if (tieneTras) {
-      var bbB = _bboxLista(giradas);
-      var basePos = bbB
-        ? { x: bbB.c.x + r.x, y: bbB.c.y + r.y, z: bbB.c.z + r.z } : null;
-      anclarPosHint(comp, host, false, basePos);
-      var phR = posHintResuelto(comp, host, basePos);
-      dx = phR.x; dy = phR.y; dz = phR.z;
-      // EL HINT GUARDADO ES EL DERIVADO (mismo trato que rango.from/to): así el
-      // panel, el próximo arrastre —que parte del hint que hay— y generar.js
-      // (que se lo descuenta para saber qué caras ocupa la barra) leen el número
-      // que el motor acaba de aplicar, y no uno de una geometría anterior.
-      var phG = comp.pos_hint;
-      for (var iE = 0; iE < _EJES_HINT.length; iE++) {
-        var eH = _EJES_HINT[iE];
-        if (phG[eH] == null || !isFinite(Number(phG[eH]))) continue;
-        if (Math.abs(phR[eH] - Number(phG[eH])) > _EPS_ANCLA) phG[eH] = phR[eH];
-      }
-    }
+    var h = T.tras ? _trasladoDelHint(comp, host, giradas, r) : { x: 0, y: 0, z: 0 };
     // 3) traslación final (re-anclaje + pos_hint).
     placements.forEach(function (pl, i) {
       pl.puntos = giradas[i].map(function (q) {
-        var o = { x: q.x + r.x + dx, y: q.y + r.y + dy, z: q.z + r.z + dz };
+        var o = { x: q.x + r.x + h.x, y: q.y + r.y + h.y, z: q.z + r.z + h.z };
         if (q.esArco) o.esArco = true;
         return o;
       });
-      if (tieneRot) pl.meta = _mezclarAnchor(pl.meta || {}, { orient_deg: Number(orient.deg), orient_eje: eje });
+      if (T.rot) pl.meta = _mezclarAnchor(pl.meta || {}, { orient_deg: Number(orient.deg), orient_eje: T.eje });
     });
     return placements;
+  }
+
+  // Qué pide el componente: rotación (deg), spin y traslación (pos_hint).
+  function _transformDeComp(comp, orient) {
+    var T = {
+      rot: orient && orient.deg && isFinite(orient.deg),
+      spin: orient && orient.spin && isFinite(orient.spin),
+      // TRASLACIÓN ANCLADA (ver «ANCLAJE POR DISTANCIA AL BORDE»): el hint se ancla
+      // contra ESTE host si todavía no lo estaba —derivado de la posición que la barra
+      // tiene AHORA, así que una receta abierta con su geometría original no se mueve—
+      // y se resuelve. Sin esto la barra arrastrada se quedaba en su x ABSOLUTA: 50 cm
+      // del testero en una viga de 600 pasaban a ser 150 cm al llevarla a 800. El
+      // anclaje ocurre más abajo, cuando ya está calculada la BASE (§2bis).
+      tras: _hayPosHint(comp)
+    };
+    T.rad = T.rot ? (Number(orient.deg) * Math.PI / 180) : 0;
+    T.radSpin = T.spin ? (Number(orient.spin) * Math.PI / 180) : 0;
+    T.eje = (orient && orient.eje) || 'x';
+    return T;
+  }
+
+  // Nivel de jerarquía EFECTIVO del componente (declarado, o el default de su rol).
+  function _nivelEfectivoDeComp(comp) {
+    return nivelJerarquiaEfectivo(
+      (comp && comp.jerarquia !== undefined) ? nivelJerarquia(comp.jerarquia) : null,
+      (comp && comp._rol) || _rolDeTipologia(comp && comp.tipologia, comp && comp.cara));
+  }
+
+  // Los puntos de UNA barra girados (rotación sobre su pivote + spin sobre su eje).
+  function _girarPlacement(pl, orient, T) {
+    var piv = T.rot ? _pivoteDeRotacion(pl, orient) : null;
+    var pts = (pl.puntos || []).map(function (p) {
+      if (!T.rot) return { x: p.x, y: p.y, z: p.z, esArco: p.esArco };
+      var q = _rotarPunto({ x: p.x - piv.x, y: p.y - piv.y, z: p.z - piv.z }, T.eje, T.rad);
+      return { x: q.x + piv.x, y: q.y + piv.y, z: q.z + piv.z, esArco: p.esArco };
+    });
+    return T.spin ? _girarSobreEjeBarra(pts, T.radSpin) : pts;
+  }
+
+  // 2bis) LA BASE: dónde queda la pieza SIN traslación manual (ya girada y ya
+  //    re-anclada), medida en el centro de su bbox. Es la referencia contra la que
+  //    el hint deja de ser un delta suelto y pasa a describir una POSICIÓN: el
+  //    ancla guarda `base + hint` y el hint se re-deriva de ella en cada
+  //    generación. Se calcula acá y no antes porque antes NO EXISTE: los puntos
+  //    todavía no están girados ni re-anclados.
+  //    El bbox es el de TODAS las barras del componente: el hint mueve el
+  //    componente entero como cuerpo rígido, así que su posición es la del grupo.
+  // → la traslación {x, y, z} que el hint aplica.
+  function _trasladoDelHint(comp, host, giradas, r) {
+    var bbB = _bboxLista(giradas);
+    var basePos = bbB
+      ? { x: bbB.c.x + r.x, y: bbB.c.y + r.y, z: bbB.c.z + r.z } : null;
+    anclarPosHint(comp, host, false, basePos);
+    var phR = posHintResuelto(comp, host, basePos);
+    var h = { x: phR.x, y: phR.y, z: phR.z };
+    // EL HINT GUARDADO ES EL DERIVADO (mismo trato que rango.from/to): así el
+    // panel, el próximo arrastre —que parte del hint que hay— y generar.js
+    // (que se lo descuenta para saber qué caras ocupa la barra) leen el número
+    // que el motor acaba de aplicar, y no uno de una geometría anterior.
+    var phG = comp.pos_hint;
+    for (var iE = 0; iE < _EJES_HINT.length; iE++) {
+      var eH = _EJES_HINT[iE];
+      if (phG[eH] == null || !isFinite(Number(phG[eH]))) continue;
+      if (Math.abs(phR[eH] - Number(phG[eH])) > _EPS_ANCLA) phG[eH] = phR[eH];
+    }
+    return h;
   }
 
   // ---------------------------------------------------------------------------
@@ -4055,16 +4272,22 @@
   function carasOcupadas(pl, host, nivel, posHint) {
     var bb = _bboxPuntos(pl && pl.puntos);
     if (!bb || !host) return [];
-    if (posHint) {
-      var dx = (posHint.x != null) ? Number(posHint.x) : 0;
-      var dy = (posHint.y != null) ? Number(posHint.y) : 0;
-      var dz = (posHint.z != null) ? Number(posHint.z) : 0;
-      bb = {
-        min: { x: bb.min.x - dx, y: bb.min.y - dy, z: bb.min.z - dz },
-        max: { x: bb.max.x - dx, y: bb.max.y - dy, z: bb.max.z - dz }
-      };
-    }
+    if (posHint) bb = _bboxMenosHint(bb, posHint);
     var eps = (Number(pl.diam) || 0) / 2 + 0.75;
+    return _carasQueToca(bb, host, nivel, eps);
+  }
+
+  function _bboxMenosHint(bb, posHint) {
+    var dx = (posHint.x != null) ? Number(posHint.x) : 0;
+    var dy = (posHint.y != null) ? Number(posHint.y) : 0;
+    var dz = (posHint.z != null) ? Number(posHint.z) : 0;
+    return {
+      min: { x: bb.min.x - dx, y: bb.min.y - dy, z: bb.min.z - dz },
+      max: { x: bb.max.x - dx, y: bb.max.y - dy, z: bb.max.z - dz }
+    };
+  }
+
+  function _carasQueToca(bb, host, nivel, eps) {
     var fSup = Number(host.alto) / 2 - profundidadCara(host, 'sup', nivel);
     var fInf = -Number(host.alto) / 2 + profundidadCara(host, 'inf', nivel);
     var fLat = Number(host.ancho) / 2 - profundidadCara(host, 'lat', nivel);
@@ -4200,42 +4423,17 @@
     var bbRef = _bboxLista(ref.map(function (p) { return p.puntos; }));
     if (!bb || !bbRef) return placements;
     var dimHost = { x: Number(host.largo), y: Number(host.alto), z: Number(host.ancho) };
-    // MÁS POSICIONES QUE SON UN DATO (17-ago), hermanas del eje del rango:
-    //   · el eje de la 2ª LÍNEA del arreglo — su coordenada la puso el reparto;
-    //   · los ejes donde el Δ del marco viene CARGADO A UN LADO (extremo
-    //     fin/ini): el usuario dijo «achícalo y déjalo en ese costado». Un
-    //     estribo así achicado quedaba «puntual» (span < 30% del host) y la
-    //     restitución lo devolvía al medio deshaciendo el gesto (reporte:
-    //     «si uso distribución me tira la barra al medio»). Con Δ centrado o
-    //     sin Δ direccional nada cambia (byte-idéntico).
-    var esDato = { x: false, y: false, z: false };
-    var dist2 = comp && comp.distribucion;
-    if (dist2 && dist2.rango2 && dist2.rango2.eje) esDato[dist2.rango2.eje] = true;
-    var dlDir = _deltaMarcoSeccion(comp, [], host);
-    if (dlDir && (dlDir.altoDir || dlDir.anchoDir)) {
-      var PD = _permDe(comp);
-      if (dlDir.altoDir) esDato[PD ? PD.y : 'y'] = true;
-      if (dlDir.anchoDir) esDato[PD ? PD.z : 'z'] = true;
-    }
+    var esDato = _ejesQueSonDato(comp, host);
     var d = { x: 0, y: 0, z: 0 }, restituye = false;
     ['x', 'y', 'z'].forEach(function (e) {
-      if (!isFinite(dimHost[e]) || dimHost[e] <= 0) return;
-      if (e === ejeAncla) return;                                           // se ANCLA (ver expandirComponente)
-      // …y el eje del RANGO tampoco: ahí la posición es un DATO del reparto
-      // (medido 14-ago: una traba de_pie repartida en x=100..200 aterrizaba en
-      // −50..50 porque la restitución la devolvía al centro de la referencia).
-      if (e === ejeRango) return;
-      if (esDato[e]) return;                                                // posición = dato del usuario
-      if ((bb.max[e] - bb.min[e]) >= UMBRAL_PUNTUAL * dimHost[e]) return;   // se EXTIENDE
+      if (!_ejeSeRestituye(e, dimHost, bb, ejeAncla, ejeRango, esDato)) return;
       d[e] = bbRef.c[e] - bb.c[e];
       if (d[e]) restituye = true;
     });
     if (!restituye) return placements;
     // Clamp al marco de SU nivel, sobre el bbox YA restituido y sólo en los ejes
     // que se movieron (los demás no se tocan: no es un re-anclaje general).
-    var nivel = nivelJerarquiaEfectivo(
-      (comp && comp.jerarquia !== undefined) ? nivelJerarquia(comp.jerarquia) : null,
-      (comp && comp._rol) || _rolDeTipologia(comp && comp.tipologia, comp && comp.cara));
+    var nivel = _nivelEfectivoDeComp(comp);
     var movido = {
       min: { x: bb.min.x + d.x, y: bb.min.y + d.y, z: bb.min.z + d.z },
       max: { x: bb.max.x + d.x, y: bb.max.y + d.y, z: bb.max.z + d.z }
@@ -4251,6 +4449,43 @@
       pl.meta = _mezclarAnchor(pl.meta || {}, { volteo_centro: true });
     });
     return placements;
+  }
+
+  // MÁS POSICIONES QUE SON UN DATO (17-ago), hermanas del eje del rango:
+  //   · el eje de la 2ª LÍNEA del arreglo — su coordenada la puso el reparto;
+  //   · los ejes donde el Δ del marco viene CARGADO A UN LADO (extremo
+  //     fin/ini): el usuario dijo «achícalo y déjalo en ese costado». Un
+  //     estribo así achicado quedaba «puntual» (span < 30% del host) y la
+  //     restitución lo devolvía al medio deshaciendo el gesto (reporte:
+  //     «si uso distribución me tira la barra al medio»). Con Δ centrado o
+  //     sin Δ direccional nada cambia (byte-idéntico).
+  function _ejesQueSonDato(comp, host) {
+    var esDato = { x: false, y: false, z: false };
+    var dist2 = comp && comp.distribucion;
+    if (dist2 && dist2.rango2 && dist2.rango2.eje) esDato[dist2.rango2.eje] = true;
+    var dlDir = _deltaMarcoSeccion(comp, [], host);
+    if (dlDir && (dlDir.altoDir || dlDir.anchoDir)) _marcarEjesDeltaCargado(esDato, comp, dlDir);
+    return esDato;
+  }
+
+  function _marcarEjesDeltaCargado(esDato, comp, dlDir) {
+    var PD = _permDe(comp);
+    if (dlDir.altoDir) esDato[PD ? PD.y : 'y'] = true;
+    if (dlDir.anchoDir) esDato[PD ? PD.z : 'z'] = true;
+  }
+
+  // ¿Se devuelve este eje al centro de la referencia? Sólo en los ejes donde la
+  // pieza es PUNTUAL y su posición no es un dato.
+  function _ejeSeRestituye(e, dimHost, bb, ejeAncla, ejeRango, esDato) {
+    if (!isFinite(dimHost[e]) || dimHost[e] <= 0) return false;
+    if (e === ejeAncla) return false;                                     // se ANCLA (ver expandirComponente)
+    // …y el eje del RANGO tampoco: ahí la posición es un DATO del reparto
+    // (medido 14-ago: una traba de_pie repartida en x=100..200 aterrizaba en
+    // −50..50 porque la restitución la devolvía al centro de la referencia).
+    if (e === ejeRango) return false;
+    if (esDato[e]) return false;                                          // posición = dato del usuario
+    if ((bb.max[e] - bb.min[e]) >= UMBRAL_PUNTUAL * dimHost[e]) return false;   // se EXTIENDE
+    return true;
   }
 
   // Devuelve al MUNDO los puntos de placements expandidos en el marco local
@@ -4749,17 +4984,9 @@
   //   · la medida FIJA (absoluta), traducida a `medida − 'auto' de ahora`.
   // Se llama `delta` el campo porque es lo que consume el marco: un crecimiento.
   function _crecMarcoSeccion(comp, ejes, host) {
-    var out = {}, deltas = _deltasEfectivos(comp), k;
-    for (k in deltas) {
-      if (!Object.prototype.hasOwnProperty.call(deltas, k)) continue;
-      out[k] = { delta: deltas[k].delta, extremo: deltas[k].extremo,
-        origen: deltas[k].origen, de: deltas[k].de };
-    }
-    var g = _dimsDecl(comp), fijEsp = _fijasEspejo(comp), propias = [];
-    for (k in ejes) {
-      if (ejes[k] !== 'u' && ejes[k] !== 'v') continue;   // gancho: no mide el marco
-      if (g[k] && g[k].modo === 'fija' && isFinite(Number(g[k].valor))) propias.push(k);
-    }
+    var out = _copiaDeltas(_deltasEfectivos(comp));
+    var g = _dimsDecl(comp), fijEsp = _fijasEspejo(comp);
+    var propias = _ladosDelMarcoConFija(ejes, g);
     if (!propias.length) return out;               // sin medida escrita: todo igual que antes
     var auto = _dimsAutoMarco(comp, host, ejes);
     if (!auto) return out;
@@ -4777,16 +5004,40 @@
         origen: 'propio', de: null
       };
     });
-    // EL ESPEJO COPIA EL CRECIMIENTO DE SU ORIGEN, TAL CUAL. Recalcularlo desde su
-    // propio 'auto' lo dejaría a un redondeo de distancia del otro y el motor
-    // cantaría «Δ distintos — el contorno no cierra» por medio centímetro.
-    for (k in fijEsp) {
+    _copiarCrecimientoAlEspejo(out, fijEsp);
+    return out;
+  }
+
+  function _copiaDeltas(deltas) {
+    var out = {}, k;
+    for (k in deltas) {
+      if (!Object.prototype.hasOwnProperty.call(deltas, k)) continue;
+      out[k] = { delta: deltas[k].delta, extremo: deltas[k].extremo,
+        origen: deltas[k].origen, de: deltas[k].de };
+    }
+    return out;
+  }
+
+  // Lados del marco ('u'/'v') con medida FIJA escrita (un número legible).
+  function _ladosDelMarcoConFija(ejes, g) {
+    var propias = [], k;
+    for (k in ejes) {
+      if (ejes[k] !== 'u' && ejes[k] !== 'v') continue;   // gancho: no mide el marco
+      if (g[k] && g[k].modo === 'fija' && isFinite(Number(g[k].valor))) propias.push(k);
+    }
+    return propias;
+  }
+
+  // EL ESPEJO COPIA EL CRECIMIENTO DE SU ORIGEN, TAL CUAL. Recalcularlo desde su
+  // propio 'auto' lo dejaría a un redondeo de distancia del otro y el motor
+  // cantaría «Δ distintos — el contorno no cierra» por medio centímetro.
+  function _copiarCrecimientoAlEspejo(out, fijEsp) {
+    for (var k in fijEsp) {
       if (!Object.prototype.hasOwnProperty.call(fijEsp, k)) continue;
       var src = out[fijEsp[k].de];
       if (!src) { delete out[k]; continue; }       // el origen no crece: el espejo tampoco
       out[k] = { delta: src.delta, extremo: src.extremo, origen: 'espejo', de: fijEsp[k].de };
     }
-    return out;
   }
 
   function _extremoDe(d) {
@@ -4825,13 +5076,20 @@
     if (!fp || !fp.ejesMarcoSeccion) return null;
     var ejes = fp.ejesMarcoSeccion(comp.figura, comp._rol);
     if (!ejes) return null;                       // se dibuja con sus dims: nada que crecer
-    var deltas = _crecMarcoSeccion(comp, ejes, host), acc = { u: null, v: null }, k, e;
-    // HACIA DÓNDE crece/acorta el marco (pedido 15-ago). Por defecto CENTRADO —el
-    // contorno cerrado crecía siempre simétrico—, pero un estribo de confinamiento
-    // se acorta y se CARGA A UN LADO. La dirección la da el `extremo` de la dim
-    // que trae el Δ: 'ini' = hacia el borde negativo del eje · 'fin' = hacia el
-    // positivo · cualquier otra cosa (o nada) = centrado, como antes.
-    var dir = { u: 0, v: 0 };
+    var deltas = _crecMarcoSeccion(comp, ejes, host);
+    var dir = _direccionCrecimientoMarco(deltas, ejes);
+    var acc = _crecimientoPorEjeMarco(deltas, ejes, avisos);
+    if (acc.u == null && acc.v == null) return null;
+    return { ancho: acc.u || 0, alto: acc.v || 0, anchoDir: dir.u, altoDir: dir.v };
+  }
+
+  // HACIA DÓNDE crece/acorta el marco (pedido 15-ago). Por defecto CENTRADO —el
+  // contorno cerrado crecía siempre simétrico—, pero un estribo de confinamiento
+  // se acorta y se CARGA A UN LADO. La dirección la da el `extremo` de la dim
+  // que trae el Δ: 'ini' = hacia el borde negativo del eje · 'fin' = hacia el
+  // positivo · cualquier otra cosa (o nada) = centrado, como antes.
+  function _direccionCrecimientoMarco(deltas, ejes) {
+    var dir = { u: 0, v: 0 }, k, e;
     for (k in deltas) {
       if (!Object.prototype.hasOwnProperty.call(deltas, k)) continue;
       e = ejes[k];
@@ -4839,6 +5097,12 @@
       if (deltas[k].origen !== 'propio') continue;      // la réplica no vota
       dir[e] = (deltas[k].extremo === 'ini') ? -1 : (deltas[k].extremo === 'fin' ? 1 : 0);
     }
+    return dir;
+  }
+
+  // Cuánto crece el marco en cada eje (u = ancho, v = alto); null = no crece.
+  function _crecimientoPorEjeMarco(deltas, ejes, avisos) {
+    var acc = { u: null, v: null }, k, e;
     for (k in deltas) {
       if (!Object.prototype.hasOwnProperty.call(deltas, k)) continue;
       e = ejes[k];
@@ -4857,8 +5121,7 @@
         acc[e] = Math.max(acc[e], deltas[k].delta);
       }
     }
-    if (acc.u == null && acc.v == null) return null;
-    return { ancho: acc.u || 0, alto: acc.v || 0, anchoDir: dir.u, altoDir: dir.v };
+    return acc;
   }
 
   // ---------------------------------------------------------------------------
@@ -4874,23 +5137,28 @@
   // Un lado con las dos cosas cuenta como 'fija': es la petición más fuerte y es
   // la que decide qué aviso corresponde (la del Δ ya está cubierta por la fija).
   function _ladosExpresados(comp) {
-    var g = _dimsDecl(comp), out = {}, k, d;
+    var out = _ladosConFijaDeclarada(_dimsDecl(comp));
+    // la medida heredada del par también la expresó el usuario
+    _marcarSiFalta(out, _fijasEspejo(comp), 'fija');
+    _marcarSiFalta(out, _deltasEfectivos(comp), 'delta');
+    return out;
+  }
+
+  function _ladosConFijaDeclarada(g) {
+    var out = {}, k, d;
     for (k in g) {
       if (!Object.prototype.hasOwnProperty.call(g, k)) continue;
       d = g[k];
       if (d && typeof d === 'object' && d.modo === 'fija') out[k] = 'fija';
     }
-    var fEsp = _fijasEspejo(comp);      // la medida heredada del par también la expresó el usuario
-    for (k in fEsp) {
-      if (!Object.prototype.hasOwnProperty.call(fEsp, k)) continue;
-      if (!out[k]) out[k] = 'fija';
-    }
-    var del = _deltasEfectivos(comp);
-    for (k in del) {
-      if (!Object.prototype.hasOwnProperty.call(del, k)) continue;
-      if (!out[k]) out[k] = 'delta';
-    }
     return out;
+  }
+
+  function _marcarSiFalta(out, src, valor) {
+    for (var k in src) {
+      if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+      if (!out[k]) out[k] = valor;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -4970,8 +5238,19 @@
   function _avisarDimsMudas(comp, dims, avisos) {
     var fp = _fp();
     if (!fp || !fp.canalDelTrazo || !comp || !dims) return;
-    var expr = _ladosExpresados(comp), k, canal;
-    var mudos = [];
+    var mudos = _ladosMudos(fp, comp, dims, _ladosExpresados(comp));
+    if (mudos.length) {
+      _avisarEn(avisos, _plural(mudos.length, 'Lado', 'Lados') + ' ' + mudos.join(' · ') +
+        ' cm: la ' + comp.figura + ' con rol de sección se dibuja desde el MARCO de ' +
+        'núcleo y ' + _plural(mudos.length, 'ese lado no lleva', 'esos lados no llevan') +
+        ' ninguna medida suya, así que ' + _plural(mudos.length, 'viaja', 'viajan') +
+        ' al despiece —largo de corte y kg— pero NO ' +
+        _plural(mudos.length, 'mueve', 'mueven') + ' el trazo 3D.');
+    }
+  }
+
+  function _ladosMudos(fp, comp, dims, expr) {
+    var mudos = [], k, canal;
     // Orden ALFABÉTICO de las letras, no el de iteración del objeto: el mismo
     // componente tiene que dar el mismo texto siempre (el aviso se compara para
     // deduplicar y el usuario lo lee dos veces seguidas).
@@ -4988,14 +5267,7 @@
       if (canal === 'dims' || canal === 'gancho' || canal === 'marco') continue;
       mudos.push(k + ' = ' + _num2(dims[k]));
     }
-    if (mudos.length) {
-      _avisarEn(avisos, _plural(mudos.length, 'Lado', 'Lados') + ' ' + mudos.join(' · ') +
-        ' cm: la ' + comp.figura + ' con rol de sección se dibuja desde el MARCO de ' +
-        'núcleo y ' + _plural(mudos.length, 'ese lado no lleva', 'esos lados no llevan') +
-        ' ninguna medida suya, así que ' + _plural(mudos.length, 'viaja', 'viajan') +
-        ' al despiece —largo de corte y kg— pero NO ' +
-        _plural(mudos.length, 'mueve', 'mueven') + ' el trazo 3D.');
-    }
+    return mudos;
   }
 
   function _plural(n, uno, varios) { return (n === 1) ? uno : varios; }
@@ -5018,6 +5290,19 @@
   // por delante del catálogo. Ausente (o inválido, que _domElegido convierte en
   // null) → la cascada de siempre, sin un solo cambio de resultado.
   function _ladoLongitudinal(figura, dims, domOvr) {
+    var rT = _ladoLongitudinalDelTrazo(figura, dims, domOvr);
+    if (rT !== undefined) return rT;
+    var cat = _cat();
+    var spec = cat ? cat.get(figura) : null;
+    if (spec && spec.parciales.length) {
+      return (spec.parciales.indexOf('B') >= 0) ? 'B' : spec.parciales[0];
+    }
+    var f = (figura || '').toUpperCase();   // sin catálogo: criterio histórico
+    return (f.indexOf('101') === 0) ? 'A' : (dims && dims.B != null ? 'B' : 'A');
+  }
+
+  // Lo que dice figura_puntos (undefined = no lo sabe: sigue la cascada).
+  function _ladoLongitudinalDelTrazo(figura, dims, domOvr) {
     // CADENAS (trazador genérico): contrato de 3 valores (ver figura_puntos):
     //   undefined = no es cadena → sigue la cascada de abajo;
     //   null      = cadena CERRADA → no hay lado que estirar (como el estribo):
@@ -5032,13 +5317,7 @@
       var rD = fpL.ladoDominanteFigura(figura, domOvr);
       if (rD) return rD;
     }
-    var cat = _cat();
-    var spec = cat ? cat.get(figura) : null;
-    if (spec && spec.parciales.length) {
-      return (spec.parciales.indexOf('B') >= 0) ? 'B' : spec.parciales[0];
-    }
-    var f = (figura || '').toUpperCase();   // sin catálogo: criterio histórico
-    return (f.indexOf('101') === 0) ? 'A' : (dims && dims.B != null ? 'B' : 'A');
+    return undefined;
   }
 
   // LADO DOMINANTE de un componente (o de un código de figura suelto) — lo que la
@@ -5473,8 +5752,8 @@
   //  pasaban quedan compatibles: JS ignora los argumentos extra.)
   function _rolDeTipologia(tip) {
     var t = (tip || '').toUpperCase();
-    if (t === 'ES' || t === 'ESC' || t === 'EC' || t === 'ESL') return 'estribo';
-    if (t === 'TRV' || t === 'TR' || t === 'TC' || t === 'TRC' || t === 'TRL' || t === 'TRF') return 'traba';
+    if (['ES', 'ESC', 'EC', 'ESL'].indexOf(t) >= 0) return 'estribo';
+    if (['TRV', 'TR', 'TC', 'TRC', 'TRL', 'TRF'].indexOf(t) >= 0) return 'traba';
     return 'cabezal';   // CBS/CBI/CB/LT/… longitudinales
   }
 
