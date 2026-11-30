@@ -98,27 +98,36 @@
     sel.value = prev;
   }
 
+  function _valorDe(id) {
+    return (document.getElementById(id) || {}).value || '';
+  }
+  function _leerFiltrosObras() {
+    return {
+      busq: _valorDe('cliFiltroBusqueda').trim().toLowerCase(),
+      fClasif: _valorDe('cliFiltroClasif'),
+      fEmpresa: _valorDe('cliFiltroEmpresa'),
+      fSinEmpresa: (document.getElementById('cliFiltroSinEmpresa') || {}).checked
+    };
+  }
+  function _pasaFiltrosObra(o, f) {
+    var clasif = o.clasificacion || 'obra';
+    if (f.fClasif && clasif !== f.fClasif) return false;
+    if (f.fEmpresa && String(o.constructora_id) !== String(f.fEmpresa)) return false;
+    if (f.fSinEmpresa && o.constructora_id) return false;
+    return _pasaBusquedaObra(o, f.busq);
+  }
+  function _pasaBusquedaObra(o, busq) {
+    if (!busq) return true;
+    var blob = ((o.nombre_proyecto || '') + ' ' + (o.constructora_nombre || '')).toLowerCase();
+    return blob.indexOf(busq) !== -1;
+  }
+
   function renderObrasLista() {
     var cont = document.getElementById('obrasLista');
     if (!cont) return;
     _poblarFiltroEmpresaObras();
-    var busq = ((document.getElementById('cliFiltroBusqueda') || {}).value || '').trim().toLowerCase();
-    var fClasif = (document.getElementById('cliFiltroClasif') || {}).value || '';
-    var fEmpresa = (document.getElementById('cliFiltroEmpresa') || {}).value || '';
-    var fSinEmpresa = (document.getElementById('cliFiltroSinEmpresa') || {}).checked;
-
-    var rows = _obrasData.filter(function(o) {
-      var clasif = o.clasificacion || 'obra';
-      var empNom = o.constructora_nombre || '';
-      if (fClasif && clasif !== fClasif) return false;
-      if (fEmpresa && String(o.constructora_id) !== String(fEmpresa)) return false;
-      if (fSinEmpresa && o.constructora_id) return false;
-      if (busq) {
-        var blob = ((o.nombre_proyecto || '') + ' ' + empNom).toLowerCase();
-        if (blob.indexOf(busq) === -1) return false;
-      }
-      return true;
-    });
+    var filtros = _leerFiltrosObras();
+    var rows = _obrasData.filter(function(o) { return _pasaFiltrosObra(o, filtros); });
 
     var sinEmpresa = _obrasData.filter(function(o) { return !o.constructora_id; }).length;
     var resumenEl = document.getElementById('cliResumen');
@@ -179,34 +188,66 @@
     var lblId = document.getElementById('obraModalId');
     if (lblId) lblId.textContent = 'ID: ' + o.id_proyecto + ' (no se puede cambiar)';
     document.getElementById('obraClasificacion').value = o.clasificacion || 'obra';
-    // Selector de empresa (entidades)
-    var empSel = document.getElementById('obraEmpresa');
-    if (empSel) {
-      empSel.innerHTML = '<option value="">— Sin empresa —</option>' +
-        _empresasData.map(function(e) {
-          return '<option value="' + e.id + '"' + (e.id === o.constructora_id ? ' selected' : '') + '>' + _esc(e.nombre) + ' (' + (_TIPO_EMP_LABELS[e.tipo] || e.tipo) + ')</option>';
-        }).join('');
-      if (o.constructora_id) empSel.value = o.constructora_id;
-    }
-    // Selector de calculista
-    var calcSel = document.getElementById('obraCalculista');
-    if (calcSel) {
-      calcSel.innerHTML = '<option value="">— Sin calculista —</option>' +
-        _calculistasCache.map(function(c) {
-          return '<option value="' + c.id + '"' + (c.id === o.calculista_id ? ' selected' : '') + '>' + _esc(c.nombre) + '</option>';
-        }).join('');
-      if (o.calculista_id) calcSel.value = o.calculista_id;
-    }
+    _llenarSelectEmpresaObra(o);
+    _llenarSelectCalculistaObra(o);
     document.getElementById('obraFechaInicio').value = (typeof formatDateInput === 'function' ? formatDateInput(o.fecha_inicio) : (o.fecha_inicio || '')) || '';
     document.getElementById('obraDescripcion').value = o.descripcion || '';
     var stats = document.getElementById('obraStats');
-    if (stats) stats.textContent = (o.total_items != null ? (o.total_items + ' items · ') : '') + (o.total_barras || 0) + ' barras · ' + _kg(o.total_kilos) +
-      ' · ' + (o.n_reclamos || 0) + ' reclamo(s)' + (o.diam_prom ? (' · Ø prom ' + o.diam_prom + ' mm') : '');
+    if (stats) stats.textContent = _textoStatsObra(o);
     document.getElementById('obraModalMsg').textContent = '';
     document.getElementById('obraModal').style.display = 'block';
   }
 
+  // Selector de empresa (entidades)
+  function _llenarSelectEmpresaObra(o) {
+    var empSel = document.getElementById('obraEmpresa');
+    if (!empSel) return;
+    empSel.innerHTML = '<option value="">— Sin empresa —</option>' +
+      _empresasData.map(function(e) {
+        return '<option value="' + e.id + '"' + (e.id === o.constructora_id ? ' selected' : '') + '>' + _esc(e.nombre) + ' (' + (_TIPO_EMP_LABELS[e.tipo] || e.tipo) + ')</option>';
+      }).join('');
+    if (o.constructora_id) empSel.value = o.constructora_id;
+  }
+
+  // Selector de calculista
+  function _llenarSelectCalculistaObra(o) {
+    var calcSel = document.getElementById('obraCalculista');
+    if (!calcSel) return;
+    calcSel.innerHTML = '<option value="">— Sin calculista —</option>' +
+      _calculistasCache.map(function(c) {
+        return '<option value="' + c.id + '"' + (c.id === o.calculista_id ? ' selected' : '') + '>' + _esc(c.nombre) + '</option>';
+      }).join('');
+    if (o.calculista_id) calcSel.value = o.calculista_id;
+  }
+
+  function _textoStatsObra(o) {
+    return (o.total_items != null ? (o.total_items + ' items · ') : '') + (o.total_barras || 0) + ' barras · ' + _kg(o.total_kilos) +
+      ' · ' + (o.n_reclamos || 0) + ' reclamo(s)' + (o.diam_prom ? (' · Ø prom ' + o.diam_prom + ' mm') : '');
+  }
+
   function cerrarModalObra() { document.getElementById('obraModal').style.display = 'none'; }
+
+  function _cuerpoObraDelModal() {
+    return {
+      clasificacion: document.getElementById('obraClasificacion').value || 'obra',
+      constructora_id: parseInt(document.getElementById('obraEmpresa').value) || 0,
+      calculista_id: parseInt(document.getElementById('obraCalculista').value) || 0,
+      descripcion: document.getElementById('obraDescripcion').value.trim(),
+      fecha_inicio: document.getElementById('obraFechaInicio').value || ''
+    };
+  }
+
+  function _aplicarObraEnMemoria(o, body) {
+    if (body.nombre_proyecto) o.nombre_proyecto = body.nombre_proyecto;
+    o.clasificacion = body.clasificacion;
+    o.constructora_id = body.constructora_id || null;
+    o.constructora_nombre = body.constructora_id ? _empNombre(body.constructora_id) : null;
+    o.calculista_id = body.calculista_id || null;
+    var calc = _calculistasCache.filter(function(c) { return c.id === body.calculista_id; })[0];
+    o.calculista_nombre = calc ? calc.nombre : null;
+    o.descripcion = body.descripcion || null;
+    o.fecha_inicio = body.fecha_inicio || null;
+  }
 
   async function guardarObraData() {
     var msg = document.getElementById('obraModalMsg');
@@ -215,13 +256,7 @@
     // El nombre viaja solo si quedo NO VACIO: borrar el campo no borra el nombre
     // (el PATCH del backend solo toca lo enviado — regla de la casa).
     var nombreNuevo = document.getElementById('obraModalNombre').value.trim();
-    var body = {
-      clasificacion: document.getElementById('obraClasificacion').value || 'obra',
-      constructora_id: parseInt(document.getElementById('obraEmpresa').value) || 0,
-      calculista_id: parseInt(document.getElementById('obraCalculista').value) || 0,
-      descripcion: document.getElementById('obraDescripcion').value.trim(),
-      fecha_inicio: document.getElementById('obraFechaInicio').value || ''
-    };
+    var body = _cuerpoObraDelModal();
     if (nombreNuevo) body.nombre_proyecto = nombreNuevo;
     msg.textContent = 'Guardando...'; msg.style.color = '#666';
     var res = await fetch(apiUrl('/proyectos/' + encodeURIComponent(id)), {
@@ -234,17 +269,7 @@
     if (data.ok) {
       // Optimistic update (SPECS §2.4): actualizar en memoria, no recargar /proyectos.
       var o = _obrasData.filter(function(x) { return x.id_proyecto === id; })[0];
-      if (o) {
-        if (body.nombre_proyecto) o.nombre_proyecto = body.nombre_proyecto;
-        o.clasificacion = body.clasificacion;
-        o.constructora_id = body.constructora_id || null;
-        o.constructora_nombre = body.constructora_id ? _empNombre(body.constructora_id) : null;
-        o.calculista_id = body.calculista_id || null;
-        var calc = _calculistasCache.filter(function(c) { return c.id === body.calculista_id; })[0];
-        o.calculista_nombre = calc ? calc.nombre : null;
-        o.descripcion = body.descripcion || null;
-        o.fecha_inicio = body.fecha_inicio || null;
-      }
+      if (o) _aplicarObraEnMemoria(o, body);
       cerrarModalObra();
       if (typeof showToast === 'function') showToast('Obra actualizada', 'success');
       renderObrasLista();
@@ -416,20 +441,27 @@
   }
   function cerrarModalEmpresa() { document.getElementById('empresaModal').style.display = 'none'; }
 
+  function _textoONulo(id) {
+    return document.getElementById(id).value.trim() || null;
+  }
+  function _cuerpoEmpresaDelModal(nombre) {
+    return {
+      nombre: nombre,
+      tipo: document.getElementById('empTipo').value || 'constructora',
+      rut: _textoONulo('empRut'),
+      contacto: _textoONulo('empContacto'),
+      email: _textoONulo('empEmail'),
+      telefono: _textoONulo('empTelefono'),
+      notas: _textoONulo('empNotas')
+    };
+  }
+
   async function guardarEmpresa() {
     var msg = document.getElementById('empModalMsg');
     var id = document.getElementById('empId').value;
     var nombre = document.getElementById('empNombre').value.trim();
     if (!nombre) { msg.textContent = 'El nombre es requerido'; msg.style.color = '#b42318'; return; }
-    var body = {
-      nombre: nombre,
-      tipo: document.getElementById('empTipo').value || 'constructora',
-      rut: document.getElementById('empRut').value.trim() || null,
-      contacto: document.getElementById('empContacto').value.trim() || null,
-      email: document.getElementById('empEmail').value.trim() || null,
-      telefono: document.getElementById('empTelefono').value.trim() || null,
-      notas: document.getElementById('empNotas').value.trim() || null
-    };
+    var body = _cuerpoEmpresaDelModal(nombre);
     if (!id) { msg.textContent = 'Los clientes vienen de aSa: usa «Agregar datos» en la lista.'; msg.style.color = '#b42318'; return; }
     msg.textContent = 'Guardando...'; msg.style.color = '#666';
     var url = '/constructoras/' + id;
@@ -459,20 +491,24 @@
     }
   }
 
+  function _avisarNoSePuedeEliminar(chk, nombre) {
+    if (chk.motivo === 'tiene_obras') {
+      var lista = (chk.obras || []).map(function(o) { return '• ' + o.nombre_proyecto; }).join('\n');
+      alert('No se puede eliminar "' + nombre + '":\n\n' + chk.mensaje +
+            (lista ? '\n\nObras asignadas:\n' + lista : '') +
+            '\n\nDesde el sub-tab Obras, cambia la empresa de esas obras (o déjalas sin empresa) y vuelve a intentar.');
+    } else {
+      alert(chk.mensaje || 'No se puede eliminar esta empresa.');
+    }
+  }
+
   async function eliminarEmpresa(id) {
     var e = _empresasData.filter(function(x) { return x.id === id; })[0];
     var nombre = e ? e.nombre : ('#' + id);
     var chk = await apiGet('/constructoras/' + id + '/puede-eliminar');
     if (!chk) return;
     if (!chk.puede) {
-      if (chk.motivo === 'tiene_obras') {
-        var lista = (chk.obras || []).map(function(o) { return '• ' + o.nombre_proyecto; }).join('\n');
-        alert('No se puede eliminar "' + nombre + '":\n\n' + chk.mensaje +
-              (lista ? '\n\nObras asignadas:\n' + lista : '') +
-              '\n\nDesde el sub-tab Obras, cambia la empresa de esas obras (o déjalas sin empresa) y vuelve a intentar.');
-      } else {
-        alert(chk.mensaje || 'No se puede eliminar esta empresa.');
-      }
+      _avisarNoSePuedeEliminar(chk, nombre);
       return;
     }
     if (!confirm('¿Eliminar la empresa "' + nombre + '"? Esta acción no se puede deshacer.')) return;

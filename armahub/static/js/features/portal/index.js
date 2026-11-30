@@ -27,6 +27,27 @@ function setDateRange(range) {
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
 
+  _portalAplicarRango(range, now, today);
+
+  document.getElementById('fechaDesde').value = _inicioFechaDesde;
+  document.getElementById('fechaHasta').value = _inicioFechaHasta;
+
+  document.querySelectorAll('.btn-periodo').forEach(b => b.classList.remove('active'));
+  const activeBtn = document.querySelector('.btn-periodo[data-range="' + range + '"]');
+  if (activeBtn) activeBtn.classList.add('active');
+
+  const label = document.getElementById('dateRangeLabel');
+  if (_inicioFechaDesde || _inicioFechaHasta) {
+    label.textContent = (_inicioFechaDesde || '...') + ' → ' + (_inicioFechaHasta || '...');
+  } else {
+    label.textContent = '';
+  }
+
+  loadInicio();
+}
+
+// Fija _inicioFechaDesde/_inicioFechaHasta según el rango elegido (un rango desconocido no cambia nada).
+function _portalAplicarRango(range, now, today) {
   if (range === 'todo') {
     _inicioFechaDesde = '';
     _inicioFechaHasta = '';
@@ -49,22 +70,6 @@ function setDateRange(range) {
     _inicioFechaDesde = document.getElementById('fechaDesde').value || '';
     _inicioFechaHasta = document.getElementById('fechaHasta').value || '';
   }
-
-  document.getElementById('fechaDesde').value = _inicioFechaDesde;
-  document.getElementById('fechaHasta').value = _inicioFechaHasta;
-
-  document.querySelectorAll('.btn-periodo').forEach(b => b.classList.remove('active'));
-  const activeBtn = document.querySelector('.btn-periodo[data-range="' + range + '"]');
-  if (activeBtn) activeBtn.classList.add('active');
-
-  const label = document.getElementById('dateRangeLabel');
-  if (_inicioFechaDesde || _inicioFechaHasta) {
-    label.textContent = (_inicioFechaDesde || '...') + ' → ' + (_inicioFechaHasta || '...');
-  } else {
-    label.textContent = '';
-  }
-
-  loadInicio();
 }
 
 window.cambiarAnioMensual = function(delta) {
@@ -268,59 +273,57 @@ function toggleKpiPeriod(period) {
 
 function renderKpis(data) {
   var el = function(id) { return document.getElementById(id); };
-  var barras = 0, kilos = 0, cargas = 0, compText = '', compLabel = 'vs anterior';
-  
-  if (_kpiPeriod === 'day') {
-    barras = data.hoy.barras;
-    kilos = data.hoy.kilos;
-    cargas = data.hoy.cargas;
-    compLabel = 'Hoy';
-    compText = data.hoy.fecha ? data.hoy.fecha.substring(5, 10).replace('-', '/') : '';
-  } else if (_kpiPeriod === 'week') {
-    barras = data.semana_actual.barras;
-    kilos = data.semana_actual.kilos;
-    cargas = data.semana_actual.cargas;
-    compLabel = 'vs sem. anterior';
-    var prev = data.semana_anterior.kilos;
-    var curr = data.semana_actual.kilos;
-    if (prev > 0) {
-      var pct = Math.round(((curr - prev) / prev) * 100);
-      if (pct >= 0) {
-        compText = '▲ ' + pct + '%';
-      } else {
-        compText = '▼ ' + Math.abs(pct) + '%';
-      }
-    } else {
-      compText = '-';
-    }
-  } else if (_kpiPeriod === 'month') {
-    // Sum all days in current month
-    var dias = data.dias || [];
-    var now = new Date();
-    var currentMonth = (now.getMonth() + 1).toString().padStart(2, '0');
-    var currentYear = now.getFullYear().toString();
-    dias.forEach(function(d) {
-      if (d.dia && d.dia.startsWith(currentYear + '-' + currentMonth)) {
-        barras += d.barras;
-        kilos += d.kilos;
-        cargas += d.cargas;
-      }
-    });
-    compLabel = 'Mes actual';
-    compText = currentMonth + '/' + currentYear;
-  }
-  
+  var k = _portalKpisDelPeriodo(data);
+
   var barrasEl = el('maBarras');
   var kilosEl = el('maKilos');
   var cargasEl = el('maCargas');
   var compEl = el('maComparacion');
   var compLabelEl = el('maCompLabel');
-  
-  if (barrasEl) barrasEl.textContent = barras.toLocaleString();
-  if (kilosEl) kilosEl.textContent = Math.round(kilos).toLocaleString();
-  if (cargasEl) cargasEl.textContent = cargas;
-  if (compEl) compEl.textContent = compText;
-  if (compLabelEl) compLabelEl.textContent = compLabel;
+
+  if (barrasEl) barrasEl.textContent = k.barras.toLocaleString();
+  if (kilosEl) kilosEl.textContent = Math.round(k.kilos).toLocaleString();
+  if (cargasEl) cargasEl.textContent = k.cargas;
+  if (compEl) compEl.textContent = k.compText;
+  if (compLabelEl) compLabelEl.textContent = k.compLabel;
+}
+
+// Barras, kilos y cargas del período elegido (_kpiPeriod) y con qué se comparan.
+function _portalKpisDelPeriodo(data) {
+  if (_kpiPeriod === 'day') {
+    return { barras: data.hoy.barras, kilos: data.hoy.kilos, cargas: data.hoy.cargas, compLabel: 'Hoy',
+             compText: data.hoy.fecha ? data.hoy.fecha.substring(5, 10).replace('-', '/') : '' };
+  }
+  if (_kpiPeriod === 'week') {
+    return { barras: data.semana_actual.barras, kilos: data.semana_actual.kilos, cargas: data.semana_actual.cargas,
+             compLabel: 'vs sem. anterior',
+             compText: _portalComparacionSemanal(data.semana_anterior.kilos, data.semana_actual.kilos) };
+  }
+  if (_kpiPeriod === 'month') return _portalKpisMesActual(data);
+  return { barras: 0, kilos: 0, cargas: 0, compText: '', compLabel: 'vs anterior' };
+}
+
+function _portalComparacionSemanal(prev, curr) {
+  if (!(prev > 0)) return '-';
+  var pct = Math.round(((curr - prev) / prev) * 100);
+  return pct >= 0 ? '▲ ' + pct + '%' : '▼ ' + Math.abs(pct) + '%';
+}
+
+// Sum all days in current month
+function _portalKpisMesActual(data) {
+  var barras = 0, kilos = 0, cargas = 0;
+  var dias = data.dias || [];
+  var now = new Date();
+  var currentMonth = (now.getMonth() + 1).toString().padStart(2, '0');
+  var currentYear = now.getFullYear().toString();
+  dias.forEach(function(d) {
+    if (d.dia && d.dia.startsWith(currentYear + '-' + currentMonth)) {
+      barras += d.barras;
+      kilos += d.kilos;
+      cargas += d.cargas;
+    }
+  });
+  return { barras: barras, kilos: kilos, cargas: cargas, compLabel: 'Mes actual', compText: currentMonth + '/' + currentYear };
 }
 
 async function loadMiActividad() {
@@ -414,32 +417,7 @@ async function loadLandingIndicadores() {
   // --- Alertas reclamos ---
   var alertaWrap = document.getElementById('hubAlertaReclamos');
   var alertas = data.alertas || {};
-  if (alertaWrap) {
-    // Always show for roles that have alerts (admin, admin_calidad, usc, cubicador)
-    if (typeof alertas.total_abiertos !== 'undefined') {
-      alertaWrap.style.display = '';
-      document.getElementById('hubAlertaTexto').textContent = alertas.total_abiertos + ' reclamo(s) en total';
-      // Ordered badges by estado
-      var estadoOrder = ['abierto','en_analisis','en_revision','validacion','cerrado','rechazado'];
-      var estadoLabels = {abierto:'Abiertos', en_analisis:'En análisis', en_revision:'En revisión', validacion:'En validación', cerrado:'Cerrados', rechazado:'Rechazados'};
-      // Los mismos colores de estado que reclamos/constants.js (_recEstadoColors).
-      var estadoColors = {abierto:'#D97706', en_analisis:'#1769C2', en_revision:'#104F9E', validacion:'#7E36B1', cerrado:'#248447', rechazado:'#667085'};
-      var countMap = {};
-      (alertas.por_estado || []).forEach(function(a) { countMap[a.estado] = a.count; });
-      var badgeHtml = '';
-      estadoOrder.forEach(function(est) {
-        var c = countMap[est] || 0;
-        if (c === 0) return;
-        var color = estadoColors[est] || '#999';
-        var label = estadoLabels[est] || est;
-        badgeHtml += '<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; color:#fff; background:' + color + ';">'
-                   + label + ' <span style="background:rgba(255,255,255,0.3); padding:1px 5px; border-radius:8px; font-size:11px;">' + c + '</span></span>';
-      });
-      document.getElementById('hubAlertaDetalle').innerHTML = badgeHtml || '<span style="font-size:11px; color:#999;">Sin reclamos</span>';
-    } else {
-      alertaWrap.style.display = 'none';
-    }
-  }
+  if (alertaWrap) _portalPintarAlertasReclamos(alertaWrap, alertas);
 
   // --- Cubicado (Panel de Cubicación compartido, TODO CSV+manual con todos los controles) ---
   var cubWrap = document.getElementById('hubCubicadoWrap');
@@ -482,6 +460,34 @@ async function loadLandingIndicadores() {
     } else {
       recWrap.style.display = 'none';
     }
+  }
+}
+
+// Alertas de reclamos del Hub: el total y una pastilla por estado.
+function _portalPintarAlertasReclamos(alertaWrap, alertas) {
+  // Always show for roles that have alerts (admin, admin_calidad, usc, cubicador)
+  if (typeof alertas.total_abiertos !== 'undefined') {
+    alertaWrap.style.display = '';
+    document.getElementById('hubAlertaTexto').textContent = alertas.total_abiertos + ' reclamo(s) en total';
+    // Ordered badges by estado
+    var estadoOrder = ['abierto','en_analisis','en_revision','validacion','cerrado','rechazado'];
+    var estadoLabels = {abierto:'Abiertos', en_analisis:'En análisis', en_revision:'En revisión', validacion:'En validación', cerrado:'Cerrados', rechazado:'Rechazados'};
+    // Los mismos colores de estado que reclamos/constants.js (_recEstadoColors).
+    var estadoColors = {abierto:'#D97706', en_analisis:'#1769C2', en_revision:'#104F9E', validacion:'#7E36B1', cerrado:'#248447', rechazado:'#667085'};
+    var countMap = {};
+    (alertas.por_estado || []).forEach(function(a) { countMap[a.estado] = a.count; });
+    var badgeHtml = '';
+    estadoOrder.forEach(function(est) {
+      var c = countMap[est] || 0;
+      if (c === 0) return;
+      var color = estadoColors[est] || '#999';
+      var label = estadoLabels[est] || est;
+      badgeHtml += '<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; color:#fff; background:' + color + ';">'
+                 + label + ' <span style="background:rgba(255,255,255,0.3); padding:1px 5px; border-radius:8px; font-size:11px;">' + c + '</span></span>';
+    });
+    document.getElementById('hubAlertaDetalle').innerHTML = badgeHtml || '<span style="font-size:11px; color:#999;">Sin reclamos</span>';
+  } else {
+    alertaWrap.style.display = 'none';
   }
 }
 

@@ -11,30 +11,38 @@
       var data = await apiGet('/notificaciones/count');
       if (!data) return;
       var count = data.count || 0;
-      var badge = document.getElementById('notifBadge');
-      if (badge) {
-        if (count > 0) {
-          badge.textContent = count > 99 ? '99+' : count;
-          badge.style.display = '';
-        } else {
-          badge.style.display = 'none';
-        }
-      }
-      // Hub card
-      var hubCard = document.getElementById('hubNotificaciones');
-      var hubTexto = document.getElementById('hubNotifTexto');
-      var hubDetalle = document.getElementById('hubNotifDetalle');
-      if (hubCard) {
-        if (count > 0) {
-          hubCard.style.display = '';
-          if (hubTexto) hubTexto.textContent = 'Tienes ' + count + ' notificación' + (count !== 1 ? 'es' : '') + ' sin leer';
-          if (hubDetalle) hubDetalle.textContent = 'Haz clic para ver tus notificaciones';
-        } else {
-          hubCard.style.display = 'none';
-        }
-      }
+      pintarBadgeNotif(count);
+      pintarHubNotif(count);
     } catch (e) {
       // silent
+    }
+  }
+
+  function pintarBadgeNotif(count) {
+    var badge = document.getElementById('notifBadge');
+    if (badge) {
+      if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : count;
+        badge.style.display = '';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+  }
+
+  // Hub card
+  function pintarHubNotif(count) {
+    var hubCard = document.getElementById('hubNotificaciones');
+    var hubTexto = document.getElementById('hubNotifTexto');
+    var hubDetalle = document.getElementById('hubNotifDetalle');
+    if (hubCard) {
+      if (count > 0) {
+        hubCard.style.display = '';
+        if (hubTexto) hubTexto.textContent = 'Tienes ' + count + ' notificación' + (count !== 1 ? 'es' : '') + ' sin leer';
+        if (hubDetalle) hubDetalle.textContent = 'Haz clic para ver tus notificaciones';
+      } else {
+        hubCard.style.display = 'none';
+      }
     }
   }
 

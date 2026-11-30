@@ -15,24 +15,36 @@ function switchAdminSubTab(tabId) {
     loadAreas();
   }
   if (tabId === 'adminConfiguracion') {
-    if (typeof loadCrearReclamoConfig === 'function') loadCrearReclamoConfig();
-    if (typeof loadNotifConfig === 'function') loadNotifConfig();
-    if (typeof loadRolesPermisos === 'function') loadRolesPermisos();
-    if (typeof loadAreaRolPermisos === 'function') loadAreaRolPermisos();
+    _adminCargarConfiguracion();
   }
   if (tabId === 'adminDatosMaestros') {
-    if (typeof loadClientes === 'function') loadClientes();
-    if (typeof loadCalculistas === 'function') loadCalculistas();
-    if (typeof loadAdminProyectos === 'function') loadAdminProyectos();
+    _adminCargarDatosMaestros();
   }
   if (tabId === 'adminSistema') {
-    if (typeof loadTableCounts === 'function') loadTableCounts();
-    if (typeof loadDbInfo === 'function') loadDbInfo();
-    if (typeof loadAuditLog === 'function') loadAuditLog();
-    if (currentRole !== 'admin') {
-      var resetCard = document.getElementById('adminResetBdCard');
-      if (resetCard) resetCard.style.display = 'none';
-    }
+    _adminCargarSistema();
+  }
+}
+
+function _adminCargarConfiguracion() {
+  if (typeof loadCrearReclamoConfig === 'function') loadCrearReclamoConfig();
+  if (typeof loadNotifConfig === 'function') loadNotifConfig();
+  if (typeof loadRolesPermisos === 'function') loadRolesPermisos();
+  if (typeof loadAreaRolPermisos === 'function') loadAreaRolPermisos();
+}
+
+function _adminCargarDatosMaestros() {
+  if (typeof loadClientes === 'function') loadClientes();
+  if (typeof loadCalculistas === 'function') loadCalculistas();
+  if (typeof loadAdminProyectos === 'function') loadAdminProyectos();
+}
+
+function _adminCargarSistema() {
+  if (typeof loadTableCounts === 'function') loadTableCounts();
+  if (typeof loadDbInfo === 'function') loadDbInfo();
+  if (typeof loadAuditLog === 'function') loadAuditLog();
+  if (currentRole !== 'admin') {
+    var resetCard = document.getElementById('adminResetBdCard');
+    if (resetCard) resetCard.style.display = 'none';
   }
 }
 
@@ -181,14 +193,35 @@ function toggleNuevoUsuario() {
   if (pw) pw.type = abriendo ? 'password' : 'text';
 }
 
+// El valor de un campo opcional del formulario (el que no está en la página da porDefecto).
+function _adminValorOpcional(id, porDefecto) {
+  return document.getElementById(id) ? document.getElementById(id).value : porDefecto;
+}
+
+// Área elegida al crear el usuario, para el mensaje de éxito.
+function _adminEtiquetaAreaNueva(areaId, rolArea) {
+  if (!areaId) return '';
+  var sel = document.getElementById('newUserAreaId');
+  var opt = sel ? sel.options[sel.selectedIndex] : null;
+  return opt ? ' → ' + opt.text + ' (' + rolArea + ')' : '';
+}
+
+function _adminLimpiarFormUsuario() {
+  document.getElementById('newUserEmail').value = '';
+  if (document.getElementById('newUserNombre')) document.getElementById('newUserNombre').value = '';
+  if (document.getElementById('newUserApellido')) document.getElementById('newUserApellido').value = '';
+  document.getElementById('newUserPassword').value = '';
+  if (document.getElementById('newUserAreaId')) document.getElementById('newUserAreaId').value = '';
+}
+
 async function createUser() {
   var email = document.getElementById('newUserEmail').value.trim();
-  var nombre = document.getElementById('newUserNombre') ? document.getElementById('newUserNombre').value.trim() : '';
-  var apellido = document.getElementById('newUserApellido') ? document.getElementById('newUserApellido').value.trim() : '';
+  var nombre = _adminValorOpcional('newUserNombre', '').trim();
+  var apellido = _adminValorOpcional('newUserApellido', '').trim();
   var password = document.getElementById('newUserPassword').value;
   var role = document.getElementById('newUserRole').value;
-  var areaId = document.getElementById('newUserAreaId') ? document.getElementById('newUserAreaId').value : '';
-  var rolArea = document.getElementById('newUserRolArea') ? document.getElementById('newUserRolArea').value : 'miembro';
+  var areaId = _adminValorOpcional('newUserAreaId', '');
+  var rolArea = _adminValorOpcional('newUserRolArea', 'miembro');
   var msg = document.getElementById('createUserMsg');
   if (!email || !password) { msg.textContent = 'Email y contrasena son requeridos.'; msg.style.color = '#b42318'; return; }
   var params = new URLSearchParams({ email: email, password: password, role: role, nombre: nombre, apellido: apellido });
@@ -196,18 +229,9 @@ async function createUser() {
   var res = await fetch(apiUrl('/auth/register?' + params.toString()), { method: 'POST', headers: authHeaders() });
   var data = await res.json();
   if (!res.ok) { msg.textContent = 'Error: ' + (data.detail || JSON.stringify(data)); msg.style.color = '#b42318'; return; }
-  var areaLabel = '';
-  if (areaId) {
-    var sel = document.getElementById('newUserAreaId');
-    var opt = sel ? sel.options[sel.selectedIndex] : null;
-    areaLabel = opt ? ' → ' + opt.text + ' (' + rolArea + ')' : '';
-  }
+  var areaLabel = _adminEtiquetaAreaNueva(areaId, rolArea);
   msg.textContent = 'Usuario ' + email + ' (' + role + ')' + areaLabel + ' creado.'; msg.style.color = '#4E7F16';
-  document.getElementById('newUserEmail').value = '';
-  if (document.getElementById('newUserNombre')) document.getElementById('newUserNombre').value = '';
-  if (document.getElementById('newUserApellido')) document.getElementById('newUserApellido').value = '';
-  document.getElementById('newUserPassword').value = '';
-  if (document.getElementById('newUserAreaId')) document.getElementById('newUserAreaId').value = '';
+  _adminLimpiarFormUsuario();
   await loadUsers();
 }
 
@@ -231,78 +255,94 @@ async function loadUsers() {
   html += '<th style="padding:5px 6px;">Acciones</th></tr>';
 
   data.users.forEach(function(u) {
-    var rColor = _roleColors[u.role] || '#666';
-    var activo = u.activo !== false;
-    var activoBadge = activo
-      ? '<span style="color:#2e7d32; font-weight:600; font-size:10px;">Activo</span>'
-      : '<span style="color:#b42318; font-weight:600; font-size:10px;">Inactivo</span>';
-    var toggleLabel = activo ? 'Desactivar' : 'Activar';
-    var toggleColor = activo ? '#b42318' : '#2e7d32';
-    var rolOpts = allRoles.map(function(r) {
-      return '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + (_rolLabels[r] || r) + '</option>';
-    }).join('');
-    var rowStyle = 'border-bottom:1px solid #eee; vertical-align:top;' + (!activo ? ' background:#fafafa; opacity:0.7;' : '');
-    var displayName = ((u.nombre || '') + ' ' + (u.apellido || '')).trim();
-    var isProtectedTarget = (u.role === 'admin' || u.role === 'admin_calidad');
-    var canOperate = currentRole === 'admin' || (currentRole === 'admin_calidad' && !isProtectedTarget);
-
-    html += '<tr style="' + rowStyle + '">';
-
-    // Email + nombre
-    html += '<td style="padding:4px 6px;">';
-    html += '<div style="font-weight:500;">' + u.email + '</div>';
-    if (displayName) html += '<div class="muted" style="font-size:10px;">' + displayName + '</div>';
-    html += '</td>';
-
-    // Rol global — select + botón guardar explícito
-    if (canOperate) {
-      html += '<td style="padding:4px 6px; white-space:nowrap;">' +
-        '<select id="selRolU_' + u.id + '" style="font-size:11px; color:' + rColor + '; font-weight:600; border:1px solid #ddd; border-radius:3px; padding:1px 4px;">' + rolOpts + '</select>' +
-        ' <button onclick="guardarRolUsuario(' + u.id + ')" style="font-size:10px; padding:2px 8px; background:#1565C0; color:#fff; border:none; border-radius:3px; cursor:pointer;">Guardar</button>' +
-        '</td>';
-    } else {
-      html += '<td style="padding:4px 6px;"><span style="font-size:11px; color:' + rColor + '; font-weight:600;">' + (_rolLabels[u.role] || u.role) + '</span></td>';
-    }
-
-    // Áreas asignadas — select siempre visible, área actual pre-seleccionada
-    var areas = u.areas || [];
-    var primerArea = areas[0];
-    var areaOpts = (typeof _areasCache !== 'undefined' ? _areasCache : [])
-      .filter(function(a) { return a.activo; })
-      .map(function(a) {
-        var sel = (primerArea && primerArea.area_id === a.id) ? ' selected' : '';
-        return '<option value="' + a.id + '"' + sel + '>' + a.nombre + '</option>';
-      }).join('');
-    html += '<td style="padding:4px 6px;">';
-    if (canOperate) {
-      html += '<div style="display:inline-flex; align-items:center; gap:4px;">' +
-        '<select id="selArea_' + u.id + '" data-current="' + (primerArea ? primerArea.area_id : '') + '" style="font-size:11px; padding:2px 4px; border-radius:3px; border:1px solid #ddd; font-weight:' + (primerArea ? '600' : 'normal') + '; color:' + (primerArea ? '#1565C0' : '#555') + ';">' +
-        '<option value="">— Sin área —</option>' + areaOpts + '</select>' +
-        '<button onclick="asignarAreaInline(' + u.id + ')" style="font-size:11px; padding:2px 8px; background:#1565C0; color:#fff; border:none; border-radius:3px; cursor:pointer;">Guardar</button>' +
-        '</div>';
-    } else {
-      html += '<span style="font-size:11px; color:#1565C0; font-weight:600;">' + (primerArea ? primerArea.area_nombre : '<span class="muted">Sin área</span>') + '</span>';
-    }
-    html += '</td>';
-
-    // Estado
-    html += '<td style="padding:4px 6px;">' + activoBadge + '</td>';
-
-    // Acciones
-    html += '<td style="padding:4px 6px; white-space:nowrap;">';
-    html += '<button class="secondary" style="font-size:10px; padding:1px 6px;" onclick="editarNombreUsuario(' + u.id + ', \'' + (u.nombre || '').replace(/'/g, "\\'") + '\', \'' + (u.apellido || '').replace(/'/g, "\\'") + '\')">Nombre</button> ';
-    if (canOperate) {
-      html += '<button class="secondary" style="font-size:10px; padding:1px 6px; color:' + toggleColor + ';" onclick="toggleActivoUsuario(' + u.id + ', ' + !activo + ')">' + toggleLabel + '</button> ';
-      html += '<button class="secondary" style="font-size:10px; padding:1px 6px;" onclick="resetPasswordUsuario(' + u.id + ')">Clave</button> ';
-      html += '<button class="secondary" style="font-size:10px; padding:1px 6px; color:#b42318;" onclick="eliminarUsuarioAdmin(' + u.id + ')">Eliminar</button>';
-    }
-    html += '</td></tr>';
+    html += _adminFilaUsuario(u, _rolLabels, allRoles);
   });
 
   html += '</table>';
   html += '<div class="muted" style="font-size:11px; margin-top:6px;">Total: ' + data.users.length + ' usuario(s)</div>';
 
   container.innerHTML = html;
+}
+
+// Una fila de la tabla de usuarios: email/nombre, rol, área, estado y acciones.
+function _adminFilaUsuario(u, _rolLabels, allRoles) {
+  var rColor = _roleColors[u.role] || '#666';
+  var activo = u.activo !== false;
+  var activoBadge = activo
+    ? '<span style="color:#2e7d32; font-weight:600; font-size:10px;">Activo</span>'
+    : '<span style="color:#b42318; font-weight:600; font-size:10px;">Inactivo</span>';
+  var rowStyle = 'border-bottom:1px solid #eee; vertical-align:top;' + (!activo ? ' background:#fafafa; opacity:0.7;' : '');
+  var displayName = ((u.nombre || '') + ' ' + (u.apellido || '')).trim();
+  var isProtectedTarget = (u.role === 'admin' || u.role === 'admin_calidad');
+  var canOperate = currentRole === 'admin' || (currentRole === 'admin_calidad' && !isProtectedTarget);
+
+  var html = '<tr style="' + rowStyle + '">';
+
+  // Email + nombre
+  html += '<td style="padding:4px 6px;">';
+  html += '<div style="font-weight:500;">' + u.email + '</div>';
+  if (displayName) html += '<div class="muted" style="font-size:10px;">' + displayName + '</div>';
+  html += '</td>';
+
+  html += _adminCeldaRolUsuario(u, canOperate, rColor, _rolLabels, allRoles);
+  html += _adminCeldaAreaUsuario(u, canOperate);
+
+  // Estado
+  html += '<td style="padding:4px 6px;">' + activoBadge + '</td>';
+
+  html += _adminCeldaAccionesUsuario(u, canOperate, activo);
+  return html;
+}
+
+// Rol global — select + botón guardar explícito
+function _adminCeldaRolUsuario(u, canOperate, rColor, _rolLabels, allRoles) {
+  if (!canOperate) {
+    return '<td style="padding:4px 6px;"><span style="font-size:11px; color:' + rColor + '; font-weight:600;">' + (_rolLabels[u.role] || u.role) + '</span></td>';
+  }
+  var rolOpts = allRoles.map(function(r) {
+    return '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + (_rolLabels[r] || r) + '</option>';
+  }).join('');
+  return '<td style="padding:4px 6px; white-space:nowrap;">' +
+    '<select id="selRolU_' + u.id + '" style="font-size:11px; color:' + rColor + '; font-weight:600; border:1px solid #ddd; border-radius:3px; padding:1px 4px;">' + rolOpts + '</select>' +
+    ' <button onclick="guardarRolUsuario(' + u.id + ')" style="font-size:10px; padding:2px 8px; background:#1565C0; color:#fff; border:none; border-radius:3px; cursor:pointer;">Guardar</button>' +
+    '</td>';
+}
+
+// Áreas asignadas — select siempre visible, área actual pre-seleccionada
+function _adminCeldaAreaUsuario(u, canOperate) {
+  var areas = u.areas || [];
+  var primerArea = areas[0];
+  var areaOpts = (typeof _areasCache !== 'undefined' ? _areasCache : [])
+    .filter(function(a) { return a.activo; })
+    .map(function(a) {
+      var sel = (primerArea && primerArea.area_id === a.id) ? ' selected' : '';
+      return '<option value="' + a.id + '"' + sel + '>' + a.nombre + '</option>';
+    }).join('');
+  var html = '<td style="padding:4px 6px;">';
+  if (canOperate) {
+    html += '<div style="display:inline-flex; align-items:center; gap:4px;">' +
+      '<select id="selArea_' + u.id + '" data-current="' + (primerArea ? primerArea.area_id : '') + '" style="font-size:11px; padding:2px 4px; border-radius:3px; border:1px solid #ddd; font-weight:' + (primerArea ? '600' : 'normal') + '; color:' + (primerArea ? '#1565C0' : '#555') + ';">' +
+      '<option value="">— Sin área —</option>' + areaOpts + '</select>' +
+      '<button onclick="asignarAreaInline(' + u.id + ')" style="font-size:11px; padding:2px 8px; background:#1565C0; color:#fff; border:none; border-radius:3px; cursor:pointer;">Guardar</button>' +
+      '</div>';
+  } else {
+    html += '<span style="font-size:11px; color:#1565C0; font-weight:600;">' + (primerArea ? primerArea.area_nombre : '<span class="muted">Sin área</span>') + '</span>';
+  }
+  return html + '</td>';
+}
+
+// Acciones
+function _adminCeldaAccionesUsuario(u, canOperate, activo) {
+  var toggleLabel = activo ? 'Desactivar' : 'Activar';
+  var toggleColor = activo ? '#b42318' : '#2e7d32';
+  var html = '<td style="padding:4px 6px; white-space:nowrap;">';
+  html += '<button class="secondary" style="font-size:10px; padding:1px 6px;" onclick="editarNombreUsuario(' + u.id + ', \'' + (u.nombre || '').replace(/'/g, "\\'") + '\', \'' + (u.apellido || '').replace(/'/g, "\\'") + '\')">Nombre</button> ';
+  if (canOperate) {
+    html += '<button class="secondary" style="font-size:10px; padding:1px 6px; color:' + toggleColor + ';" onclick="toggleActivoUsuario(' + u.id + ', ' + !activo + ')">' + toggleLabel + '</button> ';
+    html += '<button class="secondary" style="font-size:10px; padding:1px 6px;" onclick="resetPasswordUsuario(' + u.id + ')">Clave</button> ';
+    html += '<button class="secondary" style="font-size:10px; padding:1px 6px; color:#b42318;" onclick="eliminarUsuarioAdmin(' + u.id + ')">Eliminar</button>';
+  }
+  return html + '</td></tr>';
 }
 
 async function asignarAreaInline(userId) {
@@ -415,22 +455,8 @@ async function loadAuditLog(offset) {
   if (!data) return;
 
   // Populate filter dropdowns (only if empty)
-  const accSel = document.getElementById('auditFiltroAccion');
-  if (accSel.options.length <= 1 && data.acciones_disponibles) {
-    data.acciones_disponibles.forEach(a => {
-      const opt = document.createElement('option');
-      opt.value = a; opt.textContent = a;
-      accSel.appendChild(opt);
-    });
-  }
-  const entSel = document.getElementById('auditFiltroEntidad');
-  if (entSel.options.length <= 1 && data.entidades_disponibles) {
-    data.entidades_disponibles.forEach(e => {
-      const opt = document.createElement('option');
-      opt.value = e; opt.textContent = e;
-      entSel.appendChild(opt);
-    });
-  }
+  _adminLlenarFiltroSiVacio(document.getElementById('auditFiltroAccion'), data.acciones_disponibles);
+  _adminLlenarFiltroSiVacio(document.getElementById('auditFiltroEntidad'), data.entidades_disponibles);
 
   const container = document.getElementById('auditLogContainer');
   if (!data.logs || data.logs.length === 0) {
@@ -479,14 +505,28 @@ async function loadAuditLog(offset) {
 
   // Pagination
   const pag = document.getElementById('auditPagination');
-  const totalPages = Math.ceil(data.total / _auditLimit);
+  pag.innerHTML = _adminPaginacionAuditoria(data.total);
+}
+
+function _adminLlenarFiltroSiVacio(sel, valores) {
+  if (sel.options.length <= 1 && valores) {
+    valores.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v; opt.textContent = v;
+      sel.appendChild(opt);
+    });
+  }
+}
+
+function _adminPaginacionAuditoria(total) {
+  const totalPages = Math.ceil(total / _auditLimit);
   const currentPage = Math.floor(_auditOffset / _auditLimit) + 1;
-  let pagHtml = '<span class="muted" style="font-size:11px;">' + data.total + ' registros — Página ' + currentPage + ' de ' + totalPages + '</span>';
+  let pagHtml = '<span class="muted" style="font-size:11px;">' + total + ' registros — Página ' + currentPage + ' de ' + totalPages + '</span>';
   if (_auditOffset > 0) {
     pagHtml += ' <button class="secondary" style="font-size:11px; padding:2px 8px;" onclick="loadAuditLog(' + (_auditOffset - _auditLimit) + ')">← Anterior</button>';
   }
-  if (_auditOffset + _auditLimit < data.total) {
+  if (_auditOffset + _auditLimit < total) {
     pagHtml += ' <button class="secondary" style="font-size:11px; padding:2px 8px;" onclick="loadAuditLog(' + (_auditOffset + _auditLimit) + ')">Siguiente →</button>';
   }
-  pag.innerHTML = pagHtml;
+  return pagHtml;
 }
