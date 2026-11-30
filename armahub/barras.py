@@ -186,6 +186,49 @@ ORDER_CONSTRUCTIVO_ELEMENTO_SQL = """
     TRIM(COALESCE(eje,'')) ASC
 """
 
+def _limites_pagina(limit, offset, tope):
+    """Límites sanos de la paginación: 1 ≤ limit ≤ tope, offset ≥ 0."""
+    if limit < 1: limit = 1
+    if limit > tope: limit = tope
+    if offset < 0: offset = 0
+    return limit, offset
+
+
+def _filtros_barras_sql(proyecto=None, plano_code=None, sector=None, piso=None, ciclo=None,
+                        eje=None, origen=None, import_id=None, figura=None, marca=None,
+                        diam=None, plano_txt=None, q=None):
+    """WHERE de los listados de barras (sin las de despieces en borrador) y sus parámetros,
+    siempre en el mismo orden. El eje va con TRIM en ambos lados (FIX 5M.12): se guarda
+    crudo del CSV y puede traer espacios (24(A-E) vs 24 (A-E)); /barras y /barras/elementos
+    deben filtrar idéntico. La búsqueda simple `q` mira id_unico, eje y plano_code."""
+    sql, params = " WHERE 1=1 " + _sql_excluir_borrador(), []
+    filtros = (
+        (proyecto, "id_proyecto = %s", proyecto),
+        (plano_code, "plano_code = %s", plano_code),
+        (sector, "sector = %s", sector),
+        (piso, "piso = %s", piso),
+        (ciclo, "ciclo = %s", ciclo),
+        (eje, "TRIM(eje) = TRIM(%s)", eje),
+        (origen, "origen = %s", origen),
+        (import_id is not None, "import_id = %s", import_id),   # filtro por carga
+        (figura, "figura = %s", figura),                        # 5M.2
+        (marca, "marca = %s", marca),                           # 5M.2: tipología
+        (diam, "diam = %s", diam),                              # 5M.9
+    )
+    for activo, condicion, valor in filtros:
+        if activo:
+            sql += " AND " + condicion
+            params.append(valor)
+    if plano_txt and plano_txt.strip():
+        sql += " AND nombre_plano ILIKE %s"
+        params.append(f"%{plano_txt.strip()}%")
+    if q and q.strip():
+        qq = f"%{q.strip()}%"
+        sql += " AND (id_unico ILIKE %s OR eje ILIKE %s OR plano_code ILIKE %s)"
+        params.extend([qq, qq, qq])
+    return sql, params
+
+
 @router.get("/barras")
 def get_barras(
     proyecto: str = None,
@@ -207,10 +250,7 @@ def get_barras(
     order_dir: str = "desc",
     user=Depends(get_current_user),
 ):
-    # límites sanos
-    if limit < 1: limit = 1
-    if limit > 2000: limit = 2000
-    if offset < 0: offset = 0
+    limit, offset = _limites_pagina(limit, offset, 2000)
 
     if order_by not in ALLOWED_ORDER_BY:
         raise HTTPException(status_code=400, detail=f"order_by inválido. Usa uno de: {sorted(ALLOWED_ORDER_BY)}")
@@ -218,61 +258,10 @@ def get_barras(
     if order_dir not in ("asc", "desc"):
         raise HTTPException(status_code=400, detail="order_dir debe ser asc o desc")
 
-    base_where = " WHERE 1=1 " + _sql_excluir_borrador()   # ocultar barras de despieces en borrador
-    params = []
-
-    if proyecto:
-        base_where += " AND id_proyecto = %s"
-        params.append(proyecto)
-    if plano_code:
-        base_where += " AND plano_code = %s"
-        params.append(plano_code)
-    if sector:
-        base_where += " AND sector = %s"
-        params.append(sector)
-    if piso:
-        base_where += " AND piso = %s"
-        params.append(piso)
-    if ciclo:
-        base_where += " AND ciclo = %s"
-        params.append(ciclo)
-
-    if eje:
-        # TRIM en ambos lados: igual que /barras/elementos (FIX 5M.12). El eje se guarda
-        # crudo del CSV y puede traer espacios; ambos endpoints deben filtrar idéntico.
-        base_where += " AND TRIM(eje) = TRIM(%s)"
-        params.append(eje)
-
-    # filtro por origen
-    if origen:
-        base_where += " AND origen = %s"
-        params.append(origen)
-
-    # filtro por carga (import_id)
-    if import_id is not None:
-        base_where += " AND import_id = %s"
-        params.append(import_id)
-
-    # 5M.2: filtro por figura y por tipología (marca)
-    if figura:
-        base_where += " AND figura = %s"
-        params.append(figura)
-    if marca:
-        base_where += " AND marca = %s"
-        params.append(marca)
-    # 5M.9: filtro por diámetro
-    if diam:
-        base_where += " AND diam = %s"
-        params.append(diam)
-    if plano_txt and plano_txt.strip():
-        base_where += " AND nombre_plano ILIKE %s"
-        params.append(f"%{plano_txt.strip()}%")
-
-    # búsqueda simple: id_unico, eje, plano_code
-    if q and q.strip():
-        qq = f"%{q.strip()}%"
-        base_where += " AND (id_unico ILIKE %s OR eje ILIKE %s OR plano_code ILIKE %s)"
-        params.extend([qq, qq, qq])
+    base_where, params = _filtros_barras_sql(
+        proyecto=proyecto, plano_code=plano_code, sector=sector, piso=piso, ciclo=ciclo, eje=eje,
+        origen=origen, import_id=import_id, figura=figura, marca=marca, diam=diam,
+        plano_txt=plano_txt, q=q)
 
     select_cols = ",".join(BARRAS_COLUMNS)
 
@@ -321,6 +310,54 @@ def get_barras(
 # Dentro de un elemento hay barras distribuidas en múltiples ciclos.
 # Esta vista permite navegar la cubicación con la granularidad real del cubicador.
 
+def _ciclos_ordenados(arr):
+    """Ciclos no vacíos del elemento, ordenados por prefijo y número (C2 antes que C10)."""
+    ciclos_arr = list(arr) if arr else []
+    ciclos_arr = [c for c in ciclos_arr if c]
+    try:
+        ciclos_arr.sort(key=lambda c: (
+            ''.join([ch for ch in c if not ch.isdigit()]),
+            int(''.join([ch for ch in c if ch.isdigit()]) or 0),
+            c
+        ))
+    except Exception:
+        ciclos_arr.sort()
+    return ciclos_arr
+
+
+def _origenes_distintos(arr):
+    return sorted(set([o for o in (list(arr) if arr else []) if o]))
+
+
+def _elemento_desde_fila(r):
+    """Una fila agregada (piso, sector, eje, …) como la devuelve /barras/elementos."""
+    return {
+        "piso": r[0] or "",
+        "sector": r[1] or "",
+        "eje": r[2] or "",
+        "items": int(r[3]),
+        "sum_cant_total": float(r[4] or 0),
+        "sum_largo_total": float(r[5] or 0),
+        "sum_kg": round(float(r[6] or 0), 2),
+        "diam_min": int(r[7]) if r[7] is not None else None,
+        "diam_max": int(r[8]) if r[8] is not None else None,
+        "ciclos": _ciclos_ordenados(r[9]),
+        "origenes": _origenes_distintos(r[10]),
+    }
+
+
+def _resumen_elementos(elementos_total, kpi_row):
+    return {
+        "elementos_total": elementos_total,
+        "barras_total": int(kpi_row[0] or 0),
+        "kg_total": round(float(kpi_row[1] or 0), 2),
+        "cant_total_sum": float(kpi_row[2] or 0),
+        "pisos_count": int(kpi_row[3] or 0),
+        "sectores_count": int(kpi_row[4] or 0),
+        "ejes_count": int(kpi_row[5] or 0),
+    }
+
+
 @router.get("/barras/elementos")
 def get_barras_elementos(
     proyecto: str = None,
@@ -354,44 +391,12 @@ def get_barras_elementos(
     Devuelve también KPIs globales del filtro: elementos_total, barras_total,
     kg_total, pisos_count, sectores_count, ejes_count.
     """
-    if limit < 1: limit = 1
-    if limit > 500: limit = 500
-    if offset < 0: offset = 0
+    limit, offset = _limites_pagina(limit, offset, 500)
 
-    base_where = " WHERE 1=1 " + _sql_excluir_borrador()   # ocultar barras de despieces en borrador
-    params = []
-    if proyecto:
-        base_where += " AND id_proyecto = %s"; params.append(proyecto)
-    if plano_code:
-        base_where += " AND plano_code = %s"; params.append(plano_code)
-    if sector:
-        base_where += " AND sector = %s"; params.append(sector)
-    if piso:
-        base_where += " AND piso = %s"; params.append(piso)
-    if ciclo:
-        base_where += " AND ciclo = %s"; params.append(ciclo)
-    if eje:
-        # FIX 5M.12: aplicar el filtro de Eje (antes se descartaba en silencio). TRIM en
-        # ambos lados por el bug latente: 'eje' se guarda crudo del CSV y puede traer
-        # espacios (24(A-E) vs 24 (A-E)); /filters devuelve el valor exacto, así que el
-        # match funciona igual, pero el TRIM lo blinda ante espacios sobrantes.
-        base_where += " AND TRIM(eje) = TRIM(%s)"; params.append(eje)
-    if origen:
-        base_where += " AND origen = %s"; params.append(origen)
-    if import_id is not None:
-        base_where += " AND import_id = %s"; params.append(import_id)
-    if figura:
-        base_where += " AND figura = %s"; params.append(figura)
-    if marca:
-        base_where += " AND marca = %s"; params.append(marca)
-    if diam:
-        base_where += " AND diam = %s"; params.append(diam)
-    if plano_txt and plano_txt.strip():
-        base_where += " AND nombre_plano ILIKE %s"; params.append(f"%{plano_txt.strip()}%")
-    if q and q.strip():
-        qq = f"%{q.strip()}%"
-        base_where += " AND (id_unico ILIKE %s OR eje ILIKE %s OR plano_code ILIKE %s)"
-        params.extend([qq, qq, qq])
+    base_where, params = _filtros_barras_sql(
+        proyecto=proyecto, plano_code=plano_code, sector=sector, piso=piso, ciclo=ciclo, eje=eje,
+        origen=origen, import_id=import_id, figura=figura, marca=marca, diam=diam,
+        plano_txt=plano_txt, q=q)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -456,47 +461,14 @@ def get_barras_elementos(
             cur.execute(data_sql, full_params + [limit, offset])
             rows = cur.fetchall()
 
-    elementos = []
-    for r in rows:
-        ciclos_arr = list(r[9]) if r[9] else []
-        ciclos_arr = [c for c in ciclos_arr if c]
-        try:
-            ciclos_arr.sort(key=lambda c: (
-                ''.join([ch for ch in c if not ch.isdigit()]),
-                int(''.join([ch for ch in c if ch.isdigit()]) or 0),
-                c
-            ))
-        except Exception:
-            ciclos_arr.sort()
-        origenes_arr = sorted(set([o for o in (list(r[10]) if r[10] else []) if o]))
-        elementos.append({
-            "piso": r[0] or "",
-            "sector": r[1] or "",
-            "eje": r[2] or "",
-            "items": int(r[3]),
-            "sum_cant_total": float(r[4] or 0),
-            "sum_largo_total": float(r[5] or 0),
-            "sum_kg": round(float(r[6] or 0), 2),
-            "diam_min": int(r[7]) if r[7] is not None else None,
-            "diam_max": int(r[8]) if r[8] is not None else None,
-            "ciclos": ciclos_arr,
-            "origenes": origenes_arr,
-        })
+    elementos = [_elemento_desde_fila(r) for r in rows]
 
     return {
         "data": elementos,
         "total": elementos_total,
         "limit": limit,
         "offset": offset,
-        "summary": {
-            "elementos_total": elementos_total,
-            "barras_total": int(kpi_row[0] or 0),
-            "kg_total": round(float(kpi_row[1] or 0), 2),
-            "cant_total_sum": float(kpi_row[2] or 0),
-            "pisos_count": int(kpi_row[3] or 0),
-            "sectores_count": int(kpi_row[4] or 0),
-            "ejes_count": int(kpi_row[5] or 0),
-        }
+        "summary": _resumen_elementos(elementos_total, kpi_row),
     }
 
 
@@ -545,18 +517,8 @@ def get_barras_cobertura(
 ):
     """Heatmap Piso × Ciclo. Para cada cruce devuelve barras y kg.
     Útil para detectar pisos/ciclos no cubicados ('huecos')."""
-    base_where = " WHERE 1=1 " + _sql_excluir_borrador()   # ocultar barras de despieces en borrador
-    params = []
-    if proyecto:
-        base_where += " AND id_proyecto = %s"; params.append(proyecto)
-    if plano_code:
-        base_where += " AND plano_code = %s"; params.append(plano_code)
-    if sector:
-        base_where += " AND sector = %s"; params.append(sector)
-    if origen:
-        base_where += " AND origen = %s"; params.append(origen)
-    if import_id is not None:
-        base_where += " AND import_id = %s"; params.append(import_id)
+    base_where, params = _filtros_barras_sql(proyecto=proyecto, plano_code=plano_code, sector=sector,
+                                             origen=origen, import_id=import_id)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -602,6 +564,16 @@ def get_barras_cobertura(
     }
 
 
+def _faceta_cascada(cur, w_parts, w_vals, condicion, valor, columnas, resto):
+    """Un select de /filters: suma su filtro upstream (si vino) a los de sus padres y trae los
+    valores distintos. `w_parts`/`w_vals` se acumulan para el siguiente nivel."""
+    if valor:
+        w_parts.append(condicion); w_vals.append(valor)
+    wsql = " WHERE " + " AND ".join(w_parts)
+    cur.execute(f"SELECT DISTINCT {columnas} FROM barras{wsql}{resto}", w_vals)
+    return cur.fetchall()
+
+
 @router.get("/filters")
 def filters(
     proyecto: Optional[str] = None,
@@ -613,11 +585,6 @@ def filters(
 ):
     """Filtros dependientes en cascada: proyecto → plano → sector → piso → ciclo → eje.
     Cada select se filtra solo por sus padres upstream, nunca por sí mismo."""
-
-    def _where(parts, vals):
-        if not parts:
-            return "", []
-        return " WHERE " + " AND ".join(parts), list(vals)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -638,47 +605,28 @@ def filters(
             """, list(pf_params))
             proyectos = [{"id": r[0], "nombre": r[1]} for r in cur.fetchall() if r[0] is not None]
 
-            # Planos: filtrado solo por proyecto (+ auth)
-            w_parts, w_vals = ["1=1"], list(pf_params)
-            if pf_sql:
-                w_parts[0] = "1=1" + pf_sql
-            # Ocultar barras de despieces en borrador (no confirmados) en TODAS las
-            # facetas de barras (planos/sectores/pisos/ciclos/ejes) de aquí en adelante.
-            # NO afecta la consulta de `proyectos` (arriba, tabla proyectos).
+            # Base de las facetas de barras: auth + ocultar barras de despieces en borrador (no
+            # confirmados) en TODAS ellas (planos/sectores/pisos/ciclos/ejes). NO afecta la
+            # consulta de `proyectos` (arriba, tabla proyectos).
+            w_parts, w_vals = ["1=1" + pf_sql], list(pf_params)
             w_parts.append("estado IS DISTINCT FROM 'borrador'")
-            if proyecto:
-                w_parts.append("id_proyecto = %s"); w_vals.append(proyecto)
-            wsql = " WHERE " + " AND ".join(w_parts)
-            cur.execute(f"SELECT DISTINCT plano_code, nombre_plano FROM barras{wsql} AND plano_code IS NOT NULL ORDER BY plano_code", w_vals)
-            planos = [{"code": r[0], "nombre": r[1] or r[0]} for r in cur.fetchall() if r[0] is not None]
-
+            # Planos: filtrado solo por proyecto (+ auth)
+            planos = [{"code": r[0], "nombre": r[1] or r[0]}
+                      for r in _faceta_cascada(cur, w_parts, w_vals, "id_proyecto = %s", proyecto,
+                                               "plano_code, nombre_plano", " AND plano_code IS NOT NULL ORDER BY plano_code")
+                      if r[0] is not None]
             # Sectores: filtrado por proyecto + plano (+ auth)
-            if plano_code:
-                w_parts.append("plano_code = %s"); w_vals.append(plano_code)
-            wsql = " WHERE " + " AND ".join(w_parts)
-            cur.execute(f"SELECT DISTINCT sector FROM barras{wsql} ORDER BY sector", w_vals)
-            sectores = [r[0] for r in cur.fetchall() if r[0] is not None]
-
+            sectores = [r[0] for r in _faceta_cascada(cur, w_parts, w_vals, "plano_code = %s", plano_code,
+                                                      "sector", " ORDER BY sector") if r[0] is not None]
             # Pisos: filtrado por proyecto + plano + sector (+ auth)
-            if sector:
-                w_parts.append("sector = %s"); w_vals.append(sector)
-            wsql = " WHERE " + " AND ".join(w_parts)
-            cur.execute(f"SELECT DISTINCT piso FROM barras{wsql} ORDER BY piso", w_vals)
-            pisos = [r[0] for r in cur.fetchall() if r[0] is not None]
-
+            pisos = [r[0] for r in _faceta_cascada(cur, w_parts, w_vals, "sector = %s", sector,
+                                                   "piso", " ORDER BY piso") if r[0] is not None]
             # Ciclos: filtrado por proyecto + plano + sector + piso (+ auth)
-            if piso:
-                w_parts.append("piso = %s"); w_vals.append(piso)
-            wsql = " WHERE " + " AND ".join(w_parts)
-            cur.execute(f"SELECT DISTINCT ciclo FROM barras{wsql} ORDER BY ciclo", w_vals)
-            ciclos = [r[0] for r in cur.fetchall() if r[0] is not None]
-
+            ciclos = [r[0] for r in _faceta_cascada(cur, w_parts, w_vals, "piso = %s", piso,
+                                                    "ciclo", " ORDER BY ciclo") if r[0] is not None]
             # Ejes: filtrado por proyecto + plano + sector + piso + ciclo (+ auth)
-            if ciclo:
-                w_parts.append("ciclo = %s"); w_vals.append(ciclo)
-            wsql = " WHERE " + " AND ".join(w_parts)
-            cur.execute(f"SELECT DISTINCT eje FROM barras{wsql} AND eje IS NOT NULL ORDER BY eje", w_vals)
-            ejes = [r[0] for r in cur.fetchall() if r[0] is not None]
+            ejes = [r[0] for r in _faceta_cascada(cur, w_parts, w_vals, "ciclo = %s", ciclo,
+                                                  "eje", " AND eje IS NOT NULL ORDER BY eje") if r[0] is not None]
 
     return {
         "sectores": sectores,
@@ -688,6 +636,18 @@ def filters(
         "planos": planos,
         "proyectos": proyectos,
     }
+
+
+def _contar_proyectos(cur, allowed):
+    """Obras que el usuario puede ver (`allowed` None = todas)."""
+    if allowed is None:
+        cur.execute("SELECT COUNT(*) FROM proyectos")
+    elif not allowed:
+        cur.execute("SELECT 0")
+    else:
+        ph = ",".join(["%s"] * len(allowed))
+        cur.execute(f"SELECT COUNT(*) FROM proyectos WHERE id_proyecto IN ({ph})", allowed)
+    return int(cur.fetchone()[0])
 
 
 @router.get("/stats")
@@ -723,14 +683,7 @@ def get_stats(
             total_barras = int(_row_tb[0])
             total_barras_fisicas = float(_row_tb[1] or 0)
 
-            if allowed is None:
-                cur.execute("SELECT COUNT(*) FROM proyectos")
-            elif not allowed:
-                cur.execute("SELECT 0")
-            else:
-                ph = ",".join(["%s"] * len(allowed))
-                cur.execute(f"SELECT COUNT(*) FROM proyectos WHERE id_proyecto IN ({ph})", allowed)
-            total_proyectos = int(cur.fetchone()[0])
+            total_proyectos = _contar_proyectos(cur, allowed)
 
             cur.execute("SELECT COALESCE(SUM(peso_total), 0) FROM barras" + w, wp)
             total_kilos = float(cur.fetchone()[0])
@@ -870,6 +823,95 @@ def get_stats_timeline(
     }
 
 
+def _nombre_o_usuario(email, nombre, apellido):
+    """«Nombre Apellido», o lo de antes de la @ si el usuario no tiene nombre."""
+    nom = ((nombre or "") + " " + (apellido or "")).strip()
+    return nom or email.split("@")[0]
+
+
+def _anios_pedidos(anios, anio, now):
+    """Años seleccionados: de `anios` (CSV) o `anio` (single) o el actual; sin repetir y en orden."""
+    yrs = []
+    if anios:
+        for tok in str(anios).split(","):
+            tok = tok.strip()
+            if tok.isdigit():
+                yrs.append(int(tok))
+    elif anio:
+        yrs = [int(anio)]
+    if not yrs:
+        yrs = [now.year]
+    return sorted(set(yrs))
+
+
+def _periodo_semana(now):
+    """S: semana actual por día (ignora año)."""
+    from datetime import timedelta
+    d0 = (now - timedelta(days=now.weekday()))
+    rangos = [(d0.strftime("%Y-%m-%d"), (d0 + timedelta(days=6)).strftime("%Y-%m-%d"))]
+    labels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+    return rangos, 7, labels, "EXTRACT(ISODOW FROM b.fecha_carga::timestamp)::INTEGER - 1"
+
+
+def _periodo_anio(yrs):
+    """A: año por mes — un rango por cada año marcado (se suman)."""
+    from datetime import date
+    rangos = []
+    for y in yrs:
+        rangos.append((date(y, 1, 1).strftime("%Y-%m-%d"), date(y, 12, 31).strftime("%Y-%m-%d")))
+    labels = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    return rangos, 12, labels, "EXTRACT(MONTH FROM b.fecha_carga::timestamp)::INTEGER - 1"
+
+
+def _etiquetas_semanas_mes(ult):
+    """Semanas del mes con cortes fijos por día: 1-7, 8-14, 15-21, 22-28, 29-fin."""
+    n = min(5, (ult - 1) // 7 + 1)
+    labels = []
+    for s in range(n):
+        a = s * 7 + 1
+        b_ = ult if s == 4 else min(s * 7 + 7, ult)
+        labels.append("{}-{}".format(a, b_))
+    return n, labels
+
+
+def _periodo_mes(per, yr, now):
+    """Mes actual del (único) año seleccionado: MS por semana, MD por día."""
+    import calendar as _cal
+    from datetime import date
+    mes = now.month if yr == now.year else 12
+    ult = _cal.monthrange(yr, mes)[1]
+    rangos = [(date(yr, mes, 1).strftime("%Y-%m-%d"), date(yr, mes, ult).strftime("%Y-%m-%d"))]
+    if per == "MD":
+        labels = [str(i + 1) for i in range(ult)]
+        return rangos, ult, labels, "EXTRACT(DAY FROM b.fecha_carga::timestamp)::INTEGER - 1"
+    n, labels = _etiquetas_semanas_mes(ult)
+    return rangos, n, labels, "LEAST(4, (EXTRACT(DAY FROM b.fecha_carga::timestamp)::INTEGER - 1) / 7)"
+
+
+def _periodo_cubicado(per, yrs, now):
+    """Rango(s) de fechas, nº de columnas, etiquetas y bucket SQL según el período. En
+    multi-año, el rango es la unión de años."""
+    if per == "S":
+        return _periodo_semana(now)
+    if per == "A":
+        return _periodo_anio(yrs)
+    return _periodo_mes(per, yrs[0], now)
+
+
+def _kilos_por_cubicador(filas, n):
+    """Filas (email, nombre, apellido, bucket, kilos) → {email: {email, nombre, valores[n]}}.
+    Los buckets fuera de 0..n-1 se descartan."""
+    cub = {}
+    for r in filas:
+        em, bkt = r[0], int(r[3])
+        if bkt < 0 or bkt >= n:
+            continue
+        if em not in cub:
+            cub[em] = {"email": em, "nombre": _nombre_o_usuario(em, r[1], r[2]), "valores": [0] * n}
+        cub[em]["valores"][bkt] += round(float(r[4]), 1)
+    return cub
+
+
 @router.get("/stats/cubicado")
 def get_cubicado(periodo: str = "S", anio: Optional[int] = None, anios: Optional[str] = None,
                  proyecto: Optional[str] = None, origen: str = "cubicado",
@@ -881,58 +923,13 @@ def get_cubicado(periodo: str = "S", anio: Optional[int] = None, anios: Optional
     cuadran por fecha). `anio` (singular) sigue soportado por compat. `proyecto` filtra la obra. `origen`:
     'cubicado' (default) = despieces a mano + enfierrador 3D; 'todos' = suma el CSV.
     Respuesta: {labels, cubicadores:[{nombre,valores}], anios(con data), forzadoA(bool)}."""
-    import calendar as _cal
-    from datetime import date
     now = datetime.now(timezone.utc)
-    # Años seleccionados: de `anios` (CSV) o `anio` (single) o el actual.
-    yrs = []
-    if anios:
-        for tok in str(anios).split(","):
-            tok = tok.strip()
-            if tok.isdigit():
-                yrs.append(int(tok))
-    elif anio:
-        yrs = [int(anio)]
-    if not yrs:
-        yrs = [now.year]
-    yrs = sorted(set(yrs))
+    yrs = _anios_pedidos(anios, anio, now)
     multi = len(yrs) > 1
     per = (periodo or "S").upper()
     if multi:
         per = "A"   # varios años → solo tiene sentido "por mes" (suma de los años)
-
-    # Rango(s) de fechas y bucket según el período. En multi-año, el rango es la unión de años.
-    rangos = []  # lista de (ini, fin)
-    if per == "S":  # semana actual por día (ignora año)
-        from datetime import timedelta
-        d0 = (now - timedelta(days=now.weekday()))
-        rangos = [(d0.strftime("%Y-%m-%d"), (d0 + timedelta(days=6)).strftime("%Y-%m-%d"))]
-        n = 7
-        labels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
-        bucket = "EXTRACT(ISODOW FROM b.fecha_carga::timestamp)::INTEGER - 1"
-    elif per == "A":  # año por mes — un rango por cada año marcado (se suman)
-        for y in yrs:
-            rangos.append((date(y, 1, 1).strftime("%Y-%m-%d"), date(y, 12, 31).strftime("%Y-%m-%d")))
-        n = 12
-        labels = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
-        bucket = "EXTRACT(MONTH FROM b.fecha_carga::timestamp)::INTEGER - 1"
-    else:  # mes actual del (único) año seleccionado: MS por semana, MD por día
-        yr = yrs[0]
-        mes = now.month if yr == now.year else 12
-        ult = _cal.monthrange(yr, mes)[1]
-        rangos = [(date(yr, mes, 1).strftime("%Y-%m-%d"), date(yr, mes, ult).strftime("%Y-%m-%d"))]
-        if per == "MD":
-            n = ult
-            labels = [str(i + 1) for i in range(ult)]
-            bucket = "EXTRACT(DAY FROM b.fecha_carga::timestamp)::INTEGER - 1"
-        else:
-            n = min(5, (ult - 1) // 7 + 1)
-            labels = []
-            for s in range(n):
-                a = s * 7 + 1
-                b_ = ult if s == 4 else min(s * 7 + 7, ult)
-                labels.append("{}-{}".format(a, b_))
-            bucket = "LEAST(4, (EXTRACT(DAY FROM b.fecha_carga::timestamp)::INTEGER - 1) / 7)"
+    rangos, n, labels, bucket = _periodo_cubicado(per, yrs, now)
 
     # WHERE de fechas: unión de rangos (OR). En multi-año son varios; normalmente uno.
     fecha_sql = " AND (" + " OR ".join(["(LEFT(b.fecha_carga,10) >= %s AND LEFT(b.fecha_carga,10) <= %s)"] * len(rangos)) + ")"
@@ -964,15 +961,7 @@ def get_cubicado(periodo: str = "S", anio: Optional[int] = None, anios: Optional
                 + origen_sql + fecha_sql + obra_sql + _sql_excluir_borrador("b") + """
                 GROUP BY b.creado_por, u.nombre, u.apellido, bkt
             """, params)
-            cub = {}
-            for r in cur.fetchall():
-                em, bkt = r[0], int(r[3])
-                if bkt < 0 or bkt >= n:
-                    continue
-                if em not in cub:
-                    nom = ((r[1] or "") + " " + (r[2] or "")).strip()
-                    cub[em] = {"email": em, "nombre": nom or em.split("@")[0], "valores": [0] * n}
-                cub[em]["valores"][bkt] += round(float(r[4]), 1)
+            cub = _kilos_por_cubicador(cur.fetchall(), n)
             # Años que tienen data (para el selector). Excluye borrador.
             cur.execute("""
                 SELECT DISTINCT LEFT(fecha_carga,4)
@@ -1420,6 +1409,61 @@ class MoverCargasRequest(BaseModel):
     destino: str
 
 
+def _mover_una_carga(cur, carga_id, destino, user):
+    """Mueve una carga (import + sus barras) a la obra `destino`. Devuelve las barras movidas,
+    o None si la carga se salta (no existe, sin permiso, o ya está en el destino). 409 si en
+    el destino ya hay barras con el mismo id_unico."""
+    cur.execute(
+        "SELECT id, id_proyecto, usuario FROM imports WHERE id = %s",
+        (carga_id,)
+    )
+    row = cur.fetchone()
+    if not row:
+        return None
+
+    origen = row[1]
+    uploader = row[2]
+
+    # Permisos: poder editar proyecto origen O ser el uploader
+    if not _puede_editar_proyecto(cur, origen, user) and uploader != user.get("email"):
+        return None
+
+    # Ya está en el destino
+    if origen == destino:
+        return None
+
+    # Verificar conflictos en destino: barras con mismo id_unico ya presentes
+    cur.execute("""
+        SELECT COUNT(*) FROM barras b_origen
+        WHERE b_origen.import_id = %s
+          AND EXISTS (
+              SELECT 1 FROM barras b_dest
+              WHERE b_dest.id_proyecto = %s
+                AND b_dest.id_unico = b_origen.id_unico
+          )
+    """, (carga_id, destino))
+    conflictos_count = cur.fetchone()[0]
+    if conflictos_count > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La carga {carga_id} tiene {conflictos_count} barras con id_unico ya existentes en la obra destino. Elimina esas barras primero o usa reemplazo selectivo."
+        )
+
+    # Mover barras
+    cur.execute(
+        "UPDATE barras SET id_proyecto = %s WHERE import_id = %s",
+        (destino, carga_id)
+    )
+    barras_movidas = cur.rowcount
+
+    # Mover import
+    cur.execute(
+        "UPDATE imports SET id_proyecto = %s WHERE id = %s",
+        (destino, carga_id)
+    )
+    return barras_movidas
+
+
 @router.post("/cargas/mover")
 def mover_cargas(body: MoverCargasRequest, user=Depends(get_current_user)):
     """Mover cargas (imports + barras) de un proyecto a otro."""
@@ -1438,7 +1482,6 @@ def mover_cargas(body: MoverCargasRequest, user=Depends(get_current_user)):
                 dest = cur.fetchone()
                 if not dest:
                     raise HTTPException(status_code=404, detail="Proyecto destino no encontrado")
-                dest_id = dest[0]
                 dest_nombre = dest[1]
 
                 cargas_movidas = 0
@@ -1446,57 +1489,11 @@ def mover_cargas(body: MoverCargasRequest, user=Depends(get_current_user)):
                 skipped = 0
 
                 for carga_id in body.ids:
-                    cur.execute(
-                        "SELECT id, id_proyecto, usuario FROM imports WHERE id = %s",
-                        (carga_id,)
-                    )
-                    row = cur.fetchone()
-                    if not row:
+                    movidas = _mover_una_carga(cur, carga_id, body.destino, user)
+                    if movidas is None:
                         skipped += 1
                         continue
-
-                    origen = row[1]
-                    uploader = row[2]
-
-                    # Permisos: poder editar proyecto origen O ser el uploader
-                    if not _puede_editar_proyecto(cur, origen, user) and uploader != user.get("email"):
-                        skipped += 1
-                        continue
-
-                    # Ya está en el destino
-                    if origen == body.destino:
-                        skipped += 1
-                        continue
-
-                    # Verificar conflictos en destino: barras con mismo id_unico ya presentes
-                    cur.execute("""
-                        SELECT COUNT(*) FROM barras b_origen
-                        WHERE b_origen.import_id = %s
-                          AND EXISTS (
-                              SELECT 1 FROM barras b_dest
-                              WHERE b_dest.id_proyecto = %s
-                                AND b_dest.id_unico = b_origen.id_unico
-                          )
-                    """, (carga_id, body.destino))
-                    conflictos_count = cur.fetchone()[0]
-                    if conflictos_count > 0:
-                        raise HTTPException(
-                            status_code=409,
-                            detail=f"La carga {carga_id} tiene {conflictos_count} barras con id_unico ya existentes en la obra destino. Elimina esas barras primero o usa reemplazo selectivo."
-                        )
-
-                    # Mover barras
-                    cur.execute(
-                        "UPDATE barras SET id_proyecto = %s WHERE import_id = %s",
-                        (body.destino, carga_id)
-                    )
-                    total_barras += cur.rowcount
-
-                    # Mover import
-                    cur.execute(
-                        "UPDATE imports SET id_proyecto = %s WHERE id = %s",
-                        (body.destino, carga_id)
-                    )
+                    total_barras += movidas
                     cargas_movidas += 1
 
         _cache.invalidate("stats:", "landing:")
@@ -1593,224 +1590,273 @@ def editar_barra(barra_id: int, body: BarraUpdate, user=Depends(get_current_user
         raise HTTPException(status_code=500, detail="Error al guardar la barra. Quedó registrado — reintenta en un momento.")
 
 
-def _editar_barra_impl(barra_id: int, body: BarraUpdate, user):
+class _CambiosBarra:
+    """El SET del UPDATE de una barra (`columna = %s` con su valor, en orden) y la traza
+    legible de lo que cambió («campo: viejo→nuevo»), que va al audit y a la respuesta."""
+
+    def __init__(self):
+        self.sets, self.params, self.cambios = [], [], []
+
+    def poner(self, col, valor, traza=None):
+        self.sets.append(f"{col} = %s"); self.params.append(valor)
+        if traza is not None:
+            self.cambios.append(traza)
+
+
+def _leer_barra_editable(cur, barra_id, user):
+    """La barra a editar (404 si no existe) y el permiso del Bar Manager (403)."""
+    cur.execute(
+        "SELECT id, id_proyecto, sector, piso, ciclo, diam, largo_total, cant, cant_total, mult, "
+        "marca, figura, dim_a, dim_b, dim_c, dim_d, dim_e, dim_f, dim_g, dim_h, dim_i, "
+        "ang1, ang2, ang3, ang4, radio FROM barras WHERE id = %s",
+        (barra_id,),
+    )
+    barra = cur.fetchone()
+    if not barra:
+        raise HTTPException(status_code=404, detail="Barra no encontrada")
+    if not _puede_editar_barras(cur, user):
+        raise HTTPException(status_code=403, detail="No tienes permiso para editar barras. Solo un miembro del área de Cubicaciones puede editar en el Bar Manager.")
+    return barra
+
+
+def _editar_numericos(campos, barra, acc):
+    """diam / cant / cant_total / mult tal como vienen, y el PROD derivado del diámetro."""
+    for f in ("diam", "cant", "cant_total", "mult"):
+        if f in campos:
+            acc.poner(f, campos[f], f"{f}: {barra[f]}→{campos[f]}")
+
+    # FUENTE ÚNICA DE VERDAD DEL DIÁMETRO (incidente "el export salió con
+    # diámetros diferentes"): cod_proyecto (PROD) ES el diámetro codificado
+    # (diametros.py) y el export lo escribe como columna independiente de
+    # Ømm. Este PATCH actualizaba diam y dejaba el PROD viejo → la planilla
+    # salía con Ømm=nuevo y PROD=código del diámetro anterior, y aSa Studio
+    # produce por el PROD. Igual que al crear/duplicar/importar: se DERIVA.
+    if "diam" in campos:
+        from .diametros import cod_prod_de_diam
+        nuevo_cod = cod_prod_de_diam(campos["diam"])
+        acc.poner("cod_proyecto", nuevo_cod, f"cod_proyecto: →{nuevo_cod or '(sin código)'}")
+
+
+def _cant_total_desde_cant_mult(campos, barra, acc, cant_total):
+    """COHERENCIA cant/mult → cant_total (el sync inverso está en _cant_mult_desde_cant_total):
+    editar cant o mult por API sin mandar cant_total dejaba cant×mult ≠ cant_total y el
+    peso_total viejo. Devuelve el cant_total efectivo."""
+    if "cant_total" not in campos and ("cant" in campos or "mult" in campos):
+        nuevo_ct = float(campos.get("cant", barra["cant"]) or 0) * float(campos.get("mult", barra["mult"]) or 1)
+        if nuevo_ct != barra["cant_total"]:
+            acc.poner("cant_total", nuevo_ct, f"cant_total: {barra['cant_total']}→{nuevo_ct}")
+            return nuevo_ct
+    return cant_total
+
+
+def _texto_opcional(campos, col, tope):
+    """Texto libre recortado; vacío → NULL."""
+    return (campos[col] or "").strip()[:tope] or None
+
+
+def _texto_obligatorio(campos, barra, acc, col, mensaje):
+    """piso / ciclo: recortados a 30 y nunca vacíos (400). None si no vino el campo."""
+    if col not in campos:
+        return None
+    nuevo = (campos[col] or "").strip()[:30]
+    if not nuevo:
+        raise HTTPException(status_code=400, detail=mensaje)
+    acc.poner(col, nuevo, f"{col}: {barra[col]}→{nuevo}")
+    return nuevo
+
+
+def _editar_textos(campos, barra, acc):
+    """Plano, sufijo, piso, marca y ciclo, en ese orden. Devuelve (piso_nuevo, ciclo_nuevo)."""
+    # nombre_plano: texto libre editable (nombre del plano). Vacío → NULL.
+    if "nombre_plano" in campos:
+        np_val = _texto_opcional(campos, "nombre_plano", 120)
+        acc.poner("nombre_plano", np_val, f"plano: →{np_val or '(vacío)'}")
+
+    # suf_tipo: sufijo complementario de tipología (se concatena a MARCA solo en el export;
+    # NO altera el sistema fijo de tipologías). Texto corto; vacío → NULL.
+    if "suf_tipo" in campos:
+        st_val = _texto_opcional(campos, "suf_tipo", 30)
+        acc.poner("suf_tipo", st_val, f"suf_tipo: →{st_val or '(vacío)'}")
+
+    # piso / marca: los edita la grilla de "Agregar Cubicación" sobre barras YA
+    # guardadas (ver BarraUpdate). El piso es obligatorio en toda barra manual
+    # (el alta lo exige) → no puede quedar vacío por un PATCH.
+    piso_nuevo = _texto_obligatorio(campos, barra, acc, "piso", "El piso no puede quedar vacío.")
+    if "marca" in campos:
+        marca_val = _texto_opcional(campos, "marca", 30)
+        acc.poner("marca", marca_val, f"marca: {barra['marca']}→{marca_val or '(vacía)'}")
+    # ciclo: MISMA regla que el piso. Toda barra manual nace con ciclo (lo exige
+    # _valores_barra en el alta y en el sync del modelador), así que un PATCH no
+    # puede dejarlo vacío: sería crear por la puerta de atrás el "lote corrupto
+    # sin contexto" que esa validación existe para impedir.
+    ciclo_nuevo = _texto_obligatorio(campos, barra, acc, "ciclo", "El ciclo no puede quedar vacío.")
+    return piso_nuevo, ciclo_nuevo
+
+
+def _cant_mult_desde_cant_total(campos, barra, acc):
+    """COHERENCIA cant/mult/cant_total: en el Bar Manager el usuario edita la CANTIDAD (que
+    es cant_total) y no ve cant ni mult. Al cambiar cant_total sin tocar cant/mult, estos
+    quedaban desincronizados (cant×mult ≠ cant_total). Se sincronizan: cant = cant_total,
+    mult = 1. Ambos cambios quedan en la TRAZA (mismo formato campo: viejo→nuevo)."""
+    if "cant_total" not in campos:
+        return
+    nuevo_total = campos["cant_total"]
+    if "cant" not in campos and barra["cant"] != nuevo_total:
+        acc.poner("cant", nuevo_total, f"cant: {barra['cant']}→{nuevo_total}")
+    if "mult" not in campos and barra["mult"] != 1:
+        acc.poner("mult", 1, f"mult: {barra['mult']}→1")
+
+
+def _largo_validado(cur, figura_efectiva, efectivos, acc, largo):
+    """No se guarda geometría incoherente (decisión 5M.4): la data siempre debe quedar
+    buena (409; el front resalta sobran/faltan). Si es coherente, el largo = suma de los
+    lados usados. Devuelve el largo efectivo."""
     from .catalogo import validar_geometria, largo_desde_lados
-    email = user.get("email", "?")
-    campos = body.model_dump(exclude_unset=True)
-    if not campos:
-        return {"ok": True, "message": "Sin cambios"}
-    now = datetime.now(timezone.utc).isoformat()
+    val = validar_geometria(cur, figura_efectiva, efectivos)
+    if not val["ok"]:
+        raise HTTPException(status_code=409, detail={
+            "geometria_invalida": True,
+            "mensaje": " ".join(val["errores"]),
+            "slots_sobran": val["slots_sobran"],
+            "slots_faltan": val["slots_faltan"],
+        })
+    nuevo_largo = largo_desde_lados(cur, figura_efectiva, efectivos)
+    if nuevo_largo is not None and nuevo_largo != largo:
+        acc.poner("largo_total", nuevo_largo, f"largo_total: {largo}→{nuevo_largo}")
+        return nuevo_largo
+    return largo
 
-    _GEOM_COLS = ["figura", "dim_a", "dim_b", "dim_c", "dim_d", "dim_e", "dim_f",
-                  "dim_g", "dim_h", "dim_i", "ang1", "ang2", "ang3", "ang4", "radio"]
 
-    with get_conn() as conn:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                "SELECT id, id_proyecto, sector, piso, ciclo, diam, largo_total, cant, cant_total, mult, "
-                "marca, figura, dim_a, dim_b, dim_c, dim_d, dim_e, dim_f, dim_g, dim_h, dim_i, "
-                "ang1, ang2, ang3, ang4, radio FROM barras WHERE id = %s",
-                (barra_id,),
-            )
-            barra = cur.fetchone()
-            if not barra:
-                raise HTTPException(status_code=404, detail="Barra no encontrada")
-            if not _puede_editar_barras(cur, user):
-                raise HTTPException(status_code=403, detail="No tienes permiso para editar barras. Solo un miembro del área de Cubicaciones puede editar en el Bar Manager.")
+def _editar_geometria(cur, campos, barra, acc, largo):
+    """5M.4: si se tocó geometría, se valida contra el catálogo y se escriben figura, lados,
+    ángulos y radio. Devuelve (toca_geom, largo efectivo)."""
+    if not any(k in campos for k in _GEOM_FIELDS):
+        return False, largo
+    # Valores geométricos efectivos (nuevos o actuales) para validar.
+    efectivos = {c: campos.get(c, barra[c]) for c in _GEOM_FIELDS}
+    figura_efectiva = efectivos["figura"]
+    # Solo se valida contra el catálogo si hay figura efectiva (si la barra
+    # no tiene figura, no hay contra qué validar y no se bloquea).
+    if figura_efectiva:
+        largo = _largo_validado(cur, figura_efectiva, efectivos, acc, largo)
+    for c in _GEOM_FIELDS:
+        if c in campos:
+            # 5M.4: un dim/ángulo/radio dejado vacío (null) se normaliza a 0
+            # (los lados no usados van en 0, no NULL, como la data de origen).
+            # La figura (texto) no se normaliza.
+            val = campos[c]
+            if c != "figura" and val is None:
+                val = 0
+            acc.poner(c, val, f"{c}: {barra[c]}→{val}")
+    return True, largo
 
-            # Valores efectivos (nuevo si vino, si no el actual). NOTA: largo_total NO
-            # es editable directamente — se calcula de la suma de los lados (5M.4).
-            campos.pop("largo_total", None)
-            diam = campos.get("diam", barra["diam"])
-            largo = barra["largo_total"]
-            cant_total = campos.get("cant_total", barra["cant_total"])
 
-            sets, params, cambios = [], [], []
-            for f in ("diam", "cant", "cant_total", "mult"):
-                if f in campos:
-                    sets.append(f"{f} = %s"); params.append(campos[f])
-                    cambios.append(f"{f}: {barra[f]}→{campos[f]}")
+def _recalcular_peso_barra(cur, barra, acc, diam, largo, cant_total):
+    """Peso unitario y total CON EL FACTOR DE PESO DE LA OBRA (incidente: aquí se usaba el
+    peso teórico puro mientras crear/duplicar aplican teorico×(1+factor/100) → una barra
+    corregida en el BM quedaba con peso de otra escala que sus hermanas y el export
+    mezclaba fórmulas)."""
+    peso_unitario, _ = _calcular_peso(diam, largo)
+    if peso_unitario is not None:
+        from .lotes import _factor_peso
+        peso_unitario = peso_unitario * (1 + _factor_peso(cur, barra["id_proyecto"]) / 100.0)
+    peso_total = (peso_unitario * cant_total) if (peso_unitario is not None and cant_total is not None) else None
+    acc.poner("peso_unitario", peso_unitario)
+    acc.poner("peso_total", peso_total)
 
-            # FUENTE ÚNICA DE VERDAD DEL DIÁMETRO (incidente "el export salió con
-            # diámetros diferentes"): cod_proyecto (PROD) ES el diámetro codificado
-            # (diametros.py) y el export lo escribe como columna independiente de
-            # Ømm. Este PATCH actualizaba diam y dejaba el PROD viejo → la planilla
-            # salía con Ømm=nuevo y PROD=código del diámetro anterior, y aSa Studio
-            # produce por el PROD. Igual que al crear/duplicar/importar: se DERIVA.
-            if "diam" in campos:
-                from .diametros import cod_prod_de_diam
-                nuevo_cod = cod_prod_de_diam(campos["diam"])
-                sets.append("cod_proyecto = %s"); params.append(nuevo_cod)
-                cambios.append(f"cod_proyecto: →{nuevo_cod or '(sin código)'}")
 
-            # COHERENCIA cant/mult → cant_total (el sync inverso ya existía abajo):
-            # editar cant o mult por API sin mandar cant_total dejaba cant×mult ≠
-            # cant_total y el peso_total viejo.
-            if "cant_total" not in campos and ("cant" in campos or "mult" in campos):
-                nuevo_ct = float(campos.get("cant", barra["cant"]) or 0) * float(campos.get("mult", barra["mult"]) or 1)
-                if nuevo_ct != barra["cant_total"]:
-                    sets.append("cant_total = %s"); params.append(nuevo_ct)
-                    cambios.append(f"cant_total: {barra['cant_total']}→{nuevo_ct}")
-                    cant_total = nuevo_ct
+def _marcar_edicion_manual(acc, email, now):
+    """Marca de edición manual, revisión invalidada y fecha_carga al día."""
+    acc.poner("editado_por", email)
+    acc.poner("editado_fecha", now)
+    # 5N.19 — editar una barra INVALIDA su revisión: si el contenido cambió, la
+    # revisión anterior ya no refleja el estado actual → vuelve a "sin revisar"
+    # (se limpia la trazabilidad). Debe volver a revisarse. Coherente con que
+    # terminar un lote exige todas las barras revisadas.
+    acc.sets.append("revisada = FALSE")
+    acc.poner("revisada_por", None)
+    acc.poner("revisada_fecha", None)
+    # 5N.4 (Rediseño B): editar una barra ES un cambio de contenido → el sector
+    # queda desactualizado respecto a lo exportado. Actualizar fecha_carga (para
+    # que el mecanismo viejo de fechas también lo detecte) y marcar el sector
+    # 'modificado' en sector_estado (mecanismo nuevo). Antes editar NO marcaba el
+    # sector → la matriz seguía verde (exportado) mostrando data desactualizada.
+    acc.poner("fecha_carga", now)
 
-            # nombre_plano: texto libre editable (nombre del plano). Vacío → NULL.
-            if "nombre_plano" in campos:
-                np_val = (campos["nombre_plano"] or "").strip()[:120] or None
-                sets.append("nombre_plano = %s"); params.append(np_val)
-                cambios.append(f"plano: →{np_val or '(vacío)'}")
 
-            # suf_tipo: sufijo complementario de tipología (se concatena a MARCA solo en el export;
-            # NO altera el sistema fijo de tipologías). Texto corto; vacío → NULL.
-            if "suf_tipo" in campos:
-                st_val = (campos["suf_tipo"] or "").strip()[:30] or None
-                sets.append("suf_tipo = %s"); params.append(st_val)
-                cambios.append(f"suf_tipo: →{st_val or '(vacío)'}")
+def _marcar_celdas_editadas(cur, barra, piso_nuevo, ciclo_nuevo, email):
+    """Evento de estado del sector (mismo cursor = misma transacción, atómico)."""
+    try:
+        from .sector_estado import marcar_sector_modificado
+        # ORIGEN: la celda (sector, piso, ciclo) DE DONDE SALE la barra.
+        marcar_sector_modificado(cur, barra["id_proyecto"], barra.get("sector"),
+                                 barra.get("piso"), barra.get("ciclo"), por=email)
+        # DESTINO: si la barra CAMBIÓ de celda, la que la recibe también cambió de
+        # contenido y hay que marcarla igual. Antes esto sólo miraba el piso y
+        # armaba el destino con el ciclo VIEJO; con el ciclo editable (25-ago) eso
+        # habría marcado una celda que no existe cuando se mueven los dos a la vez.
+        # Ahora el destino se compone de los dos campos y se compara la celda
+        # entera: si es la misma, no se marca dos veces (el ON CONFLICT lo
+        # aguantaría, pero decir dos veces lo mismo esconde qué pasó de verdad).
+        piso_dest = piso_nuevo or barra.get("piso")
+        ciclo_dest = ciclo_nuevo or barra.get("ciclo")
+        if (piso_dest, ciclo_dest) != (barra.get("piso"), barra.get("ciclo")):
+            marcar_sector_modificado(cur, barra["id_proyecto"], barra.get("sector"),
+                                     piso_dest, ciclo_dest, por=email)
+    except Exception:
+        pass  # el estado del sector no debe romper la edición de la barra
 
-            # piso / marca: los edita la grilla de "Agregar Cubicación" sobre barras YA
-            # guardadas (ver BarraUpdate). El piso es obligatorio en toda barra manual
-            # (el alta lo exige) → no puede quedar vacío por un PATCH.
-            piso_nuevo = None
-            if "piso" in campos:
-                piso_nuevo = (campos["piso"] or "").strip()[:30]
-                if not piso_nuevo:
-                    raise HTTPException(status_code=400, detail="El piso no puede quedar vacío.")
-                sets.append("piso = %s"); params.append(piso_nuevo)
-                cambios.append(f"piso: {barra['piso']}→{piso_nuevo}")
-            if "marca" in campos:
-                marca_val = (campos["marca"] or "").strip()[:30] or None
-                sets.append("marca = %s"); params.append(marca_val)
-                cambios.append(f"marca: {barra['marca']}→{marca_val or '(vacía)'}")
-            # ciclo: MISMA regla que el piso. Toda barra manual nace con ciclo (lo exige
-            # _valores_barra en el alta y en el sync del modelador), así que un PATCH no
-            # puede dejarlo vacío: sería crear por la puerta de atrás el "lote corrupto
-            # sin contexto" que esa validación existe para impedir.
-            ciclo_nuevo = None
-            if "ciclo" in campos:
-                ciclo_nuevo = (campos["ciclo"] or "").strip()[:30]
-                if not ciclo_nuevo:
-                    raise HTTPException(status_code=400, detail="El ciclo no puede quedar vacío.")
-                sets.append("ciclo = %s"); params.append(ciclo_nuevo)
-                cambios.append(f"ciclo: {barra['ciclo']}→{ciclo_nuevo}")
 
-            # COHERENCIA cant/mult/cant_total: en el Bar Manager el usuario edita la CANTIDAD (que
-            # es cant_total) y no ve cant ni mult. Al cambiar cant_total sin tocar cant/mult, estos
-            # quedaban desincronizados (cant×mult ≠ cant_total). Se sincronizan: cant = cant_total,
-            # mult = 1. Ambos cambios quedan en la TRAZA (mismo formato campo: viejo→nuevo).
-            if "cant_total" in campos:
-                nuevo_total = campos["cant_total"]
-                if "cant" not in campos and barra["cant"] != nuevo_total:
-                    sets.append("cant = %s"); params.append(nuevo_total)
-                    cambios.append(f"cant: {barra['cant']}→{nuevo_total}")
-                if "mult" not in campos and barra["mult"] != 1:
-                    sets.append("mult = %s"); params.append(1)
-                    cambios.append(f"mult: {barra['mult']}→1")
-
-            # 5M.4: si se tocó geometría, validar coherencia contra el catálogo.
-            toca_geom = any(k in campos for k in _GEOM_COLS)
-            if toca_geom:
-                # Valores geométricos efectivos (nuevos o actuales) para validar.
-                efectivos = {c: campos.get(c, barra[c]) for c in _GEOM_COLS}
-                figura_efectiva = efectivos["figura"]
-                # Solo se valida contra el catálogo si hay figura efectiva (si la barra
-                # no tiene figura, no hay contra qué validar y no se bloquea).
-                if figura_efectiva:
-                    val = validar_geometria(cur, figura_efectiva, efectivos)
-                    if not val["ok"]:
-                        # No se guarda geometría incoherente (decisión 5M.4): la data
-                        # siempre debe quedar buena. El front resalta sobran/faltan.
-                        raise HTTPException(status_code=409, detail={
-                            "geometria_invalida": True,
-                            "mensaje": " ".join(val["errores"]),
-                            "slots_sobran": val["slots_sobran"],
-                            "slots_faltan": val["slots_faltan"],
-                        })
-                    # Recalcular el largo = suma de los lados usados (5M.4).
-                    nuevo_largo = largo_desde_lados(cur, figura_efectiva, efectivos)
-                    if nuevo_largo is not None and nuevo_largo != largo:
-                        sets.append("largo_total = %s"); params.append(nuevo_largo)
-                        cambios.append(f"largo_total: {largo}→{nuevo_largo}")
-                        largo = nuevo_largo
-                for c in _GEOM_COLS:
-                    if c in campos:
-                        # 5M.4: un dim/ángulo/radio dejado vacío (null) se normaliza a 0
-                        # (los lados no usados van en 0, no NULL, como la data de origen).
-                        # La figura (texto) no se normaliza.
-                        val = campos[c]
-                        if c != "figura" and val is None:
-                            val = 0
-                        sets.append(f"{c} = %s"); params.append(val)
-                        cambios.append(f"{c}: {barra[c]}→{val}")
-
-            # Recalcular peso si cambió diam, cant/mult/cant_total o el largo (por
-            # geometría). CON EL FACTOR DE PESO DE LA OBRA (incidente: aquí se usaba
-            # el peso teórico puro mientras crear/duplicar aplican
-            # teorico×(1+factor/100) → una barra corregida en el BM quedaba con
-            # peso de otra escala que sus hermanas y el export mezclaba fórmulas).
-            if any(k in campos for k in ("diam", "cant", "mult", "cant_total")) or toca_geom:
-                peso_unitario, _ = _calcular_peso(diam, largo)
-                if peso_unitario is not None:
-                    from .lotes import _factor_peso
-                    peso_unitario = peso_unitario * (1 + _factor_peso(cur, barra["id_proyecto"]) / 100.0)
-                peso_total = (peso_unitario * cant_total) if (peso_unitario is not None and cant_total is not None) else None
-                sets.append("peso_unitario = %s"); params.append(peso_unitario)
-                sets.append("peso_total = %s"); params.append(peso_total)
-
-            if not sets:
-                return {"ok": True, "message": "Sin cambios"}
-
-            # Marca de edición manual.
-            sets.append("editado_por = %s"); params.append(email)
-            sets.append("editado_fecha = %s"); params.append(now)
-            # 5N.19 — editar una barra INVALIDA su revisión: si el contenido cambió, la
-            # revisión anterior ya no refleja el estado actual → vuelve a "sin revisar"
-            # (se limpia la trazabilidad). Debe volver a revisarse. Coherente con que
-            # terminar un lote exige todas las barras revisadas.
-            sets.append("revisada = FALSE")
-            sets.append("revisada_por = %s"); params.append(None)
-            sets.append("revisada_fecha = %s"); params.append(None)
-            # 5N.4 (Rediseño B): editar una barra ES un cambio de contenido → el sector
-            # queda desactualizado respecto a lo exportado. Actualizar fecha_carga (para
-            # que el mecanismo viejo de fechas también lo detecte) y marcar el sector
-            # 'modificado' en sector_estado (mecanismo nuevo). Antes editar NO marcaba el
-            # sector → la matriz seguía verde (exportado) mostrando data desactualizada.
-            sets.append("fecha_carga = %s"); params.append(now)
-
-            params.append(barra_id)
-            cur.execute(f"UPDATE barras SET {', '.join(sets)} WHERE id = %s", params)
-
-            # Evento de estado del sector (mismo cursor = misma transacción, atómico).
-            try:
-                from .sector_estado import marcar_sector_modificado
-                # ORIGEN: la celda (sector, piso, ciclo) DE DONDE SALE la barra.
-                marcar_sector_modificado(cur, barra["id_proyecto"], barra.get("sector"),
-                                         barra.get("piso"), barra.get("ciclo"), por=email)
-                # DESTINO: si la barra CAMBIÓ de celda, la que la recibe también cambió de
-                # contenido y hay que marcarla igual. Antes esto sólo miraba el piso y
-                # armaba el destino con el ciclo VIEJO; con el ciclo editable (25-ago) eso
-                # habría marcado una celda que no existe cuando se mueven los dos a la vez.
-                # Ahora el destino se compone de los dos campos y se compara la celda
-                # entera: si es la misma, no se marca dos veces (el ON CONFLICT lo
-                # aguantaría, pero decir dos veces lo mismo esconde qué pasó de verdad).
-                piso_dest = piso_nuevo or barra.get("piso")
-                ciclo_dest = ciclo_nuevo or barra.get("ciclo")
-                if (piso_dest, ciclo_dest) != (barra.get("piso"), barra.get("ciclo")):
-                    marcar_sector_modificado(cur, barra["id_proyecto"], barra.get("sector"),
-                                             piso_dest, ciclo_dest, por=email)
-            except Exception:
-                pass  # el estado del sector no debe romper la edición de la barra
-
-    _cache.invalidate("stats:", "landing:")
-    audit(email, "editar_barra", "; ".join(cambios), "barra", str(barra_id))
-    # Devolver la barra actualizada (para optimistic update en el front, 5M.9).
+def _barra_por_id(barra_id):
+    """La barra con todas sus columnas, para el optimistic update del front (5M.9)."""
     with get_conn() as conn2:
         with conn2.cursor(row_factory=dict_row) as cur2:
             cur2.execute(
                 "SELECT " + ", ".join(BARRAS_COLUMNS) + " FROM barras WHERE id = %s",
                 (barra_id,),
             )
-            barra_actual = cur2.fetchone()
-    return {"ok": True, "id": barra_id, "cambios": cambios,
-            "editado_por": email, "editado_fecha": now, "barra": barra_actual}
+            return cur2.fetchone()
+
+
+def _editar_barra_impl(barra_id: int, body: BarraUpdate, user):
+    email = user.get("email", "?")
+    campos = body.model_dump(exclude_unset=True)
+    if not campos:
+        return {"ok": True, "message": "Sin cambios"}
+    now = datetime.now(timezone.utc).isoformat()
+
+    with get_conn() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            barra = _leer_barra_editable(cur, barra_id, user)
+
+            # Valores efectivos (nuevo si vino, si no el actual). NOTA: largo_total NO
+            # es editable directamente — se calcula de la suma de los lados (5M.4).
+            campos.pop("largo_total", None)
+            diam = campos.get("diam", barra["diam"])
+            acc = _CambiosBarra()
+            _editar_numericos(campos, barra, acc)
+            cant_total = _cant_total_desde_cant_mult(campos, barra, acc, campos.get("cant_total", barra["cant_total"]))
+            piso_nuevo, ciclo_nuevo = _editar_textos(campos, barra, acc)
+            _cant_mult_desde_cant_total(campos, barra, acc)
+            toca_geom, largo = _editar_geometria(cur, campos, barra, acc, barra["largo_total"])
+
+            # Recalcular peso si cambió diam, cant/mult/cant_total o el largo (por geometría).
+            if any(k in campos for k in ("diam", "cant", "mult", "cant_total")) or toca_geom:
+                _recalcular_peso_barra(cur, barra, acc, diam, largo, cant_total)
+
+            if not acc.sets:
+                return {"ok": True, "message": "Sin cambios"}
+
+            _marcar_edicion_manual(acc, email, now)
+            acc.params.append(barra_id)
+            cur.execute(f"UPDATE barras SET {', '.join(acc.sets)} WHERE id = %s", acc.params)
+            _marcar_celdas_editadas(cur, barra, piso_nuevo, ciclo_nuevo, email)
+
+    _cache.invalidate("stats:", "landing:")
+    audit(email, "editar_barra", "; ".join(acc.cambios), "barra", str(barra_id))
+    # Devolver la barra actualizada (para optimistic update en el front, 5M.9).
+    return {"ok": True, "id": barra_id, "cambios": acc.cambios,
+            "editado_por": email, "editado_fecha": now, "barra": _barra_por_id(barra_id)}
 
 
 @router.get("/barras/ediciones")
@@ -2120,6 +2166,88 @@ def get_empresas_distintas(user=Depends(get_current_user)):
     return {"empresas": empresas}
 
 
+def _alias_por_proyecto(cur):
+    """Alias de cada obra: {id_proyecto: [alias, …]}."""
+    alias_map = {}
+    try:
+        cur.execute("SELECT alias, id_proyecto FROM proyecto_aliases")
+        for a_row in cur.fetchall():
+            alias_map.setdefault(a_row[1], []).append(a_row[0])
+    except Exception:
+        pass
+    return alias_map
+
+
+def _cubicador_por_proyecto(cur):
+    """Responsable de cubicación de cada proyecto (primer miembro/cubicador en
+    proyecto_usuarios). Incluye 'miembro' además de 'cubicador' legacy."""
+    cubicador_map = {}
+    try:
+        cur.execute("""
+            SELECT pu.id_proyecto, u.nombre, u.apellido, u.email
+            FROM proyecto_usuarios pu
+            JOIN users u ON pu.user_id = u.id
+            WHERE pu.rol IN ('cubicador', 'miembro')
+        """)
+        for c_row in cur.fetchall():
+            if c_row[0] not in cubicador_map:
+                nombre = (c_row[1] or '') + (' ' + c_row[2] if c_row[2] else '')
+                cubicador_map[c_row[0]] = nombre.strip() or c_row[3]
+    except Exception:
+        pass
+    return cubicador_map
+
+
+def _metricas_proyecto(r):
+    """(total_items, total_barras, total_kilos, diam_prom, ppi, ppb) de una fila de /proyectos."""
+    total_items = int(r[2]) if r[2] else 0            # nº de entradas/filas (COUNT)
+    total_barras = round(float(r[16])) if r[16] else 0  # barras físicas (Σ cant_total)
+    total_kilos = float(r[3]) if r[3] else 0.0
+    diam_prom = float(r[12]) if r[12] else 0.0
+    # PPI = Peso Por Item (kg promedio por entrada/fila)
+    ppi = round(total_kilos / total_items, 2) if total_items > 0 else 0.0
+    # PPB = Peso Por Barra física (kg / Σ cant_total)
+    ppb = round(total_kilos / total_barras, 2) if total_barras > 0 else 0.0
+    return total_items, total_barras, total_kilos, diam_prom, ppi, ppb
+
+
+def _proyecto_desde_fila(r, alias_map, cubicador_map):
+    total_items, total_barras, total_kilos, diam_prom, ppi, ppb = _metricas_proyecto(r)
+    return {
+        "id_proyecto": r[0],
+        # LO QUE SE VE ES LO DE aSa. `nombre_proyecto` pasa a ser el nombre del espejo
+        # cuando hay enlace; el nombre que se escribió a mano queda en `nombre_armahub`
+        # por si hace falta reconocer una obra vieja.
+        "nombre_proyecto": r[18] or r[1],
+        "nombre_armahub": r[1],
+        "codigo": r[17] or r[0],
+        "asa_job_id": r[17],
+        "cliente_asa": r[19],
+        "estado_asa": r[20],
+        "en_cubicacion": bool(r[21]),
+        "origen": r[22],
+        "total_items": total_items,
+        "total_barras": total_barras,
+        "total_kilos": total_kilos,
+        "constructora_id": r[4],
+        "constructora_nombre": r[5],
+        "calculista_id": r[6],
+        "calculista_nombre": r[7],
+        "descripcion": r[8],
+        "fecha_creacion": r[9],
+        "usuario_creador": r[10],
+        "fecha_inicio": r[11],
+        "diam_prom": diam_prom,
+        "ppi": ppi,
+        "ppb": ppb,
+        "cubicador": cubicador_map.get(r[0], ""),
+        "aliases": alias_map.get(r[0], []),
+        "clasificacion": r[13] or "obra",
+        "empresa": r[14],
+        "n_reclamos": int(r[15]) if r[15] else 0,
+    }
+
+
 @router.get("/proyectos")
 def get_proyectos(cubicacion: int = 0, user=Depends(get_current_user)):
     """
@@ -2139,7 +2267,7 @@ def get_proyectos(cubicacion: int = 0, user=Depends(get_current_user)):
             if cubicacion:
                 pf_p += " AND p.en_cubicacion"
             cur.execute("""
-                SELECT 
+                SELECT
                     p.id_proyecto,
                     p.nombre_proyecto,
                     COUNT(DISTINCT b.id_unico) as total_barras,
@@ -2178,76 +2306,11 @@ def get_proyectos(cubicacion: int = 0, user=Depends(get_current_user)):
             rows = cur.fetchall()
 
             # Fetch aliases for all projects
-            alias_map = {}
-            try:
-                cur.execute("SELECT alias, id_proyecto FROM proyecto_aliases")
-                for a_row in cur.fetchall():
-                    alias_map.setdefault(a_row[1], []).append(a_row[0])
-            except Exception:
-                pass
-            
-            # Responsable de cubicación de cada proyecto (primer miembro/cubicador en
-            # proyecto_usuarios). Incluye 'miembro' además de 'cubicador' legacy.
-            cubicador_map = {}
-            try:
-                cur.execute("""
-                    SELECT pu.id_proyecto, u.nombre, u.apellido, u.email
-                    FROM proyecto_usuarios pu
-                    JOIN users u ON pu.user_id = u.id
-                    WHERE pu.rol IN ('cubicador', 'miembro')
-                """)
-                for c_row in cur.fetchall():
-                    if c_row[0] not in cubicador_map:
-                        nombre = (c_row[1] or '') + (' ' + c_row[2] if c_row[2] else '')
-                        cubicador_map[c_row[0]] = nombre.strip() or c_row[3]
-            except Exception:
-                pass
+            alias_map = _alias_por_proyecto(cur)
+            cubicador_map = _cubicador_por_proyecto(cur)
 
-    proyectos = []
-    for r in rows:
-        total_items = int(r[2]) if r[2] else 0            # nº de entradas/filas (COUNT)
-        total_barras = round(float(r[16])) if r[16] else 0  # barras físicas (Σ cant_total)
-        total_kilos = float(r[3]) if r[3] else 0.0
-        diam_prom = float(r[12]) if r[12] else 0.0
-        # PPI = Peso Por Item (kg promedio por entrada/fila)
-        ppi = round(total_kilos / total_items, 2) if total_items > 0 else 0.0
-        # PPB = Peso Por Barra física (kg / Σ cant_total)
-        ppb = round(total_kilos / total_barras, 2) if total_barras > 0 else 0.0
+    proyectos = [_proyecto_desde_fila(r, alias_map, cubicador_map) for r in rows]
 
-        proyectos.append({
-            "id_proyecto": r[0],
-            # LO QUE SE VE ES LO DE aSa. `nombre_proyecto` pasa a ser el nombre del espejo
-            # cuando hay enlace; el nombre que se escribió a mano queda en `nombre_armahub`
-            # por si hace falta reconocer una obra vieja.
-            "nombre_proyecto": r[18] or r[1],
-            "nombre_armahub": r[1],
-            "codigo": r[17] or r[0],
-            "asa_job_id": r[17],
-            "cliente_asa": r[19],
-            "estado_asa": r[20],
-            "en_cubicacion": bool(r[21]),
-            "origen": r[22],
-            "total_items": total_items,
-            "total_barras": total_barras,
-            "total_kilos": total_kilos,
-            "constructora_id": r[4],
-            "constructora_nombre": r[5],
-            "calculista_id": r[6],
-            "calculista_nombre": r[7],
-            "descripcion": r[8],
-            "fecha_creacion": r[9],
-            "usuario_creador": r[10],
-            "fecha_inicio": r[11],
-            "diam_prom": diam_prom,
-            "ppi": ppi,
-            "ppb": ppb,
-            "cubicador": cubicador_map.get(r[0], ""),
-            "aliases": alias_map.get(r[0], []),
-            "clasificacion": r[13] or "obra",
-            "empresa": r[14],
-            "n_reclamos": int(r[15]) if r[15] else 0,
-        })
-    
     return {"proyectos": proyectos}
 
 
@@ -2369,6 +2432,37 @@ def crear_proyecto(body: ProyectoCreate, user=Depends(get_current_user)):
     }
 
 
+def _cero_a_nulo(v):
+    """calculista_id / constructora_id: 0 = «quitar» → NULL."""
+    return v if v != 0 else None
+
+
+def _recortado_o_nulo(v):
+    return v.strip() or None
+
+
+def _sets_proyecto(body):
+    """SET del UPDATE de /proyectos/{id}: sólo los campos que vinieron (no None), en orden.
+    La clasificación sólo se acepta si es obra | tienda | otro (si no, se ignora)."""
+    clasificacion = body.clasificacion if body.clasificacion in ("obra", "tienda", "otro") else None
+    campos = (
+        ("nombre_proyecto", body.nombre_proyecto, None),
+        ("descripcion", body.descripcion, None),
+        ("calculista_id", body.calculista_id, _cero_a_nulo),
+        ("constructora_id", body.constructora_id, _cero_a_nulo),
+        ("clasificacion", clasificacion, None),
+        ("empresa", body.empresa, _recortado_o_nulo),
+        ("fecha_inicio", body.fecha_inicio, _recortado_o_nulo),
+    )
+    sets, params = [], []
+    for col, valor, convertir in campos:
+        if valor is None:
+            continue
+        sets.append(f"{col} = %s")
+        params.append(convertir(valor) if convertir else valor)
+    return sets, params
+
+
 @router.patch("/proyectos/{id_proyecto}")
 def editar_proyecto(id_proyecto: str, body: ProyectoUpdate, user=Depends(get_current_user)):
     """Editar nombre/descripción/calculista de una obra."""
@@ -2380,30 +2474,7 @@ def editar_proyecto(id_proyecto: str, body: ProyectoUpdate, user=Depends(get_cur
             if not _puede_editar_proyecto(cur, id_proyecto, user):
                 raise HTTPException(status_code=403, detail="No tienes permiso para editar este proyecto")
 
-            sets = []
-            params = []
-            if body.nombre_proyecto is not None:
-                sets.append("nombre_proyecto = %s")
-                params.append(body.nombre_proyecto)
-            if body.descripcion is not None:
-                sets.append("descripcion = %s")
-                params.append(body.descripcion)
-            if body.calculista_id is not None:
-                sets.append("calculista_id = %s")
-                params.append(body.calculista_id if body.calculista_id != 0 else None)
-            if body.constructora_id is not None:
-                sets.append("constructora_id = %s")
-                params.append(body.constructora_id if body.constructora_id != 0 else None)
-            if body.clasificacion is not None and body.clasificacion in ("obra", "tienda", "otro"):
-                sets.append("clasificacion = %s")
-                params.append(body.clasificacion)
-            if body.empresa is not None:
-                sets.append("empresa = %s")
-                params.append(body.empresa.strip() or None)
-            if body.fecha_inicio is not None:
-                sets.append("fecha_inicio = %s")
-                params.append(body.fecha_inicio.strip() or None)
-
+            sets, params = _sets_proyecto(body)
             if not sets:
                 return {"ok": True, "message": "Sin cambios"}
 
@@ -2548,6 +2619,41 @@ def get_autorizados(id_proyecto: str, user=Depends(get_current_user)):
 
 # ========================= COBERTURA POR CICLO =========================
 
+def _celdas_por_ciclo(rows, sectores):
+    """Filas (ciclo, sector, piso, ejes) → (pisos vistos, {ciclo: {sector: celda}}), con los
+    ejes de cada celda por piso y su unión. Los sectores fuera de la lista se ignoran."""
+    pisos_set: set = set()
+    ciclos_map: dict = {}
+    for ciclo, sector, piso, ejes in rows:
+        if sector not in sectores:
+            continue
+        if piso:
+            pisos_set.add(piso)
+        if ciclo not in ciclos_map:
+            ciclos_map[ciclo] = {s: {"byPiso": {}, "_ejes_set": set()} for s in sectores}
+        cell = ciclos_map[ciclo][sector]
+        cell["byPiso"][piso or ""] = list(ejes or [])
+        for e in (ejes or []):
+            cell["_ejes_set"].add(e)
+    return pisos_set, ciclos_map
+
+
+def _ciclos_cobertura(ciclos_map, sectores):
+    ciclos = []
+    for ciclo in sorted(ciclos_map.keys(), key=_ciclo_order):
+        sectores_payload = {}
+        for s in sectores:
+            cell = ciclos_map[ciclo][s]
+            ejes_union = sorted(cell["_ejes_set"])
+            sectores_payload[s] = {
+                "ejes": ejes_union,
+                "count": len(ejes_union),
+                "byPiso": cell["byPiso"],
+            }
+        ciclos.append({"ciclo": ciclo or "(sin ciclo)", "sectores": sectores_payload})
+    return ciclos
+
+
 @router.get("/proyectos/{id_proyecto}/cobertura-ciclos")
 def get_cobertura_ciclos(id_proyecto: str, user=Depends(get_current_user)):
     """Matriz de cobertura derivada de barras: por cada ciclo, lista de ejes
@@ -2579,43 +2685,206 @@ def get_cobertura_ciclos(id_proyecto: str, user=Depends(get_current_user)):
             )
             rows = cur.fetchall()
 
-    pisos_set: set = set()
-    ciclos_map: dict = {}
-    for ciclo, sector, piso, ejes in rows:
-        if sector not in SECTORES:
-            continue
-        if piso:
-            pisos_set.add(piso)
-        if ciclo not in ciclos_map:
-            ciclos_map[ciclo] = {s: {"byPiso": {}, "_ejes_set": set()} for s in SECTORES}
-        cell = ciclos_map[ciclo][sector]
-        cell["byPiso"][piso or ""] = list(ejes or [])
-        for e in (ejes or []):
-            cell["_ejes_set"].add(e)
-
-    ciclos = []
-    for ciclo in sorted(ciclos_map.keys(), key=_ciclo_order):
-        sectores_payload = {}
-        for s in SECTORES:
-            cell = ciclos_map[ciclo][s]
-            ejes_union = sorted(cell["_ejes_set"])
-            sectores_payload[s] = {
-                "ejes": ejes_union,
-                "count": len(ejes_union),
-                "byPiso": cell["byPiso"],
-            }
-        ciclos.append({"ciclo": ciclo or "(sin ciclo)", "sectores": sectores_payload})
-
+    pisos_set, ciclos_map = _celdas_por_ciclo(rows, SECTORES)
+    ciclos = _ciclos_cobertura(ciclos_map, SECTORES)
     pisos = sorted(pisos_set, key=_piso_order)
     return {"sectores": SECTORES, "pisos": pisos, "ciclos": ciclos}
 
 
 # ========================= LANDING INDICADORES =========================
 
+_MESES_ABR = ["", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+
+
+def _landing_cubicado_semana(cur, monday, sunday):
+    """Kilos por cubicador y día de la semana en curso (desde `barras`.creado_por: incluye
+    CSV + cubicación manual; antes solo imports, CSV)."""
+    cur.execute("""
+        SELECT b.creado_por AS usuario,
+               COALESCE(u.nombre, '') AS nombre,
+               COALESCE(u.apellido, '') AS apellido,
+               EXTRACT(ISODOW FROM b.fecha_carga::timestamp)::INTEGER AS dow,
+               COALESCE(SUM(b.peso_total), 0) AS kilos
+        FROM barras b
+        JOIN users u ON u.email = b.creado_por
+        WHERE b.creado_por IS NOT NULL
+          AND LEFT(b.fecha_carga, 10) >= %s
+          AND LEFT(b.fecha_carga, 10) <= %s""" + _sql_excluir_borrador("b") + """
+        GROUP BY b.creado_por, u.nombre, u.apellido, dow
+        ORDER BY b.creado_por, dow
+    """, (monday, sunday))
+    rows = cur.fetchall()
+    cub_map = {}
+    for r in rows:
+        email_cub = r[0]
+        if email_cub not in cub_map:
+            cub_map[email_cub] = {
+                "email": email_cub,
+                "nombre": _nombre_o_usuario(email_cub, r[1], r[2]),
+                "dias": [0, 0, 0, 0, 0, 0, 0],
+            }
+        cub_map[email_cub]["dias"][r[3] - 1] = round(float(r[4]), 1)
+    return list(cub_map.values())
+
+
+def _periodos_anio_mixto(now):
+    """Columnas del eje del año: meses 1..(mes_actual-1) comprimidos + las semanas del mes
+    actual con su rango de días real (1-7, 8-14, 15-21, 22-28, 29-fin), sólo hasta la semana
+    en curso (no futuras). Cada período tiene una clave para mapear los kilos."""
+    import calendar as _cal
+    periodos = []   # [{"key": ..., "label": ...}]
+    mes_actual = now.month
+    for m in range(1, mes_actual):
+        periodos.append({"key": ("mes", m), "label": _MESES_ABR[m]})
+    ult_dia = _cal.monthrange(now.year, mes_actual)[1]
+    sem_hasta = min(4, (now.day - 1) // 7)   # solo hasta la semana en curso (no futuras)
+    for s in range(0, sem_hasta + 1):
+        d0 = s * 7 + 1
+        d1 = ult_dia if s == 4 else min(s * 7 + 7, ult_dia)
+        periodos.append({"key": ("sem", mes_actual, s),
+                         "label": "{}-{} {}".format(d0, d1, _MESES_ABR[mes_actual].lower())})
+    return periodos
+
+
+def _kilos_anio_por_cubicador(arows, periodos, mes_actual):
+    """Filas (email, nombre, apellido, mes, semana, kilos) → {email: {email, nombre, valores}}
+    sobre los períodos del eje (mes cerrado o semana del mes actual)."""
+    idx_por_key = {p["key"]: i for i, p in enumerate(periodos)}
+    anio_map = {}
+    for r in arows:
+        email_cub, mes_r, sem_r = r[0], r[3], r[4]
+        # ¿este dato cae en un mes cerrado o en una semana del mes actual?
+        key = ("sem", mes_r, sem_r) if mes_r == mes_actual else ("mes", mes_r)
+        idx = idx_por_key.get(key)
+        if idx is None:
+            continue
+        if email_cub not in anio_map:
+            anio_map[email_cub] = {
+                "email": email_cub,
+                "nombre": _nombre_o_usuario(email_cub, r[1], r[2]),
+                "valores": [0] * len(periodos),
+            }
+        anio_map[email_cub]["valores"][idx] += round(float(r[5]), 1)
+    return anio_map
+
+
+def _landing_cubicado_anio(cur, now):
+    """Cubicado AÑO (para el zoom del gráfico): línea de tiempo MIXTA del año en curso.
+    Los meses YA CERRADOS van comprimidos a 1 barra por mes (Ene…mes anterior); el mes
+    ACTUAL va desglosado por SEMANA (cortes fijos por día: 1-7, 8-14, 15-21, 22-28, 29-fin)
+    con sus fechas reales. Así se ve la tendencia del año y el detalle del mes en curso,
+    sin las ~30×N barras ilegibles de un día-a-día. Una sola consulta anual agrupada por
+    (mes, semana-del-mes); Python arma los períodos."""
+    from datetime import date
+    anio = now.year
+    anio_ini = date(anio, 1, 1).strftime("%Y-%m-%d")
+    cur.execute("""
+        SELECT b.creado_por AS usuario,
+               COALESCE(u.nombre, '') AS nombre,
+               COALESCE(u.apellido, '') AS apellido,
+               EXTRACT(MONTH FROM b.fecha_carga::timestamp)::INTEGER AS mes,
+               LEAST(4, (EXTRACT(DAY FROM b.fecha_carga::timestamp)::INTEGER - 1) / 7)::INTEGER AS semana,
+               COALESCE(SUM(b.peso_total), 0) AS kilos
+        FROM barras b
+        JOIN users u ON u.email = b.creado_por
+        WHERE b.creado_por IS NOT NULL
+          AND LEFT(b.fecha_carga, 10) >= %s
+          AND LEFT(b.fecha_carga, 10) <= %s""" + _sql_excluir_borrador("b") + """
+        GROUP BY b.creado_por, u.nombre, u.apellido, mes, semana
+        ORDER BY b.creado_por, mes, semana
+    """, (anio_ini, now.strftime("%Y-%m-%d")))
+    arows = cur.fetchall()
+
+    periodos = _periodos_anio_mixto(now)
+    anio_map = _kilos_anio_por_cubicador(arows, periodos, now.month)
+    return {
+        "labels": [p["label"] for p in periodos],
+        # índice donde termina el histórico mensual y empiezan las semanas del mes actual
+        # (para dibujar una separación visual). = cantidad de meses cerrados.
+        "corte_semanas": now.month - 1,
+        "anio": anio,
+        "cubicadores": list(anio_map.values()),
+    }
+
+
+def _filtro_reclamos_propios(role, email, monday, sunday):
+    """Filtro "propios" de los reclamos de la semana para miembro/externo/usc."""
+    if role in ("miembro", "externo"):
+        return "AND (r.cubicador_asignado = %s OR r.respuesta_por = %s)", (monday, sunday, email, email)
+    if role == "usc":
+        return "AND (r.creado_por = %s OR r.asignado_a = %s)", (monday, sunday, email, email)
+    return "", (monday, sunday)
+
+
+def _landing_reclamos_semana(cur, role, email, monday, sunday):
+    """Reclamos levantados en la semana, por quien los levantó y día."""
+    prop_where, prop_params = _filtro_reclamos_propios(role, email, monday, sunday)
+    cur.execute(f"""
+        SELECT r.creado_por,
+               COALESCE(u.nombre, '') AS nombre,
+               COALESCE(u.apellido, '') AS apellido,
+               EXTRACT(ISODOW FROM COALESCE(r.fecha_deteccion, r.fecha_creacion)::timestamp)::INTEGER AS dow,
+               COUNT(*) AS cnt
+        FROM reclamos r
+        LEFT JOIN users u ON u.email = r.creado_por
+        WHERE LEFT(COALESCE(r.fecha_deteccion, r.fecha_creacion), 10) >= %s
+          AND LEFT(COALESCE(r.fecha_deteccion, r.fecha_creacion), 10) <= %s
+        {prop_where}
+        GROUP BY r.creado_por, u.nombre, u.apellido, dow
+        ORDER BY r.creado_por, dow
+    """, prop_params)
+    rows = cur.fetchall()
+    usc_map = {}
+    for r in rows:
+        email_usc = r[0] or "desconocido"
+        if email_usc not in usc_map:
+            usc_map[email_usc] = {
+                "email": email_usc,
+                "nombre": _nombre_o_usuario(email_usc, r[1], r[2]),
+                "dias": [0, 0, 0, 0, 0, 0, 0],
+            }
+        usc_map[email_usc]["dias"][r[3] - 1] = int(r[4])
+    return list(usc_map.values())
+
+
+def _landing_alertas(cur, role, email):
+    """Alertas: reclamos por estado (propios según el rol)."""
+    if role in ("admin", "admin_calidad"):
+        cur.execute("""
+            SELECT estado, COUNT(*) FROM reclamos
+            GROUP BY estado ORDER BY 2 DESC
+        """)
+    elif role in ("miembro", "externo"):
+        cur.execute("""
+            SELECT estado, COUNT(*) FROM reclamos
+            WHERE (cubicador_asignado = %s OR respuesta_por = %s)
+            GROUP BY estado ORDER BY 2 DESC
+        """, (email, email))
+    elif role == "usc":
+        cur.execute("""
+            SELECT estado, COUNT(*) FROM reclamos
+            WHERE (creado_por = %s OR asignado_a = %s)
+            GROUP BY estado ORDER BY 2 DESC
+        """, (email, email))
+    elif role == "externo":
+        cur.execute("""
+            SELECT estado, COUNT(*) FROM reclamos
+            WHERE (cubicador_asignado = %s OR respuesta_por = %s)
+            GROUP BY estado ORDER BY 2 DESC
+        """, (email, email))
+    else:
+        cur.execute("SELECT estado, 0 FROM reclamos WHERE FALSE")
+
+    alertas_rows = cur.fetchall()
+    alertas = [{"estado": r[0], "count": int(r[1])} for r in alertas_rows]
+    total_abiertos = sum(a["count"] for a in alertas)
+    return {"total_abiertos": total_abiertos, "por_estado": alertas}
+
+
 @router.get("/landing/indicadores")
 def landing_indicadores(user=Depends(get_current_user)):
     """Flash indicators for the hub landing page, role-aware."""
-    from datetime import timedelta, date
+    from datetime import timedelta
     email = user.get("email", "")
     role = user.get("role", "usc")
 
@@ -2633,178 +2902,18 @@ def landing_indicadores(user=Depends(get_current_user)):
 
     with get_conn() as conn:
         with conn.cursor() as cur:
-            # --- Cubicado semana (visible a admin, admin_calidad, miembro) ---
+            # --- Cubicado semana y año (visible a admin, admin_calidad, miembro) ---
             # Cuenta a QUIEN hizo cargas esta semana, sin filtrar por rol (antes
             # filtraba u.role='cubicador' → vacío tras migrar a 'miembro').
             if role in ("admin", "admin_calidad", "miembro"):
-                # Desde `barras` (creado_por): incluye CSV + cubicación manual. Antes solo imports (CSV).
-                cur.execute("""
-                    SELECT b.creado_por AS usuario,
-                           COALESCE(u.nombre, '') AS nombre,
-                           COALESCE(u.apellido, '') AS apellido,
-                           EXTRACT(ISODOW FROM b.fecha_carga::timestamp)::INTEGER AS dow,
-                           COALESCE(SUM(b.peso_total), 0) AS kilos
-                    FROM barras b
-                    JOIN users u ON u.email = b.creado_por
-                    WHERE b.creado_por IS NOT NULL
-                      AND LEFT(b.fecha_carga, 10) >= %s
-                      AND LEFT(b.fecha_carga, 10) <= %s""" + _sql_excluir_borrador("b") + """
-                    GROUP BY b.creado_por, u.nombre, u.apellido, dow
-                    ORDER BY b.creado_por, dow
-                """, (monday, sunday))
-                rows = cur.fetchall()
-                cub_map = {}
-                for r in rows:
-                    email_cub = r[0]
-                    if email_cub not in cub_map:
-                        nombre = ((r[1] or "") + " " + (r[2] or "")).strip()
-                        cub_map[email_cub] = {
-                            "email": email_cub,
-                            "nombre": nombre or email_cub.split("@")[0],
-                            "dias": [0, 0, 0, 0, 0, 0, 0],
-                        }
-                    cub_map[email_cub]["dias"][r[3] - 1] = round(float(r[4]), 1)
-                result["cubicado_semana"] = list(cub_map.values())
-
-                # --- Cubicado AÑO (para el zoom del gráfico): línea de tiempo MIXTA del año en curso.
-                # Los meses YA CERRADOS van comprimidos a 1 barra por mes (Ene…mes anterior); el mes
-                # ACTUAL va desglosado por SEMANA (cortes fijos por día: 1-7, 8-14, 15-21, 22-28, 29-fin)
-                # con sus fechas reales. Así se ve la tendencia del año y el detalle del mes en curso,
-                # sin las ~30×N barras ilegibles de un día-a-día. Una sola consulta anual agrupada por
-                # (mes, semana-del-mes); Python arma los períodos.
-                anio = now.year
-                anio_ini = date(anio, 1, 1).strftime("%Y-%m-%d")
-                cur.execute("""
-                    SELECT b.creado_por AS usuario,
-                           COALESCE(u.nombre, '') AS nombre,
-                           COALESCE(u.apellido, '') AS apellido,
-                           EXTRACT(MONTH FROM b.fecha_carga::timestamp)::INTEGER AS mes,
-                           LEAST(4, (EXTRACT(DAY FROM b.fecha_carga::timestamp)::INTEGER - 1) / 7)::INTEGER AS semana,
-                           COALESCE(SUM(b.peso_total), 0) AS kilos
-                    FROM barras b
-                    JOIN users u ON u.email = b.creado_por
-                    WHERE b.creado_por IS NOT NULL
-                      AND LEFT(b.fecha_carga, 10) >= %s
-                      AND LEFT(b.fecha_carga, 10) <= %s""" + _sql_excluir_borrador("b") + """
-                    GROUP BY b.creado_por, u.nombre, u.apellido, mes, semana
-                    ORDER BY b.creado_por, mes, semana
-                """, (anio_ini, now.strftime("%Y-%m-%d")))
-                arows = cur.fetchall()
-
-                # Definir las columnas (períodos) del eje: meses 1..(mes_actual-1) comprimidos + las
-                # semanas del mes actual. Cada período tiene una clave para mapear los kilos.
-                MESES_ABR = ["", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
-                periodos = []   # [{"key": ..., "label": ...}]
-                mes_actual = now.month
-                for m in range(1, mes_actual):
-                    periodos.append({"key": ("mes", m), "label": MESES_ABR[m]})
-                # Semanas del mes actual con su rango de días real (1-7, 8-14, 15-21, 22-28, 29-fin).
-                import calendar as _cal
-                ult_dia = _cal.monthrange(anio, mes_actual)[1]
-                sem_hasta = min(4, (now.day - 1) // 7)   # solo hasta la semana en curso (no futuras)
-                for s in range(0, sem_hasta + 1):
-                    d0 = s * 7 + 1
-                    d1 = ult_dia if s == 4 else min(s * 7 + 7, ult_dia)
-                    periodos.append({"key": ("sem", mes_actual, s),
-                                     "label": "{}-{} {}".format(d0, d1, MESES_ABR[mes_actual].lower())})
-                idx_por_key = {p["key"]: i for i, p in enumerate(periodos)}
-
-                anio_map = {}
-                for r in arows:
-                    email_cub, mes_r, sem_r = r[0], r[3], r[4]
-                    # ¿este dato cae en un mes cerrado o en una semana del mes actual?
-                    key = ("sem", mes_r, sem_r) if mes_r == mes_actual else ("mes", mes_r)
-                    idx = idx_por_key.get(key)
-                    if idx is None:
-                        continue
-                    if email_cub not in anio_map:
-                        nombre = ((r[1] or "") + " " + (r[2] or "")).strip()
-                        anio_map[email_cub] = {
-                            "email": email_cub,
-                            "nombre": nombre or email_cub.split("@")[0],
-                            "valores": [0] * len(periodos),
-                        }
-                    anio_map[email_cub]["valores"][idx] += round(float(r[5]), 1)
-                result["cubicado_anio"] = {
-                    "labels": [p["label"] for p in periodos],
-                    # índice donde termina el histórico mensual y empiezan las semanas del mes actual
-                    # (para dibujar una separación visual). = cantidad de meses cerrados.
-                    "corte_semanas": mes_actual - 1,
-                    "anio": anio,
-                    "cubicadores": list(anio_map.values()),
-                }
+                result["cubicado_semana"] = _landing_cubicado_semana(cur, monday, sunday)
+                result["cubicado_anio"] = _landing_cubicado_anio(cur, now)
 
             # --- Reclamos levantados semana (visible a admin, admin_calidad, usc, miembro, externo) ---
             if role in ("admin", "admin_calidad", "usc", "miembro", "externo"):
-                # Filtro "propios" para miembro/externo/usc
-                if role in ("miembro", "externo"):
-                    prop_where = "AND (r.cubicador_asignado = %s OR r.respuesta_por = %s)"
-                    prop_params = (monday, sunday, email, email)
-                elif role == "usc":
-                    prop_where = "AND (r.creado_por = %s OR r.asignado_a = %s)"
-                    prop_params = (monday, sunday, email, email)
-                else:
-                    prop_where = ""
-                    prop_params = (monday, sunday)
-                cur.execute(f"""
-                    SELECT r.creado_por,
-                           COALESCE(u.nombre, '') AS nombre,
-                           COALESCE(u.apellido, '') AS apellido,
-                           EXTRACT(ISODOW FROM COALESCE(r.fecha_deteccion, r.fecha_creacion)::timestamp)::INTEGER AS dow,
-                           COUNT(*) AS cnt
-                    FROM reclamos r
-                    LEFT JOIN users u ON u.email = r.creado_por
-                    WHERE LEFT(COALESCE(r.fecha_deteccion, r.fecha_creacion), 10) >= %s
-                      AND LEFT(COALESCE(r.fecha_deteccion, r.fecha_creacion), 10) <= %s
-                    {prop_where}
-                    GROUP BY r.creado_por, u.nombre, u.apellido, dow
-                    ORDER BY r.creado_por, dow
-                """, prop_params)
-                rows = cur.fetchall()
-                usc_map = {}
-                for r in rows:
-                    email_usc = r[0] or "desconocido"
-                    if email_usc not in usc_map:
-                        nombre = ((r[1] or "") + " " + (r[2] or "")).strip()
-                        usc_map[email_usc] = {
-                            "email": email_usc,
-                            "nombre": nombre or email_usc.split("@")[0],
-                            "dias": [0, 0, 0, 0, 0, 0, 0],
-                        }
-                    usc_map[email_usc]["dias"][r[3] - 1] = int(r[4])
-                result["reclamos_semana"] = list(usc_map.values())
+                result["reclamos_semana"] = _landing_reclamos_semana(cur, role, email, monday, sunday)
 
-            # --- Alertas: reclamos por estado ---
-            if role in ("admin", "admin_calidad"):
-                cur.execute("""
-                    SELECT estado, COUNT(*) FROM reclamos
-                    GROUP BY estado ORDER BY 2 DESC
-                """)
-            elif role in ("miembro", "externo"):
-                cur.execute("""
-                    SELECT estado, COUNT(*) FROM reclamos
-                    WHERE (cubicador_asignado = %s OR respuesta_por = %s)
-                    GROUP BY estado ORDER BY 2 DESC
-                """, (email, email))
-            elif role == "usc":
-                cur.execute("""
-                    SELECT estado, COUNT(*) FROM reclamos
-                    WHERE (creado_por = %s OR asignado_a = %s)
-                    GROUP BY estado ORDER BY 2 DESC
-                """, (email, email))
-            elif role == "externo":
-                cur.execute("""
-                    SELECT estado, COUNT(*) FROM reclamos
-                    WHERE (cubicador_asignado = %s OR respuesta_por = %s)
-                    GROUP BY estado ORDER BY 2 DESC
-                """, (email, email))
-            else:
-                cur.execute("SELECT estado, 0 FROM reclamos WHERE FALSE")
-
-            alertas_rows = cur.fetchall()
-            alertas = [{"estado": r[0], "count": int(r[1])} for r in alertas_rows]
-            total_abiertos = sum(a["count"] for a in alertas)
-            result["alertas"] = {"total_abiertos": total_abiertos, "por_estado": alertas}
+            result["alertas"] = _landing_alertas(cur, role, email)
 
     _cache.put(cache_key, result, ttl=60)
     return result
