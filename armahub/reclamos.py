@@ -436,6 +436,77 @@ class AccionUpdate(BaseModel):
 
 # ========================= RECLAMOS CRUD =========================
 
+def _alcance_de_la_lista(historico, solo_mios, role, email, id_proyecto, tipo_origen):
+    """El WHERE que NO es filtro de pantalla: lo histórico, el alcance del rol, la obra del
+    contexto y la lista (clientes/internos). Devuelve (where, params)."""
+    where = "WHERE 1=1" if historico else "WHERE NOT r.historico"
+    params = []
+    if solo_mios:
+        if role == "usc":
+            where += " AND (r.creado_por = %s OR r.asignado_a = %s)"
+            params.extend([email, email])
+        elif role in ("externo", "miembro", "jefe_servicio"):
+            where += " AND (r.cubicador_asignado = %s OR r.respuesta_por = %s)"
+            params.extend([email, email])
+        else:
+            # Safety: unknown role with solo_mios should still filter
+            where += " AND (r.creado_por = %s OR r.cubicador_asignado = %s)"
+            params.extend([email, email])
+    if id_proyecto:
+        where += " AND r.id_proyecto = %s"
+        params.append(id_proyecto)
+    # Separa las dos listas: Reclamos Clientes (externo) vs Internos.
+    # Si no se especifica, no filtra (compatibilidad: trae todo).
+    if tipo_origen in ("externo", "interno"):
+        where += " AND COALESCE(r.tipo_origen, 'externo') = %s"
+        params.append(tipo_origen)
+    return where, params
+
+
+def _filtros_de_pantalla(where, params, estado, abierto_cerrado, igualdades, busqueda):
+    """Agrega al WHERE los filtros que el usuario marca en pantalla. `igualdades` son
+    (valor, "columna = %s") en el orden en que se aplican. Devuelve el WHERE nuevo;
+    los parámetros se agregan a `params`."""
+    if estado:
+        where += " AND r.estado = %s"
+        params.append(estado)
+    # Filtro macro Abiertos/Cerrados: "abiertos" = todo lo que no está
+    # cerrado ni rechazado; "cerrados" = cerrado o rechazado.
+    if abierto_cerrado == "abiertos":
+        where += " AND r.estado NOT IN ('cerrado','rechazado')"
+    elif abierto_cerrado == "cerrados":
+        where += " AND r.estado IN ('cerrado','rechazado')"
+    for valor, condicion in igualdades:
+        if valor:
+            where += " AND " + condicion
+            params.append(valor)
+    if busqueda:
+        where += " AND (r.titulo ILIKE %s OR r.descripcion ILIKE %s OR r.correlativo ILIKE %s OR r.id_calidad ILIKE %s OR CAST(r.numero_calidad AS TEXT) ILIKE %s)"
+        like = f"%{busqueda}%"
+        params.extend([like, like, like, like, like])
+    return where
+
+
+def _fila_de_la_lista(r) -> dict:
+    return {
+        "id": r.get("id"), "id_proyecto": r.get("id_proyecto"), "asa_job_id": r.get("asa_job_id"),
+        "titulo": r.get("titulo"), "descripcion": r.get("descripcion"),
+        "estado": r.get("estado"), "prioridad": r.get("prioridad"), "categoria_ishikawa": r.get("categoria_ishikawa"),
+        "responsable": r.get("responsable"), "creado_por": r.get("creado_por"), "fecha_creacion": _as_text(r.get("fecha_creacion")),
+        "fecha_actualizacion": _as_text(r.get("fecha_actualizacion")), "fecha_cierre": _as_text(r.get("fecha_cierre")),
+        "nombre_proyecto": r.get("nombre_proyecto"), "total_seguimientos": int(r.get("seg_count") or 0),
+        "aplica": r.get("aplica"), "sub_causa": r.get("sub_causa"), "cod_causa": r.get("cod_causa"),
+        "detectado_por": r.get("detectado_por"),
+        "fecha_deteccion": _as_text(r.get("fecha_deteccion")),
+        "correlativo": r.get("correlativo"), "id_calidad": r.get("id_calidad"),
+        "tipo_reclamo": r.get("tipo_reclamo"), "asignado_a": r.get("asignado_a"),
+        "cubicador_asignado": r.get("cubicador_asignado"), "respuesta_por": r.get("respuesta_por"),
+        "anio_calidad": r.get("anio_calidad"), "numero_calidad": r.get("numero_calidad"),
+        "tipo_origen": r.get("tipo_origen") or "externo",
+        "area_id": r.get("area_id"), "area_nombre": r.get("area_nombre"),
+    }
+
+
 @router.get("/reclamos")
 def listar_reclamos(
     id_proyecto: Optional[str] = None,
@@ -465,64 +536,19 @@ def listar_reclamos(
     role = user.get("role", "usc")
     with get_conn() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
-            where = "WHERE 1=1" if historico else "WHERE NOT r.historico"
-            params = []
-            if solo_mios:
-                if role == "usc":
-                    where += " AND (r.creado_por = %s OR r.asignado_a = %s)"
-                    params.extend([email, email])
-                elif role in ("externo", "miembro", "jefe_servicio"):
-                    where += " AND (r.cubicador_asignado = %s OR r.respuesta_por = %s)"
-                    params.extend([email, email])
-                else:
-                    # Safety: unknown role with solo_mios should still filter
-                    where += " AND (r.creado_por = %s OR r.cubicador_asignado = %s)"
-                    params.extend([email, email])
-            if id_proyecto:
-                where += " AND r.id_proyecto = %s"
-                params.append(id_proyecto)
-            # Separa las dos listas: Reclamos Clientes (externo) vs Internos.
-            # Si no se especifica, no filtra (compatibilidad: trae todo).
-            if tipo_origen in ("externo", "interno"):
-                where += " AND COALESCE(r.tipo_origen, 'externo') = %s"
-                params.append(tipo_origen)
+            where, params = _alcance_de_la_lista(historico, solo_mios, role, email, id_proyecto, tipo_origen)
             # BASE DEL CONTEO: hasta aqui el WHERE tiene solo lo que NO es filtro de
             # pantalla -- el alcance del rol, la obra del contexto y la lista
             # (clientes/internos). Se guarda para poder contar el universo contra el
             # que el usuario esta filtrando, y que la lista pueda decir "13 de 109"
             # en vez de un 13 suelto (pedido del usuario 22-sep).
             where_base, params_base = where, list(params)
-            if estado:
-                where += " AND r.estado = %s"
-                params.append(estado)
-            # Filtro macro Abiertos/Cerrados: "abiertos" = todo lo que no está
-            # cerrado ni rechazado; "cerrados" = cerrado o rechazado.
-            if abierto_cerrado == "abiertos":
-                where += " AND r.estado NOT IN ('cerrado','rechazado')"
-            elif abierto_cerrado == "cerrados":
-                where += " AND r.estado IN ('cerrado','rechazado')"
-            if prioridad:
-                where += " AND r.prioridad = %s"
-                params.append(prioridad)
-            if categoria:
-                where += " AND r.categoria_ishikawa = %s"
-                params.append(categoria)
-            if aplica:
-                where += " AND r.aplica = %s"
-                params.append(aplica)
-            if tipo_reclamo:
-                where += " AND r.tipo_reclamo = %s"
-                params.append(tipo_reclamo)
-            if detectado_por:
-                where += " AND r.detectado_por = %s"
-                params.append(detectado_por)
-            if responsable:
-                where += " AND r.cubicador_asignado = %s"
-                params.append(responsable)
-            if busqueda:
-                where += " AND (r.titulo ILIKE %s OR r.descripcion ILIKE %s OR r.correlativo ILIKE %s OR r.id_calidad ILIKE %s OR CAST(r.numero_calidad AS TEXT) ILIKE %s)"
-                like = f"%{busqueda}%"
-                params.extend([like, like, like, like, like])
+            where = _filtros_de_pantalla(
+                where, params, estado, abierto_cerrado,
+                ((prioridad, "r.prioridad = %s"), (categoria, "r.categoria_ishikawa = %s"),
+                 (aplica, "r.aplica = %s"), (tipo_reclamo, "r.tipo_reclamo = %s"),
+                 (detectado_por, "r.detectado_por = %s"), (responsable, "r.cubicador_asignado = %s")),
+                busqueda)
 
             cur.execute(f"""
                 SELECT r.id, r.id_proyecto, r.titulo, r.descripcion, r.estado,
@@ -568,26 +594,7 @@ def listar_reclamos(
         # `total_base` = cuantos hay ANTES de los filtros de pantalla (mismo rol, misma
         # obra, misma lista). `len(data)` es lo que quedo despues.
         "total_base": int(total_base or 0),
-        "data": [
-            {
-                "id": r.get("id"), "id_proyecto": r.get("id_proyecto"), "asa_job_id": r.get("asa_job_id"),
-                "titulo": r.get("titulo"), "descripcion": r.get("descripcion"),
-                "estado": r.get("estado"), "prioridad": r.get("prioridad"), "categoria_ishikawa": r.get("categoria_ishikawa"),
-                "responsable": r.get("responsable"), "creado_por": r.get("creado_por"), "fecha_creacion": _as_text(r.get("fecha_creacion")),
-                "fecha_actualizacion": _as_text(r.get("fecha_actualizacion")), "fecha_cierre": _as_text(r.get("fecha_cierre")),
-                "nombre_proyecto": r.get("nombre_proyecto"), "total_seguimientos": int(r.get("seg_count") or 0),
-                "aplica": r.get("aplica"), "sub_causa": r.get("sub_causa"), "cod_causa": r.get("cod_causa"),
-                "detectado_por": r.get("detectado_por"),
-                "fecha_deteccion": _as_text(r.get("fecha_deteccion")),
-                "correlativo": r.get("correlativo"), "id_calidad": r.get("id_calidad"),
-                "tipo_reclamo": r.get("tipo_reclamo"), "asignado_a": r.get("asignado_a"),
-                "cubicador_asignado": r.get("cubicador_asignado"), "respuesta_por": r.get("respuesta_por"),
-                "anio_calidad": r.get("anio_calidad"), "numero_calidad": r.get("numero_calidad"),
-                "tipo_origen": r.get("tipo_origen") or "externo",
-                "area_id": r.get("area_id"), "area_nombre": r.get("area_nombre"),
-            }
-            for r in rows
-        ]
+        "data": [_fila_de_la_lista(r) for r in rows]
     }
 
 
@@ -601,6 +608,90 @@ def puedo_crear_reclamo(tipo: str = "externo", user=Depends(get_current_user)):
         with conn.cursor() as cur:
             puede = _rol_puede_crear(cur, accion, role)
     return {"puede": bool(puede)}
+
+
+def _exigir_datos_validos_de_creacion(body):
+    revisiones = (
+        (body.prioridad, PRIORIDADES, f"Prioridad inválida. Válidas: {PRIORIDADES}"),
+        (body.tipo_reclamo, TIPOS_RECLAMO, f"Tipo inválido. Válidos: {TIPOS_RECLAMO}"),
+        (body.categoria_ishikawa, CATEGORIAS_ISHIKAWA, f"Categoría inválida. Válidas: {CATEGORIAS_ISHIKAWA}"),
+    )
+    for valor, validos, mensaje in revisiones:
+        if valor and valor not in validos:
+            raise HTTPException(status_code=400, detail=mensaje)
+
+
+def _asignado_al_crear(body, role, email):
+    """Lógica de asignación automática: USC se auto-asigna; el resto queda vacío
+    para asignar después (admin) o no debería crear (validado en el frontend)."""
+    if body.asignado_a:
+        return body.asignado_a
+    return email if role == "usc" else None
+
+
+def _resolver_obra_al_crear(cur, body, email):
+    if body.asa_job_id and not body.id_proyecto:
+        # La obra viene del espejo de aSa. Si no está en ArmaHub, se adopta acá
+        # mismo: nadie tiene que «crear la obra» antes de reclamar sobre ella.
+        from .programacion import adoptar_obra
+        body.id_proyecto = adoptar_obra(cur, body.asa_job_id, email)
+    if body.id_proyecto:
+        cur.execute("SELECT id_proyecto FROM proyectos WHERE id_proyecto = %s", (body.id_proyecto,))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+
+
+def _area_y_responsable_al_crear(cur, body, tipo_origen, asignado_a):
+    """Área y responsable según el tipo:
+     - EXTERNO: el área se INFIERE del responsable (cubicador/asignado).
+       Nunca se elige aparte (evita la incoherencia "cubicador de un área
+       con área distinta").
+     - INTERNO: se elige el ÁREA DESTINO (body.area_id) y el responsable es
+       su Jefe de Servicio (no se elige usuario).
+    Devuelve (area_id, cubicador_asignado, responsable)."""
+    if tipo_origen != "interno":
+        area_id = _area_id_de_usuario(cur, body.cubicador_asignado) \
+            or _area_id_de_usuario(cur, asignado_a)
+        return area_id, body.cubicador_asignado, body.responsable
+    area_id = body.area_id
+    if not area_id:
+        raise HTTPException(status_code=400, detail="Debe indicar el área responsable del reclamo interno")
+    # Responsable = Jefe de Servicio del área; si no hay, cae a Jefa de
+    # Calidad (5L.14). Evita reclamos internos sin responsable.
+    jefe = _responsable_area(cur, area_id)
+    return area_id, jefe, jefe
+
+
+def _insertar_reclamo_numerado(conn, cur, body, email, now, asignado_a, cub_asignado, responsable_label, area_id, tipo_origen):
+    """Correlativo auto REC-001, REC-002… M1.8: índice único (migración 102)
+    + reintento con savepoint — dos creaciones simultáneas no duplican.
+    Devuelve (reclamo_id, correlativo)."""
+    for _intento in range(3):
+        try:
+            with conn.transaction():
+                cur.execute("SELECT MAX(CAST(REPLACE(correlativo, 'REC-', '') AS INTEGER)) FROM reclamos WHERE correlativo IS NOT NULL AND correlativo LIKE 'REC-%%'")
+                max_seq = cur.fetchone()[0]
+                correlativo = f"REC-{(max_seq or 0) + 1:03d}"
+                cur.execute("""
+                    INSERT INTO reclamos (id_proyecto, titulo, descripcion, prioridad, tipo_reclamo,
+                        categoria_ishikawa, sub_causa, cod_causa, responsable,
+                        detectado_por, fecha_deteccion, analista,
+                        creado_por, fecha_creacion, correlativo, id_calidad, asignado_a,
+                        cubicador_asignado, anio_calidad, numero_calidad, area_id, tipo_origen)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                """, (body.id_proyecto, body.titulo, body.descripcion,
+                      body.prioridad or "alta", body.tipo_reclamo or "error",
+                      body.categoria_ishikawa,
+                      body.sub_causa, body.cod_causa, responsable_label,
+                      body.detectado_por, body.fecha_deteccion, email,
+                      email, now, correlativo, body.id_calidad, asignado_a,
+                      cub_asignado, body.anio_calidad, body.numero_calidad, area_id, tipo_origen))
+                reclamo_id = cur.fetchone()[0]
+            return reclamo_id, correlativo
+        except UniqueViolation:
+            if _intento == 2:
+                raise HTTPException(status_code=409, detail="Conflicto al numerar el reclamo. Reintenta.")
 
 
 @router.post("/reclamos")
@@ -620,87 +711,15 @@ def crear_reclamo(body: ReclamoCreate, user=Depends(get_current_user)):
             if not _rol_puede_crear(_cur0, tipo_origen, role):
                 raise HTTPException(status_code=403, detail="No tiene permiso para crear reclamos")
 
-    if body.prioridad and body.prioridad not in PRIORIDADES:
-        raise HTTPException(status_code=400, detail=f"Prioridad inválida. Válidas: {PRIORIDADES}")
-    if body.tipo_reclamo and body.tipo_reclamo not in TIPOS_RECLAMO:
-        raise HTTPException(status_code=400, detail=f"Tipo inválido. Válidos: {TIPOS_RECLAMO}")
-    if body.categoria_ishikawa and body.categoria_ishikawa not in CATEGORIAS_ISHIKAWA:
-        raise HTTPException(status_code=400, detail=f"Categoría inválida. Válidas: {CATEGORIAS_ISHIKAWA}")
-
-    # Lógica de asignación automática
-    asignado_a = body.asignado_a
-    if not asignado_a:
-        if role == "usc":
-            # USC se auto-asigna
-            asignado_a = email
-        elif role in ("admin", "admin_calidad"):
-            # Admin/admin_calidad puede dejar vacío para asignar después
-            asignado_a = None
-        else:
-            # Otros roles no deberían crear reclamos (validado en frontend)
-            asignado_a = None
+    _exigir_datos_validos_de_creacion(body)
+    asignado_a = _asignado_al_crear(body, role, email)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
-            if body.asa_job_id and not body.id_proyecto:
-                # La obra viene del espejo de aSa. Si no está en ArmaHub, se adopta acá
-                # mismo: nadie tiene que «crear la obra» antes de reclamar sobre ella.
-                from .programacion import adoptar_obra
-                body.id_proyecto = adoptar_obra(cur, body.asa_job_id, email)
-            if body.id_proyecto:
-                cur.execute("SELECT id_proyecto FROM proyectos WHERE id_proyecto = %s", (body.id_proyecto,))
-                if not cur.fetchone():
-                    raise HTTPException(status_code=404, detail="Proyecto no encontrado")
-
-            # Área y responsable según el tipo:
-            #  - EXTERNO: el área se INFIERE del responsable (cubicador/asignado).
-            #    Nunca se elige aparte (evita la incoherencia "cubicador de un área
-            #    con área distinta").
-            #  - INTERNO: se elige el ÁREA DESTINO (body.area_id) y el responsable es
-            #    su Jefe de Servicio (no se elige usuario).
-            cub_asignado = body.cubicador_asignado
-            responsable_label = body.responsable
-            if tipo_origen == "interno":
-                area_id = body.area_id
-                if not area_id:
-                    raise HTTPException(status_code=400, detail="Debe indicar el área responsable del reclamo interno")
-                # Responsable = Jefe de Servicio del área; si no hay, cae a Jefa de
-                # Calidad (5L.14). Evita reclamos internos sin responsable.
-                jefe = _responsable_area(cur, area_id)
-                cub_asignado = jefe
-                responsable_label = jefe
-            else:
-                area_id = _area_id_de_usuario(cur, body.cubicador_asignado) \
-                    or _area_id_de_usuario(cur, asignado_a)
-
-            # Correlativo auto REC-001, REC-002… M1.8: índice único (migración 102)
-            # + reintento con savepoint — dos creaciones simultáneas no duplican.
-            for _intento in range(3):
-                try:
-                    with conn.transaction():
-                        cur.execute("SELECT MAX(CAST(REPLACE(correlativo, 'REC-', '') AS INTEGER)) FROM reclamos WHERE correlativo IS NOT NULL AND correlativo LIKE 'REC-%%'")
-                        max_seq = cur.fetchone()[0]
-                        correlativo = f"REC-{(max_seq or 0) + 1:03d}"
-                        cur.execute("""
-                            INSERT INTO reclamos (id_proyecto, titulo, descripcion, prioridad, tipo_reclamo,
-                                categoria_ishikawa, sub_causa, cod_causa, responsable,
-                                detectado_por, fecha_deteccion, analista,
-                                creado_por, fecha_creacion, correlativo, id_calidad, asignado_a,
-                                cubicador_asignado, anio_calidad, numero_calidad, area_id, tipo_origen)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                            RETURNING id
-                        """, (body.id_proyecto, body.titulo, body.descripcion,
-                              body.prioridad or "alta", body.tipo_reclamo or "error",
-                              body.categoria_ishikawa,
-                              body.sub_causa, body.cod_causa, responsable_label,
-                              body.detectado_por, body.fecha_deteccion, email,
-                              email, now, correlativo, body.id_calidad, asignado_a,
-                              cub_asignado, body.anio_calidad, body.numero_calidad, area_id, tipo_origen))
-                        reclamo_id = cur.fetchone()[0]
-                    break
-                except UniqueViolation:
-                    if _intento == 2:
-                        raise HTTPException(status_code=409, detail="Conflicto al numerar el reclamo. Reintenta.")
+            _resolver_obra_al_crear(cur, body, email)
+            area_id, cub_asignado, responsable_label = _area_y_responsable_al_crear(cur, body, tipo_origen, asignado_a)
+            reclamo_id, correlativo = _insertar_reclamo_numerado(
+                conn, cur, body, email, now, asignado_a, cub_asignado, responsable_label, area_id, tipo_origen)
 
             # Auto-create first seguimiento
             cur.execute("""
@@ -1258,6 +1277,29 @@ class AnalisisBody(BaseModel):
     tipo_reclamo: Optional[str] = None
 
 
+def _exigir_valores_de_analisis(body):
+    if body.aplica and body.aplica not in APLICA_VALUES:
+        raise HTTPException(status_code=422, detail="Aplica no válido: " + " / ".join(APLICA_VALUES))
+    if body.tipo_reclamo and body.tipo_reclamo not in TIPOS_RECLAMO:
+        raise HTTPException(status_code=422, detail="Tipo no válido: " + " / ".join(TIPOS_RECLAMO))
+
+
+def _causa_del_catalogo(cur, cod_causa):
+    """(categoria, sub_causa) del código elegido; (None, None) si no eligió causa."""
+    if not cod_causa:
+        return None, None
+    cur.execute("""SELECT c.slug, s.descripcion
+                     FROM area_rca_subcausas s
+                     JOIN area_rca_categorias c ON c.id = s.categoria_id
+                     JOIN areas a ON a.id = c.area_id
+                    WHERE a.nombre = 'Cubicaciones' AND s.codigo = %s""",
+                (cod_causa,))
+    cau = cur.fetchone()
+    if not cau:
+        raise HTTPException(status_code=422, detail="Esa causa no existe en el catálogo.")
+    return cau
+
+
 @router.put("/reclamos/analisis/{reclamo_id}")
 def reclamos_analisis_guardar(reclamo_id: int, body: AnalisisBody,
                               user=Depends(get_current_user)):
@@ -1269,28 +1311,14 @@ def reclamos_analisis_guardar(reclamo_id: int, body: AnalisisBody,
     """
     _exigir_analisis(user)
     email = user.get("email", "?")
-    if body.aplica and body.aplica not in APLICA_VALUES:
-        raise HTTPException(status_code=422, detail="Aplica no válido: " + " / ".join(APLICA_VALUES))
-    if body.tipo_reclamo and body.tipo_reclamo not in TIPOS_RECLAMO:
-        raise HTTPException(status_code=422, detail="Tipo no válido: " + " / ".join(TIPOS_RECLAMO))
+    _exigir_valores_de_analisis(body)
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT correlativo FROM reclamos WHERE id = %s AND historico", (reclamo_id,))
             fila = cur.fetchone()
             if not fila:
                 raise HTTPException(status_code=404, detail="Ese reclamo no es del histórico.")
-            categoria = sub = None
-            if body.cod_causa:
-                cur.execute("""SELECT c.slug, s.descripcion
-                                 FROM area_rca_subcausas s
-                                 JOIN area_rca_categorias c ON c.id = s.categoria_id
-                                 JOIN areas a ON a.id = c.area_id
-                                WHERE a.nombre = 'Cubicaciones' AND s.codigo = %s""",
-                            (body.cod_causa,))
-                cau = cur.fetchone()
-                if not cau:
-                    raise HTTPException(status_code=422, detail="Esa causa no existe en el catálogo.")
-                categoria, sub = cau
+            categoria, sub = _causa_del_catalogo(cur, body.cod_causa)
             # Se estampa como validado SÓLO si quedó con causa: guardar sin elegir causa
             # es dejarlo a medias, y marcarlo listo lo sacaría de la lista de pendientes.
             validado = bool(categoria)
@@ -1356,6 +1384,79 @@ def _sin_acento(s: str) -> str:
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
+def _servicio_de_cubicador(nombre):
+    internos = {_sin_acento(x).lower() for x in CUBICADORES_INTERNOS}
+    return "Interno" if _sin_acento(nombre or "").lower() in internos else "Externo"
+
+
+def _base_de_asa(cur) -> list:
+    """Lo cubicado según aSa: por año, persona, obra y segmento."""
+    cur.execute(f"""
+        SELECT EXTRACT(YEAR FROM p.order_date)::int, p.detail_person, p.asa_job_id,
+               MAX(p.job_name), at.segmento, COUNT(*), COALESCE(SUM(p.kg), 0)
+          FROM asa_pedidos p
+          LEFT JOIN asa_obra_atributos at ON at.asa_job_id = p.asa_job_id
+         WHERE p.order_date IS NOT NULL
+           AND COALESCE(p.estado, '') <> %s
+           AND COALESCE(p.job_name, '') !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)
+           AND EXTRACT(YEAR FROM p.order_date)::int <> ALL(%s)
+         GROUP BY 1, 2, 3, 5""", (ESTADO_NUNCA_ASA, PATRON_OBRA_BARRAS, list(ANIOS_BASE_PLANILLA)))
+    base = []
+    for anio, login, job, obra, seg, cc, kg in cur.fetchall():
+        persona = ASA_PERSONA.get((login or "").strip().lower(), (login or "?").strip())
+        conocido = (login or "").strip().lower() in ASA_PERSONA
+        # Un login que no está en ASA_PERSONA no es cubicador (administración,
+        # planificación, el propio usuario): no es interno ni externo, y el tablero
+        # lo deja fuera de la base diciendo cuánto queda fuera (6-oct).
+        base.append({"anio": anio, "persona": persona, "conocido": conocido,
+                     "servicio": _servicio_de_cubicador(persona) if conocido else None,
+                     "segmento": seg or "(sin segmento)", "fuente": "asa",
+                     "obra_id": job, "obra": obra, "cc": cc, "ton": round(float(kg) / 1000.0, 2)})
+    return base
+
+
+def _base_de_la_planilla(cur) -> list:
+    """LA BASE DEL 2022, DE LA PLANILLA (ver ANIOS_BASE_PLANILLA). Una fila por
+    cubicador y obra; el servicio es el que dice la planilla, el segmento el de
+    aSa si la obra calzó. Sin códigos de control: la planilla no los trae."""
+    cur.execute("""SELECT anio, cubicador, servicio, obra, asa_job_id, segmento, kg
+                     FROM base_cubicacion_planilla WHERE anio = ANY(%s)""",
+                (list(ANIOS_BASE_PLANILLA),))
+    return [{"anio": anio, "persona": cub, "conocido": True,
+             "servicio": serv or _servicio_de_cubicador(cub),
+             "segmento": seg or "(sin segmento)", "fuente": "planilla",
+             "obra_id": job or ("planilla|" + obra), "obra": obra, "cc": 0,
+             "ton": round(float(kg) / 1000.0, 2)}
+            for anio, cub, serv, obra, job, seg, kg in cur.fetchall()]
+
+
+def _reclamos_por_dimension(cur) -> list:
+    """Lo reclamado, por las mismas dimensiones que la base."""
+    NOMBRE_CUB = ("COALESCE(NULLIF(TRIM(COALESCE(u.nombre,'') || ' ' || COALESCE(u.apellido,'')), ''), "
+                  "r.cubicador_asignado)")
+    cur.execute(f"""
+        SELECT r.anio_calidad, {NOMBRE_CUB}, r.asa_job_id,
+               COALESCE(o.nombre, p2.nombre_proyecto, r.obra_texto),
+               COALESCE(at.segmento,
+                        CASE WHEN r.segmento ILIKE 'edificaci%%' THEN '4 y 5'
+                             ELSE NULLIF(r.segmento, '') END, '(sin segmento)'),
+               COALESCE(r.aplica, 'si'), r.servicio,
+               COUNT(*), COALESCE(SUM(r.kilos_mal_fabricados), 0)
+          FROM reclamos r
+          LEFT JOIN users u ON u.email = r.cubicador_asignado
+          LEFT JOIN proyectos p2 ON p2.id_proyecto = r.id_proyecto
+          LEFT JOIN asa_obras o ON o.asa_job_id = r.asa_job_id
+          LEFT JOIN asa_obra_atributos at ON at.asa_job_id = r.asa_job_id
+         WHERE r.anio_calidad IS NOT NULL
+           AND COALESCE(r.tipo_origen, 'externo') = 'externo'
+         GROUP BY 1, 2, 3, 4, 5, 6, 7""")
+    return [{"anio": anio, "persona": cub or "Sin asignar", "obra_id": job,
+             "obra": obra or "(sin obra)", "segmento": seg, "aplica": aplica,
+             "servicio": serv or (_servicio_de_cubicador(cub) if cub else None),
+             "n": n, "kilos": int(kg or 0)}
+            for anio, cub, job, obra, seg, aplica, serv, n, kg in cur.fetchall()]
+
+
 @router.get("/reclamos/indicadores")
 def reclamos_indicadores(user=Depends(require_admin_or_admin_calidad)):
     """LAS DOS FUENTES, agrupadas por las mismas dimensiones, para que el navegador las cruce
@@ -1368,71 +1469,11 @@ def reclamos_indicadores(user=Depends(require_admin_or_admin_calidad)):
 
     Lo cancelado en aSa no cuenta como cubicado: nunca se fabricó.
     """
-    internos = {_sin_acento(x).lower() for x in CUBICADORES_INTERNOS}
-
-    def servicio_de(nombre):
-        return "Interno" if _sin_acento(nombre or "").lower() in internos else "Externo"
-
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(f"""
-                SELECT EXTRACT(YEAR FROM p.order_date)::int, p.detail_person, p.asa_job_id,
-                       MAX(p.job_name), at.segmento, COUNT(*), COALESCE(SUM(p.kg), 0)
-                  FROM asa_pedidos p
-                  LEFT JOIN asa_obra_atributos at ON at.asa_job_id = p.asa_job_id
-                 WHERE p.order_date IS NOT NULL
-                   AND COALESCE(p.estado, '') <> %s
-                   AND COALESCE(p.job_name, '') !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)
-                   AND EXTRACT(YEAR FROM p.order_date)::int <> ALL(%s)
-                 GROUP BY 1, 2, 3, 5""", (ESTADO_NUNCA_ASA, PATRON_OBRA_BARRAS, list(ANIOS_BASE_PLANILLA)))
-            base = []
-            for anio, login, job, obra, seg, cc, kg in cur.fetchall():
-                persona = ASA_PERSONA.get((login or "").strip().lower(), (login or "?").strip())
-                conocido = (login or "").strip().lower() in ASA_PERSONA
-                # Un login que no está en ASA_PERSONA no es cubicador (administración,
-                # planificación, el propio usuario): no es interno ni externo, y el tablero
-                # lo deja fuera de la base diciendo cuánto queda fuera (6-oct).
-                base.append({"anio": anio, "persona": persona, "conocido": conocido,
-                             "servicio": servicio_de(persona) if conocido else None,
-                             "segmento": seg or "(sin segmento)", "fuente": "asa",
-                             "obra_id": job, "obra": obra, "cc": cc, "ton": round(float(kg) / 1000.0, 2)})
-            # LA BASE DEL 2022, DE LA PLANILLA (ver ANIOS_BASE_PLANILLA). Una fila por
-            # cubicador y obra; el servicio es el que dice la planilla, el segmento el de
-            # aSa si la obra calzó. Sin códigos de control: la planilla no los trae.
-            cur.execute("""SELECT anio, cubicador, servicio, obra, asa_job_id, segmento, kg
-                             FROM base_cubicacion_planilla WHERE anio = ANY(%s)""",
-                        (list(ANIOS_BASE_PLANILLA),))
-            for anio, cub, serv, obra, job, seg, kg in cur.fetchall():
-                base.append({"anio": anio, "persona": cub, "conocido": True,
-                             "servicio": serv or servicio_de(cub),
-                             "segmento": seg or "(sin segmento)", "fuente": "planilla",
-                             "obra_id": job or ("planilla|" + obra), "obra": obra, "cc": 0,
-                             "ton": round(float(kg) / 1000.0, 2)})
-
-            NOMBRE_CUB = ("COALESCE(NULLIF(TRIM(COALESCE(u.nombre,'') || ' ' || COALESCE(u.apellido,'')), ''), "
-                          "r.cubicador_asignado)")
-            cur.execute(f"""
-                SELECT r.anio_calidad, {NOMBRE_CUB}, r.asa_job_id,
-                       COALESCE(o.nombre, p2.nombre_proyecto, r.obra_texto),
-                       COALESCE(at.segmento,
-                                CASE WHEN r.segmento ILIKE 'edificaci%%' THEN '4 y 5'
-                                     ELSE NULLIF(r.segmento, '') END, '(sin segmento)'),
-                       COALESCE(r.aplica, 'si'), r.servicio,
-                       COUNT(*), COALESCE(SUM(r.kilos_mal_fabricados), 0)
-                  FROM reclamos r
-                  LEFT JOIN users u ON u.email = r.cubicador_asignado
-                  LEFT JOIN proyectos p2 ON p2.id_proyecto = r.id_proyecto
-                  LEFT JOIN asa_obras o ON o.asa_job_id = r.asa_job_id
-                  LEFT JOIN asa_obra_atributos at ON at.asa_job_id = r.asa_job_id
-                 WHERE r.anio_calidad IS NOT NULL
-                   AND COALESCE(r.tipo_origen, 'externo') = 'externo'
-                 GROUP BY 1, 2, 3, 4, 5, 6, 7""")
-            reclamos = []
-            for anio, cub, job, obra, seg, aplica, serv, n, kg in cur.fetchall():
-                reclamos.append({"anio": anio, "persona": cub or "Sin asignar", "obra_id": job,
-                                 "obra": obra or "(sin obra)", "segmento": seg, "aplica": aplica,
-                                 "servicio": serv or (servicio_de(cub) if cub else None),
-                                 "n": n, "kilos": int(kg or 0)})
+            base = _base_de_asa(cur)
+            base.extend(_base_de_la_planilla(cur))
+            reclamos = _reclamos_por_dimension(cur)
     return {"base": base, "reclamos": reclamos, "anio_en_curso": _anio_en_curso(),
             "anios_sin_base": list(ANIOS_SIN_BASE_ASA)}
 
@@ -1835,6 +1876,49 @@ def _get_table_columns(cur, table_name: str):
     _schema_columns_cache[cache_key] = columns
     return columns
 
+def _filtros_de_acciones(solo_mias, email, estado):
+    where = []
+    params: list = []
+    if solo_mias:
+        where.append("(ra.responsable_email = %s OR ra.creado_por = %s)")
+        params.extend([email, email])
+    if estado in ("pendiente", "en_proceso", "completada"):
+        where.append("ra.estado = %s")
+        params.append(estado)
+    return (" WHERE " + " AND ".join(where)) if where else "", params
+
+
+def _vencimiento_de_accion(estado, fecha_prev, hoy):
+    """(vencimiento, dias_para_vencer): vencida | por_vencer | al_dia, o (None, None)
+    si la acción está completada o no tiene fecha válida."""
+    from datetime import date as _date
+    if estado == "completada" or not fecha_prev:
+        return None, None
+    try:
+        fp = _date.fromisoformat(fecha_prev[:10])
+    except (ValueError, TypeError):
+        return None, None
+    dias_para = (fp - hoy).days
+    if dias_para < 0:
+        return "vencida", dias_para
+    if dias_para <= 7:
+        return "por_vencer", dias_para
+    return "al_dia", dias_para
+
+
+def _fila_de_accion(a, fecha_prev, venc, dias_para) -> dict:
+    return {
+        "id": a.get("id"), "reclamo_id": a.get("reclamo_id"),
+        "tipo": a.get("tipo"), "descripcion": a.get("descripcion"),
+        "responsable": a.get("responsable"), "responsable_email": a.get("responsable_email"),
+        "fecha_prevista": fecha_prev, "fecha_completada": _as_text(a.get("fecha_completada")),
+        "estado": a.get("estado"), "creado_por": a.get("creado_por"),
+        "correlativo": a.get("correlativo"), "titulo_reclamo": a.get("titulo"),
+        "reclamo_estado": a.get("reclamo_estado"), "tipo_origen": a.get("tipo_origen"),
+        "vencimiento": venc, "dias_para_vencer": dias_para,
+    }
+
+
 # Listado global de acciones (tab Seguimiento de Acciones, 5L.13).
 # DEBE ir antes de /reclamos/{reclamo_id} para que FastAPI no matchee
 # "acciones" como un id (mismo motivo que /reclamos/cerrados-envio).
@@ -1852,16 +1936,7 @@ def listar_acciones(scope: Optional[str] = None, estado: Optional[str] = None,
     role = user.get("role", "usc")
     es_supervisor = role in ("admin", "admin_calidad")
     solo_mias = (scope == "mine") or not es_supervisor
-
-    where = []
-    params: list = []
-    if solo_mias:
-        where.append("(ra.responsable_email = %s OR ra.creado_por = %s)")
-        params.extend([email, email])
-    if estado in ("pendiente", "en_proceso", "completada"):
-        where.append("ra.estado = %s")
-        params.append(estado)
-    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    where_sql, params = _filtros_de_acciones(solo_mias, email, estado)
 
     with get_conn() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
@@ -1886,32 +1961,10 @@ def listar_acciones(scope: Optional[str] = None, estado: Optional[str] = None,
     data = []
     for a in rows:
         fecha_prev = _as_text(a.get("fecha_prevista"))
-        venc = None  # vencida | por_vencer | al_dia | None (sin fecha o completada)
-        dias_para = None
-        if a.get("estado") != "completada" and fecha_prev:
-            try:
-                fp = _date.fromisoformat(fecha_prev[:10])
-                dias_para = (fp - hoy).days
-                if dias_para < 0:
-                    venc = "vencida"
-                elif dias_para <= 7:
-                    venc = "por_vencer"
-                else:
-                    venc = "al_dia"
-            except (ValueError, TypeError):
-                pass
+        venc, dias_para = _vencimiento_de_accion(a.get("estado"), fecha_prev, hoy)
         if vencimiento and venc != vencimiento:
             continue
-        data.append({
-            "id": a.get("id"), "reclamo_id": a.get("reclamo_id"),
-            "tipo": a.get("tipo"), "descripcion": a.get("descripcion"),
-            "responsable": a.get("responsable"), "responsable_email": a.get("responsable_email"),
-            "fecha_prevista": fecha_prev, "fecha_completada": _as_text(a.get("fecha_completada")),
-            "estado": a.get("estado"), "creado_por": a.get("creado_por"),
-            "correlativo": a.get("correlativo"), "titulo_reclamo": a.get("titulo"),
-            "reclamo_estado": a.get("reclamo_estado"), "tipo_origen": a.get("tipo_origen"),
-            "vencimiento": venc, "dias_para_vencer": dias_para,
-        })
+        data.append(_fila_de_accion(a, fecha_prev, venc, dias_para))
     return {"data": data, "scope": "mine" if solo_mias else "all"}
 
 
@@ -1963,16 +2016,244 @@ def reclamos_cerrados_envio(user=Depends(get_current_user)):
 
 # ========================= ENDPOINTS OPTIMIZADOS (FASE 8.2.1) =========================
 
+def _ficha_de_reclamo(row) -> dict:
+    """Los campos del reclamo tal como los ve el detalle (sin seguimientos, acciones ni imágenes)."""
+    return {
+        "id": row.get("id"),
+        "id_proyecto": row.get("id_proyecto"),
+        "titulo": row.get("titulo"),
+        "descripcion": row.get("descripcion"),
+        "estado": row.get("estado"),
+        "prioridad": row.get("prioridad"),
+        "categoria_ishikawa": row.get("categoria_ishikawa"),
+        "responsable": row.get("responsable"),
+        "creado_por": row.get("creado_por"),
+        "fecha_creacion": _as_text(row.get("fecha_creacion")),
+        "fecha_actualizacion": _as_text(row.get("fecha_actualizacion")),
+        "fecha_cierre": _as_text(row.get("fecha_cierre")),
+        "nombre_proyecto": row.get("nombre_proyecto") or "",
+        "tipo_origen": row.get("tipo_origen") or "externo",
+        "aplica": row.get("aplica"),
+        "sub_causa": row.get("sub_causa"),
+        "cod_causa": row.get("cod_causa"),
+        "detectado_por": row.get("detectado_por"),
+        "fecha_deteccion": _as_text(row.get("fecha_deteccion")),
+        "analista": row.get("analista"),
+        "explicacion_causa": row.get("explicacion_causa"),
+        "accion_correctiva": row.get("accion_correctiva"),
+        "accion_preventiva": row.get("accion_preventiva"),
+        "resolucion": row.get("resolucion"),
+        "observaciones": row.get("observaciones"),
+        "correlativo": row.get("correlativo"),
+        "id_calidad": row.get("id_calidad"),
+        "anio_calidad": row.get("anio_calidad"),
+        "numero_calidad": row.get("numero_calidad"),
+        "tipo_reclamo": row.get("tipo_reclamo"),
+        "respuesta_texto": row.get("respuesta_texto"),
+        "respuesta_fecha": _as_text(row.get("respuesta_fecha")),
+        "respuesta_por": row.get("respuesta_por"),
+        "area_aplica": row.get("area_aplica"),
+        "area_id": row.get("area_id"),
+        "area_nombre": row.get("area_nombre"),
+        "area_tiene_revision": row.get("area_tiene_revision"),
+        "area_tiene_revision_interno": row.get("area_tiene_revision_interno"),
+        "fecha_analisis": _as_text(row.get("fecha_analisis")),
+        "fecha_fin_analisis": _as_text(row.get("fecha_fin_analisis")),
+        "validacion_resultado": row.get("validacion_resultado"),
+        "validacion_observaciones": row.get("validacion_observaciones"),
+        "validacion_fecha": _as_text(row.get("validacion_fecha")),
+        "validacion_por": row.get("validacion_por"),
+        "kilos_mal_fabricados": row.get("kilos_mal_fabricados"),
+        "tiempo_respuesta": row.get("tiempo_respuesta"),
+        "tiempo_respuesta_unidad": row.get("tiempo_respuesta_unidad"),
+        "tiempo_respuesta_actualizado_por": row.get("tiempo_respuesta_actualizado_por"),
+        "tiempo_respuesta_fecha_actualizacion": _as_text(row.get("tiempo_respuesta_fecha_actualizacion")),
+        "asignado_a": row.get("asignado_a"),
+        "cubicador_asignado": row.get("cubicador_asignado"),
+        "presentacion_realizada": row.get("presentacion_realizada"),
+        "presentacion_fecha": _as_text(row.get("presentacion_fecha")),
+        "presentacion_por": row.get("presentacion_por"),
+        "presentacion_asistentes": row.get("presentacion_asistentes"),
+        "presentacion_comentarios": row.get("presentacion_comentarios"),
+        "metodo_rca": row.get("metodo_rca") or "ishikawa",
+        "cinco_por_que": row.get("cinco_por_que") or [],
+    }
+
+
+def _seguimientos_del_reclamo(cur, reclamo_id) -> list:
+    seg_columns = _get_table_columns(cur, "reclamo_seguimientos")
+    if not seg_columns:
+        return []
+    seg_select = [
+        "id",
+        "usuario" if "usuario" in seg_columns else "NULL AS usuario",
+        "comentario" if "comentario" in seg_columns else "NULL AS comentario",
+        "estado_anterior" if "estado_anterior" in seg_columns else "NULL AS estado_anterior",
+        "estado_nuevo" if "estado_nuevo" in seg_columns else "NULL AS estado_nuevo",
+        ("fecha" if "fecha" in seg_columns else "NULL") + " AS fecha_ref",
+    ]
+    seg_order = "fecha ASC, id ASC" if "fecha" in seg_columns else "id ASC"
+    cur.execute(f"""
+        SELECT {", ".join(seg_select)}
+        FROM reclamo_seguimientos WHERE reclamo_id = %s
+        ORDER BY {seg_order}
+    """, (reclamo_id,))
+    seguimientos = cur.fetchall()
+    return [
+        {
+            "id": s.get("id"),
+            "usuario": s.get("usuario"),
+            "comentario": s.get("comentario"),
+            "estado_anterior": s.get("estado_anterior"),
+            "estado_nuevo": s.get("estado_nuevo"),
+            "fecha": _as_text(s.get("fecha_ref")),
+        }
+        for s in seguimientos
+    ]
+
+
+def _columna_o_null(columnas, nombre, alias=None) -> str:
+    """La columna si la tabla la tiene; si no, NULL con el mismo nombre (o con `alias`)."""
+    if alias:
+        return (nombre if nombre in columnas else "NULL") + f" AS {alias}"
+    return nombre if nombre in columnas else f"NULL AS {nombre}"
+
+
+def _acciones_del_reclamo(cur, reclamo_id) -> list:
+    acciones_columns = _get_table_columns(cur, "reclamo_acciones")
+    if not acciones_columns:
+        return []
+    acciones_select = [
+        "id",
+        _columna_o_null(acciones_columns, "tipo"),
+        _columna_o_null(acciones_columns, "descripcion"),
+        _columna_o_null(acciones_columns, "responsable"),
+        _columna_o_null(acciones_columns, "responsable_email"),
+        _columna_o_null(acciones_columns, "fecha_prevista", "fecha_prevista_ref"),
+        _columna_o_null(acciones_columns, "fecha_completada", "fecha_completada_ref"),
+        _columna_o_null(acciones_columns, "estado"),
+        _columna_o_null(acciones_columns, "creado_por"),
+        _columna_o_null(acciones_columns, "fecha_creacion", "fecha_creacion_ref"),
+    ]
+    cur.execute(f"""
+        SELECT {", ".join(acciones_select)}
+        FROM reclamo_acciones
+        WHERE reclamo_id = %s
+        ORDER BY id ASC
+    """, (reclamo_id,))
+    acciones = cur.fetchall()
+    return [
+        {
+            "id": a.get("id"),
+            "tipo": a.get("tipo"),
+            "descripcion": a.get("descripcion"),
+            "responsable": a.get("responsable"),
+            "responsable_email": a.get("responsable_email"),
+            "fecha_prevista": _as_text(a.get("fecha_prevista_ref")),
+            "fecha_completada": _as_text(a.get("fecha_completada_ref")),
+            "estado": a.get("estado"),
+            "creado_por": a.get("creado_por"),
+            "fecha_creacion": _as_text(a.get("fecha_creacion_ref")),
+        }
+        for a in acciones
+    ]
+
+
+def _url_de_imagen(img, reclamo_id):
+    # Si está en R2: presigned URL temporal (carga directo en <img>,
+    # ya autorizada; este detalle ya validó acceso al reclamo).
+    sk = img.get("storage_key")
+    if sk and storage.is_configured():
+        try:
+            return storage.generate_presigned_url(
+                sk, expires=3600,
+                content_type=img.get("content_type")
+            )
+        except Exception:
+            pass
+    # Fallback (BYTEA o R2 no disponible): endpoint protegido.
+    return f"/reclamos/{reclamo_id}/imagenes/{img.get('id')}"
+
+
+def _imagenes_del_reclamo(cur, reclamo_id) -> list:
+    imagenes_columns = _get_table_columns(cur, "reclamo_imagenes")
+    if not imagenes_columns:
+        return []
+    fecha_expr = "fecha" if "fecha" in imagenes_columns else (
+        "fecha_subida" if "fecha_subida" in imagenes_columns else "NULL"
+    )
+    tipo_expr = "tipo" if "tipo" in imagenes_columns else "NULL"
+    sk_expr = "storage_key" if "storage_key" in imagenes_columns else "NULL"
+    cur.execute(f"""
+        SELECT id, filename, content_type, descripcion, subido_por,
+               {fecha_expr} AS fecha_ref,
+               {tipo_expr} AS tipo_ref,
+               {sk_expr} AS storage_key
+        FROM reclamo_imagenes WHERE reclamo_id = %s
+        ORDER BY id ASC
+    """, (reclamo_id,))
+    imagenes = cur.fetchall()
+    return [
+        {
+            "id": img.get("id"),
+            "filename": img.get("filename"),
+            "content_type": img.get("content_type"),
+            "descripcion": img.get("descripcion"),
+            "subido_por": img.get("subido_por"),
+            "fecha": _as_text(img.get("fecha_ref")),
+            "fecha_subida": _as_text(img.get("fecha_ref")),
+            "tipo": img.get("tipo_ref") or "ImagenesRegistro",
+            "url": _url_de_imagen(img, reclamo_id),
+            "size_preview": "thumbnail"
+        }
+        for img in imagenes
+    ]
+
+
+def _leer_detalle_de_reclamo(cur, reclamo_id, user, include_images, include_seguimientos, include_acciones) -> dict:
+    cur.execute("""
+        SELECT
+            r.*,
+            CASE
+                WHEN r.id_proyecto IS NULL AND r.tipo_origen = 'interno' THEN 'Armacero'
+                WHEN r.id_proyecto IS NULL THEN 'Obra eliminada'
+                ELSE COALESCE(ao.nombre, p.nombre_proyecto, 'Obra eliminada')
+            END AS nombre_proyecto,
+            p.nombre_proyecto AS nombre_proyecto_lookup,
+            ar.nombre AS area_nombre,
+            ar.tiene_revision AS area_tiene_revision,
+            ar.tiene_revision_interno AS area_tiene_revision_interno
+        FROM reclamos r
+        LEFT JOIN proyectos p ON r.id_proyecto = p.id_proyecto
+        LEFT JOIN asa_obras ao ON ao.asa_job_id = p.asa_job_id
+        LEFT JOIN areas ar ON ar.id = r.area_id
+        WHERE r.id = %s
+    """, (reclamo_id,))
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Reclamo no encontrado")
+
+    # H2: validar ownership para roles con scope restringido (cierra IDOR)
+    if not _puede_ver_reclamo(row, user, cur):
+        raise HTTPException(status_code=403, detail="No tiene permiso para ver este reclamo")
+
+    response = _ficha_de_reclamo(row)
+    response["seguimientos"] = _seguimientos_del_reclamo(cur, reclamo_id) if include_seguimientos else []
+    response["acciones"] = _acciones_del_reclamo(cur, reclamo_id) if include_acciones else []
+    response["imagenes"] = _imagenes_del_reclamo(cur, reclamo_id) if include_images else []
+    return response
+
+
 @router.get("/reclamos/{reclamo_id}")
 def get_reclamo_optimizado(
-    reclamo_id: int, 
+    reclamo_id: int,
     user=Depends(get_current_user),
     include_images: bool = Query(True, description="Incluir imágenes (payload grande)"),
     include_seguimientos: bool = Query(True, description="Incluir seguimientos"),
     include_acciones: bool = Query(True, description="Incluir acciones")
 ):
     """Obtener detalle de un reclamo optimizado con cache y queries eficientes."""
-    
+
     role = user.get("role", "")
 
     # Cache solo para roles globales (admin/admin_calidad ven todo sin restricción).
@@ -1989,213 +2270,7 @@ def get_reclamo_optimizado(
     try:
         with get_conn() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("""
-                    SELECT
-                        r.*,
-                        CASE
-                            WHEN r.id_proyecto IS NULL AND r.tipo_origen = 'interno' THEN 'Armacero'
-                            WHEN r.id_proyecto IS NULL THEN 'Obra eliminada'
-                            ELSE COALESCE(ao.nombre, p.nombre_proyecto, 'Obra eliminada')
-                        END AS nombre_proyecto,
-                        p.nombre_proyecto AS nombre_proyecto_lookup,
-                        ar.nombre AS area_nombre,
-                        ar.tiene_revision AS area_tiene_revision,
-                        ar.tiene_revision_interno AS area_tiene_revision_interno
-                    FROM reclamos r
-                    LEFT JOIN proyectos p ON r.id_proyecto = p.id_proyecto
-                    LEFT JOIN asa_obras ao ON ao.asa_job_id = p.asa_job_id
-                    LEFT JOIN areas ar ON ar.id = r.area_id
-                    WHERE r.id = %s
-                """, (reclamo_id,))
-                row = cur.fetchone()
-                if not row:
-                    raise HTTPException(status_code=404, detail="Reclamo no encontrado")
-
-                # H2: validar ownership para roles con scope restringido (cierra IDOR)
-                if not _puede_ver_reclamo(row, user, cur):
-                    raise HTTPException(status_code=403, detail="No tiene permiso para ver este reclamo")
-
-                response = {
-                    "id": row.get("id"),
-                    "id_proyecto": row.get("id_proyecto"),
-                    "titulo": row.get("titulo"),
-                    "descripcion": row.get("descripcion"),
-                    "estado": row.get("estado"),
-                    "prioridad": row.get("prioridad"),
-                    "categoria_ishikawa": row.get("categoria_ishikawa"),
-                    "responsable": row.get("responsable"),
-                    "creado_por": row.get("creado_por"),
-                    "fecha_creacion": _as_text(row.get("fecha_creacion")),
-                    "fecha_actualizacion": _as_text(row.get("fecha_actualizacion")),
-                    "fecha_cierre": _as_text(row.get("fecha_cierre")),
-                    "nombre_proyecto": row.get("nombre_proyecto") or "",
-                    "tipo_origen": row.get("tipo_origen") or "externo",
-                    "aplica": row.get("aplica"),
-                    "sub_causa": row.get("sub_causa"),
-                    "cod_causa": row.get("cod_causa"),
-                    "detectado_por": row.get("detectado_por"),
-                    "fecha_deteccion": _as_text(row.get("fecha_deteccion")),
-                    "analista": row.get("analista"),
-                    "explicacion_causa": row.get("explicacion_causa"),
-                    "accion_correctiva": row.get("accion_correctiva"),
-                    "accion_preventiva": row.get("accion_preventiva"),
-                    "resolucion": row.get("resolucion"),
-                    "observaciones": row.get("observaciones"),
-                    "correlativo": row.get("correlativo"),
-                    "id_calidad": row.get("id_calidad"),
-                    "anio_calidad": row.get("anio_calidad"),
-                    "numero_calidad": row.get("numero_calidad"),
-                    "tipo_reclamo": row.get("tipo_reclamo"),
-                    "respuesta_texto": row.get("respuesta_texto"),
-                    "respuesta_fecha": _as_text(row.get("respuesta_fecha")),
-                    "respuesta_por": row.get("respuesta_por"),
-                    "area_aplica": row.get("area_aplica"),
-                    "area_id": row.get("area_id"),
-                    "area_nombre": row.get("area_nombre"),
-                    "area_tiene_revision": row.get("area_tiene_revision"),
-                    "area_tiene_revision_interno": row.get("area_tiene_revision_interno"),
-                    "fecha_analisis": _as_text(row.get("fecha_analisis")),
-                    "fecha_fin_analisis": _as_text(row.get("fecha_fin_analisis")),
-                    "validacion_resultado": row.get("validacion_resultado"),
-                    "validacion_observaciones": row.get("validacion_observaciones"),
-                    "validacion_fecha": _as_text(row.get("validacion_fecha")),
-                    "validacion_por": row.get("validacion_por"),
-                    "kilos_mal_fabricados": row.get("kilos_mal_fabricados"),
-                    "tiempo_respuesta": row.get("tiempo_respuesta"),
-                    "tiempo_respuesta_unidad": row.get("tiempo_respuesta_unidad"),
-                    "tiempo_respuesta_actualizado_por": row.get("tiempo_respuesta_actualizado_por"),
-                    "tiempo_respuesta_fecha_actualizacion": _as_text(row.get("tiempo_respuesta_fecha_actualizacion")),
-                    "asignado_a": row.get("asignado_a"),
-                    "cubicador_asignado": row.get("cubicador_asignado"),
-                    "presentacion_realizada": row.get("presentacion_realizada"),
-                    "presentacion_fecha": _as_text(row.get("presentacion_fecha")),
-                    "presentacion_por": row.get("presentacion_por"),
-                    "presentacion_asistentes": row.get("presentacion_asistentes"),
-                    "presentacion_comentarios": row.get("presentacion_comentarios"),
-                    "metodo_rca": row.get("metodo_rca") or "ishikawa",
-                    "cinco_por_que": row.get("cinco_por_que") or [],
-                }
-
-                response["seguimientos"] = []
-                response["acciones"] = []
-                response["imagenes"] = []
-
-                if include_seguimientos:
-                    seg_columns = _get_table_columns(cur, "reclamo_seguimientos")
-                    if seg_columns:
-                        seg_select = [
-                            "id",
-                            "usuario" if "usuario" in seg_columns else "NULL AS usuario",
-                            "comentario" if "comentario" in seg_columns else "NULL AS comentario",
-                            "estado_anterior" if "estado_anterior" in seg_columns else "NULL AS estado_anterior",
-                            "estado_nuevo" if "estado_nuevo" in seg_columns else "NULL AS estado_nuevo",
-                            ("fecha" if "fecha" in seg_columns else "NULL") + " AS fecha_ref",
-                        ]
-                        seg_order = "fecha ASC, id ASC" if "fecha" in seg_columns else "id ASC"
-                        cur.execute(f"""
-                            SELECT {", ".join(seg_select)}
-                            FROM reclamo_seguimientos WHERE reclamo_id = %s
-                            ORDER BY {seg_order}
-                        """, (reclamo_id,))
-                        seguimientos = cur.fetchall()
-                        response["seguimientos"] = [
-                            {
-                                "id": s.get("id"),
-                                "usuario": s.get("usuario"),
-                                "comentario": s.get("comentario"),
-                                "estado_anterior": s.get("estado_anterior"),
-                                "estado_nuevo": s.get("estado_nuevo"),
-                                "fecha": _as_text(s.get("fecha_ref")),
-                            }
-                            for s in seguimientos
-                        ]
-
-                if include_acciones:
-                    acciones_columns = _get_table_columns(cur, "reclamo_acciones")
-                    if acciones_columns:
-                        acciones_select = [
-                            "id",
-                            "tipo" if "tipo" in acciones_columns else "NULL AS tipo",
-                            "descripcion" if "descripcion" in acciones_columns else "NULL AS descripcion",
-                            "responsable" if "responsable" in acciones_columns else "NULL AS responsable",
-                            "responsable_email" if "responsable_email" in acciones_columns else "NULL AS responsable_email",
-                            ("fecha_prevista" if "fecha_prevista" in acciones_columns else "NULL") + " AS fecha_prevista_ref",
-                            ("fecha_completada" if "fecha_completada" in acciones_columns else "NULL") + " AS fecha_completada_ref",
-                            "estado" if "estado" in acciones_columns else "NULL AS estado",
-                            "creado_por" if "creado_por" in acciones_columns else "NULL AS creado_por",
-                            ("fecha_creacion" if "fecha_creacion" in acciones_columns else "NULL") + " AS fecha_creacion_ref",
-                        ]
-                        cur.execute(f"""
-                            SELECT {", ".join(acciones_select)}
-                            FROM reclamo_acciones
-                            WHERE reclamo_id = %s
-                            ORDER BY id ASC
-                        """, (reclamo_id,))
-                        acciones = cur.fetchall()
-                        response["acciones"] = [
-                            {
-                                "id": a.get("id"),
-                                "tipo": a.get("tipo"),
-                                "descripcion": a.get("descripcion"),
-                                "responsable": a.get("responsable"),
-                                "responsable_email": a.get("responsable_email"),
-                                "fecha_prevista": _as_text(a.get("fecha_prevista_ref")),
-                                "fecha_completada": _as_text(a.get("fecha_completada_ref")),
-                                "estado": a.get("estado"),
-                                "creado_por": a.get("creado_por"),
-                                "fecha_creacion": _as_text(a.get("fecha_creacion_ref")),
-                            }
-                            for a in acciones
-                        ]
-
-                if include_images:
-                    imagenes_columns = _get_table_columns(cur, "reclamo_imagenes")
-                    if imagenes_columns:
-                        fecha_expr = "fecha" if "fecha" in imagenes_columns else (
-                            "fecha_subida" if "fecha_subida" in imagenes_columns else "NULL"
-                        )
-                        tipo_expr = "tipo" if "tipo" in imagenes_columns else "NULL"
-                        sk_expr = "storage_key" if "storage_key" in imagenes_columns else "NULL"
-                        cur.execute(f"""
-                            SELECT id, filename, content_type, descripcion, subido_por,
-                                   {fecha_expr} AS fecha_ref,
-                                   {tipo_expr} AS tipo_ref,
-                                   {sk_expr} AS storage_key
-                            FROM reclamo_imagenes WHERE reclamo_id = %s
-                            ORDER BY id ASC
-                        """, (reclamo_id,))
-                        imagenes = cur.fetchall()
-
-                        def _img_url(img):
-                            # Si está en R2: presigned URL temporal (carga directo en <img>,
-                            # ya autorizada; este detalle ya validó acceso al reclamo).
-                            sk = img.get("storage_key")
-                            if sk and storage.is_configured():
-                                try:
-                                    return storage.generate_presigned_url(
-                                        sk, expires=3600,
-                                        content_type=img.get("content_type")
-                                    )
-                                except Exception:
-                                    pass
-                            # Fallback (BYTEA o R2 no disponible): endpoint protegido.
-                            return f"/reclamos/{reclamo_id}/imagenes/{img.get('id')}"
-
-                        response["imagenes"] = [
-                            {
-                                "id": img.get("id"),
-                                "filename": img.get("filename"),
-                                "content_type": img.get("content_type"),
-                                "descripcion": img.get("descripcion"),
-                                "subido_por": img.get("subido_por"),
-                                "fecha": _as_text(img.get("fecha_ref")),
-                                "fecha_subida": _as_text(img.get("fecha_ref")),
-                                "tipo": img.get("tipo_ref") or "ImagenesRegistro",
-                                "url": _img_url(img),
-                                "size_preview": "thumbnail"
-                            }
-                            for img in imagenes
-                        ]
+                response = _leer_detalle_de_reclamo(cur, reclamo_id, user, include_images, include_seguimientos, include_acciones)
 
         if use_cache:
             _set_cache(cache_key, response)
@@ -2776,6 +2851,22 @@ def eliminar_reclamo(reclamo_id: int, user=Depends(get_current_user)):
 
 # ========================= SEGUIMIENTOS =========================
 
+def _aplicar_estado_de_seguimiento(cur, reclamo_id, estado_nuevo, estado_anterior, now):
+    """Update reclamo if state changed; si no, sólo toca la fecha de actualización."""
+    if not estado_nuevo:
+        cur.execute("UPDATE reclamos SET fecha_actualizacion = %s WHERE id = %s", (now, reclamo_id))
+        return
+    sets = ["estado = %s", "fecha_actualizacion = %s"]
+    params = [estado_nuevo, now]
+    if estado_nuevo in ("cerrado", "rechazado"):
+        sets.append("fecha_cierre = %s")
+        params.append(now)
+    elif estado_anterior in ("cerrado", "rechazado"):
+        sets.append("fecha_cierre = NULL")
+    params.append(reclamo_id)
+    cur.execute(f"UPDATE reclamos SET {', '.join(sets)} WHERE id = %s", params)
+
+
 @router.post("/reclamos/{reclamo_id}/seguimientos")
 def crear_seguimiento(reclamo_id: int, body: SeguimientoCreate, user=Depends(get_current_user)):
     """Agregar un seguimiento (comentario) a un reclamo. Opcionalmente cambia estado."""
@@ -2809,20 +2900,7 @@ def crear_seguimiento(reclamo_id: int, body: SeguimientoCreate, user=Depends(get
                   estado_anterior if estado_nuevo else None,
                   estado_nuevo, now))
             seg_id = cur.fetchone()[0]
-
-            # Update reclamo if state changed
-            if estado_nuevo:
-                sets = ["estado = %s", "fecha_actualizacion = %s"]
-                params = [estado_nuevo, now]
-                if estado_nuevo in ("cerrado", "rechazado"):
-                    sets.append("fecha_cierre = %s")
-                    params.append(now)
-                elif estado_anterior in ("cerrado", "rechazado"):
-                    sets.append("fecha_cierre = NULL")
-                params.append(reclamo_id)
-                cur.execute(f"UPDATE reclamos SET {', '.join(sets)} WHERE id = %s", params)
-            else:
-                cur.execute("UPDATE reclamos SET fecha_actualizacion = %s WHERE id = %s", (now, reclamo_id))
+            _aplicar_estado_de_seguimiento(cur, reclamo_id, estado_nuevo, estado_anterior, now)
 
     _invalidate_reclamo_cache(reclamo_id)
     audit(email, "seguimiento_reclamo", body.comentario[:100] if body.comentario else "", "reclamo", str(reclamo_id))
@@ -2874,6 +2952,37 @@ def crear_accion(reclamo_id: int, body: AccionCreate, user=Depends(get_current_u
     return {"ok": True, "id": accion_id}
 
 
+def _exigir_duenio_de_accion(accion_row, email, role):
+    """Pueden editarla el creador de la acción, el responsable asignado o Calidad."""
+    if not accion_row:
+        raise HTTPException(status_code=404, detail="Acción no encontrada")
+    _creador = accion_row[1]
+    _resp_email = accion_row[2]
+    _es_duenio = (_creador and _creador == email) or (_resp_email and _resp_email == email)
+    if role not in ("admin", "admin_calidad") and not _es_duenio:
+        raise HTTPException(status_code=403, detail="Solo puedes editar acciones que tú creaste o que están asignadas a ti.")
+
+
+def _cambios_de_accion(body, now):
+    """(sets, params) de los campos de la acción que vinieron con valor."""
+    sets = []
+    params = []
+    for field in ["tipo", "descripcion", "responsable", "responsable_email", "fecha_prevista", "estado", "fecha_completada"]:
+        val = getattr(body, field)
+        if val is not None:
+            sets.append(f"{field} = %s")
+            params.append(val)
+
+    # 5L.13: mantener fecha_completada coherente con el estado sin exigirla
+    # al frontend: completada → fecha de hoy; reabierta → se limpia.
+    if body.estado == "completada" and body.fecha_completada is None:
+        sets.append("fecha_completada = %s")
+        params.append(now[:10])
+    elif body.estado in ("pendiente", "en_proceso") and body.fecha_completada is None:
+        sets.append("fecha_completada = NULL")
+    return sets, params
+
+
 @router.patch("/reclamos/{reclamo_id}/acciones/{accion_id}")
 def actualizar_accion(reclamo_id: int, accion_id: int, body: AccionUpdate, user=Depends(get_current_user)):
     """Actualizar una acción de un reclamo. 5L.3/5L.13: pueden editarla el creador
@@ -2886,31 +2995,9 @@ def actualizar_accion(reclamo_id: int, accion_id: int, body: AccionUpdate, user=
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id, creado_por, responsable_email FROM reclamo_acciones WHERE id = %s AND reclamo_id = %s", (accion_id, reclamo_id))
-            _accion_row = cur.fetchone()
-            if not _accion_row:
-                raise HTTPException(status_code=404, detail="Acción no encontrada")
-            _creador = _accion_row[1]
-            _resp_email = _accion_row[2]
-            _es_duenio = (_creador and _creador == email) or (_resp_email and _resp_email == email)
-            if role not in ("admin", "admin_calidad") and not _es_duenio:
-                raise HTTPException(status_code=403, detail="Solo puedes editar acciones que tú creaste o que están asignadas a ti.")
+            _exigir_duenio_de_accion(cur.fetchone(), email, role)
 
-            sets = []
-            params = []
-            for field in ["tipo", "descripcion", "responsable", "responsable_email", "fecha_prevista", "estado", "fecha_completada"]:
-                val = getattr(body, field)
-                if val is not None:
-                    sets.append(f"{field} = %s")
-                    params.append(val)
-
-            # 5L.13: mantener fecha_completada coherente con el estado sin exigirla
-            # al frontend: completada → fecha de hoy; reabierta → se limpia.
-            if body.estado == "completada" and body.fecha_completada is None:
-                sets.append("fecha_completada = %s")
-                params.append(now[:10])
-            elif body.estado in ("pendiente", "en_proceso") and body.fecha_completada is None:
-                sets.append("fecha_completada = NULL")
-
+            sets, params = _cambios_de_accion(body, now)
             if not sets:
                 return {"ok": True, "id": accion_id}
 
@@ -2965,6 +3052,53 @@ def eliminar_accion(reclamo_id: int, accion_id: int, user=Depends(get_current_us
 
 # ========================= IMAGENES =========================
 
+_TIPOS_DE_IMAGEN = {
+    "antecedente": "ImagenesRegistro",
+    "respuesta": "ImagenesAnalisis",
+    "ImagenesRegistro": "ImagenesRegistro",
+    "ImagenesAnalisis": "ImagenesAnalisis",
+}
+
+
+def _exigir_permiso_de_subir_imagen(role, img_tipo):
+    """Permisos por tipo de imagen."""
+    if role == "cliente":
+        raise HTTPException(status_code=403, detail="No tiene permiso para subir imágenes")
+    if img_tipo == "ImagenesRegistro" and role in ("externo", "miembro", "jefe_servicio"):
+        raise HTTPException(status_code=403, detail="Solo USC o admin pueden subir imágenes de registro")
+    if img_tipo == "ImagenesAnalisis" and role == "usc":
+        raise HTTPException(status_code=403, detail="Solo cubicador, externo, miembro o admin pueden subir imágenes de análisis")
+
+
+def _guardar_imagen_en_r2_y_base(cur, reclamo_id, file, data, descripcion, email, now, img_tipo) -> int:
+    """Sube el archivo a R2 y registra la imagen; devuelve el id de la imagen."""
+    cur.execute("SELECT id FROM reclamos WHERE id = %s", (reclamo_id,))
+    if not cur.fetchone():
+        raise HTTPException(status_code=404, detail="Reclamo no encontrado")
+
+    # Detectar nombre de columna fecha (fecha vs fecha_subida)
+    img_columns = _get_table_columns(cur, "reclamo_imagenes")
+    fecha_col = "fecha" if "fecha" in img_columns else "fecha_subida"
+
+    if not storage.is_configured():
+        raise HTTPException(status_code=503, detail="Storage R2 no configurado")
+    subcarpeta = "analisis" if img_tipo == "ImagenesAnalisis" else "registro"
+    storage_key = storage.build_key(
+        "reclamos", subcarpeta, str(reclamo_id), filename=file.filename
+    )
+    storage.upload_file(storage_key, data, file.content_type or "application/octet-stream")
+
+    cur.execute(f"""
+        INSERT INTO reclamo_imagenes (reclamo_id, filename, content_type, storage_key, descripcion, subido_por, {fecha_col}, tipo)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING id
+    """, (reclamo_id, file.filename, file.content_type, storage_key, descripcion, email, now, img_tipo))
+    img_id = cur.fetchone()[0]
+
+    cur.execute("UPDATE reclamos SET fecha_actualizacion = %s WHERE id = %s", (now, reclamo_id))
+    return img_id
+
+
 @router.post("/reclamos/{reclamo_id}/imagenes")
 async def subir_imagen(
     reclamo_id: int,
@@ -2977,21 +3111,9 @@ async def subir_imagen(
     email = user.get("email", "unknown")
     role = user.get("role", "usc")
     now = datetime.now(timezone.utc).isoformat()
-    tipo_map = {
-        "antecedente": "ImagenesRegistro",
-        "respuesta": "ImagenesAnalisis",
-        "ImagenesRegistro": "ImagenesRegistro",
-        "ImagenesAnalisis": "ImagenesAnalisis",
-    }
-    img_tipo = tipo_map.get(tipo or "antecedente", "ImagenesRegistro")
+    img_tipo = _TIPOS_DE_IMAGEN.get(tipo or "antecedente", "ImagenesRegistro")
 
-    # Permisos por tipo de imagen
-    if role == "cliente":
-        raise HTTPException(status_code=403, detail="No tiene permiso para subir imágenes")
-    if img_tipo == "ImagenesRegistro" and role in ("externo", "miembro", "jefe_servicio"):
-        raise HTTPException(status_code=403, detail="Solo USC o admin pueden subir imágenes de registro")
-    if img_tipo == "ImagenesAnalisis" and role == "usc":
-        raise HTTPException(status_code=403, detail="Solo cubicador, externo, miembro o admin pueden subir imágenes de análisis")
+    _exigir_permiso_de_subir_imagen(role, img_tipo)
 
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(status_code=400, detail=f"Tipo de archivo no permitido. Permitidos: {ALLOWED_IMAGE_TYPES}")
@@ -3003,31 +3125,7 @@ async def subir_imagen(
     try:
         with get_conn() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT id FROM reclamos WHERE id = %s", (reclamo_id,))
-                if not cur.fetchone():
-                    raise HTTPException(status_code=404, detail="Reclamo no encontrado")
-
-                # Detectar nombre de columna fecha (fecha vs fecha_subida)
-                img_columns = _get_table_columns(cur, "reclamo_imagenes")
-                fecha_col = "fecha" if "fecha" in img_columns else "fecha_subida"
-
-                if not storage.is_configured():
-                    raise HTTPException(status_code=503, detail="Storage R2 no configurado")
-                subcarpeta = "analisis" if img_tipo == "ImagenesAnalisis" else "registro"
-                storage_key = storage.build_key(
-                    "reclamos", subcarpeta, str(reclamo_id), filename=file.filename
-                )
-                storage.upload_file(storage_key, data, file.content_type or "application/octet-stream")
-
-                cur.execute(f"""
-                    INSERT INTO reclamo_imagenes (reclamo_id, filename, content_type, storage_key, descripcion, subido_por, {fecha_col}, tipo)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id
-                """, (reclamo_id, file.filename, file.content_type, storage_key, descripcion, email, now, img_tipo))
-                img_id = cur.fetchone()[0]
-
-                cur.execute("UPDATE reclamos SET fecha_actualizacion = %s WHERE id = %s", (now, reclamo_id))
-
+                img_id = _guardar_imagen_en_r2_y_base(cur, reclamo_id, file, data, descripcion, email, now, img_tipo)
                 _invalidate_reclamo_cache(reclamo_id)
         audit(email, "subir_imagen_reclamo", f"{file.filename} ({img_tipo})", "reclamo", str(reclamo_id))
         return {"ok": True, "id": img_id, "filename": file.filename, "tipo": img_tipo}
@@ -3082,6 +3180,29 @@ def ver_imagen(reclamo_id: int, imagen_id: int, user=Depends(get_current_user)):
     return RedirectResponse(url, status_code=307)
 
 
+def _exigir_dueno_del_reclamo_para_imagen(cur, reclamo_id, role, email):
+    """Validar ownership del reclamo para cubicador/externo/usc (Calidad pasa directo)."""
+    if role in ("admin", "admin_calidad"):
+        return
+    cur.execute(
+        "SELECT cubicador_asignado, respuesta_por, creado_por, asignado_a FROM reclamos WHERE id = %s",
+        (reclamo_id,),
+    )
+    rec_row = cur.fetchone()
+    if not rec_row:
+        raise HTTPException(status_code=404, detail="Reclamo no encontrado")
+    rec = {
+        "cubicador_asignado": rec_row[0],
+        "respuesta_por": rec_row[1],
+        "creado_por": rec_row[2],
+        "asignado_a": rec_row[3],
+    }
+    if role in ("externo", "miembro", "jefe_servicio") and not _es_propietario_cubicador(rec, email):
+        raise HTTPException(status_code=403, detail="Solo puede eliminar imágenes en reclamos propios")
+    if role == "usc" and not _es_propietario_usc(rec, email):
+        raise HTTPException(status_code=403, detail="Solo puede eliminar imágenes en reclamos propios")
+
+
 @router.delete("/reclamos/{reclamo_id}/imagenes/{imagen_id}")
 def eliminar_imagen(reclamo_id: int, imagen_id: int, user=Depends(get_current_user)):
     """Eliminar una imagen de un reclamo (también del storage R2). Valida ownership (cierra H3)."""
@@ -3094,25 +3215,7 @@ def eliminar_imagen(reclamo_id: int, imagen_id: int, user=Depends(get_current_us
     storage_key = None
     with get_conn() as conn:
         with conn.cursor() as cur:
-            # Validar ownership del reclamo para cubicador/externo/usc
-            if role not in ("admin", "admin_calidad"):
-                cur.execute(
-                    "SELECT cubicador_asignado, respuesta_por, creado_por, asignado_a FROM reclamos WHERE id = %s",
-                    (reclamo_id,),
-                )
-                rec_row = cur.fetchone()
-                if not rec_row:
-                    raise HTTPException(status_code=404, detail="Reclamo no encontrado")
-                rec = {
-                    "cubicador_asignado": rec_row[0],
-                    "respuesta_por": rec_row[1],
-                    "creado_por": rec_row[2],
-                    "asignado_a": rec_row[3],
-                }
-                if role in ("externo", "miembro", "jefe_servicio") and not _es_propietario_cubicador(rec, email):
-                    raise HTTPException(status_code=403, detail="Solo puede eliminar imágenes en reclamos propios")
-                if role == "usc" and not _es_propietario_usc(rec, email):
-                    raise HTTPException(status_code=403, detail="Solo puede eliminar imágenes en reclamos propios")
+            _exigir_dueno_del_reclamo_para_imagen(cur, reclamo_id, role, email)
 
             cur.execute(
                 "SELECT storage_key FROM reclamo_imagenes WHERE id = %s AND reclamo_id = %s",
@@ -3421,6 +3524,24 @@ class _ReclamoPDF:
         self.pdf.ln(4)
 
     # ── Acciones ──
+    def _celdas_de_accion(self, a):
+        return [
+            self._s(a.get("tipo_label") or "-"),
+            self._s(a.get("descripcion") or "-"),
+            self._s(a.get("responsable") or "-"),
+            self._s(a.get("fecha_prevista") or "-"),
+            self._s(a.get("fecha_completada") or "-"),
+            self._s(a.get("estado_label") or "-"),
+        ]
+
+    def _alto_de_fila(self, vals, col_widths, row_h):
+        """Measure max height across all cells."""
+        cell_h = row_h
+        for i, v in enumerate(vals):
+            lines = self.pdf.multi_cell(col_widths[i], row_h, v, dry_run=True, output="LINES")
+            cell_h = max(cell_h, len(lines) * row_h)
+        return cell_h
+
     def _acciones_section(self):
         if not self.acciones:
             return
@@ -3443,19 +3564,8 @@ class _ReclamoPDF:
         pdf.set_font("Helvetica", "", 7)
         pdf.set_text_color(34, 34, 34)
         for a in self.acciones:
-            vals = [
-                self._s(a.get("tipo_label") or "-"),
-                self._s(a.get("descripcion") or "-"),
-                self._s(a.get("responsable") or "-"),
-                self._s(a.get("fecha_prevista") or "-"),
-                self._s(a.get("fecha_completada") or "-"),
-                self._s(a.get("estado_label") or "-"),
-            ]
-            # Measure max height across all cells
-            cell_h = row_h
-            for i, v in enumerate(vals):
-                lines = pdf.multi_cell(col_widths[i], row_h, v, dry_run=True, output="LINES")
-                cell_h = max(cell_h, len(lines) * row_h)
+            vals = self._celdas_de_accion(a)
+            cell_h = self._alto_de_fila(vals, col_widths, row_h)
 
             # Salto de página si no cabe la fila completa
             if pdf.get_y() + cell_h > 272:
@@ -3541,6 +3651,78 @@ class _ReclamoPDF:
         pdf.cell(0, 4, self._s(f"ArmaHub - Informe generado el {fecha} - {self.correlativo}"), align="C")
 
 
+def _codigo_de_calidad(rec: dict) -> str:
+    """El código año-número de Calidad (2026-067), o "" si el reclamo no lo tiene."""
+    if rec.get("anio_calidad") and rec.get("numero_calidad"):
+        return f"{rec['anio_calidad']}-{str(rec['numero_calidad']).zfill(3)}"
+    return ""
+
+
+_ETIQUETA_ESTADO_ACCION = {"completada": "Completada", "en_proceso": "En proceso"}
+
+
+def _seguimientos_para_pdf(cur, reclamo_id) -> list:
+    cur.execute("""
+        SELECT id, usuario, comentario, estado_anterior, estado_nuevo, fecha
+        FROM reclamo_seguimientos WHERE reclamo_id = %s ORDER BY fecha ASC, id ASC
+    """, (reclamo_id,))
+    return [
+        {**s, "fecha": _as_text(s.get("fecha"))}
+        for s in cur.fetchall()
+    ]
+
+
+def _acciones_para_pdf(cur, reclamo_id) -> list:
+    cur.execute("""
+        SELECT id, tipo, descripcion, responsable, fecha_prevista, fecha_completada, estado
+        FROM reclamo_acciones WHERE reclamo_id = %s ORDER BY id ASC
+    """, (reclamo_id,))
+    return [
+        {
+            "tipo_label": TIPO_ACCION_LABELS.get(a.get("tipo"), a.get("tipo") or "—"),
+            "descripcion": a.get("descripcion"),
+            "responsable": a.get("responsable"),
+            "fecha_prevista": _as_text(a.get("fecha_prevista")),
+            "fecha_completada": _as_text(a.get("fecha_completada")),
+            "estado_label": _ETIQUETA_ESTADO_ACCION.get(a.get("estado"), "—"),
+        }
+        for a in cur.fetchall()
+    ]
+
+
+def _descargar_imagen_para_pdf(img):
+    """Los bytes de la imagen desde R2, o None si no tiene storage_key o falla la descarga."""
+    sk = img.get("storage_key")
+    if sk and storage.is_configured():
+        try:
+            return storage.download_file(sk)
+        except Exception:
+            return None
+    return None
+
+
+def _imagenes_para_pdf(cur, reclamo_id):
+    """Imágenes → raw bytes para fpdf2 (desde R2). Devuelve (registro, análisis)."""
+    cur.execute("""
+        SELECT id, filename, content_type, storage_key, tipo
+        FROM reclamo_imagenes WHERE reclamo_id = %s ORDER BY id ASC
+    """, (reclamo_id,))
+    imagenes_registro = []
+    imagenes_analisis = []
+    for img in cur.fetchall():
+        if not (img.get("content_type") or "").startswith("image/"):
+            continue
+        raw = _descargar_imagen_para_pdf(img)
+        if raw is None:
+            continue  # imagen sin storage_key o error al descargar, se omite del PDF
+        entry = {"raw_bytes": raw, "filename": img.get("filename")}
+        if (img.get("tipo") or "ImagenesRegistro") == "ImagenesAnalisis":
+            imagenes_analisis.append(entry)
+        else:
+            imagenes_registro.append(entry)
+    return imagenes_registro, imagenes_analisis
+
+
 def _generar_pdf_reclamo(reclamo_id: int):
     """Genera el PDF del informe de un reclamo. Reutilizable por el endpoint de
     descarga y por el envío de informe por correo (5B). Devuelve
@@ -3558,68 +3740,15 @@ def _generar_pdf_reclamo(reclamo_id: int):
             if not rec:
                 raise HTTPException(status_code=404, detail="Reclamo no encontrado")
 
-            # Seguimientos
-            cur.execute("""
-                SELECT id, usuario, comentario, estado_anterior, estado_nuevo, fecha
-                FROM reclamo_seguimientos WHERE reclamo_id = %s ORDER BY fecha ASC, id ASC
-            """, (reclamo_id,))
-            seguimientos = [
-                {**s, "fecha": _as_text(s.get("fecha"))}
-                for s in cur.fetchall()
-            ]
-
-            # Acciones
-            cur.execute("""
-                SELECT id, tipo, descripcion, responsable, fecha_prevista, fecha_completada, estado
-                FROM reclamo_acciones WHERE reclamo_id = %s ORDER BY id ASC
-            """, (reclamo_id,))
-            acciones = [
-                {
-                    "tipo_label": TIPO_ACCION_LABELS.get(a.get("tipo"), a.get("tipo") or "—"),
-                    "descripcion": a.get("descripcion"),
-                    "responsable": a.get("responsable"),
-                    "fecha_prevista": _as_text(a.get("fecha_prevista")),
-                    "fecha_completada": _as_text(a.get("fecha_completada")),
-                    "estado_label": "Completada" if a.get("estado") == "completada" else "En proceso" if a.get("estado") == "en_proceso" else "—",
-                }
-                for a in cur.fetchall()
-            ]
-
-            # Imágenes → raw bytes para fpdf2 (desde R2)
-            cur.execute("""
-                SELECT id, filename, content_type, storage_key, tipo
-                FROM reclamo_imagenes WHERE reclamo_id = %s ORDER BY id ASC
-            """, (reclamo_id,))
-            imagenes_registro = []
-            imagenes_analisis = []
-            for img in cur.fetchall():
-                ct = img.get("content_type") or ""
-                if not ct.startswith("image/"):
-                    continue
-                sk = img.get("storage_key")
-                raw = None
-                if sk and storage.is_configured():
-                    try:
-                        raw = storage.download_file(sk)
-                    except Exception:
-                        raw = None
-                if raw is None:
-                    continue  # imagen sin storage_key o error al descargar, se omite del PDF
-                entry = {"raw_bytes": raw, "filename": img.get("filename")}
-                tipo = img.get("tipo") or "ImagenesRegistro"
-                if tipo == "ImagenesAnalisis":
-                    imagenes_analisis.append(entry)
-                else:
-                    imagenes_registro.append(entry)
+            seguimientos = _seguimientos_para_pdf(cur, reclamo_id)
+            acciones = _acciones_para_pdf(cur, reclamo_id)
+            imagenes_registro, imagenes_analisis = _imagenes_para_pdf(cur, reclamo_id)
 
     # Generate PDF
     gen = _ReclamoPDF(rec, acciones, seguimientos, imagenes_registro, imagenes_analisis)
     pdf_bytes = gen.build()
 
-    corr_cal = ""
-    if rec.get("anio_calidad") and rec.get("numero_calidad"):
-        corr_cal = f"{rec['anio_calidad']}-{str(rec['numero_calidad']).zfill(3)}"
-    correlativo = corr_cal or rec.get("id_calidad") or rec.get("correlativo") or f"#{rec['id']}"
+    correlativo = _codigo_de_calidad(rec) or rec.get("id_calidad") or rec.get("correlativo") or f"#{rec['id']}"
     filename = f"Reclamo_{correlativo.replace('#', '').replace('/', '-')}.pdf"
 
     return pdf_bytes, filename, rec
@@ -3651,25 +3780,26 @@ def exportar_reclamo_pdf(reclamo_id: int, user=Depends(get_current_user)):
 
 # ========================= ENVÍO DE INFORME POR CORREO (5B) =========================
 
-def _render_template_vars(texto: str, rec: dict) -> str:
-    """Reemplaza variables {{clave}} en asunto/cuerpo de plantilla con datos del reclamo."""
-    if not texto:
-        return ""
-    corr_cal = ""
-    if rec.get("anio_calidad") and rec.get("numero_calidad"):
-        corr_cal = f"{rec['anio_calidad']}-{str(rec['numero_calidad']).zfill(3)}"
-    correlativo = corr_cal or rec.get("id_calidad") or rec.get("correlativo") or f"#{rec.get('id')}"
-    valores = {
+def _valores_de_plantilla(rec: dict) -> dict:
+    correlativo = _codigo_de_calidad(rec) or rec.get("id_calidad") or rec.get("correlativo") or f"#{rec.get('id')}"
+    obra = rec.get("nombre_proyecto") or ""
+    return {
         "correlativo": correlativo,
         "titulo": rec.get("titulo") or "",
-        "proyecto": rec.get("nombre_proyecto") or "",
-        "cliente": rec.get("nombre_proyecto") or "",
+        "proyecto": obra,
+        "cliente": obra,
         "estado": rec.get("estado") or "",
         "responsable": rec.get("responsable") or rec.get("cubicador_asignado") or "",
         "fecha_cierre": _as_text(rec.get("fecha_actualizacion")) or "",
     }
+
+
+def _render_template_vars(texto: str, rec: dict) -> str:
+    """Reemplaza variables {{clave}} en asunto/cuerpo de plantilla con datos del reclamo."""
+    if not texto:
+        return ""
     out = texto
-    for k, v in valores.items():
+    for k, v in _valores_de_plantilla(rec).items():
         out = out.replace("{{" + k + "}}", str(v))
     return out
 
@@ -3728,6 +3858,34 @@ def get_envios_reclamo(reclamo_id: int, user=Depends(get_current_user)):
     ]}
 
 
+def _asunto_y_cuerpo_del_informe(body, rec):
+    """Asunto/cuerpo: usa lo que mande el front (cuerpo editado) o la plantilla por clave."""
+    asunto = body.asunto
+    cuerpo = body.cuerpo
+    if not asunto or not cuerpo:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT asunto, cuerpo FROM correo_templates WHERE clave = %s",
+                            (body.template_clave or "informe_validado",))
+                trow = cur.fetchone()
+        if trow:
+            asunto = asunto or trow[0]
+            cuerpo = cuerpo or trow[1]
+    return (_render_template_vars(asunto or "Informe de reclamo", rec),
+            _render_template_vars(cuerpo or "<p>Adjuntamos el informe del reclamo.</p>", rec))
+
+
+def _mandar_correo(**datos):
+    """Manda el correo y dice cómo salió: (estado, error, message_id). Un fallo del
+    proveedor no se propaga: queda como «fallido» para registrarlo."""
+    try:
+        from .mailer import send_email
+        resp = send_email(**datos)
+    except Exception as exc:
+        return "fallido", str(exc), None
+    return "enviado", None, (resp.get("id") if isinstance(resp, dict) else None)
+
+
 @router.post("/reclamos/{reclamo_id}/enviar-informe")
 def enviar_informe_reclamo(reclamo_id: int, body: EnviarInformeIn, user=Depends(get_current_user)):
     """Envía el informe del reclamo (PDF adjunto) por correo a los destinatarios.
@@ -3748,37 +3906,15 @@ def enviar_informe_reclamo(reclamo_id: int, body: EnviarInformeIn, user=Depends(
     if rec.get("estado") != "cerrado":
         raise HTTPException(status_code=400, detail="Solo se puede enviar el informe de reclamos cerrados")
 
-    # Asunto/cuerpo: usa lo que mande el front (cuerpo editado) o la plantilla por clave
-    asunto = body.asunto
-    cuerpo = body.cuerpo
-    if not asunto or not cuerpo:
-        with get_conn() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT asunto, cuerpo FROM correo_templates WHERE clave = %s",
-                            (body.template_clave or "informe_validado",))
-                trow = cur.fetchone()
-        if trow:
-            asunto = asunto or trow[0]
-            cuerpo = cuerpo or trow[1]
-    asunto = _render_template_vars(asunto or "Informe de reclamo", rec)
-    cuerpo = _render_template_vars(cuerpo or "<p>Adjuntamos el informe del reclamo.</p>", rec)
+    asunto, cuerpo = _asunto_y_cuerpo_del_informe(body, rec)
 
-    estado_envio = "enviado"
-    error_txt = None
-    message_id = None
-    try:
-        from .mailer import send_email
-        resp = send_email(
-            to=destinatarios,
-            subject=asunto,
-            html=cuerpo,
-            reply_to=email,
-            attachments=[{"filename": filename, "content": pdf_bytes}],
-        )
-        message_id = resp.get("id") if isinstance(resp, dict) else None
-    except Exception as exc:
-        estado_envio = "fallido"
-        error_txt = str(exc)
+    estado_envio, error_txt, message_id = _mandar_correo(
+        to=destinatarios,
+        subject=asunto,
+        html=cuerpo,
+        reply_to=email,
+        attachments=[{"filename": filename, "content": pdf_bytes}],
+    )
 
     # Registrar trazabilidad (siempre, éxito o fallo)
     with get_conn() as conn:
@@ -3823,6 +3959,43 @@ def _destinatarios_aviso_reclamo(cur, rec: dict) -> dict:
     }
 
 
+def _destinatarios_del_aviso(incluir: dict, dest_map: dict) -> list:
+    """Los roles tildados en `incluir`, sin vacíos ni repetidos y en el mismo orden."""
+    destinatarios = []
+    if incluir.get("asignado") and dest_map["asignado"]:
+        destinatarios.append(dest_map["asignado"])
+    if incluir.get("creador") and dest_map["creador"]:
+        destinatarios.append(dest_map["creador"])
+    if incluir.get("jefa_calidad"):
+        destinatarios.extend(dest_map["jefa_calidad"])
+    # Únicos, sin vacíos
+    return [d for i, d in enumerate(destinatarios) if d and d not in destinatarios[:i]]
+
+
+def _preparar_aviso(cur, reclamo_id, incluir):
+    """El evento, los destinatarios y el asunto/cuerpo ya con las variables del reclamo."""
+    cur.execute("""
+        SELECT r.*, COALESCE(p.nombre_proyecto, r.id_proyecto, '') AS nombre_proyecto
+        FROM reclamos r LEFT JOIN proyectos p ON p.id_proyecto = r.id_proyecto
+        WHERE r.id = %s
+    """, (reclamo_id,))
+    rec = cur.fetchone()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Reclamo no encontrado")
+
+    es_interno = (rec.get("tipo_origen") == "interno")
+    evento = "aviso_reclamo_interno" if es_interno else "aviso_reclamo_externo"
+
+    destinatarios = _destinatarios_del_aviso(incluir, _destinatarios_aviso_reclamo(cur, rec))
+
+    # Plantilla del evento
+    cur.execute("SELECT asunto, cuerpo FROM correo_templates WHERE clave = %s", (evento,))
+    trow = cur.fetchone()
+    asunto = _render_template_vars((trow["asunto"] if trow else "Aviso de reclamo {{correlativo}}"), rec)
+    cuerpo = _render_template_vars((trow["cuerpo"] if trow else "<p>Se registró un reclamo.</p>"), rec)
+    return evento, destinatarios, asunto, cuerpo
+
+
 def _enviar_aviso_reclamo(reclamo_id: int, enviado_por: str = "sistema",
                           incluir: dict = None) -> dict:
     """Envía el aviso automático de un reclamo (sin PDF). Calcula destinatarios por
@@ -3833,49 +4006,13 @@ def _enviar_aviso_reclamo(reclamo_id: int, enviado_por: str = "sistema",
     incluir = incluir or {"asignado": True, "creador": True, "jefa_calidad": True}
     with get_conn() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute("""
-                SELECT r.*, COALESCE(p.nombre_proyecto, r.id_proyecto, '') AS nombre_proyecto
-                FROM reclamos r LEFT JOIN proyectos p ON p.id_proyecto = r.id_proyecto
-                WHERE r.id = %s
-            """, (reclamo_id,))
-            rec = cur.fetchone()
-            if not rec:
-                raise HTTPException(status_code=404, detail="Reclamo no encontrado")
-
-            es_interno = (rec.get("tipo_origen") == "interno")
-            evento = "aviso_reclamo_interno" if es_interno else "aviso_reclamo_externo"
-
-            dest_map = _destinatarios_aviso_reclamo(cur, rec)
-            destinatarios = []
-            if incluir.get("asignado") and dest_map["asignado"]:
-                destinatarios.append(dest_map["asignado"])
-            if incluir.get("creador") and dest_map["creador"]:
-                destinatarios.append(dest_map["creador"])
-            if incluir.get("jefa_calidad"):
-                destinatarios.extend(dest_map["jefa_calidad"])
-            # Únicos, sin vacíos
-            destinatarios = [d for i, d in enumerate(destinatarios) if d and d not in destinatarios[:i]]
-
-            # Plantilla del evento
-            cur.execute("SELECT asunto, cuerpo FROM correo_templates WHERE clave = %s", (evento,))
-            trow = cur.fetchone()
-            asunto = _render_template_vars((trow["asunto"] if trow else "Aviso de reclamo {{correlativo}}"), rec)
-            cuerpo = _render_template_vars((trow["cuerpo"] if trow else "<p>Se registró un reclamo.</p>"), rec)
+            evento, destinatarios, asunto, cuerpo = _preparar_aviso(cur, reclamo_id, incluir)
 
     if not destinatarios:
         # Sin destinatarios válidos: no se envía (decisión de fallback pendiente).
         return {"ok": False, "destinatarios": [], "motivo": "sin_destinatarios"}
 
-    estado_envio = "enviado"
-    error_txt = None
-    message_id = None
-    try:
-        from .mailer import send_email
-        resp = send_email(to=destinatarios, subject=asunto, html=cuerpo)
-        message_id = resp.get("id") if isinstance(resp, dict) else None
-    except Exception as exc:
-        estado_envio = "fallido"
-        error_txt = str(exc)
+    estado_envio, error_txt, message_id = _mandar_correo(to=destinatarios, subject=asunto, html=cuerpo)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
