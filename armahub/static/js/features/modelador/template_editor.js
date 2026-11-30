@@ -723,28 +723,40 @@
   var TE_FIGQ_W = 30, TE_FIGQ_H = 22, TE_FIGQ_PAD = 2;   // 20-ago: achicadas en proporción
 
   // SVG de una figura para la barra rápida, o '' si no hay con qué dibujarla.
-  function _svgFigRapida(cod) {
-    var motor = global.disenadorMotor;
-    if (!motor || typeof motor.dibujarFigura !== 'function') return '';
+  // La geometría de catálogo de la figura, si trae con qué dibujarla; si no, null.
+  // El motor dibuja desde `puntos` si los hay y, si no, reconstruye desde `tramos`:
+  // basta con que venga cualquiera de los dos (con menos, devolvería el cartel de
+  // "Sin geometría para dibujar", que dentro de un botón de 36 px no se lee).
+  function _geoDeFigRapida(cod) {
     var d = _figDef(cod);
     var geo = d && d.geometria;
-    // El motor dibuja desde `puntos` si los hay y, si no, reconstruye desde `tramos`:
-    // basta con que venga cualquiera de los dos (con menos, devolvería el cartel de
-    // "Sin geometría para dibujar", que dentro de un botón de 36 px no se lee).
     var hayPuntos = geo && geo.puntos && geo.puntos.length >= 2;
     var hayTramos = geo && geo.tramos && geo.tramos.length;
-    if (!hayPuntos && !hayTramos) return '';
-    // COPIA SIN ADORNOS. labels_auto:false ya apaga las letras de lado y los ángulos
-    // automáticos, pero las etiquetas MANUALES (las que el usuario puso en el
-    // Diseñador) y las cotas de arco se dibujan igual: son datos de la geometría, no
-    // opciones del render. Se vacían en la copia y no en el motor, que dibuja la
-    // ficha completa donde sí corresponde. `cotas_arco_iso: []` además apaga el
-    // cálculo automático de cotas de arco 2D (el motor sólo lo hace si el campo
-    // viene sin definir).
+    if (!hayPuntos && !hayTramos) return null;
+    return geo;
+  }
+
+  // COPIA SIN ADORNOS. labels_auto:false ya apaga las letras de lado y los ángulos
+  // automáticos, pero las etiquetas MANUALES (las que el usuario puso en el
+  // Diseñador) y las cotas de arco se dibujan igual: son datos de la geometría, no
+  // opciones del render. Se vacían en la copia y no en el motor, que dibuja la
+  // ficha completa donde sí corresponde. `cotas_arco_iso: []` además apaga el
+  // cálculo automático de cotas de arco 2D (el motor sólo lo hace si el campo
+  // viene sin definir).
+  function _geoFigRapidaSinAdornos(geo) {
     var g = {}, k;
     for (k in geo) if (Object.prototype.hasOwnProperty.call(geo, k)) g[k] = geo[k];
     g.etiquetas = [];
     g.cotas_arco_iso = [];
+    return g;
+  }
+
+  function _svgFigRapida(cod) {
+    var motor = global.disenadorMotor;
+    if (!motor || typeof motor.dibujarFigura !== 'function') return '';
+    var geo = _geoDeFigRapida(cod);
+    if (!geo) return '';
+    var g = _geoFigRapidaSinAdornos(geo);
     try {
       return motor.dibujarFigura(g, null, {
         width: TE_FIGQ_W, height: TE_FIGQ_H, pad: TE_FIGQ_PAD,
@@ -913,25 +925,35 @@
   // (reglas.ladoDominante), resuelta en el momento; sin ella vale la convención del
   // catálogo que ya usa _patasDe: A = pata inicial, C = pata final, B = CUERPO.
   // Devuelve la letra del parcial (o null si la figura no tiene parciales).
-  function _ladoDominante(c) {
-    // Un CONTORNO CERRADO (estribo/marco/rombo) NO tiene lado dominante: nada se
-    // estira a un largo ni recibe empalme — el marco manda. La ficha marcaba "B"
-    // igual (fallback de convención) y el usuario lo leyó como un dato editable
-    // que no existe (14-ago). Para esas familias: null (la ficha no marca nada).
+  // Un CONTORNO CERRADO (estribo/marco/rombo) NO tiene lado dominante: nada se
+  // estira a un largo ni recibe empalme — el marco manda. La ficha marcaba "B"
+  // igual (fallback de convención) y el usuario lo leyó como un dato editable
+  // que no existe (14-ago). Para esas familias: null (la ficha no marca nada).
+  function _esContornoSinDominante(c) {
     var fpDom = global.ModeladorFiguraPuntos;
     if (c && fpDom && fpDom.familiaDeDibujo) {
       var famDom = fpDom.familiaDeDibujo(c.figura, _rolComp(c));
-      if (famDom === 'estribo' || famDom === 'rombo') return null;
+      return famDom === 'estribo' || famDom === 'rombo';
     }
+    return false;
+  }
+
+  // Convención del catálogo (sin motor): A = pata inicial, C = pata final, B = CUERPO.
+  function _ladoDominanteDeConvencion(c) {
+    var P = _figSpec(c && c.figura).parciales || [];
+    if (!P.length) return null;
+    if (P.length === 1) return P[0];
+    return (P.indexOf('B') >= 0) ? 'B' : P[0];
+  }
+
+  function _ladoDominante(c) {
+    if (_esContornoSinDominante(c)) return null;
     var reglas = global.ModeladorReglas;
     if (reglas && reglas.ladoDominante) {
       var L = reglas.ladoDominante(c);
       if (L) return String(L).toUpperCase();
     }
-    var P = _figSpec(c && c.figura).parciales || [];
-    if (!P.length) return null;
-    if (P.length === 1) return P[0];
-    return (P.indexOf('B') >= 0) ? 'B' : P[0];
+    return _ladoDominanteDeConvencion(c);
   }
 
   // LADO DOMINANTE tal como lo resuelve el MOTOR para una barra concreta, SIN el
@@ -1093,22 +1115,19 @@
   //
   // La regla general: el que DIBUJA es el dueño de la traducción. La UI la
   // consulta; no la reimplementa.
-  function _poseDe(c) {
-    var reglas = global.ModeladorReglas;
-    var base = c;
-    // Sin `pose` NI `cara` no hay nada que traducir: la cara de partida la pone el
-    // default de la TIPOLOGÍA, que es dato de la UI (el motor no lo puede adivinar).
-    // Se arma un objeto aparte para no escribir nada en el componente.
-    if (!(c && c.pose) && _CARAS_POSE.indexOf(c && c.cara) < 0) {
-      base = {
-        pose: null, cara: _caraDefault(c && c.tipologia),
-        lado: (c && c.lado), plano_pieza: (c && c.plano_pieza), espejo: (c && c.espejo)
-      };
-    }
-    if (reglas && typeof reglas.poseDe === 'function') return reglas.poseDe(base);
-    // Sin motor no hay traducción posible de los campos viejos (y sin motor no hay
-    // dibujo tampoco): se lee la pose CANÓNICA tal cual, que es lo único que no
-    // requiere componer nada. Inventar acá la traducción es lo que causó el D2.
+  // Objeto aparte (no se escribe nada en el componente) con la cara de partida que
+  // pone el default de la TIPOLOGÍA.
+  function _poseBaseConCaraDefault(c) {
+    return {
+      pose: null, cara: _caraDefault(c && c.tipologia),
+      lado: (c && c.lado), plano_pieza: (c && c.plano_pieza), espejo: (c && c.espejo)
+    };
+  }
+
+  // Sin motor no hay traducción posible de los campos viejos (y sin motor no hay
+  // dibujo tampoco): se lee la pose CANÓNICA tal cual, que es lo único que no
+  // requiere componer nada. Inventar acá la traducción es lo que causó el D2.
+  function _poseCanonicaSinMotor(c, base) {
     var p = (base && base.pose) || {};
     var cara = (_CARAS_POSE.indexOf(p.cara) >= 0) ? p.cara : _caraDefault(c && c.tipologia);
     var rumbo = (_EJES_MUNDO.indexOf(p.rumbo) >= 0) ? p.rumbo : _rumboDefaultDeCara(cara);
@@ -1117,6 +1136,16 @@
       cara: cara, lado: (Number(p.lado) < 0) ? -1 : 1,
       rumbo: rumbo, espejo: !!p.espejo
     };
+  }
+
+  function _poseDe(c) {
+    var reglas = global.ModeladorReglas;
+    var base = c;
+    // Sin `pose` NI `cara` no hay nada que traducir: la cara de partida la pone el
+    // default de la TIPOLOGÍA, que es dato de la UI (el motor no lo puede adivinar).
+    if (!(c && c.pose) && _CARAS_POSE.indexOf(c && c.cara) < 0) base = _poseBaseConCaraDefault(c);
+    if (reglas && typeof reglas.poseDe === 'function') return reglas.poseDe(base);
+    return _poseCanonicaSinMotor(c, base);
   }
 
   // Escribe la pose en el componente + ESPEJA los campos viejos (contrato de compat).
@@ -1307,16 +1336,19 @@
   // MOMENTO (nunca capturada a nivel de módulo: los scripts cargan en paralelo).
   // Devuelve null si el motor todavía no la publica → el llamador cae a los
   // defaults dispersos de siempre (_caraDefault + _metaModular).
+  // La pose de la tabla POSES_DEFAULT del motor para (elemento, tipología), o null.
+  function _poseDeTablaDefaults(reglas, elem, tip) {
+    var porElem = reglas.POSES_DEFAULT[elem] || reglas.POSES_DEFAULT[String(elem || '').toUpperCase()];
+    if (porElem) return porElem[String(tip || '').toUpperCase()] || porElem[tip] || null;
+    return null;
+  }
   function _poseDefaultMotor(tip) {
     var reglas = global.ModeladorReglas;
     if (!reglas) return null;
     var elem = _tipoElemento();
     var p = null;
     if (typeof reglas.poseDefault === 'function') p = reglas.poseDefault(elem, tip);
-    if (!p && reglas.POSES_DEFAULT) {
-      var porElem = reglas.POSES_DEFAULT[elem] || reglas.POSES_DEFAULT[String(elem || '').toUpperCase()];
-      if (porElem) p = porElem[String(tip || '').toUpperCase()] || porElem[tip] || null;
-    }
+    if (!p && reglas.POSES_DEFAULT) p = _poseDeTablaDefaults(reglas, elem, tip);
     return p || null;
   }
   // Pose inicial de una tipología: la del motor si existe; si no, la que sale de los
@@ -1556,22 +1588,25 @@
   // partir en casos. Un tramo de largo cero cae en la esfera (r en los tres ejes).
   // ==========================================================================
   var _EJES3 = ['x', 'y', 'z'];
+  // Un eje del tramo a→b (d = vector del tramo, L = su largo): el ensanche del borde
+  // es r·√(1−u²), con u la componente del tramo sobre ese eje.
+  function _acumBordeTramoEnEje(a, b, e, d, L, r, lo, hi) {
+    var va = Number(a[e]), vb = Number(b[e]);
+    if (!isFinite(va) || !isFinite(vb)) return;
+    var u = (L > 1e-9) ? (d[e] / L) : 0;
+    var s = (Number(r) || 0) * Math.sqrt(Math.max(0, 1 - u * u));
+    var v0 = Math.min(va, vb) - s, v1 = Math.max(va, vb) + s;
+    if (v0 < lo[e]) lo[e] = v0;
+    if (v1 > hi[e]) hi[e] = v1;
+  }
+
   function _acumBordeTramo(a, b, r, lo, hi) {
     if (!a || !b) return;
     var dx = Number(b.x) - Number(a.x), dy = Number(b.y) - Number(a.y), dz = Number(b.z) - Number(a.z);
     if (!isFinite(dx) || !isFinite(dy) || !isFinite(dz)) return;
     var d = { x: dx, y: dy, z: dz };
     var L = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    for (var i = 0; i < 3; i++) {
-      var e = _EJES3[i];
-      var va = Number(a[e]), vb = Number(b[e]);
-      if (!isFinite(va) || !isFinite(vb)) continue;
-      var u = (L > 1e-9) ? (d[e] / L) : 0;
-      var s = (Number(r) || 0) * Math.sqrt(Math.max(0, 1 - u * u));
-      var v0 = Math.min(va, vb) - s, v1 = Math.max(va, vb) + s;
-      if (v0 < lo[e]) lo[e] = v0;
-      if (v1 > hi[e]) hi[e] = v1;
-    }
+    for (var i = 0; i < 3; i++) _acumBordeTramoEnEje(a, b, _EJES3[i], d, L, r, lo, hi);
   }
 
   // bbox del componente EN COORDENADAS DEL HOST (cm), de lo ÚLTIMO GENERADO.
@@ -1642,15 +1677,20 @@
   //     cabezales a tantos cm de la cara. El arrastre no escribe la Y de un cabezal
   //     —ahí la gobiernan las capas—, así que en ese eje escribir el número es el
   //     único camino, que es exactamente de lo que se trata esto.
+  // Ejes por los que corre el reparto (el del rango y, en arreglo, el del rango2).
+  function _ejesQueReparte(c, d, modo) {
+    var fuera = {};
+    fuera[(d.rango && d.rango.eje) || _ejeDistDe(c)] = true;
+    if (modo === 'arreglo' && d.rango2 && d.rango2.eje) fuera[d.rango2.eje] = true;
+    return fuera;
+  }
   function _ejesDesplazables(c) {
     var libres = ['x', 'y', 'z'];
     var d = c && c.distribucion;
     if (!d || !d.activa) return libres;
     var modo = _modoDe(c);
     if (modo !== 'lineal' && modo !== 'arreglo') return libres;
-    var fuera = {};
-    fuera[(d.rango && d.rango.eje) || _ejeDistDe(c)] = true;
-    if (modo === 'arreglo' && d.rango2 && d.rango2.eje) fuera[d.rango2.eje] = true;
+    var fuera = _ejesQueReparte(c, d, modo);
     return libres.filter(function (e) { return !fuera[e]; });
   }
 
@@ -1707,23 +1747,24 @@
   // recorte en una cara. null = no se pudo medir. Expande un clon —y con el ancla de
   // posición invalidada— por lo mismo que _bordesEjeMundo: expandir MUTA (estampa el
   // ancla y re-deriva el hint), y sondear no puede moverle el fierro al usuario.
-  function _spanConRecorte(c, eje, ref, extra) {
-    var R = global.ModeladorReglas, host = ST.receta && ST.receta.geometria;
-    if (!R || !R.expandirComponente || !host || !c) return null;
-    var pls;
-    try {
-      var clon = JSON.parse(JSON.stringify(c, function (k, v) {
-        return (String(k).charAt(0) === '_') ? undefined : v;
-      }));
-      _sinAnclaVieja(clon, host);
-      if (extra) {
-        clon.off_caras = clon.off_caras || {};
-        var par = clon.off_caras[eje];
-        if (!par || typeof par !== 'object') par = clon.off_caras[eje] = { min: 0, max: 0 };
-        par[ref] = (Number(par[ref]) || 0) + extra;
-      }
-      pls = R.expandirComponente(clon, host) || [];
-    } catch (e) { return null; }
+  // El CLON que se sondea: sin campos privados ('_…'), sin el ancla vieja y con
+  // `extra` cm sumados al recorte de la cara (eje, ref).
+  function _clonConRecorteDeCara(c, eje, ref, extra, host) {
+    var clon = JSON.parse(JSON.stringify(c, function (k, v) {
+      return (String(k).charAt(0) === '_') ? undefined : v;
+    }));
+    _sinAnclaVieja(clon, host);
+    if (extra) {
+      clon.off_caras = clon.off_caras || {};
+      var par = clon.off_caras[eje];
+      if (!par || typeof par !== 'object') par = clon.off_caras[eje] = { min: 0, max: 0 };
+      par[ref] = (Number(par[ref]) || 0) + extra;
+    }
+    return clon;
+  }
+
+  // Largo que ocupan los placements sobre un eje del mundo (null si ningún punto vale).
+  function _spanDePlacementsEnEje(pls, eje) {
     var lo = Infinity, hi = -Infinity;
     pls.forEach(function (pl) {
       (pl.puntos || []).forEach(function (q) {
@@ -1734,6 +1775,17 @@
       });
     });
     return isFinite(lo) ? (hi - lo) : null;
+  }
+
+  function _spanConRecorte(c, eje, ref, extra) {
+    var R = global.ModeladorReglas, host = ST.receta && ST.receta.geometria;
+    if (!R || !R.expandirComponente || !host || !c) return null;
+    var pls;
+    try {
+      var clon = _clonConRecorteDeCara(c, eje, ref, extra, host);
+      pls = R.expandirComponente(clon, host) || [];
+    } catch (e) { return null; }
+    return _spanDePlacementsEnEje(pls, eje);
   }
 
   // ¿El lado que toca esta cara AJUSTA su medida contra el marco? (ver el bloque de
@@ -1753,6 +1805,18 @@
   //     la re-estampe al expandir.
   // NO regenera: eso lo hace quien llama (_mut), igual que el resto de los campos.
   // Devuelve true si escribió (o si ya estaba ahí), false si no había con qué medir.
+  // El delta es la diferencia entre el hueco que se pide y el que hay: mover la
+  // pieza ESE tanto la deja exactamente ahí (el bbox se traslada rígido con ella).
+  // Contra la cara 'max' el signo se invierte: acercarse a ella es ir hacia +.
+  function _moverHintHastaHueco(c, eje, ref, n, hoy) {
+    var delta = (ref === 'max') ? (hoy - n) : (n - hoy);
+    if (!isFinite(delta)) return false;
+    if (Math.abs(delta) < 1e-9) return true;   // ya está donde se pide
+    c.pos_hint = c.pos_hint || {};
+    c.pos_hint[eje] = (Number(c.pos_hint[eje]) || 0) + delta;
+    _anclarHintUI(c);
+    return true;
+  }
   function _setHuecoACara(ci, eje, ref, cm) {
     var c = ST.receta && ST.receta.componentes && ST.receta.componentes[ci];
     if (!c) return false;
@@ -1761,16 +1825,7 @@
     var hoy = _huecoACara(_bboxCompMundo(ci), eje, ref);
     if (hoy == null) return false;
     if (_ladoAjustable(c, eje, ref)) return _cederMarcoACara(c, eje, ref, n - hoy);
-    // El delta es la diferencia entre el hueco que se pide y el que hay: mover la
-    // pieza ESE tanto la deja exactamente ahí (el bbox se traslada rígido con ella).
-    // Contra la cara 'max' el signo se invierte: acercarse a ella es ir hacia +.
-    var delta = (ref === 'max') ? (hoy - n) : (n - hoy);
-    if (!isFinite(delta)) return false;
-    if (Math.abs(delta) < 1e-9) return true;   // ya está donde se pide
-    c.pos_hint = c.pos_hint || {};
-    c.pos_hint[eje] = (Number(c.pos_hint[eje]) || 0) + delta;
-    _anclarHintUI(c);
-    return true;
+    return _moverHintHastaHueco(c, eje, ref, n, hoy);
   }
 
   // Cederle `mas` cm más de hueco a una cara: es la MISMA cuenta del hueco (pedido −
@@ -1783,12 +1838,17 @@
   // el mismo cuerpo rígido que recortar h por la cara 'min' y −h por la 'max' (el
   // marco se traslada h y conserva su largo), así que se convierte y se borra: el
   // dibujo no se mueve ni un milímetro y desde acá el eje lo gobierna el offset.
-  function _cederMarcoACara(c, eje, ref, mas) {
-    if (!isFinite(Number(mas))) return false;
+  // El par {min, max} de recortes de la cara por ese eje (lo crea si falta).
+  function _parOffCarasDeEje(c, eje) {
     var o = c.off_caras;
     if (!o || typeof o !== 'object') o = c.off_caras = {};
     var par = o[eje];
     if (!par || typeof par !== 'object') par = o[eje] = { min: 0, max: 0 };
+    return par;
+  }
+
+  // Convierte el pos_hint del eje en recortes del marco (mismo cuerpo rígido) y lo borra.
+  function _pasarHintAlMarco(c, eje, par) {
     var h = (c.pos_hint && isFinite(Number(c.pos_hint[eje]))) ? Number(c.pos_hint[eje]) : 0;
     if (h) {
       par.min = (Number(par.min) || 0) + h;
@@ -1796,6 +1856,12 @@
       delete c.pos_hint[eje];
       if (c.pos_ancla) delete c.pos_ancla[eje];
     }
+  }
+
+  function _cederMarcoACara(c, eje, ref, mas) {
+    if (!isFinite(Number(mas))) return false;
+    var par = _parOffCarasDeEje(c, eje);
+    _pasarHintAlMarco(c, eje, par);
     par[ref] = (Number(par[ref]) || 0) + Number(mas);
     return true;
   }
@@ -1817,14 +1883,18 @@
   // una cara (el otro par), que es otra cosa.
   // ==========================================================================
   // Rango que reparte por un eje del mundo, o null si por ese eje no reparte nadie.
+  // Cuál de los dos rangos (rango / rango2 del arreglo) corre por ese eje, o null.
+  function _rangoDeEjeSegunModo(c, d, modo, eje) {
+    if (d.rango && ((d.rango.eje || _ejeDistDe(c)) === eje)) return d.rango;
+    if (modo === 'arreglo' && d.rango2 && d.rango2.eje === eje) return d.rango2;
+    return null;
+  }
   function _rangoDeEje(c, eje) {
     var d = c && c.distribucion;
     if (!d || !d.activa) return null;
     var modo = _modoDe(c);
     if (modo !== 'lineal' && modo !== 'arreglo') return null;
-    if (d.rango && ((d.rango.eje || _ejeDistDe(c)) === eje)) return d.rango;
-    if (modo === 'arreglo' && d.rango2 && d.rango2.eje === eje) return d.rango2;
-    return null;
+    return _rangoDeEjeSegunModo(c, d, modo, eje);
   }
   // Distancia de la CARA a la punta del rango de ese lado (cm). El rango puede ir al
   // revés (to < from), así que el lado se toma por geometría —el menor contra la cara
@@ -1961,10 +2031,14 @@
   // contra el fin del rango. Es _tramosDe partido en dos: la parte elástica (que es
   // reversible: el medio es un derivado, no un dato) y la parte de recorte (que NO
   // lo es). Sólo la primera se persiste — ver _syncTramos.
+  // Los tramos declarados en el rango (o null si no hay).
+  function _tramosDeclaradosDe(d) {
+    return (d && d.rango && d.rango.tramos) || null;
+  }
   function _tramosElasticosDe(d) {
     var total = _rangoLong(d);
     var sepBase = Math.max(SEP_MIN, Number(d && d.sep) || 20);
-    var t = (d && d.rango && d.rango.tramos) || null;
+    var t = _tramosDeclaradosDe(d);
     if (!t || !t.length) return [{ long: total, sep: sepBase }];
     var arr = t.map(function (x) {
       return { long: Math.max(0, Number(x && x.long) || 0), sep: Math.max(SEP_MIN, Number(x && x.sep) || sepBase) };
@@ -2027,6 +2101,17 @@
   //   · _syncN          → la cantidad sigue al largo nuevo con el mismo @.
   //   · _syncTramos     → el sobrante lo absorbe el tramo del MEDIO (regla única).
   // Devuelve true si cambió algo; el llamador decide cuándo regenerar.
+  // Escribe el `to` que da ese largo (v ≥ 0) conservando el sentido del rango.
+  function _aplicarLargoRango(d, cual, r, v) {
+    var sgn = (Number(r.to) >= Number(r.from)) ? 1 : -1;
+    var nuevo = Number(r.from) + sgn * v;
+    if (Math.abs(nuevo - Number(r.to)) < 1e-9) return false;
+    r.to = nuevo;
+    _anclarRangoUI(r, r.eje);
+    _syncN(d, cual, true);
+    if (cual === 'rango') _syncTramos(d);
+    return true;
+  }
   function _setLargoRango(d, cual, cm, eje) {
     var r = d && d[cual];
     if (!r || r.from == null || r.to == null) return false;
@@ -2036,14 +2121,7 @@
     // `if (rango.eje == null) rango.eje = eje`). Una receta vieja puede no traerlo, y
     // sin él _anclarRangoUI cae a 'x': el rango del ALTO se anclaría contra el LARGO.
     if (r.eje == null && eje) r.eje = eje;
-    var sgn = (Number(r.to) >= Number(r.from)) ? 1 : -1;
-    var nuevo = Number(r.from) + sgn * v;
-    if (Math.abs(nuevo - Number(r.to)) < 1e-9) return false;
-    r.to = nuevo;
-    _anclarRangoUI(r, r.eje);
-    _syncN(d, cual, true);
-    if (cual === 'rango') _syncTramos(d);
-    return true;
+    return _aplicarLargoRango(d, cual, r, v);
   }
 
   // "+ Tramo": parte el ÚLTIMO en dos mitades con el mismo @ (el rango no cambia).
@@ -2077,6 +2155,41 @@
   // Cambia el modo de uso del componente y REMODELA su distribucion a la forma que
   // ese modo necesita, CONSERVANDO lo compartido (rango, @sep, capas) para no
   // perder ajustes al alternar. NO borra campos ajenos (aditivo/idempotente).
+  // Modo PUNTUAL: las capas con sus valores de partida (sólo rellena lo que falta).
+  function _defaultsModoPuntual(d) {
+    if (d.n_capas == null) d.n_capas = 1;
+    if (d.barras_capa == null) d.barras_capa = 1;
+    if (d.gap == null) d.gap = 4;
+    if (d.sentido == null) d.sentido = 'nucleo';
+    if (d.justify == null) d.justify = 'centrar';
+  }
+
+  // @sep + rango del eje de reparto: lo comparten lineal y arreglo.
+  function _asegurarRangoDeModo(c, d, ejeD) {
+    if (d.sep == null) d.sep = _sepDefault(c.tipologia);
+    if (!d.rango) d.rango = _rangoDefault(d.sep, ejeD);
+    else if (d.rango.eje == null) d.rango.eje = ejeD;   // migrar rangos viejos sin eje
+  }
+
+  // ARREGLO = DOS LÍNEAS DE DISTRIBUCIÓN (fix 15-ago). Antes esto estrenaba
+  // las CAPAS legadas (n_capas/sep_capas/eje_capas) y el panel —que muestra
+  // la forma vieja mientras existan— nunca llegaba a ofrecer la 2ª línea:
+  // el usuario elegía «Arreglo» y "no pasaba nada", seguía viendo un rango.
+  // Ahora el modo estrena `rango2`, que es lo que el motor prefiere; las
+  // capas sólo sobreviven en recetas que YA venían con ellas.
+  function _asegurarRango2DeArreglo(c, d) {
+    if (!d.rango2 && !(Number(d.n_capas) > 1)) d.rango2 = _rango2Default(c, d);
+    // rango2 legado sin eje: se repara ACÁ (puerta de mutación), no en la ficha.
+    else if (d.rango2 && d.rango2.eje == null) d.rango2.eje = _rango2Default(c, d).eje;
+  }
+
+  // el rango la distribuye: se va el hint Y su ancla (una intención de posición
+  // sin hint que la sostenga es dato muerto que reaparecería al próximo arrastre).
+  function _soltarHintDelEjeRepartido(c, ejeD) {
+    if (c.pos_hint) delete c.pos_hint[ejeD];
+    if (c.pos_ancla) delete c.pos_ancla[ejeD];
+  }
+
   function _setModoComp(c, modo) {
     if (!MODO_A_DIST[modo]) return;
     c.modo = modo;
@@ -2084,38 +2197,11 @@
     var rol = _rolComp(c);
     var ejeD = _ejeDistDe(c);   // X, o Z si la pieza está volteada
     d.modo = MODO_A_DIST[modo];
-    if (modo === 'puntual') {
-      if (d.n_capas == null) d.n_capas = 1;
-      if (d.barras_capa == null) d.barras_capa = 1;
-      if (d.gap == null) d.gap = 4;
-      if (d.sentido == null) d.sentido = 'nucleo';
-      if (d.justify == null) d.justify = 'centrar';
-    } else if (modo === 'lineal') {
-      if (d.sep == null) d.sep = _sepDefault(c.tipologia);
-      if (!d.rango) d.rango = _rangoDefault(d.sep, ejeD);
-      else if (d.rango.eje == null) d.rango.eje = ejeD;   // migrar rangos viejos sin eje
-      d.activa = true;
-      // el rango la distribuye: se va el hint Y su ancla (una intención de posición
-      // sin hint que la sostenga es dato muerto que reaparecería al próximo arrastre).
-      if (c.pos_hint) delete c.pos_hint[ejeD];
-      if (c.pos_ancla) delete c.pos_ancla[ejeD];
-    } else { // arreglo
-      if (d.sep == null) d.sep = _sepDefault(c.tipologia);
-      if (!d.rango) d.rango = _rangoDefault(d.sep, ejeD);
-      else if (d.rango.eje == null) d.rango.eje = ejeD;
-      // ARREGLO = DOS LÍNEAS DE DISTRIBUCIÓN (fix 15-ago). Antes esto estrenaba
-      // las CAPAS legadas (n_capas/sep_capas/eje_capas) y el panel —que muestra
-      // la forma vieja mientras existan— nunca llegaba a ofrecer la 2ª línea:
-      // el usuario elegía «Arreglo» y "no pasaba nada", seguía viendo un rango.
-      // Ahora el modo estrena `rango2`, que es lo que el motor prefiere; las
-      // capas sólo sobreviven en recetas que YA venían con ellas.
-      if (!d.rango2 && !(Number(d.n_capas) > 1)) d.rango2 = _rango2Default(c, d);
-      // rango2 legado sin eje: se repara ACÁ (puerta de mutación), no en la ficha.
-      else if (d.rango2 && d.rango2.eje == null) d.rango2.eje = _rango2Default(c, d).eje;
-      d.activa = true;
-      if (c.pos_hint) delete c.pos_hint[ejeD];
-      if (c.pos_ancla) delete c.pos_ancla[ejeD];
-    }
+    if (modo === 'puntual') { _defaultsModoPuntual(d); return; }
+    _asegurarRangoDeModo(c, d, ejeD);
+    if (modo !== 'lineal') _asegurarRango2DeArreglo(c, d);   // arreglo
+    d.activa = true;
+    _soltarHintDelEjeRepartido(c, ejeD);
   }
 
   // CUÁNTAS BARRAS SALEN DE UN COMPONENTE — se cuentan los placements que el motor le
@@ -2146,6 +2232,11 @@
   // diferencian en el ESPEJO quedan con la línea idéntica (el caso de las dos MH 104B
   // del reporte). El estado de espejo se marca ahora al lado del swatch de la cabecera
   // con un icono, no con texto (ver _compEl).
+  // Texto del modo PUNTUAL: «N capa(s)×M · …».
+  function _compDescPuntual(c, d, nbTxt) {
+    var nc = d.n_capas || 1;
+    return nc + ' capa' + (nc > 1 ? 's' : '') + '×' + (d.barras_capa || 1) + ' · ' + nbTxt + 'ø' + c.diam;
+  }
   function _compDesc(c, ci) {
     var d = c.distribucion || {};
     var modo = _modoDe(c);
@@ -2158,10 +2249,7 @@
     if (modo === 'arreglo') {
       return 'arreglo ' + (d.n_capas || 2) + '×@' + (d.sep || 20) + ' · ' + nbTxt + 'ø' + c.diam;
     }
-    if (modo === 'puntual') {
-      var nc = d.n_capas || 1;
-      return nc + ' capa' + (nc > 1 ? 's' : '') + '×' + (d.barras_capa || 1) + ' · ' + nbTxt + 'ø' + c.diam;
-    }
+    if (modo === 'puntual') return _compDescPuntual(c, d, nbTxt);
     // lineal
     return 'lineal @' + (d.sep || 20) + ' · ' + nbTxt + 'ø' + c.diam;
   }
@@ -2398,6 +2486,14 @@
   // llegar a su campo con TAB, y una lista de ids envejece — manana aparece un
   // control nuevo y el modo tendria un agujero. Asi el modo vale para el MODAL, no
   // para los controles que existian el dia que se escribio esto.
+  // ¿Este campo es uno de los que SOLO VISTA no deja escribir? (input/select/textarea
+  // editable que no es de los de mirar).
+  function _campoBloqueadoSoloVista(el) {
+    var tag = String(el.tagName || '').toLowerCase();
+    if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return false;
+    if (el.readOnly) return false;                   // readonly ya no escribe nada
+    return _CAMPOS_VISTA_SOLOVISTA.indexOf(el.id || '') < 0;
+  }
   function _bindGuardaSoloVista() {
     var m = $('te_modal'); if (!m || m._teSoloVistaBound || !m.addEventListener) return;
     m._teSoloVistaBound = true;
@@ -2405,10 +2501,7 @@
       m.addEventListener(t, function (e) {
         if (!ST.soloVista) return;                 // fuera del modo no cuesta nada
         var el = e.target || {};
-        var tag = String(el.tagName || '').toLowerCase();
-        if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return;
-        if (el.readOnly) return;                   // readonly ya no escribe nada
-        if (_CAMPOS_VISTA_SOLOVISTA.indexOf(el.id || '') >= 0) return;
+        if (!_campoBloqueadoSoloVista(el)) return;
         e.stopPropagation();
         if (e.preventDefault) e.preventDefault();
         _actualizarStatus(_MOTIVO_SOLOVISTA);
@@ -2458,20 +2551,34 @@
     _sincronizarSelectorPisos();
   }
 
-  function _regenerar() {
-    var d = _deps();
-    if (!d.gen || !ST.receta) return;
-    // REANCLAR ANTES DE GENERAR — punto ÚNICO. Toda mutación de la receta termina
-    // acá, así que este es el sitio donde las posiciones (rango.from/to, tramos,
-    // pos_hint) se re-derivan de su ancla contra el hormigón de AHORA: cambiar el
-    // largo de la viga mueve la distribución con él, y el panel muestra el mismo
-    // número que el motor reparte. Estampa el ancla que falte a partir del from/to
-    // que la receta ya traía, contra SU propia geometría → una receta vieja abierta
-    // no se mueve ni un milímetro. Es idempotente (llamarla en cada regeneración no
-    // acumula nada) y va ANTES del sello del dirty-tracking, que se toma tras la 1ª.
+  // REANCLAR ANTES DE GENERAR — punto ÚNICO. Toda mutación de la receta termina
+  // acá, así que este es el sitio donde las posiciones (rango.from/to, tramos,
+  // pos_hint) se re-derivan de su ancla contra el hormigón de AHORA: cambiar el
+  // largo de la viga mueve la distribución con él, y el panel muestra el mismo
+  // número que el motor reparte. Estampa el ancla que falte a partir del from/to
+  // que la receta ya traía, contra SU propia geometría → una receta vieja abierta
+  // no se mueve ni un milímetro. Es idempotente (llamarla en cada regeneración no
+  // acumula nada) y va ANTES del sello del dirty-tracking, que se toma tras la 1ª.
+  function _reanclarAntesDeGenerar(d) {
     if (d.reglas && typeof d.reglas.reanclarReceta === 'function') {
       try { d.reglas.reanclarReceta(ST.receta); } catch (e) { /* nunca romper el render */ }
     }
+  }
+
+  // Items · barras · peso: van al CUADRO FLOTANTE sobre el 3D (te_3dstats). Estaban
+  // en la última línea del footer, lejos de donde se mira; el footer ya no los
+  // repite (un solo lugar para el mismo número).
+  function _pintarStats3D(out) {
+    var si = $('te_stItems'), sb = $('te_stBarras'), sk = $('te_stKg');
+    if (si) si.textContent = out.resumen.items;
+    if (sb) sb.textContent = out.resumen.barras;
+    if (sk) sk.textContent = _num(out.resumen.kg) + ' kg';
+  }
+
+  function _regenerar() {
+    var d = _deps();
+    if (!d.gen || !ST.receta) return;
+    _reanclarAntesDeGenerar(d);
     // Va ANTES de generar y ANTES del sello del dirty-tracking (que se toma tras la 1a
     // regeneracion): asi el uid es parte del estado "recien abierto" y estampar no
     // aparece como un cambio del usuario.
@@ -2479,13 +2586,7 @@
     var out = d.gen.generarViga(ST.receta, _ctxGen());
     _etiquetarCi(out);
     ST.ultimoOut = out;
-    // Items · barras · peso: van al CUADRO FLOTANTE sobre el 3D (te_3dstats). Estaban
-    // en la última línea del footer, lejos de donde se mira; el footer ya no los
-    // repite (un solo lugar para el mismo número).
-    var si = $('te_stItems'), sb = $('te_stBarras'), sk = $('te_stKg');
-    if (si) si.textContent = out.resumen.items;
-    if (sb) sb.textContent = out.resumen.barras;
-    if (sk) sk.textContent = _num(out.resumen.kg) + ' kg';
+    _pintarStats3D(out);
     _renderBarras();     // listado de barras (subtítulo siempre; tabla si está visible)
     _pintarFichaSel();   // ficha flotante de la barra seleccionada (la receta cambió)
     _refrescarDescComps();   // "· N barras ·" de cada fila del panel (depende de ESTE out)
@@ -2620,6 +2721,22 @@
     try { return global.localStorage || null; } catch (e) { return null; }
   }
 
+  // Lo que se escribe en el borrador.
+  function _payloadBorrador() {
+    return {
+      nombre: ST.nombre || '',
+      elemento: ST.elemento || 'viga',
+      templateId: (ST.templateId != null) ? ST.templateId : null,
+      // Viajan con el borrador para que al recuperarlo el botón de guardar diga
+      // la verdad: sin esto, un borrador de un template AJENO volvía diciendo
+      // "Guardar cambios" y el PUT terminaba en 403.
+      obra: (ST.obra != null) ? ST.obra : null,
+      puedeModificar: (ST.puedeModificar !== false),
+      receta: ST.receta,
+      ts: Date.now()
+    };
+  }
+
   function _guardarBorradorAhora() {
     if (_borrTimer) { global.clearTimeout(_borrTimer); _borrTimer = null; }
     if (!ST.receta || !_modalAbierto()) return;
@@ -2633,18 +2750,7 @@
     if (!_hayCambiosSinGuardar()) return;
     var ls = _ls(); if (!ls) return;
     try {
-      ls.setItem(BORRADOR_KEY, JSON.stringify({
-        nombre: ST.nombre || '',
-        elemento: ST.elemento || 'viga',
-        templateId: (ST.templateId != null) ? ST.templateId : null,
-        // Viajan con el borrador para que al recuperarlo el botón de guardar diga
-        // la verdad: sin esto, un borrador de un template AJENO volvía diciendo
-        // "Guardar cambios" y el PUT terminaba en 403.
-        obra: (ST.obra != null) ? ST.obra : null,
-        puedeModificar: (ST.puedeModificar !== false),
-        receta: ST.receta,
-        ts: Date.now()
-      }));
+      ls.setItem(BORRADOR_KEY, JSON.stringify(_payloadBorrador()));
       _borrUltimo = Date.now();
     } catch (e) { /* quota / modo privado: se sigue trabajando sin borrador */ }
   }
@@ -2821,6 +2927,14 @@
   // El fondo de la escena se aplica en los pases de render (uno solo compartido); acá
   // se cambian la GridHelper del 3D y la CLASE de #te_quad, que es de la que cuelgan
   // los colores del overlay SVG y de la grilla de las vistas 2D.
+  // Saca la GridHelper vieja de la escena y la suelta A MANO: three no libera
+  // buffers de WebGL por GC (misma razón que el dispose de _vaciarWorld).
+  function _soltarGrid3D() {
+    if (!ST.grid) return;
+    ST.scene.remove(ST.grid);
+    if (ST.grid.geometry && ST.grid.geometry.dispose) ST.grid.geometry.dispose();
+    if (ST.grid.material && ST.grid.material.dispose) ST.grid.material.dispose();
+  }
   function _aplicarTema3D(t) {
     var THREE = global.THREE;
     var T = TEMAS3D[t] || TEMAS3D.claro;
@@ -2830,13 +2944,7 @@
     // la GRILLA de fondo de las 2D se emite en el propio SVG: hay que reemitirla.
     if (ST.ultimoOut) _redibujar2D(ST.ultimoOut);
     if (!THREE || !ST.scene) return;
-    if (ST.grid) {
-      ST.scene.remove(ST.grid);
-      // La GridHelper vieja hay que soltarla A MANO: three no libera buffers de WebGL
-      // por GC (misma razón que el dispose de _vaciarWorld).
-      if (ST.grid.geometry && ST.grid.geometry.dispose) ST.grid.geometry.dispose();
-      if (ST.grid.material && ST.grid.material.dispose) ST.grid.material.dispose();
-    }
+    _soltarGrid3D();
     ST.grid = new THREE.GridHelper(1400, 28, T.g1, T.g2);
     ST.grid.position.y = -1;
     ST.scene.add(ST.grid);
@@ -2869,27 +2977,36 @@
 
   // Pone al día el botón, el slider y el número. El TOPE del slider es el elemento:
   // más rebanada que el propio hormigón no enseña nada nuevo.
-  function _sincronizarCorteUI() {
-    var bc = $('te_btnCorte'), rc = $('te_corteRange'), et = $('te_corteVal');
+  // Tope del slider de corte (cm): el elemento; 200 si todavía no hay geometría.
+  function _maxCorteCm() {
     var g = ST.receta && ST.receta.geometria;
     var maxCm = 200;
     if (g) {
       maxCm = Math.max(20, Math.ceil(Math.max(Number(g.largo) || 0, Number(g.alto) || 0,
                                               Number(g.ancho) || 0)));
     }
+    return maxCm;
+  }
+
+  // Rótulo y tooltip del botón del corte.
+  function _pintarBotonCorte(bc, txt) {
+    var lbl = bc.querySelector('.te-cortelbl');
+    if (lbl) lbl.textContent = txt;
+    bc.title = (ST.corteEspesor == null)
+      ? 'Espesor de la rebanada que muestran los cortes. Ahora en automático: fino en la sección, completo en las demás. Clic para fijarlo.'
+      : 'La rebanada muestra ' + Math.round(ST.corteEspesor) + ' cm de profundidad, en las tres vistas. Clic para cambiarlo.';
+  }
+
+  function _sincronizarCorteUI() {
+    var bc = $('te_btnCorte'), rc = $('te_corteRange'), et = $('te_corteVal');
+    var maxCm = _maxCorteCm();
     if (rc) {
       rc.max = String(maxCm);
       rc.value = String(ST.corteEspesor != null ? Math.min(ST.corteEspesor, maxCm) : maxCm);
     }
     var txt = (ST.corteEspesor == null) ? 'auto' : (Math.round(ST.corteEspesor) + ' cm');
     if (et) et.textContent = txt;
-    if (bc) {
-      var lbl = bc.querySelector('.te-cortelbl');
-      if (lbl) lbl.textContent = txt;
-      bc.title = (ST.corteEspesor == null)
-        ? 'Espesor de la rebanada que muestran los cortes. Ahora en automático: fino en la sección, completo en las demás. Clic para fijarlo.'
-        : 'La rebanada muestra ' + Math.round(ST.corteEspesor) + ' cm de profundidad, en las tres vistas. Clic para cambiarlo.';
-    }
+    if (bc) _pintarBotonCorte(bc, txt);
   }
 
   function _marcarTemaEnQuad() {
@@ -2931,19 +3048,28 @@
     }
   }
 
+  // El material del nodo, sólo si es PROPIO (creado al vuelo para él).
+  function _disponerMaterialPropio(n) {
+    if (n.material && n.material.userData && n.material.userData._propio && n.material.dispose) {
+      n.material.dispose();
+    }
+  }
+
+  // Los CLONES de material (clipping por vista B2 / selección resaltada) viven
+  // en userData, no necesariamente asignados a .material → disponerlos aparte.
+  function _disponerClonesDeMaterial(n) {
+    var clip = n.userData && n.userData.matClip;
+    if (clip && clip.dispose) { clip.dispose(); n.userData.matClip = null; }
+    var msel = n.userData && n.userData.matSel;
+    if (msel && msel.dispose) { msel.dispose(); n.userData.matSel = null; }
+  }
+
   function _disposeArbol(obj) {
     if (!obj) return;
     function limpiar(n) {
       if (n.geometry && n.geometry.dispose) n.geometry.dispose();
-      if (n.material && n.material.userData && n.material.userData._propio && n.material.dispose) {
-        n.material.dispose();
-      }
-      // Los CLONES de material (clipping por vista B2 / selección resaltada) viven
-      // en userData, no necesariamente asignados a .material → disponerlos aparte.
-      var clip = n.userData && n.userData.matClip;
-      if (clip && clip.dispose) { clip.dispose(); n.userData.matClip = null; }
-      var msel = n.userData && n.userData.matSel;
-      if (msel && msel.dispose) { msel.dispose(); n.userData.matSel = null; }
+      _disponerMaterialPropio(n);
+      _disponerClonesDeMaterial(n);
     }
     if (obj.traverse) obj.traverse(limpiar); else limpiar(obj);
   }
@@ -3108,35 +3234,39 @@
   // Se materializa igual que el clipping: un CLON del material base, cacheado en el
   // mesh (userData.matSel). `matActivo` es lo que _clipLocalPorVista usa como base,
   // así la marca compone con el corte sin combinatoria de clones.
+  // El material de SELECCIÓN del mesh: un clon de su base pintado SEL_COLOR,
+  // cacheado en userData.matSel (se rehace si la base cambió).
+  function _matSeleccionDeMesh(THREE, mesh, base) {
+    var ms = mesh.userData.matSel;
+    if (!ms || ms.userData._base !== base) {
+      if (ms && ms.dispose) ms.dispose();
+      ms = base.clone();
+      ms.userData._propio = true;
+      ms.userData._base = base;
+      ms.color = new THREE.Color(SEL_COLOR);
+      if (ms.emissive) { ms.emissive = new THREE.Color(SEL_COLOR); ms.emissiveIntensity = SEL_EMISSIVE; }
+      mesh.userData.matSel = ms;
+    }
+    return ms;
+  }
+
+  // Marca (o desmarca) un mesh de barra según la selección.
+  function _resaltarMeshSeleccion3D(THREE, mesh) {
+    var base = mesh.userData.matBase;
+    if (!base) return;
+    var sel = _estaSeleccionado(mesh.userData.ci);
+    mesh.userData.matActivo = sel ? _matSeleccionDeMesh(THREE, mesh, base) : base;
+    // fuera de los pases orto el mesh luce el material activo directamente
+    if (!mesh.material || !mesh.material.clippingPlanes || !mesh.material.clippingPlanes.length) {
+      mesh.material = mesh.userData.matActivo;
+    }
+  }
+
   function _resaltarSeleccion3D() {
     var THREE = global.THREE;
     if (!THREE) return;
     var barras = ST.barras3D || [];
-    for (var i = 0; i < barras.length; i++) {
-      var mesh = barras[i];
-      var base = mesh.userData.matBase;
-      if (!base) continue;
-      var sel = _estaSeleccionado(mesh.userData.ci);
-      if (sel) {
-        var ms = mesh.userData.matSel;
-        if (!ms || ms.userData._base !== base) {
-          if (ms && ms.dispose) ms.dispose();
-          ms = base.clone();
-          ms.userData._propio = true;
-          ms.userData._base = base;
-          ms.color = new THREE.Color(SEL_COLOR);
-          if (ms.emissive) { ms.emissive = new THREE.Color(SEL_COLOR); ms.emissiveIntensity = SEL_EMISSIVE; }
-          mesh.userData.matSel = ms;
-        }
-        mesh.userData.matActivo = ms;
-      } else {
-        mesh.userData.matActivo = base;
-      }
-      // fuera de los pases orto el mesh luce el material activo directamente
-      if (!mesh.material || !mesh.material.clippingPlanes || !mesh.material.clippingPlanes.length) {
-        mesh.material = mesh.userData.matActivo;
-      }
-    }
+    for (var i = 0; i < barras.length; i++) _resaltarMeshSeleccion3D(THREE, barras[i]);
     ST.dirty = true;
   }
 
@@ -3186,29 +3316,35 @@
   //  salen de la MISMA tabla PLANOS_POR_ELEMENTO que las vistas 2D → coherencia
   //  total (no hay mapa duplicado). THREE se resuelve DENTRO (bug histórico).
   // ==========================================================================
-  function _redibujarPlanoActivo() {
-    var THREE = global.THREE;
-    // Quitar el plano previo del world (idempotente aunque el world ya se vació).
-    // PERF: además se dispone su geometría/material propios (se re-crean cada vez).
+  // Quitar el plano previo del world (idempotente aunque el world ya se vació).
+  // PERF: además se dispone su geometría/material propios (se re-crean cada vez).
+  function _quitarPlanoMeshPrevio() {
     if (ST.planoMesh) {
       if (ST.world && ST.planoMesh.parent === ST.world) ST.world.remove(ST.planoMesh);
       _disposeArbol(ST.planoMesh);
     }
     ST.planoMesh = null;
-    ST.dirty = true;
-    if (!THREE || !ST.world || !ST.planoActivo || !ST.receta) return;
+  }
+
+  // El def del plano activo y el tamaño real de su cara (cm), o null si no hay nada
+  // que dibujar.
+  function _carasDelPlanoActivo(THREE) {
+    if (!THREE || !ST.world || !ST.planoActivo || !ST.receta) return null;
     var def = (_defsPlanos() || {})[ST.planoActivo];
-    if (!def || !def.depth) return;
+    if (!def || !def.depth) return null;
     var g = ST.receta.geometria;
     var W = Number(g[def.W]), H = Number(g[def.H]);   // tamaño real de la cara (cm)
-    if (!(W > 0) || !(H > 0)) return;
+    if (!(W > 0) || !(H > 0)) return null;
+    return { def: def, W: W, H: H };
+  }
 
-    // Plano visualizador (BUG 3): antes quedaba DENTRO/tapado por el elemento (over 1.25
-    // apenas asomaba y el clip global lo comía). Ahora: (a) SOBRESALE claramente del
-    // volumen (over 1.6) para que su marco se lea SIEMPRE por fuera del hormigón; (b) su
-    // material lleva clippingPlanes:[] → NO lo recorta el cuchillo (si no, la banda lo
-    // partía); (c) borde grueso y color más sólido. Es un indicador de "por dónde pasa el
-    // corte", así que se ubica en o.cortePos (centro de la banda).
+  // Plano visualizador (BUG 3): antes quedaba DENTRO/tapado por el elemento (over 1.25
+  // apenas asomaba y el clip global lo comía). Ahora: (a) SOBRESALE claramente del
+  // volumen (over 1.6) para que su marco se lea SIEMPRE por fuera del hormigón; (b) su
+  // material lleva clippingPlanes:[] → NO lo recorta el cuchillo (si no, la banda lo
+  // partía); (c) borde grueso y color más sólido. Es un indicador de "por dónde pasa el
+  // corte", así que se ubica en o.cortePos (centro de la banda).
+  function _meshDelPlanoActivo(THREE, def, W, H) {
     var mat = new THREE.MeshBasicMaterial({
       color: 0x2f80ed, transparent: true, opacity: 0.22,
       side: THREE.DoubleSide, depthWrite: false, clippingPlanes: []
@@ -3227,6 +3363,17 @@
     else if (def.depth === 'y') mesh.rotation.x = Math.PI / 2;  // normal → Y
     // depth === 'z' → sin rotar (normal ya es Z)
     mesh.renderOrder = 999;                 // dibujar al final (semitransparente)
+    return mesh;
+  }
+
+  function _redibujarPlanoActivo() {
+    var THREE = global.THREE;
+    _quitarPlanoMeshPrevio();
+    ST.dirty = true;
+    var cara = _carasDelPlanoActivo(THREE);
+    if (!cara) return;
+    var def = cara.def;
+    var mesh = _meshDelPlanoActivo(THREE, def, cara.W, cara.H);
     // El plano 3D se ubica en la POSICIÓN del cuchillo (o.cortePos) → muestra por dónde
     // está pasando el corte que se ve en la vista 2D.
     var o = ST.orto && ST.orto[ST.planoActivo];
@@ -3646,14 +3793,18 @@
   // ÚNICA fuente del contorno: hoy el rect [-W/2,W/2]×[-H/2,H/2]; a futuro, cuando
   // boundaryDeVista devuelva un polígono, aquí se resolverá point-in-polygon.
   // `tol` cm de holgura (permite pegarse al borde). Devuelve boolean.
+  // ¿(u,v) cae dentro del rectángulo W×H centrado, con t cm de holgura?
+  function _uvDentroDeRect(uv, b, t) {
+    return (uv.u >= -b.W / 2 - t && uv.u <= b.W / 2 + t &&
+            uv.v >= -b.H / 2 - t && uv.v <= b.H / 2 + t);
+  }
   function _dentroDelBoundary(plano, uv, tol) {
     if (!uv || !ST.receta) return false;
     var geo = ST.receta.geometria;
     var b = boundaryDeVista(geo, plano, (_defsPlanos() || {})[plano]);
     if (!b || !(b.W > 0) || !(b.H > 0)) return false;
     var t = (tol != null) ? tol : 0.5;
-    return (uv.u >= -b.W / 2 - t && uv.u <= b.W / 2 + t &&
-            uv.v >= -b.H / 2 - t && uv.v <= b.H / 2 + t);
+    return _uvDentroDeRect(uv, b, t);
   }
 
   // Pega un (u,v) al borde válido más cercano del hormigón de la vista (clamp).
@@ -3817,6 +3968,14 @@
   }
   // Emite la grilla como DOS <path> (fina y marcada) en vez de N <line>: son 2 nodos
   // por vista en lugar de ~90, y esto se re-emite en cada redibujo.
+  // Suma a acc.fina / acc.marcada (cada 5) el segmento de cada línea k0..k1.
+  function _acumLineasGrilla2D(acc, k0, k1, segDe) {
+    for (var k = k0; k <= k1; k++) {
+      var seg = segDe(k);
+      if (k % 5 === 0) acc.marcada += seg; else acc.fina += seg;
+    }
+  }
+
   function _dibujarGrilla2D(svg, t, VW, VH) {
     if (!svg || !t || !(t.s > 0) || !t.ku || !t.kv) return;
     var R = _rectElementoEnViewBox(svg, VW, VH);
@@ -3828,21 +3987,17 @@
     var paso = _pasoGrilla2D(t.s);
     while (_nLineasGrilla2D(ru, rv, paso) > GRID2D_MAX_LINEAS) paso = _subirPaso1_2_5(paso);
     var x0 = R.x0.toFixed(1), x1 = R.x1.toFixed(1), y0 = R.y0.toFixed(1), y1 = R.y1.toFixed(1);
-    var dFina = '', dMarcada = '';
-    var i0 = Math.ceil(ru.lo / paso), i1 = Math.floor(ru.hi / paso);
-    for (var i = i0; i <= i1; i++) {
+    var acc = { fina: '', marcada: '' };
+    _acumLineasGrilla2D(acc, Math.ceil(ru.lo / paso), Math.floor(ru.hi / paso), function (i) {
       var x = _tX(t, i * paso).toFixed(1);
-      var seg = 'M' + x + ',' + y0 + ' L' + x + ',' + y1 + ' ';
-      if (i % 5 === 0) dMarcada += seg; else dFina += seg;
-    }
-    var j0 = Math.ceil(rv.lo / paso), j1 = Math.floor(rv.hi / paso);
-    for (var j = j0; j <= j1; j++) {
+      return 'M' + x + ',' + y0 + ' L' + x + ',' + y1 + ' ';
+    });
+    _acumLineasGrilla2D(acc, Math.ceil(rv.lo / paso), Math.floor(rv.hi / paso), function (j) {
       var y = _tY(t, j * paso).toFixed(1);
-      var segH = 'M' + x0 + ',' + y + ' L' + x1 + ',' + y + ' ';
-      if (j % 5 === 0) dMarcada += segH; else dFina += segH;
-    }
-    if (dFina) svg.appendChild(_svgEl('path', { 'class': 'te-grid2d', d: dFina }));
-    if (dMarcada) svg.appendChild(_svgEl('path', { 'class': 'te-grid2d te-grid2d-m', d: dMarcada }));
+      return 'M' + x0 + ',' + y + ' L' + x1 + ',' + y + ' ';
+    });
+    if (acc.fina) svg.appendChild(_svgEl('path', { 'class': 'te-grid2d', d: acc.fina }));
+    if (acc.marcada) svg.appendChild(_svgEl('path', { 'class': 'te-grid2d te-grid2d-m', d: acc.marcada }));
   }
   function _tX(t, u) { return t.cu + t.ku * u; }
   function _tY(t, v) { return t.cv + t.kv * v; }
@@ -3957,15 +4112,21 @@
   // VÉRTICES DE LA FIGURA dentro del trazo → [[i0,i1], …]: un punto suelto, o un
   // grupo de puntos de ARCO consecutivos y PEGADOS. null = sin φ no hay cota con
   // que agrupar (no se adivina) o no hay trazo.
+  // Último índice del grupo de puntos de ARCO consecutivos y PEGADOS que arranca en i.
+  function _finDelArcoPegado(puntos, i, maxCuerda) {
+    var j = i;
+    while (j + 1 < puntos.length && puntos[j + 1].esArco &&
+      _dist3(puntos[j], puntos[j + 1]) <= maxCuerda) j++;
+    return j;
+  }
+
   function _verticesDelTrazo(puntos, diamCm) {
     var maxCuerda = _CUERDA_ARCO_PHI * (Number(diamCm) || 0);
     if (!(maxCuerda > 0) || !puntos || puntos.length < 2) return null;
     var verts = [], i = 0;
     while (i < puntos.length) {
       if (!puntos[i] || !puntos[i].esArco) { verts.push([i, i]); i++; continue; }
-      var j = i;
-      while (j + 1 < puntos.length && puntos[j + 1].esArco &&
-        _dist3(puntos[j], puntos[j + 1]) <= maxCuerda) j++;
+      var j = _finDelArcoPegado(puntos, i, maxCuerda);
       verts.push([i, j]); i = j + 1;
     }
     return verts;
@@ -3988,12 +4149,20 @@
   // Es el mapeo del que _tramoDominanteEnTrazo saca UNO: las mismas dos redes de
   // seguridad (sólo familias donde el trazo ES la cadena de tramos de la figura, y
   // el conteo exacto de vértices) escritas una sola vez.
-  function _tramosEnTrazo(figura, rol, puntos, diamCm) {
+  // Los tramos del catálogo de la figura, sólo si su familia de dibujo es de las
+  // que el trazo recorre como cadena de tramos (GHOST_FAM_MAPEABLE); si no, null.
+  function _tramosCatalogoMapeables(figura, rol) {
     var fp = _figPuntos();
     if (!fp || !fp.tramosDeFigura || !fp.familiaDeDibujo) return null;
     if (!GHOST_FAM_MAPEABLE[fp.familiaDeDibujo(figura, rol || null)]) return null;
     var tr = fp.tramosDeFigura(figura);
     if (!tr || !tr.tramos || !tr.tramos.length) return null;
+    return tr;
+  }
+
+  function _tramosEnTrazo(figura, rol, puntos, diamCm) {
+    var tr = _tramosCatalogoMapeables(figura, rol);
+    if (!tr) return null;
     var verts = _verticesDelTrazo(puntos, diamCm);
     if (!verts || verts.length !== tr.tramos.length + 1) return null;
     var rectos = _tramosRectos(puntos, verts), out = [], i;
@@ -4054,34 +4223,36 @@
   // (reglas.js replica el Δ en el par o la figura deja de cerrar), así que el
   // intercambio no cambia NINGÚN número mostrado, sólo cuál de las dos letras del
   // par cae arriba.
-  function _ladosMarcoEnTrazo(figura, rol, puntos, diamCm, dims) {
-    var fp = _figPuntos();
+  // La cadena de letras del marco (104D → [A,B,C,D]) si la figura se dibuja como
+  // estribo; null si no es un marco o el catálogo no lo sabe.
+  function _ordenMarcoEstribo(fp, figura, rol) {
     if (!fp || !fp.familiaDeDibujo || !fp.ladosMarcoOrdenados) return null;
     if (fp.familiaDeDibujo(figura, rol || null) !== 'estribo') return null;
     var orden = fp.ladosMarcoOrdenados(figura, rol || null);
     if (!orden || orden.length !== 4) return null;
-    var verts = _verticesDelTrazo(puntos, diamCm);
-    if (!verts || verts.length < 5) return null;
-    var tramos = _tramosRectos(puntos, verts);
-    if (tramos.length < 4) return null;
-    // (1) LOS 4 LADOS = LOS 4 TRECHOS SEGUIDOS QUE CIERRAN.
-    // -----------------------------------------------------------------------
-    // Acá decía "los 4 MÁS LARGOS, y seguidos" y estaba MAL (auditoría 19-ago). En
-    // una sección angosta la PATA del gancho (6·φ, mínimo 7.5 cm) mide más que el
-    // lado corto del marco, se colaba en el grupo —y el guard de "seguidos" pasaba
-    // igual, porque la ventana corrida también es consecutiva—, así que el rótulo
-    // quedaba escrito sobre la pata y un lado real del estribo se quedaba mudo.
-    // MEDIDO: 104D φ6 en una viga 15×20 recub 3 → tramos
-    // [7.50 · 11.90 · 8.40 · 13.40 · 6.90 · 0.25 · 7.50]; "los 4 más largos" elige
-    // k=0 (se come la pata) en vez de k=1. Pasaba en el 7.8% de las combinaciones
-    // realistas de estribo (φ6-16 con ancho 12-21 cm: pilarcitos, vigas angostas).
-    //
-    // El criterio correcto no es el LARGO, es la TOPOLOGÍA: un marco CIERRA, o sea
-    // sus 4 vectores suman ~0. No exactamente 0 —los dos lados que tocan el gancho
-    // están recortados en Rc— así que el marco bueno deja un residuo de Rc·√2
-    // (3.54·φ). Se prueba cada ventana de 4 tramos seguidos y gana la que MENOS
-    // abre. En el ejemplo de arriba: k=1 abre 2.121 y k=0 abre 7.475 — no hay
-    // empate posible, y el criterio no depende de qué mida cada lado.
+    return orden;
+  }
+
+  // (1) LOS 4 LADOS = LOS 4 TRECHOS SEGUIDOS QUE CIERRAN.
+  // -----------------------------------------------------------------------
+  // Acá decía "los 4 MÁS LARGOS, y seguidos" y estaba MAL (auditoría 19-ago). En
+  // una sección angosta la PATA del gancho (6·φ, mínimo 7.5 cm) mide más que el
+  // lado corto del marco, se colaba en el grupo —y el guard de "seguidos" pasaba
+  // igual, porque la ventana corrida también es consecutiva—, así que el rótulo
+  // quedaba escrito sobre la pata y un lado real del estribo se quedaba mudo.
+  // MEDIDO: 104D φ6 en una viga 15×20 recub 3 → tramos
+  // [7.50 · 11.90 · 8.40 · 13.40 · 6.90 · 0.25 · 7.50]; "los 4 más largos" elige
+  // k=0 (se come la pata) en vez de k=1. Pasaba en el 7.8% de las combinaciones
+  // realistas de estribo (φ6-16 con ancho 12-21 cm: pilarcitos, vigas angostas).
+  //
+  // El criterio correcto no es el LARGO, es la TOPOLOGÍA: un marco CIERRA, o sea
+  // sus 4 vectores suman ~0. No exactamente 0 —los dos lados que tocan el gancho
+  // están recortados en Rc— así que el marco bueno deja un residuo de Rc·√2
+  // (3.54·φ). Se prueba cada ventana de 4 tramos seguidos y gana la que MENOS
+  // abre. En el ejemplo de arriba: k=1 abre 2.121 y k=0 abre 7.475 — no hay
+  // empate posible, y el criterio no depende de qué mida cada lado.
+  // Devuelve { k, abreMin } (k = −1 si ninguna ventana se pudo medir).
+  function _ventanaMarcoQueMenosAbre(puntos, tramos) {
     var k = -1, abreMin = Infinity, kk, jj, s, pa, pb, ab;
     for (kk = 0; kk + 3 < tramos.length; kk++) {
       s = { x: 0, y: 0, z: 0 };
@@ -4092,7 +4263,11 @@
       ab = Math.sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
       if (ab < abreMin) { abreMin = ab; k = kk; }
     }
-    if (k < 0) return null;
+    return { k: k, abreMin: abreMin };
+  }
+
+  // Los 4 largos de la ventana ganadora si de verdad forman un marco; null si no.
+  function _ladosMarcoCierran(tramos, k, abreMin, diamCm) {
     // …y la ganadora tiene que cerrar DE VERDAD: se admite el doble del residuo que
     // dejan los dos recortes del gancho. Si ninguna ventana cierra, esto no es un
     // marco y no se rotula (mejor sin cota que con una inventada).
@@ -4103,7 +4278,12 @@
     // más de holgura (3·φ) para no rechazar por el muestreo del arco.
     var tolPar = 3 * (Number(diamCm) || 0);
     if (Math.abs(L[0] - L[2]) > tolPar || Math.abs(L[1] - L[3]) > tolPar) return null;
-    // (3) desfase de la cadena: el que menos se aleja de las dims reales
+    return L;
+  }
+
+  // (3) desfase de la cadena: el que menos se aleja de las dims reales. −1 si no
+  // hay dims con qué elegir.
+  function _desfaseCadenaMarco(L, orden, dims) {
     var mejor = 0, mejorErr = Infinity, off, j, err, v;
     for (off = 0; off < 4; off++) {
       err = 0;
@@ -4114,20 +4294,41 @@
       }
       if (err < mejorErr) { mejorErr = err; mejor = off; }
     }
-    if (!isFinite(mejorErr)) return null;      // sin dims no hay con qué elegir
-    var out = [];
-    for (j = 0; j < 4; j++) {
-      out.push({ lado: orden[(j + mejor) % 4], i0: tramos[k + j].i0, i1: tramos[k + j].i1 });
-    }
-    // PATAS DE GANCHO DECLARADAS (106x: A y F son parciales con su propia dim). El
-    // trazo las pone justo ANTES del marco y al FINAL de la lista — medido en la
-    // 106A: tramos 0 y 6 de 7, los dos de 7.5 = dims A = dims F. La 104D no las
-    // declara (ganchosTerminales → null) y ahí no hay letra que poner.
+    if (!isFinite(mejorErr)) return -1;      // sin dims no hay con qué elegir
+    return mejor;
+  }
+
+  // PATAS DE GANCHO DECLARADAS (106x: A y F son parciales con su propia dim). El
+  // trazo las pone justo ANTES del marco y al FINAL de la lista — medido en la
+  // 106A: tramos 0 y 6 de 7, los dos de 7.5 = dims A = dims F. La 104D no las
+  // declara (ganchosTerminales → null) y ahí no hay letra que poner.
+  function _patasGanchoDelMarco(out, fp, figura, rol, tramos, k) {
     var gt = fp.ganchosTerminales ? fp.ganchosTerminales(figura, rol || null) : null;
     if (gt && gt.ini && k >= 1) out.push({ lado: gt.ini, i0: tramos[k - 1].i0, i1: tramos[k - 1].i1 });
     if (gt && gt.fin && tramos.length > k + 4) {
       out.push({ lado: gt.fin, i0: tramos[tramos.length - 1].i0, i1: tramos[tramos.length - 1].i1 });
     }
+  }
+
+  function _ladosMarcoEnTrazo(figura, rol, puntos, diamCm, dims) {
+    var fp = _figPuntos();
+    var orden = _ordenMarcoEstribo(fp, figura, rol);
+    if (!orden) return null;
+    var verts = _verticesDelTrazo(puntos, diamCm);
+    if (!verts || verts.length < 5) return null;
+    var tramos = _tramosRectos(puntos, verts);
+    if (tramos.length < 4) return null;
+    var ven = _ventanaMarcoQueMenosAbre(puntos, tramos), k = ven.k;
+    if (k < 0) return null;
+    var L = _ladosMarcoCierran(tramos, k, ven.abreMin, diamCm);
+    if (!L) return null;
+    var mejor = _desfaseCadenaMarco(L, orden, dims);
+    if (mejor < 0) return null;
+    var out = [], j;
+    for (j = 0; j < 4; j++) {
+      out.push({ lado: orden[(j + mejor) % 4], i0: tramos[k + j].i0, i1: tramos[k + j].i1 });
+    }
+    _patasGanchoDelMarco(out, fp, figura, rol, tramos, k);
     return out;
   }
 
@@ -4138,18 +4339,24 @@
   // dibujado es más corto que la dim (la convención BVBS mide a VÉRTICE y el codo se
   // come el setback), así que rotular el largo dibujado sería mostrar un número que
   // no está en ningún despiece (103B φ16: cuerpo dibujado 587.2 · dim B = 591.2).
+  // Los lados del trazo que traen una medida real en `dims` → [{lado, valor, i0, i1}].
+  function _ladosConMedidaReal(t, dims) {
+    var out = [], i, v;
+    for (i = 0; i < t.length; i++) {
+      v = Number(dims[t[i].lado]);
+      if (!isFinite(v) || !(v > 0)) continue;   // lado sin medida: no se inventa una
+      out.push({ lado: t[i].lado, valor: v, i0: t[i].i0, i1: t[i].i1 });
+    }
+    return out;
+  }
+
   function _ladosRotulables(pl, rol) {
     if (!pl || !pl.puntos || !pl.dims) return null;
     var d = Number(pl.diam) || 0;
     var t = _tramosEnTrazo(pl.figura, rol, pl.puntos, d) ||
             _ladosMarcoEnTrazo(pl.figura, rol, pl.puntos, d, pl.dims);
     if (!t) return null;
-    var out = [], i, v;
-    for (i = 0; i < t.length; i++) {
-      v = Number(pl.dims[t[i].lado]);
-      if (!isFinite(v) || !(v > 0)) continue;   // lado sin medida: no se inventa una
-      out.push({ lado: t[i].lado, valor: v, i0: t[i].i0, i1: t[i].i1 });
-    }
+    var out = _ladosConMedidaReal(t, pl.dims);
     return out.length ? out : null;
   }
 
@@ -4171,33 +4378,59 @@
   //
   // null = no hay con qué (motor ausente, figura que el catálogo no acepta,
   // expansión vacía) → el llamador cae al ghost básico.
-  function _ghostPlacement(plano, uv) {
-    var d = _deps();
-    if (!d.reglas || !d.reglas.expandirComponente || !ST.receta || !ST.cargado) return null;
-    if (_figError(ST.cargado.figura)) return null;
-    // `comp` se declara afuera del try (lo necesita el rol efectivo, abajo) pero se
-    // CONSTRUYE adentro: armar el componente del clic también puede reventar, y esa
-    // caída ya estaba cubierta — el ghost cae al esquema básico en vez de romperse.
+  // ¿Falta con qué expandir la barra del ghost? (motor ausente, nada cargado o una
+  // figura que el catálogo no acepta).
+  function _ghostSinExpansion(d) {
+    if (!d.reglas || !d.reglas.expandirComponente || !ST.receta || !ST.cargado) return true;
+    return !!_figError(ST.cargado.figura);
+  }
+
+  // `comp` se declara afuera del try (lo necesita el rol efectivo, abajo) pero se
+  // CONSTRUYE adentro: armar el componente del clic también puede reventar, y esa
+  // caída ya estaba cubierta — el ghost cae al esquema básico en vez de romperse.
+  function _expandirCompDelGhost(d, plano, uv) {
     var pls, comp = null;
     try {
       comp = _compDesdeClick(plano, _clickHost(plano, uv), ST.cargado);
       pls = d.reglas.expandirComponente(comp, _hostDeReceta());
     } catch (e) { return null; }
-    if (!pls || !pls.length) return null;
-    var proy = _proyDe(plano), mejor = null, mejorD = Infinity;
+    return { comp: comp, pls: pls };
+  }
+
+  // Centroide proyectado {u, v} de un trazo; null si algún punto no se proyecta.
+  function _centroideUVDeTrazo(pp, proy) {
+    var su = 0, sv = 0, n = 0;
+    for (var k = 0; k < pp.length; k++) {
+      var q = proy(pp[k]);
+      if (!q || !isFinite(q.u) || !isFinite(q.v)) { n = 0; break; }
+      su += q.u; sv += q.v; n++;
+    }
+    if (!n) return null;
+    return { u: su / n, v: sv / n };
+  }
+
+  // De las N barras del reparto, la de centroide más cercano al cursor.
+  function _plMasCercanoAlCursor(pls, proy, uv) {
+    var mejor = null, mejorD = Infinity;
     for (var i = 0; i < pls.length; i++) {
       var pp = pls[i] && pls[i].puntos;
       if (!pp || pp.length < 2) continue;
-      var su = 0, sv = 0, n = 0;
-      for (var k = 0; k < pp.length; k++) {
-        var q = proy(pp[k]);
-        if (!q || !isFinite(q.u) || !isFinite(q.v)) { n = 0; break; }
-        su += q.u; sv += q.v; n++;
-      }
-      if (!n) continue;
-      var du = su / n - uv.u, dv = sv / n - uv.v, dd = du * du + dv * dv;
+      var c = _centroideUVDeTrazo(pp, proy);
+      if (!c) continue;
+      var du = c.u - uv.u, dv = c.v - uv.v, dd = du * du + dv * dv;
       if (dd < mejorD) { mejorD = dd; mejor = pls[i]; }
     }
+    return mejor;
+  }
+
+  function _ghostPlacement(plano, uv) {
+    var d = _deps();
+    if (_ghostSinExpansion(d)) return null;
+    var ex = _expandirCompDelGhost(d, plano, uv);
+    if (!ex) return null;
+    var pls = ex.pls, comp = ex.comp;
+    if (!pls || !pls.length) return null;
+    var mejor = _plMasCercanoAlCursor(pls, _proyDe(plano), uv);
     // ROL EFECTIVO con el que el motor acaba de dibujar (lo escribe
     // _baseDeComponente en el componente). La tipología PROPONE el rol y la
     // topología de la figura manda, así que re-derivarlo acá podría leer una
@@ -4211,6 +4444,51 @@
   // cerrar:bool, dom:{i0,i1}|null, domLado:'B'|null } o null. Primero la barra REAL
   // (_ghostPlacement) proyectada al plano; si no hay, el esquema básico de siempre
   // (_ghostFormaBasica). `dom` = índices DENTRO de `pts` del lado dominante.
+  // Proyección del extremo del segmento que más corre en la profundidad `dep`
+  // (arranca en raw[0] si ninguno corre).
+  function _puntoQueMasCorreEnProf(raw, dep, proy) {
+    var q0 = proy(raw[0]), mejorDelta = -1;
+    for (var si = 1; si < raw.length; si++) {
+      var dd = Math.abs((raw[si][dep] || 0) - (raw[si - 1][dep] || 0));
+      if (dd > mejorDelta) { mejorDelta = dd; q0 = proy(raw[si]); }
+    }
+    return q0;
+  }
+
+  // BARRA VISTA DE PUNTA → círculo, no polilínea. Se reproduce EL CRITERIO Y EL
+  // PUNTO REPRESENTATIVO EXACTOS de _dibujarVista2D (rol cabezal + eje mayor ==
+  // profundidad del plano; punto = extremo del segmento que más corre en
+  // profundidad, NO raw[0], que es la punta del gancho). Si el ghost usara su
+  // propio criterio, en SECCIÓN pintaría la pata de 15 cm donde la barra colocada
+  // dibuja un punto: el ghost volvería a mentir, por otro lado.
+  // null = no es una barra vista de punta (o su punto no se proyecta).
+  function _puntoGhostDePunta(pl, def, raw, proy) {
+    if (!(def && _rolComp(pl) === 'cabezal' && _ejeMayorSpan(raw) === def.depth)) return null;
+    var q0 = _puntoQueMasCorreEnProf(raw, def.depth, proy);
+    if (isFinite(q0.u) && isFinite(q0.v)) return { tipo: 'point', pts: [{ u: q0.u, v: q0.v }] };
+    return null;
+  }
+
+  // `src` guarda de qué punto del trazo 3D salió cada punto proyectado: la
+  // proyección DESCARTA los no finitos, así que los índices de los dos arreglos
+  // no coinciden y el rango del lado dominante hay que traducirlo.
+  function _proyectarTrazoGhost(raw, proy) {
+    var pts = [], src = [];
+    for (var i = 0; i < raw.length; i++) {
+      var q = proy(raw[i]);
+      if (isFinite(q.u) && isFinite(q.v)) { pts.push({ u: q.u, v: q.v }); src.push(i); }
+    }
+    return { pts: pts, src: src };
+  }
+
+  // El rango del lado dominante traducido a índices de `pts` (o null).
+  function _domGhostEnPts(rng, src) {
+    if (!rng) return null;
+    var d0 = src.indexOf(rng.i0), d1 = src.indexOf(rng.i1);
+    if (d0 >= 0 && d1 > d0) return { i0: d0, i1: d1 };
+    return null;
+  }
+
   function _ghostForma(plano, uv) {
     var pl = _ghostPlacement(plano, uv);
     if (!pl) return _ghostFormaBasica(plano, uv);
@@ -4218,29 +4496,10 @@
     var proy = _proyDe(plano);
     var raw = pl.puntos;
 
-    // BARRA VISTA DE PUNTA → círculo, no polilínea. Se reproduce EL CRITERIO Y EL
-    // PUNTO REPRESENTATIVO EXACTOS de _dibujarVista2D (rol cabezal + eje mayor ==
-    // profundidad del plano; punto = extremo del segmento que más corre en
-    // profundidad, NO raw[0], que es la punta del gancho). Si el ghost usara su
-    // propio criterio, en SECCIÓN pintaría la pata de 15 cm donde la barra colocada
-    // dibuja un punto: el ghost volvería a mentir, por otro lado.
-    if (def && _rolComp(pl) === 'cabezal' && _ejeMayorSpan(raw) === def.depth) {
-      var q0 = proy(raw[0]), mejorDelta = -1;
-      for (var si = 1; si < raw.length; si++) {
-        var dd = Math.abs((raw[si][def.depth] || 0) - (raw[si - 1][def.depth] || 0));
-        if (dd > mejorDelta) { mejorDelta = dd; q0 = proy(raw[si]); }
-      }
-      if (isFinite(q0.u) && isFinite(q0.v)) return { tipo: 'point', pts: [{ u: q0.u, v: q0.v }] };
-    }
+    var punta = _puntoGhostDePunta(pl, def, raw, proy);
+    if (punta) return punta;
 
-    // `src` guarda de qué punto del trazo 3D salió cada punto proyectado: la
-    // proyección DESCARTA los no finitos, así que los índices de los dos arreglos
-    // no coinciden y el rango del lado dominante hay que traducirlo.
-    var pts = [], src = [];
-    for (var i = 0; i < raw.length; i++) {
-      var q = proy(raw[i]);
-      if (isFinite(q.u) && isFinite(q.v)) { pts.push({ u: q.u, v: q.v }); src.push(i); }
-    }
+    var pr = _proyectarTrazoGhost(raw, proy), pts = pr.pts;
     if (pts.length < 2) return _ghostFormaBasica(plano, uv);
     // Una figura CERRADA (marco de estribo, o cualquier polilínea que vuelva a su
     // origen) no tiene extremos libres: se cierra el path y no se le ponen puntas.
@@ -4249,11 +4508,7 @@
     // dentro del trazo. Cualquiera de los dos en null ⇒ no se destaca nada.
     var ladoDom = _ladoDomMotor(pl.figura, pl.dims);
     var rng = _tramoDominanteEnTrazo(pl.figura, pl._rolUI, raw, Number(pl.diam) || 0, ladoDom);
-    var dom = null;
-    if (rng) {
-      var d0 = src.indexOf(rng.i0), d1 = src.indexOf(rng.i1);
-      if (d0 >= 0 && d1 > d0) dom = { i0: d0, i1: d1 };
-    }
+    var dom = _domGhostEnPts(rng, pr.src);
     return {
       tipo: 'poly', pts: pts,
       cerrar: (Math.abs(a.u - b.u) < GHOST_PT_TOL && Math.abs(a.v - b.v) < GHOST_PT_TOL),
@@ -4323,19 +4578,11 @@
   }
 
   // Dibuja el ghost en el cuadrante `plano`. `sp` = _svgPoint del mousemove.
-  function _dibujarGhost(plano, svg, sp) {
-    var layer = _ghostLayer(svg); if (!layer) return;
-    while (layer.firstChild) layer.removeChild(layer.firstChild);
-    // Última posición del ghost: ESPACIO (espejo) redibuja AQUÍ mismo, sin
-    // esperar al próximo mousemove (antes el preview desaparecía hasta mover).
-    ST._ghostUlt = { plano: plano, svg: svg, sp: sp };
-    if (!_hayCargado()) { ST.ghost = null; ST.caraHi = null; return; }
-    var uvRaw = _pixelToUV(plano, sp.px, sp.py);
-    if (!uvRaw) { ST.ghost = null; ST.caraHi = null; return; }
-
-    // SNAP DE CARA — al acercarse a una cara del hormigón, esa cara se RESALTA y el
-    // ghost se PEGA a ella (el usuario ve a qué cara va antes de clicar). Solo con la
-    // herramienta Colocar; con Rango el rango se define libre dentro del contorno.
+  // SNAP DE CARA — al acercarse a una cara del hormigón, esa cara se RESALTA y el
+  // ghost se PEGA a ella (el usuario ve a qué cara va antes de clicar). Solo con la
+  // herramienta Colocar; con Rango el rango se define libre dentro del contorno.
+  // Deja ST.caraHi y ST.ghost escritos y devuelve { f, dentro, uv }.
+  function _prepararGhostEnCursor(plano, uvRaw) {
     var f = (ST.tool === 'colocar') ? _caraCercana(plano, uvRaw) : null;
     // axis/sign viajan con la cara resaltada: son lo que _compDesdeClick necesita
     // para derivar el LADO (± de la cara) y el ESPEJO del borde clicado.
@@ -4350,80 +4597,141 @@
     // Si hay cara resaltada (y estamos dentro), pegar el eje libre a la cara.
     if (f && dentro) uv = _snapUvACara(uv, f);
     ST.ghost = { plano: plano, uv: uv, valido: dentro };
+    return { f: f, dentro: dentro, uv: uv };
+  }
 
+  // Boundary del hormigón en la vista (o null si no hay geometría).
+  function _boundaryGhostVista(plano) {
+    var geoG = ST.receta && ST.receta.geometria;
+    return geoG ? boundaryDeVista(geoG, plano, (_defsPlanos() || {})[plano]) : null;
+  }
+
+  // PIEZA CERRADA (deseable del usuario 14-ago): al colocar un estribo/marco,
+  // la ayuda marca LOS CUATRO BORDES del hormigón de la vista — la pieza no se
+  // ancla a UNA cara, abraza el contorno completo. Se lee de inmediato qué va
+  // a pasar al clicar.
+  function _dibujarRecintoGhost(layer, plano) {
+    var fpG = global.ModeladorFiguraPuntos;
+    if (!fpG || !fpG.familiaDeDibujo) return;
+    var famG = fpG.familiaDeDibujo(ST.cargado.figura, _rolComp(ST.cargado));
+    if (famG !== 'estribo' && famG !== 'rombo') return;
+    var bG = _boundaryGhostVista(plano);
+    if (!bG || !(bG.W > 0) || !(bG.H > 0)) return;
+    var esq = [
+      { u: -bG.W / 2, v: -bG.H / 2 }, { u: bG.W / 2, v: -bG.H / 2 },
+      { u: bG.W / 2, v: bG.H / 2 }, { u: -bG.W / 2, v: bG.H / 2 }
+    ];
+    var dR = esq.map(function (q, i) {
+      var p = _uvToPixel(plano, q.u, q.v);
+      return (i ? 'L' : 'M') + p.px.toFixed(1) + ',' + p.py.toFixed(1);
+    }).join(' ') + ' Z';
+    layer.appendChild(_svgEl('path', {
+      d: dR, fill: 'none', stroke: _colDe(ST.cargado.tipologia),
+      'stroke-width': '2.5', 'stroke-dasharray': '7 4', opacity: '0.55'
+    }));
+  }
+
+  function _marcarVistaGhost(svg, dentro) {
     var vista = svg.closest ? svg.closest('.te-vista') : null;
     if (vista) vista.classList.toggle('te-ghost-block', !dentro);
+  }
+
+  // Ayudas bajo el trazo del ghost: el resaltado de la cara y el recinto del marco.
+  function _dibujarAyudasGhost(layer, plano, f, dentro) {
+    // resaltado de la cara (bajo el trazo del ghost).
+    if (f && dentro) _dibujarCaraHiEnCapa(layer, plano, f, _colDe(ST.cargado.tipologia));
+    if (dentro) _dibujarRecintoGhost(layer, plano);
+  }
+
+  // Ghost de punta (círculo). false = no hay píxel: el ghost se corta ahí.
+  function _trazarPuntoGhost(layer, plano, forma, color, dentro) {
+    var pp = _uvToPixel(plano, forma.pts[0].u, forma.pts[0].v); if (!pp) return false;
+    layer.appendChild(_svgEl('circle', { cx: pp.px.toFixed(1), cy: pp.py.toFixed(1), r: 3.4, fill: color, 'class': 'te-ghostpt', opacity: dentro ? 0.85 : 0.9 }));
+    return true;
+  }
+
+  function _trazarPolyGhost(layer, plano, forma, color) {
+    var d = forma.pts.map(function (q, i) { var p = _uvToPixel(plano, q.u, q.v); return (i ? 'L' : 'M') + p.px.toFixed(1) + ',' + p.py.toFixed(1); }).join(' ');
+    if (forma.cerrar) d += ' Z';
+    // Con lado dominante identificado el trazo entero va ATENUADO y el tramo
+    // dominante se repinta encima, grueso y opaco: así se lee de un vistazo cuál
+    // es el lado que va a correr a lo largo de la pieza ANTES de clicar.
+    layer.appendChild(_svgEl('path', {
+      // El ghost YA NO se atenúa cuando hay dominante (feedback 14-ago: "la
+      // verde es muy poco notoria"): el marcador corto señala solo.
+      'class': 'te-ghostbar', d: d, stroke: color
+    }));
+    if (forma.dom) _dibujarGhostDominante(layer, plano, forma, color);
+    // Puntas en los extremos (circulitos .te-gpt, como la maqueta). Marca los
+    // EXTREMOS LIBRES de la barra: una forma CERRADA (marco de estribo, o una
+    // polilínea real que vuelve a su origen) no tiene extremos que marcar.
+    var ends = (!forma.cerrar && forma.pts.length > 1)
+      ? [forma.pts[0], forma.pts[forma.pts.length - 1]] : [];
+    ends.forEach(function (q) { var p = _uvToPixel(plano, q.u, q.v); layer.appendChild(_svgEl('circle', { cx: p.px.toFixed(1), cy: p.py.toFixed(1), r: 3, 'class': 'te-gpt', fill: color })); });
+  }
+
+  // BADGE de texto "CBS ø16" pegado al cursor (fondo + texto), desplazado para no
+  // quedar bajo el puntero. Cuando hay tramo destacado el badge NOMBRA el lado
+  // ("· lado B"): el trazo grueso dice dónde, el badge dice cuál — sin eso el
+  // resaltado es una raya gruesa sin nombre.
+  function _textoBadgeGhost(forma) {
+    return ST.cargado.tipologia + ' ø' + ST.cargado.diam +
+      (forma.domLado ? ' · lado ' + forma.domLado : '');
+  }
+
+  function _dibujarGhost(plano, svg, sp) {
+    var layer = _ghostLayer(svg); if (!layer) return;
+    while (layer.firstChild) layer.removeChild(layer.firstChild);
+    // Última posición del ghost: ESPACIO (espejo) redibuja AQUÍ mismo, sin
+    // esperar al próximo mousemove (antes el preview desaparecía hasta mover).
+    ST._ghostUlt = { plano: plano, svg: svg, sp: sp };
+    if (!_hayCargado()) { ST.ghost = null; ST.caraHi = null; return; }
+    var uvRaw = _pixelToUV(plano, sp.px, sp.py);
+    if (!uvRaw) { ST.ghost = null; ST.caraHi = null; return; }
+
+    var pg = _prepararGhostEnCursor(plano, uvRaw), dentro = pg.dentro;
+    _marcarVistaGhost(svg, dentro);
 
     // GHOST MAGENTA (14-ago): el color de la tipología se confundía con las
     // barras ya puestas y se veía tenue; el preview debe GRITAR dónde va a caer.
     // Rojo se mantiene para "fuera del hormigón".
     var color = dentro ? '#d500f9' : '#d32f2f';
-    // resaltado de la cara (bajo el trazo del ghost).
-    if (f && dentro) _dibujarCaraHiEnCapa(layer, plano, f, _colDe(ST.cargado.tipologia));
-    // PIEZA CERRADA (deseable del usuario 14-ago): al colocar un estribo/marco,
-    // la ayuda marca LOS CUATRO BORDES del hormigón de la vista — la pieza no se
-    // ancla a UNA cara, abraza el contorno completo. Se lee de inmediato qué va
-    // a pasar al clicar.
-    if (dentro) (function () {
-      var fpG = global.ModeladorFiguraPuntos;
-      if (!fpG || !fpG.familiaDeDibujo) return;
-      var famG = fpG.familiaDeDibujo(ST.cargado.figura, _rolComp(ST.cargado));
-      if (famG !== 'estribo' && famG !== 'rombo') return;
-      var geoG = ST.receta && ST.receta.geometria;
-      var bG = geoG ? boundaryDeVista(geoG, plano, (_defsPlanos() || {})[plano]) : null;
-      if (!bG || !(bG.W > 0) || !(bG.H > 0)) return;
-      var esq = [
-        { u: -bG.W / 2, v: -bG.H / 2 }, { u: bG.W / 2, v: -bG.H / 2 },
-        { u: bG.W / 2, v: bG.H / 2 }, { u: -bG.W / 2, v: bG.H / 2 }
-      ];
-      var dR = esq.map(function (q, i) {
-        var p = _uvToPixel(plano, q.u, q.v);
-        return (i ? 'L' : 'M') + p.px.toFixed(1) + ',' + p.py.toFixed(1);
-      }).join(' ') + ' Z';
-      layer.appendChild(_svgEl('path', {
-        d: dR, fill: 'none', stroke: _colDe(ST.cargado.tipologia),
-        'stroke-width': '2.5', 'stroke-dasharray': '7 4', opacity: '0.55'
-      }));
-    })();
-    var forma = _ghostForma(plano, uv);
+    _dibujarAyudasGhost(layer, plano, pg.f, dentro);
+    var forma = _ghostForma(plano, pg.uv);
     if (!forma) return;
 
     // Trazar la forma en pixeles.
     if (forma.tipo === 'point') {
-      var pp = _uvToPixel(plano, forma.pts[0].u, forma.pts[0].v); if (!pp) return;
-      layer.appendChild(_svgEl('circle', { cx: pp.px.toFixed(1), cy: pp.py.toFixed(1), r: 3.4, fill: color, 'class': 'te-ghostpt', opacity: dentro ? 0.85 : 0.9 }));
+      if (!_trazarPuntoGhost(layer, plano, forma, color, dentro)) return;
     } else {
-      var d = forma.pts.map(function (q, i) { var p = _uvToPixel(plano, q.u, q.v); return (i ? 'L' : 'M') + p.px.toFixed(1) + ',' + p.py.toFixed(1); }).join(' ');
-      if (forma.cerrar) d += ' Z';
-      // Con lado dominante identificado el trazo entero va ATENUADO y el tramo
-      // dominante se repinta encima, grueso y opaco: así se lee de un vistazo cuál
-      // es el lado que va a correr a lo largo de la pieza ANTES de clicar.
-      layer.appendChild(_svgEl('path', {
-        // El ghost YA NO se atenúa cuando hay dominante (feedback 14-ago: "la
-        // verde es muy poco notoria"): el marcador corto señala solo.
-        'class': 'te-ghostbar', d: d, stroke: color
-      }));
-      if (forma.dom) _dibujarGhostDominante(layer, plano, forma, color);
-      // Puntas en los extremos (circulitos .te-gpt, como la maqueta). Marca los
-      // EXTREMOS LIBRES de la barra: una forma CERRADA (marco de estribo, o una
-      // polilínea real que vuelve a su origen) no tiene extremos que marcar.
-      var ends = (!forma.cerrar && forma.pts.length > 1)
-        ? [forma.pts[0], forma.pts[forma.pts.length - 1]] : [];
-      ends.forEach(function (q) { var p = _uvToPixel(plano, q.u, q.v); layer.appendChild(_svgEl('circle', { cx: p.px.toFixed(1), cy: p.py.toFixed(1), r: 3, 'class': 'te-gpt', fill: color })); });
+      _trazarPolyGhost(layer, plano, forma, color);
     }
 
-    // BADGE de texto "CBS ø16" pegado al cursor (fondo + texto), desplazado para no
-    // quedar bajo el puntero. Cuando hay tramo destacado el badge NOMBRA el lado
-    // ("· lado B"): el trazo grueso dice dónde, el badge dice cuál — sin eso el
-    // resaltado es una raya gruesa sin nombre.
-    _dibujarGhostBadge(layer, sp.px, sp.py,
-      ST.cargado.tipologia + ' ø' + ST.cargado.diam +
-      (forma.domLado ? ' · lado ' + forma.domLado : ''),
-      color, sp.VW, sp.VH, dentro);
+    _dibujarGhostBadge(layer, sp.px, sp.py, _textoBadgeGhost(forma), color, sp.VW, sp.VH, dentro);
   }
 
   // Repinta el TRAMO DOMINANTE encima del trazo atenuado. Nunca inventa puntos:
   // recorre el mismo `forma.pts` entre los índices que derivó _tramoDominanteEnTrazo.
+  // Path de la parte [ini, fin] (en px acumulados) de la polilínea `pts`.
+  function _trazoMarcaCentralGhost(pts, ini, fin) {
+    var d = '', acc = 0;
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i];
+      var seg = Math.hypot(b.px - a.px, b.py - a.py);
+      if (!(seg > 0)) continue;
+      var s0 = Math.max(ini, acc), s1 = Math.min(fin, acc + seg);
+      if (s1 > s0) {
+        var t0 = (s0 - acc) / seg, t1 = (s1 - acc) / seg;
+        var x0 = a.px + (b.px - a.px) * t0, y0 = a.py + (b.py - a.py) * t0;
+        var x1 = a.px + (b.px - a.px) * t1, y1 = a.py + (b.py - a.py) * t1;
+        d += (d ? ' M' : 'M') + x0.toFixed(1) + ',' + y0.toFixed(1) + ' L' + x1.toFixed(1) + ',' + y1.toFixed(1);
+      }
+      acc += seg;
+      if (acc > fin) break;
+    }
+    return d;
+  }
+
   function _dibujarGhostDominante(layer, plano, forma, color) {
     // MARCADOR CORTO (feedback 14-ago): repintar el tramo dominante ENTERO
     // tapaba el ghost ("las líneas azules tapan la verde"). Señalar cuál lado
@@ -4440,21 +4748,7 @@
     if (pts.length < 2 || !(L > 4)) return;
     var largoMarca = Math.max(16, Math.min(44, L * 0.25));
     var ini = (L - largoMarca) / 2, fin = ini + largoMarca;
-    var d = '', acc = 0;
-    for (i = 1; i < pts.length; i++) {
-      var a = pts[i - 1], b = pts[i];
-      var seg = Math.hypot(b.px - a.px, b.py - a.py);
-      if (!(seg > 0)) continue;
-      var s0 = Math.max(ini, acc), s1 = Math.min(fin, acc + seg);
-      if (s1 > s0) {
-        var t0 = (s0 - acc) / seg, t1 = (s1 - acc) / seg;
-        var x0 = a.px + (b.px - a.px) * t0, y0 = a.py + (b.py - a.py) * t0;
-        var x1 = a.px + (b.px - a.px) * t1, y1 = a.py + (b.py - a.py) * t1;
-        d += (d ? ' M' : 'M') + x0.toFixed(1) + ',' + y0.toFixed(1) + ' L' + x1.toFixed(1) + ',' + y1.toFixed(1);
-      }
-      acc += seg;
-      if (acc > fin) break;
-    }
+    var d = _trazoMarcaCentralGhost(pts, ini, fin);
     if (d) layer.appendChild(_svgEl('path', { 'class': 'te-ghostdom', d: d, stroke: color }));
   }
 
@@ -4521,25 +4815,55 @@
   //   la vista) → px del viewBox del SVG (letterbox de xMidYMid meet).
   // La cadena es AFÍN, así que basta evaluarla en (0,0), (1,0) y (0,1) para sacar
   // sus coeficientes. Devuelve null si la vista/cámara aún no están listas.
-  function _transformDesdeCamara(plano, svg) {
+  // La vista orto del plano si ya tiene cámara y cuadrante, y el SVG se puede medir.
+  function _ortoConVistaYSvg(plano, svg) {
     var o = ST.orto && ST.orto[plano];
     if (!o || !o.cam || !o.vista || !svg || !svg.getBoundingClientRect) return null;
+    return o;
+  }
+
+  function _rectsOrtoUtiles(rv, rs) {
+    return !(!(rv.width > 1) || !(rv.height > 1) || !(rs.width > 1) || !(rs.height > 1));
+  }
+
+  // W/H del hormigón que encuadra la cámara orto de este def (60 si falta).
+  function _medidasOrtoDeDef(def) {
+    var g = (ST.receta && ST.receta.geometria) || {};
+    return { W: Number(g[def.W]) || 60, H: Number(g[def.H]) || 60 };
+  }
+
+  // Escala y relleno del letterbox (xMidYMid meet) del viewBox del SVG; null si no
+  // hay escala.
+  function _letterboxViewBox(svg, rs) {
+    var vbx = _viewBoxDeSvg(svg), VW = vbx.VW, VH = vbx.VH;
+    var esc = Math.min(rs.width / VW, rs.height / VH);
+    if (!(esc > 0)) return null;
+    return { esc: esc, padX: (rs.width - VW * esc) / 2, padY: (rs.height - VH * esc) / 2 };
+  }
+
+  // La cadena es AFÍN: sus coeficientes salen de (0,0), (1,0) y (0,1).
+  function _transformDeTresPuntos(p00, p10, p01) {
+    var ku = p10.px - p00.px, kv = p01.py - p00.py;
+    if (!isFinite(ku) || !isFinite(kv) || !ku || !kv) return null;
+    return _mkTransform(p00.px, ku, p00.py, kv);
+  }
+
+  function _transformDesdeCamara(plano, svg) {
+    var o = _ortoConVistaYSvg(plano, svg);
+    if (!o) return null;
     var rv = o.vista.getBoundingClientRect();
     var rs = svg.getBoundingClientRect();
-    if (!(rv.width > 1) || !(rv.height > 1) || !(rs.width > 1) || !(rs.height > 1)) return null;
+    if (!_rectsOrtoUtiles(rv, rs)) return null;
     var def = o.def; if (!def) return null;
-    var g = (ST.receta && ST.receta.geometria) || {};
-    var W = Number(g[def.W]) || 60, H = Number(g[def.H]) || 60;
+    var med = _medidasOrtoDeDef(def);
     // MISMO encuadre que el render (idempotente: sólo depende de zoom/pan/corte).
-    _encuadrarOrto(o, W, H, rv.width / rv.height);
+    _encuadrarOrto(o, med.W, med.H, rv.width / rv.height);
     var cam = o.cam;
     var anchoCam = cam.right - cam.left, altoCam = cam.top - cam.bottom;
     if (!(Math.abs(anchoCam) > 1e-9) || !(Math.abs(altoCam) > 1e-9)) return null;
-    var vb = (svg.getAttribute('viewBox') || '0 0 620 300').split(/\s+/).map(Number);
-    var VW = vb[2] || 620, VH = vb[3] || 300;
-    var esc = Math.min(rs.width / VW, rs.height / VH);
-    if (!(esc > 0)) return null;
-    var padX = (rs.width - VW * esc) / 2, padY = (rs.height - VH * esc) / 2;
+    var lb = _letterboxViewBox(svg, rs);
+    if (!lb) return null;
+    var esc = lb.esc, padX = lb.padX, padY = lb.padY;
     var sg = _signosPantalla(def);
     if (!sg.su || !sg.sv) return null;
     function proyectar(u, v) {
@@ -4551,10 +4875,7 @@
       var cliY = rv.top + (1 - ndcY) / 2 * rv.height;
       return { px: (cliX - rs.left - padX) / esc, py: (cliY - rs.top - padY) / esc };
     }
-    var p00 = proyectar(0, 0), p10 = proyectar(1, 0), p01 = proyectar(0, 1);
-    var ku = p10.px - p00.px, kv = p01.py - p00.py;
-    if (!isFinite(ku) || !isFinite(kv) || !ku || !kv) return null;
-    return _mkTransform(p00.px, ku, p00.py, kv);
+    return _transformDeTresPuntos(proyectar(0, 0), proyectar(1, 0), proyectar(0, 1));
   }
 
   // Dibuja UN cuadrante 2D. Guarda su transform para el hit-testing inverso.
@@ -4565,40 +4886,30 @@
   // los nodos, la flecha de rango y las cotas. Antes cortaba con `return` antes de
   // todo eso y la interacción 2D quedaba MUERTA (G7): no se podía seleccionar,
   // mover ni borrar una barra clicándola.
-  function _dibujarVista2D(svg, out, plano, geo) {
-    if (!svg) return;
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
-    var def = (_defsPlanos() || {})[plano];
-    if (!def) { ST.transforms[plano] = null; return; }
-    var proj = _proyectorDe(def);            // proyector ÚNICO (el volteo ya es geometría real)
-    var placements = (out && out.placements) || [];
-    var soloOverlay = !!ST.ortoActivo;       // el 3D pinta lo sólido; aquí sólo interacción
-    var rect = geo ? boundaryDeVista(geo, plano, def) : null;
-
+  // Ancho y alto del viewBox del SVG (620×300 si no trae).
+  function _viewBoxDeSvg(svg) {
     var vb = (svg.getAttribute('viewBox') || '0 0 620 300').split(/\s+/).map(Number);
-    var VW = vb[2] || 620, VH = vb[3] || 300;
+    return { VW: vb[2] || 620, VH: vb[3] || 300 };
+  }
 
-    // TRANSFORM — en modo orto se deriva de la cámara (alineación exacta con el
-    // render); si no hay 3D todavía, del bounding box proyectado (fallback SVG plano).
-    // El encuadre del fallback (bbox proyectado + margen) es el MISMO que usa la
-    // miniatura del Gestor de templates, así que vive en el dibujante puro
-    // (ModeladorRender2D.bbox/encuadre) y no repetido acá.
+  // TRANSFORM — en modo orto se deriva de la cámara (alineación exacta con el
+  // render); si no hay 3D todavía, del bounding box proyectado (fallback SVG plano).
+  // El encuadre del fallback (bbox proyectado + margen) es el MISMO que usa la
+  // miniatura del Gestor de templates, así que vive en el dibujante puro
+  // (ModeladorRender2D.bbox/encuadre) y no repetido acá.
+  function _transformVista2D(svg, plano, soloOverlay, placements, proj, rect, VW, VH) {
     var t = soloOverlay ? _transformDesdeCamara(plano, svg) : null;
     if (!t) {
       t = _R2D().encuadre(_R2D().bbox(placements, proj, rect), VW, VH, 30);
-      if (!t) { ST.transforms[plano] = null; return; }
+      if (!t) return null;
     }
-    ST.transforms[plano] = t;
-    function X(u) { return _tX(t, u); }
-    function Y(v) { return _tY(t, v); }
+    return t;
+  }
 
-    // GRILLA DE FONDO — lo PRIMERO que se emite: es fondo, tiene que quedar debajo de
-    // todo lo demás (el SVG no tiene z-index, manda el orden del documento).
-    _dibujarGrilla2D(svg, t, VW, VH);
-
-    // Hormigón sólido: en modo orto lo pinta el 3D. El punteado del RECUBRIMIENTO
-    // sí va SIEMPRE en el overlay (el 3D no lo dibuja y el usuario lo necesita
-    // como guía de colocación).
+  // Hormigón sólido: en modo orto lo pinta el 3D. El punteado del RECUBRIMIENTO
+  // sí va SIEMPRE en el overlay (el 3D no lo dibuja y el usuario lo necesita
+  // como guía de colocación).
+  function _dibujarHormigonYRecub2D(svg, rect, soloOverlay, X, Y, t) {
     if (rect && !soloOverlay) {
       svg.appendChild(_svgEl('rect', {
         'class': 'te-horm', rx: 2,
@@ -4613,32 +4924,34 @@
         width: rect.iW * t.s, height: rect.iH * t.s
       }));
     }
+  }
 
-    // Barras: halo de selección + HIT invisible SIEMPRE; el trazo sólido sólo cuando
-    // el SVG es el que dibuja (sin render orto detrás).
-    //
-    // PERF (24-ago) · UN TRAZO POR COMPONENTE, no dos nodos SVG por barra. El muro de
-    // 9 m del usuario (6 componentes, 166 barras) rehacía 996 nodos en CADA
-    // regeneración —166 barras × 2 nodos × 3 vistas—, o sea que arrastrar un tirador
-    // reconstruía tres veces un DOM de mil nodos por cada paso del mouse. Los `d` se
-    // CONCATENAN: cada barra empieza con 'M', que abre un subtrazo, así que el
-    // componente entero cabe en un path de trazo y uno de HIT. El hit-testing no
-    // cambia porque data-ci ya era por componente, no por barra.
-    // Las barras vistas DE PUNTA se dibujan con RELLENO, no con trazo, así que no
-    // pueden compartir path con las de perfil: la clave del agrupador las separa y se
-    // concatenan entre ellas como arcos (_dCirculo).
-    // Y se emite POR CAPAS (halos → trazos → hits) en vez de barra por barra: el SVG
-    // no tiene z-index, manda el orden del documento, así que de paso ningún halo
-    // tapa el trazo de otro componente y TODOS los hits quedan por encima, que es lo
-    // que el clic espera. Apagado: ni trazo ni zona de clic —lo filtra
-    // _agruparPlacements con _ocultoCi—; que una barra invisible siguiera siendo
-    // clicable en el cuadrante sería lo peor de los dos mundos.
-    //
-    // (26-ago) La GEOMETRÍA de todo esto —agrupar, decidir si la barra se ve de punta,
-    // concatenar los `d`— se mudó al dibujante puro (ModeladorRender2D.trazos), que es
-    // el mismo que dibuja la miniatura del Gestor de templates. Acá queda lo que sí es
-    // de este archivo: de dónde salen el color y el rol, qué está seleccionado, qué
-    // está apagado y cómo se cuelga cada trazo del DOM (clases, data-ci, capas).
+  // Barras: halo de selección + HIT invisible SIEMPRE; el trazo sólido sólo cuando
+  // el SVG es el que dibuja (sin render orto detrás).
+  //
+  // PERF (24-ago) · UN TRAZO POR COMPONENTE, no dos nodos SVG por barra. El muro de
+  // 9 m del usuario (6 componentes, 166 barras) rehacía 996 nodos en CADA
+  // regeneración —166 barras × 2 nodos × 3 vistas—, o sea que arrastrar un tirador
+  // reconstruía tres veces un DOM de mil nodos por cada paso del mouse. Los `d` se
+  // CONCATENAN: cada barra empieza con 'M', que abre un subtrazo, así que el
+  // componente entero cabe en un path de trazo y uno de HIT. El hit-testing no
+  // cambia porque data-ci ya era por componente, no por barra.
+  // Las barras vistas DE PUNTA se dibujan con RELLENO, no con trazo, así que no
+  // pueden compartir path con las de perfil: la clave del agrupador las separa y se
+  // concatenan entre ellas como arcos (_dCirculo).
+  // Y se emite POR CAPAS (halos → trazos → hits) en vez de barra por barra: el SVG
+  // no tiene z-index, manda el orden del documento, así que de paso ningún halo
+  // tapa el trazo de otro componente y TODOS los hits quedan por encima, que es lo
+  // que el clic espera. Apagado: ni trazo ni zona de clic —lo filtra
+  // _agruparPlacements con _ocultoCi—; que una barra invisible siguiera siendo
+  // clicable en el cuadrante sería lo peor de los dos mundos.
+  //
+  // (26-ago) La GEOMETRÍA de todo esto —agrupar, decidir si la barra se ve de punta,
+  // concatenar los `d`— se mudó al dibujante puro (ModeladorRender2D.trazos), que es
+  // el mismo que dibuja la miniatura del Gestor de templates. Acá queda lo que sí es
+  // de este archivo: de dónde salen el color y el rol, qué está seleccionado, qué
+  // está apagado y cómo se cuelga cada trazo del DOM (clases, data-ci, capas).
+  function _dibujarBarras2D(svg, placements, def, t, plano, soloOverlay) {
     var capaHalo = [], capaTrazo = [], capaHit = [];
     _R2D().trazos(placements, def, t, {
       colorDe: function (pl) { return _colorComp(_compDePl(pl) || { tipologia: pl.tipologia }); },
@@ -4673,60 +4986,77 @@
     capaHalo.forEach(function (n) { svg.appendChild(n); });
     capaTrazo.forEach(function (n) { svg.appendChild(n); });
     capaHit.forEach(function (n) { svg.appendChild(n); });
+  }
 
-    // BBOX punteado de la PIEZA seleccionada (todas sus barras juntas) + esquinitas
-    // — la marca de selección "de conjunto"; el realce por barra lo pone el render
-    // 3D (SEL_COLOR) y el contorno fino .te-bar-halo, que usa ESE MISMO magenta para
-    // que 2D y 3D digan lo mismo. Estilo CAD, nada de halos.
-    if (ST.selCi >= 0) {
-      var bU0 = Infinity, bV0 = Infinity, bU1 = -Infinity, bV1 = -Infinity;
-      placements.forEach(function (pl) {
-        var ci = (pl.meta && pl.meta.ci != null) ? pl.meta.ci : -1;
-        if (ci !== ST.selCi) return;
-        (pl.puntos || []).forEach(function (p) {
-          var q = proj(p);
-          if (!isFinite(q.u) || !isFinite(q.v)) return;
-          if (q.u < bU0) bU0 = q.u; if (q.u > bU1) bU1 = q.u;
-          if (q.v < bV0) bV0 = q.v; if (q.v > bV1) bV1 = q.v;
-        });
+  // BBOX proyectado {u0, u1, v0, v1} de todas las barras de la pieza seleccionada
+  // (Infinity / −Infinity si ninguna se proyecta).
+  function _bboxSelPlacements(placements, proj) {
+    var b = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity };
+    placements.forEach(function (pl) {
+      var ci = (pl.meta && pl.meta.ci != null) ? pl.meta.ci : -1;
+      if (ci !== ST.selCi) return;
+      (pl.puntos || []).forEach(function (p) {
+        var q = proj(p);
+        if (!isFinite(q.u) || !isFinite(q.v)) return;
+        if (q.u < b.u0) b.u0 = q.u; if (q.u > b.u1) b.u1 = q.u;
+        if (q.v < b.v0) b.v0 = q.v; if (q.v > b.v1) b.v1 = q.v;
       });
-      if (isFinite(bU0)) {
-        var px0 = Math.min(X(bU0), X(bU1)) - 6, px1 = Math.max(X(bU0), X(bU1)) + 6;
-        var py0 = Math.min(Y(bV0), Y(bV1)) - 6, py1 = Math.max(Y(bV0), Y(bV1)) + 6;
-        svg.appendChild(_svgEl('rect', {
-          'class': 'te-sel-bbox', x: px0, y: py0, width: px1 - px0, height: py1 - py0
-        }));
-        [[px0, py0], [px1, py0], [px0, py1], [px1, py1]].forEach(function (e) {
-          svg.appendChild(_svgEl('rect', {
-            'class': 'te-sel-esq', x: e[0] - 2.5, y: e[1] - 2.5, width: 5, height: 5
-          }));
-        });
-        // TIRADORES DEL MARCO DE LA BARRA (17-ago): uno por borde, en TODA vista.
-        // Arrastrar un borde ESTIRA/ACHICA la pieza escribiendo el Δ del lado que
-        // corresponde (con su extremo): el tirador y el campo Δ de la ficha son
-        // la misma perilla. QUÉ lado y con qué signo NO sale de ninguna tabla:
-        // se SONDEA con el motor al agarrar (_iniciarDragMarco) — genérico para
-        // cualquier figura, sin ramas. data-mlado es el signo del borde EN EJES
-        // DE LA VISTA (+ = borde de mayor u/v), no en pantalla: X/Y pueden ir
-        // invertidos según la cámara y el drag se calcula en uv.
-        var uDer = (X(bU1) >= X(bU0));    // ¿bU1 es el borde derecho en pantalla?
-        var vArr = (Y(bV1) <= Y(bV0));    // ¿bV1 es el borde de arriba? (px menor)
-        [
-          { x: px1, y: (py0 + py1) / 2, eje: 'u', ml: uDer ? '+' : '-', cur: 'ew-resize' },
-          { x: px0, y: (py0 + py1) / 2, eje: 'u', ml: uDer ? '-' : '+', cur: 'ew-resize' },
-          { x: (px0 + px1) / 2, y: py0, eje: 'v', ml: vArr ? '+' : '-', cur: 'ns-resize' },
-          { x: (px0 + px1) / 2, y: py1, eje: 'v', ml: vArr ? '-' : '+', cur: 'ns-resize' }
-        ].forEach(function (h) {
-          svg.appendChild(_svgEl('rect', {
-            'class': 'te-mh', x: h.x - 3.5, y: h.y - 3.5, width: 7, height: 7, rx: 1.5,
-            'data-marco': h.eje, 'data-mlado': h.ml,
-            style: 'cursor:' + h.cur
-          })).appendChild(_svgEl('title', {})).textContent =
-            'Estira/achica la barra: escribe el Δ del lado correspondiente (se suma al largo de corte).';
-        });
-      }
-    }
+    });
+    return b;
+  }
 
+  // El marco punteado + esquinitas + los cuatro tiradores de la pieza seleccionada.
+  function _dibujarMarcoSel2D(svg, b, X, Y) {
+    var bU0 = b.u0, bU1 = b.u1, bV0 = b.v0, bV1 = b.v1;
+    var px0 = Math.min(X(bU0), X(bU1)) - 6, px1 = Math.max(X(bU0), X(bU1)) + 6;
+    var py0 = Math.min(Y(bV0), Y(bV1)) - 6, py1 = Math.max(Y(bV0), Y(bV1)) + 6;
+    svg.appendChild(_svgEl('rect', {
+      'class': 'te-sel-bbox', x: px0, y: py0, width: px1 - px0, height: py1 - py0
+    }));
+    [[px0, py0], [px1, py0], [px0, py1], [px1, py1]].forEach(function (e) {
+      svg.appendChild(_svgEl('rect', {
+        'class': 'te-sel-esq', x: e[0] - 2.5, y: e[1] - 2.5, width: 5, height: 5
+      }));
+    });
+    // TIRADORES DEL MARCO DE LA BARRA (17-ago): uno por borde, en TODA vista.
+    // Arrastrar un borde ESTIRA/ACHICA la pieza escribiendo el Δ del lado que
+    // corresponde (con su extremo): el tirador y el campo Δ de la ficha son
+    // la misma perilla. QUÉ lado y con qué signo NO sale de ninguna tabla:
+    // se SONDEA con el motor al agarrar (_iniciarDragMarco) — genérico para
+    // cualquier figura, sin ramas. data-mlado es el signo del borde EN EJES
+    // DE LA VISTA (+ = borde de mayor u/v), no en pantalla: X/Y pueden ir
+    // invertidos según la cámara y el drag se calcula en uv.
+    var uDer = (X(bU1) >= X(bU0));    // ¿bU1 es el borde derecho en pantalla?
+    var vArr = (Y(bV1) <= Y(bV0));    // ¿bV1 es el borde de arriba? (px menor)
+    [
+      { x: px1, y: (py0 + py1) / 2, eje: 'u', ml: uDer ? '+' : '-', cur: 'ew-resize' },
+      { x: px0, y: (py0 + py1) / 2, eje: 'u', ml: uDer ? '-' : '+', cur: 'ew-resize' },
+      { x: (px0 + px1) / 2, y: py0, eje: 'v', ml: vArr ? '+' : '-', cur: 'ns-resize' },
+      { x: (px0 + px1) / 2, y: py1, eje: 'v', ml: vArr ? '-' : '+', cur: 'ns-resize' }
+    ].forEach(function (h) {
+      svg.appendChild(_svgEl('rect', {
+        'class': 'te-mh', x: h.x - 3.5, y: h.y - 3.5, width: 7, height: 7, rx: 1.5,
+        'data-marco': h.eje, 'data-mlado': h.ml,
+        style: 'cursor:' + h.cur
+      })).appendChild(_svgEl('title', {})).textContent =
+        'Estira/achica la barra: escribe el Δ del lado correspondiente (se suma al largo de corte).';
+    });
+  }
+
+  // BBOX punteado de la PIEZA seleccionada (todas sus barras juntas) + esquinitas
+  // — la marca de selección "de conjunto"; el realce por barra lo pone el render
+  // 3D (SEL_COLOR) y el contorno fino .te-bar-halo, que usa ESE MISMO magenta para
+  // que 2D y 3D digan lo mismo. Estilo CAD, nada de halos.
+  // Devuelve el bbox (lo reusan las cotas vivas de la pieza).
+  function _dibujarSeleccion2D(svg, placements, proj, X, Y) {
+    var b = _bboxSelPlacements(placements, proj);
+    if (isFinite(b.u0)) _dibujarMarcoSel2D(svg, b, X, Y);
+    return b;
+  }
+
+  // Lo que va encima de las barras y la selección: cotas, flecha de rango, cotas por
+  // lado y las cotas vivas de la pieza. `bb` = bbox de la selección (null sin ella).
+  function _dibujarCapasFinales2D(svg, plano, proj, X, Y, out, rect, t, VW, VH, bb) {
     // Cotas (básico): extensión del hormigón en U y V.
     if (ST.cotas && rect) _dibujarCotas(svg, rect, t.s, X, Y, plano);
 
@@ -4746,10 +5076,37 @@
 
     // COTAS VIVAS DE LA PIEZA — el hueco contra el hormigón mientras se mueve o se
     // estira. Reusa el bbox que acaba de calcular el marco de selección.
-    if (_arrastrandoPieza() && isFinite(bU0)) {
-      _cotasVivasPieza(svg, plano, X, Y, VW, VH, { u0: bU0, u1: bU1, v0: bV0, v1: bV1 });
+    if (_arrastrandoPieza() && bb && isFinite(bb.u0)) {
+      _cotasVivasPieza(svg, plano, X, Y, VW, VH, { u0: bb.u0, u1: bb.u1, v0: bb.v0, v1: bb.v1 });
     }
+  }
 
+  function _dibujarVista2D(svg, out, plano, geo) {
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var def = (_defsPlanos() || {})[plano];
+    if (!def) { ST.transforms[plano] = null; return; }
+    var proj = _proyectorDe(def);            // proyector ÚNICO (el volteo ya es geometría real)
+    var placements = (out && out.placements) || [];
+    var soloOverlay = !!ST.ortoActivo;       // el 3D pinta lo sólido; aquí sólo interacción
+    var rect = geo ? boundaryDeVista(geo, plano, def) : null;
+
+    var vbx = _viewBoxDeSvg(svg), VW = vbx.VW, VH = vbx.VH;
+
+    var t = _transformVista2D(svg, plano, soloOverlay, placements, proj, rect, VW, VH);
+    if (!t) { ST.transforms[plano] = null; return; }
+    ST.transforms[plano] = t;
+    function X(u) { return _tX(t, u); }
+    function Y(v) { return _tY(t, v); }
+
+    // GRILLA DE FONDO — lo PRIMERO que se emite: es fondo, tiene que quedar debajo de
+    // todo lo demás (el SVG no tiene z-index, manda el orden del documento).
+    _dibujarGrilla2D(svg, t, VW, VH);
+
+    _dibujarHormigonYRecub2D(svg, rect, soloOverlay, X, Y, t);
+    _dibujarBarras2D(svg, placements, def, t, plano, soloOverlay);
+    var bb = (ST.selCi >= 0) ? _dibujarSeleccion2D(svg, placements, proj, X, Y) : null;
+    _dibujarCapasFinales2D(svg, plano, proj, X, Y, out, rect, t, VW, VH, bb);
   }
 
   // Eje del mundo con MAYOR extensión de una polilínea = "por dónde corre" la barra.
@@ -4837,11 +5194,16 @@
   // ¿ESTE LADO SE VE EN ESTE PLANO? Regla GEOMÉTRICA pura (sin píxeles ni cámara):
   // se proyecta el tramo y se mide. Devuelve el largo PROYECTADO en cm, o 0 si el
   // lado colapsa (corre por la profundidad del plano → es un punto, no un lado).
+  // ¿Las dos proyecciones existen y son finitas?
+  function _qExtremosFinitos(qa, qb) {
+    return !(!qa || !qb || !isFinite(qa.u) || !isFinite(qa.v) || !isFinite(qb.u) || !isFinite(qb.v));
+  }
+
   function _ladoVisibleEnPlano(puntos, lado, proj) {
     if (!puntos || !lado || typeof proj !== 'function') return 0;
     if (!puntos[lado.i0] || !puntos[lado.i1]) return 0;
     var qa = proj(puntos[lado.i0]), qb = proj(puntos[lado.i1]);
-    if (!qa || !qb || !isFinite(qa.u) || !isFinite(qa.v) || !isFinite(qb.u) || !isFinite(qb.v)) return 0;
+    if (!_qExtremosFinitos(qa, qb)) return 0;
     var d = Math.hypot(qb.u - qa.u, qb.v - qa.v);
     return (d > GHOST_PT_TOL) ? d : 0;
   }
@@ -4868,35 +5230,154 @@
     return (corte < lo) ? (lo - corte) : (corte > hi ? corte - hi : 0);
   }
 
-  function _dibujarCotasLados(svg, plano, proj, X, Y, out) {
-    if (ST.selCi < 0) return;
-    var pls = (out && out.placements) || [], pl = null, i, j;
-    // ¿CUÁL de las N barras del componente? LA QUE ESTA VISTA ESTÁ MOSTRANDO.
-    // -----------------------------------------------------------------------
-    // Un componente repartido son N barras congruentes (la viga-semilla trae 40
-    // estribos con el mismo ci): rotularlas todas serían 160 rótulos apilados, así
-    // que se rotula UNA. Pero no puede ser "la primera de la lista": cada cuadrante
-    // tiene su CUCHILLO y en SECCIÓN la banda es FINA —del grosor de una barra, ver
-    // _actualizarCorte— y deja pasar UN estribo. Con el corte a media viga, la
-    // primera barra (x = −296) NO ESTÁ EN PANTALLA: los rótulos quedaban flotando
-    // sobre una sección vacía. Se elige la que MENOS se aleja del corte, con los
-    // MISMOS números que usa el render (o.cortePos / o.corteGrosor, no una copia), y
-    // si ni esa entra en la banda no se rotula nada: esta vista no la está mostrando.
+  // El cuchillo de la vista: eje de profundidad, posición del corte y grosor de la
+  // banda (los MISMOS números que usa el render, o.cortePos / o.corteGrosor).
+  function _corteDeVista(plano) {
     var def = (_defsPlanos() || {})[plano];
     var o = ST.orto && ST.orto[plano];
     var dep = def && def.depth;
     var corte = (o && o.cortePos != null && isFinite(o.cortePos)) ? o.cortePos : null;
-    var mejorD = Infinity, d;
-    for (i = 0; i < pls.length; i++) {
-      if (!pls[i] || !pls[i].meta || pls[i].meta.ci !== ST.selCi) continue;
-      if (!pls[i].puntos || !pls[i].puntos.length) continue;
+    var grosor = (o && o.corteGrosor != null && isFinite(o.corteGrosor)) ? o.corteGrosor : null;
+    return { dep: dep, corte: corte, grosor: grosor };
+  }
+
+  // ¿Es una barra del componente seleccionado, con trazo?
+  function _plDeLaSeleccionConPuntos(p) {
+    return !!(p && p.meta && p.meta.ci === ST.selCi && p.puntos && p.puntos.length);
+  }
+
+  // De las barras del componente seleccionado, la que menos se aleja del corte
+  // → { pl, d } (sin cuchillo: la primera, con d = 0).
+  function _plMasCercanoAlCorte(pls, dep, corte) {
+    var pl = null, mejorD = Infinity, d;
+    for (var i = 0; i < pls.length; i++) {
+      if (!_plDeLaSeleccionConPuntos(pls[i])) continue;
       if (!dep || corte == null) { pl = pls[i]; mejorD = 0; break; }   // sin cuchillo: la primera
       d = _distAlCorte(pls[i], dep, corte);
       if (d < mejorD) { mejorD = d; pl = pls[i]; }
     }
-    if (!pl) return;
-    var grosor = (o && o.corteGrosor != null && isFinite(o.corteGrosor)) ? o.corteGrosor : null;
-    if (grosor != null && mejorD > grosor) return;   // ninguna barra del componente entra en la banda
+    return { pl: pl, d: mejorD };
+  }
+
+  // ¿CUÁL de las N barras del componente? LA QUE ESTA VISTA ESTÁ MOSTRANDO.
+  // -----------------------------------------------------------------------
+  // Un componente repartido son N barras congruentes (la viga-semilla trae 40
+  // estribos con el mismo ci): rotularlas todas serían 160 rótulos apilados, así
+  // que se rotula UNA. Pero no puede ser "la primera de la lista": cada cuadrante
+  // tiene su CUCHILLO y en SECCIÓN la banda es FINA —del grosor de una barra, ver
+  // _actualizarCorte— y deja pasar UN estribo. Con el corte a media viga, la
+  // primera barra (x = −296) NO ESTÁ EN PANTALLA: los rótulos quedaban flotando
+  // sobre una sección vacía. Se elige la que MENOS se aleja del corte, con los
+  // MISMOS números que usa el render (o.cortePos / o.corteGrosor, no una copia), y
+  // si ni esa entra en la banda no se rotula nada: esta vista no la está mostrando.
+  // → { pl, dep, corte, grosor } o null.
+  function _plRotulableDeVista(plano, out) {
+    var pls = (out && out.placements) || [];
+    var k = _corteDeVista(plano);
+    var m = _plMasCercanoAlCorte(pls, k.dep, k.corte);
+    if (!m.pl) return null;
+    if (k.grosor != null && m.d > k.grosor) return null;   // ninguna barra del componente entra en la banda
+    return { pl: m.pl, dep: k.dep, corte: k.corte, grosor: k.grosor };
+  }
+
+  // El rótulo de UN lado, ya llevado a píxeles del viewBox; null si no se ve.
+  function _rotuloVisibleDeLado(L, pl, proj, X, Y, cv) {
+    if (!_ladoVisibleEnPlano(pl.puntos, L, proj)) return null;   // se proyecta como punto
+    // …y el CUCHILLO también corta LADO POR LADO, no sólo barra por barra: el
+    // cuerpo de un longitudinal cruza la sección entera (por eso se lo ve como
+    // círculo) pero sus PATAS viven en las puntas de la viga. Con el corte a media
+    // luz, esas patas NO están en pantalla y rotularlas era poner una medida sobre
+    // nada. Misma banda, misma cuenta, a la escala del lado.
+    if (cv.dep && cv.corte != null && cv.grosor != null &&
+        _distAlCorte({ puntos: [pl.puntos[L.i0], pl.puntos[L.i1]] }, cv.dep, cv.corte) > cv.grosor) return null;
+    var qa = proj(pl.puntos[L.i0]), qb = proj(pl.puntos[L.i1]);
+    var x0 = X(qa.u), y0 = Y(qa.v), x1 = X(qb.u), y1 = Y(qb.v);
+    var lpx = Math.hypot(x1 - x0, y1 - y0);
+    if (!(lpx >= COTA_LADO_MIN_PX)) return null;   // sin anclaje: mejor nada que un rótulo flotando
+    // El ángulo se pliega a [−90°, 90°] para que el texto nunca quede de cabeza
+    // (girar 180° un texto centrado lo deja en el mismo sitio, sólo que legible).
+    var ang = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+    if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+    return { lado: L.lado, valor: L.valor, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, ang: ang, lpx: lpx };
+  }
+
+  // (1) los VISIBLES, ya llevados a píxeles del viewBox
+  function _rotulosVisiblesDeLados(lados, pl, proj, X, Y, cv) {
+    var vis = [], r;
+    for (var i = 0; i < lados.length; i++) {
+      r = _rotuloVisibleDeLado(lados[i], pl, proj, X, Y, cv);
+      if (r) vis.push(r);
+    }
+    return vis;
+  }
+
+  // (2) agrupar los que se pisarían
+  function _agruparRotulosQueSePisan(vis) {
+    var grupos = [], g, i, j;
+    for (i = 0; i < vis.length; i++) {
+      g = null;
+      for (j = 0; j < grupos.length; j++) if (_rotulosSePisan(grupos[j][0], vis[i])) { g = grupos[j]; break; }
+      if (g) g.push(vis[i]); else grupos.push([vis[i]]);
+    }
+    return grupos;
+  }
+
+  // Centroide proyectado de la barra, en píxeles: el rótulo se corre hacia AFUERA
+  // de la figura (si no, los 4 lados de un estribo escriben hacia adentro y el
+  // texto cae encima del propio marco).
+  function _centroPxDeTrazo(pl, proj, X, Y) {
+    var cu = 0, cv = 0, n = 0, q;
+    for (var i = 0; i < pl.puntos.length; i++) {
+      q = proj(pl.puntos[i]);
+      if (isFinite(q.u) && isFinite(q.v)) { cu += q.u; cv += q.v; n++; }
+    }
+    if (n) { cu /= n; cv /= n; }
+    return { cx: X(cu), cy: Y(cv) };
+  }
+
+  // Los textos de un grupo de rótulos: uno solo con las letras si miden lo mismo
+  // (el caso normal: es el par espejo de la figura), apilados si no.
+  function _textosDeGrupoRotulo(g) {
+    var v0 = Math.round(g[0].valor), igual = true, letras = [];
+    for (var j = 0; j < g.length; j++) {
+      if (Math.round(g[j].valor) !== v0) igual = false;
+      letras.push(g[j].lado);
+    }
+    // Las letras del rótulo agrupado van en ORDEN ALFABÉTICO, no en el orden en
+    // que el trazo recorre la figura: es una lista para leer, no un recorrido
+    // ('A·C=24' y no 'C·A=24').
+    return igual ? [letras.sort().join('·') + '=' + v0]
+                 : g.map(function (e) { return e.lado + '=' + Math.round(e.valor); });
+  }
+
+  function _dibujarGrupoRotulos(capa, g, cx, cy) {
+    var mx = g[0].mx, my = g[0].my, rad = g[0].ang * Math.PI / 180, j;
+    // Hacia qué lado del trazo se corre: el que se aleja del centroide. En el
+    // marco de la rotación, el eje +Y local apunta a (−sin α, cos α).
+    var fuera = ((mx - cx) * -Math.sin(rad) + (my - cy) * Math.cos(rad)) >= 0 ? 1 : -1;
+    var textos = _textosDeGrupoRotulo(g);
+    // ENCAJE — se comprueba con el texto YA ARMADO, no antes: agrupar dos lados
+    // alarga el rótulo ('B=52' → 'B·D=52') y el trecho sigue siendo el mismo, así
+    // que un umbral fijo dejaba salir rótulos del doble de ancho que su lado.
+    var anchoTxt = 0;
+    for (j = 0; j < textos.length; j++) anchoTxt = Math.max(anchoTxt, textos[j].length * COTA_LADO_CHAR);
+    if (g[0].lpx < anchoTxt * COTA_LADO_ENCAJE) return;
+    for (j = 0; j < textos.length; j++) {
+      var t = _svgEl('text', {
+        'class': 'te-cotalado', 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        x: 0, y: (fuera * (COTA_LADO_OFF + j * COTA_LADO_PASO)).toFixed(1),
+        transform: 'translate(' + mx.toFixed(1) + ',' + my.toFixed(1) + ') rotate(' + g[0].ang.toFixed(1) + ')'
+      });
+      t.textContent = textos[j];
+      capa.appendChild(t);
+    }
+  }
+
+  function _dibujarCotasLados(svg, plano, proj, X, Y, out) {
+    if (ST.selCi < 0) return;
+    var cv = _plRotulableDeVista(plano, out);
+    if (!cv) return;
+    var pl = cv.pl;
     // ROL EFECTIVO: el que el motor estampó en el componente (comp._rol). La
     // tipología PROPONE el rol y la topología de la figura MANDA, así que
     // re-derivarlo de la tipología podría leer otra familia de dibujo —y con ella
@@ -4905,83 +5386,15 @@
     var lados = _ladosRotulables(pl, (comp && comp._rol) || _rolComp(comp));
     if (!lados) return;
 
-    // (1) los VISIBLES, ya llevados a píxeles del viewBox
-    var vis = [], L, qa, qb, x0, y0, x1, y1, lpx, ang;
-    for (i = 0; i < lados.length; i++) {
-      L = lados[i];
-      if (!_ladoVisibleEnPlano(pl.puntos, L, proj)) continue;   // se proyecta como punto
-      // …y el CUCHILLO también corta LADO POR LADO, no sólo barra por barra: el
-      // cuerpo de un longitudinal cruza la sección entera (por eso se lo ve como
-      // círculo) pero sus PATAS viven en las puntas de la viga. Con el corte a media
-      // luz, esas patas NO están en pantalla y rotularlas era poner una medida sobre
-      // nada. Misma banda, misma cuenta, a la escala del lado.
-      if (dep && corte != null && grosor != null &&
-          _distAlCorte({ puntos: [pl.puntos[L.i0], pl.puntos[L.i1]] }, dep, corte) > grosor) continue;
-      qa = proj(pl.puntos[L.i0]); qb = proj(pl.puntos[L.i1]);
-      x0 = X(qa.u); y0 = Y(qa.v); x1 = X(qb.u); y1 = Y(qb.v);
-      lpx = Math.hypot(x1 - x0, y1 - y0);
-      if (!(lpx >= COTA_LADO_MIN_PX)) continue;   // sin anclaje: mejor nada que un rótulo flotando
-      // El ángulo se pliega a [−90°, 90°] para que el texto nunca quede de cabeza
-      // (girar 180° un texto centrado lo deja en el mismo sitio, sólo que legible).
-      ang = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
-      if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
-      vis.push({ lado: L.lado, valor: L.valor, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, ang: ang, lpx: lpx });
-    }
+    var vis = _rotulosVisiblesDeLados(lados, pl, proj, X, Y, cv);
     if (!vis.length) return;
 
-    // (2) agrupar los que se pisarían
-    var grupos = [], g;
-    for (i = 0; i < vis.length; i++) {
-      g = null;
-      for (j = 0; j < grupos.length; j++) if (_rotulosSePisan(grupos[j][0], vis[i])) { g = grupos[j]; break; }
-      if (g) g.push(vis[i]); else grupos.push([vis[i]]);
-    }
+    var grupos = _agruparRotulosQueSePisan(vis);
 
     var capa = _svgEl('g', { 'class': 'te-cotalado-g' });
-    // Centroide proyectado de la barra: el rótulo se corre hacia AFUERA de la figura
-    // (si no, los 4 lados de un estribo escriben hacia adentro y el texto cae encima
-    // del propio marco).
-    var cu = 0, cv = 0, n = 0, q;
-    for (i = 0; i < pl.puntos.length; i++) {
-      q = proj(pl.puntos[i]);
-      if (isFinite(q.u) && isFinite(q.v)) { cu += q.u; cv += q.v; n++; }
-    }
-    if (n) { cu /= n; cv /= n; }
-    var cx = X(cu), cy = Y(cv);
+    var c = _centroPxDeTrazo(pl, proj, X, Y);
 
-    for (i = 0; i < grupos.length; i++) {
-      g = grupos[i];
-      var mx = g[0].mx, my = g[0].my, rad = g[0].ang * Math.PI / 180;
-      // Hacia qué lado del trazo se corre: el que se aleja del centroide. En el
-      // marco de la rotación, el eje +Y local apunta a (−sin α, cos α).
-      var fuera = ((mx - cx) * -Math.sin(rad) + (my - cy) * Math.cos(rad)) >= 0 ? 1 : -1;
-      // ¿el grupo mide lo mismo? (el caso normal: es el par espejo de la figura)
-      var v0 = Math.round(g[0].valor), igual = true, letras = [];
-      for (j = 0; j < g.length; j++) {
-        if (Math.round(g[j].valor) !== v0) igual = false;
-        letras.push(g[j].lado);
-      }
-      // Las letras del rótulo agrupado van en ORDEN ALFABÉTICO, no en el orden en
-      // que el trazo recorre la figura: es una lista para leer, no un recorrido
-      // ('A·C=24' y no 'C·A=24').
-      var textos = igual ? [letras.sort().join('·') + '=' + v0]
-                         : g.map(function (e) { return e.lado + '=' + Math.round(e.valor); });
-      // ENCAJE — se comprueba con el texto YA ARMADO, no antes: agrupar dos lados
-      // alarga el rótulo ('B=52' → 'B·D=52') y el trecho sigue siendo el mismo, así
-      // que un umbral fijo dejaba salir rótulos del doble de ancho que su lado.
-      var anchoTxt = 0;
-      for (j = 0; j < textos.length; j++) anchoTxt = Math.max(anchoTxt, textos[j].length * COTA_LADO_CHAR);
-      if (g[0].lpx < anchoTxt * COTA_LADO_ENCAJE) continue;
-      for (j = 0; j < textos.length; j++) {
-        var t = _svgEl('text', {
-          'class': 'te-cotalado', 'text-anchor': 'middle', 'dominant-baseline': 'central',
-          x: 0, y: (fuera * (COTA_LADO_OFF + j * COTA_LADO_PASO)).toFixed(1),
-          transform: 'translate(' + mx.toFixed(1) + ',' + my.toFixed(1) + ') rotate(' + g[0].ang.toFixed(1) + ')'
-        });
-        t.textContent = textos[j];
-        capa.appendChild(t);
-      }
-    }
+    for (var i = 0; i < grupos.length; i++) _dibujarGrupoRotulos(capa, grupos[i], c.cx, c.cy);
     if (capa.firstChild) svg.appendChild(capa);
   }
 
@@ -5028,6 +5441,97 @@
     return Math.min(a, b);
   }
 
+  // Las ZONAS de la semilla (confinamiento) se editan por campos, no con la flecha.
+  function _flechaRangoSoloPorCampos(d, activa) {
+    return !!(activa && !d.rango && d.zonas && d.zonas.length);
+  }
+
+  // LAS DOS LÍNEAS (15-ago). El ARREGLO reparte por ÁREA: cada línea tiene su
+  // eje, su rango y su @, y CADA UNA se dibuja en la vista que la contiene —
+  // por eso el usuario ve dos flechas en el plano que muestra los dos ejes, y
+  // una sola en los otros dos. La 2ª va en su propio color (clase te-r2) para
+  // que no haya que adivinar cuál es cuál.
+  function _lineasDeRangoSel(c, d, activa) {
+    var lineas = [{ cual: 'rango', eje: (d.rango && d.rango.eje) || _ejeDistDe(c), r: activa ? d.rango : _rangoDefault(d.sep, _ejeDistDe(c)) }];
+    if (_modoDe(c) === 'arreglo' && d.rango2 && d.rango2.from != null && d.rango2.to != null) {
+      lineas.push({ cual: 'rango2', eje: d.rango2.eje || 'y', r: d.rango2, segunda: true });
+    }
+    return lineas;
+  }
+
+  // El tirador de un extremo de la flecha (rect chico, con su data-rango-end).
+  function _handleDeRango(g, sfx, eje, L) {
+    return function handle(cx, cy, cualEnd, cursor) {
+      g.appendChild(_svgEl('rect', {
+        'class': 'te-rango-end' + sfx, x: cx - 3.5, y: cy - 3.5, width: 7, height: 7,
+        'data-rango': ST.selCi, 'data-rango-end': cualEnd, 'data-rango-eje': eje,
+        'data-rango-cual': L.cual, style: 'cursor:' + cursor
+      }));
+    };
+  }
+
+  // Flecha HORIZONTAL (↔): el eje de reparto es el u de la vista.
+  function _dibujarLineaRangoHoriz(k) {
+    var g = k.g, X = k.X, rango = k.rango, L = k.L, sfx = k.sfx, attrs = k.attrs, eje = k.eje;
+    // la 2ª línea horizontal se separa un poco para no pisar a la 1ª cuando
+    // las dos caen en el mismo eje de la vista.
+    var bordeY = _bordeElementoPx(k.rect, X, k.Y, true);
+    var yy = Math.max(TE_RANGO_OFF_V,
+      (bordeY == null ? TE_RANGO_OFF_V : bordeY - TE_RANGO_GAP_V)) + (L.segunda ? 16 : 0);
+    var xa = X(rango.from), xb = X(rango.to);
+    g.appendChild(_svgEl('line', { 'class': 'te-rango-line' + sfx, x1: xa, y1: yy, x2: xb, y2: yy }));
+    g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xa + 7) + ',' + (yy - 4) + ' L' + xa + ',' + yy + ' L' + (xa + 7) + ',' + (yy + 4) }));
+    g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xb - 7) + ',' + (yy - 4) + ' L' + xb + ',' + yy + ' L' + (xb - 7) + ',' + (yy + 4) }));
+    attrs.x = Math.min(xa, xb) + 5; attrs.y = yy - 7;
+    attrs.width = Math.max(4, Math.abs(xb - xa) - 10); attrs.height = 14;
+    attrs.style = 'cursor:move';
+    g.appendChild(_svgEl('rect', attrs));
+    k.handle(xa, yy, 'from', 'ew-resize'); k.handle(xb, yy, 'to', 'ew-resize');
+    var cajaLen = _rotuloLargoRango(g, rango, L.cual, eje, k.activa, true, xa, xb, yy, k.VW, k.VH, sfx);
+    if (k.activa && !L.segunda) _dibujarTramosRango(g, k.d, rango, true, X, yy, k.plano, eje, L.cual);
+    // LO ÚLTIMO = encima de todo (igual que las cotas por lado): son números que
+    // el usuario está leyendo MIENTRAS mueve, no se leen a medio tapar.
+    if (_arrastrandoLinea(L.cual)) _cotasVivas(g, rango, eje, true, X, yy, k.VW, k.VH, cajaLen);
+    else if (_cotasBordeSel()) _cotasVivas(g, rango, eje, true, X, yy, k.VW, k.VH, cajaLen, true);
+  }
+
+  // Flecha VERTICAL (↕): el eje de reparto es el v de la vista.
+  function _dibujarLineaRangoVert(k) {
+    var g = k.g, Y = k.Y, rango = k.rango, L = k.L, sfx = k.sfx, attrs = k.attrs, eje = k.eje;
+    var bordeX = _bordeElementoPx(k.rect, k.X, Y, false);
+    var xx = Math.max(TE_RANGO_OFF_H,
+      (bordeX == null ? TE_RANGO_OFF_H : bordeX - TE_RANGO_GAP_H)) + (L.segunda ? 16 : 0);
+    var ya = Y(rango.from), yb = Y(rango.to);
+    g.appendChild(_svgEl('line', { 'class': 'te-rango-line' + sfx, x1: xx, y1: ya, x2: xx, y2: yb }));
+    g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xx - 4) + ',' + (ya + 7) + ' L' + xx + ',' + ya + ' L' + (xx + 4) + ',' + (ya + 7) }));
+    g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xx - 4) + ',' + (yb - 7) + ' L' + xx + ',' + yb + ' L' + (xx + 4) + ',' + (yb - 7) }));
+    attrs.x = xx - 7; attrs.y = Math.min(ya, yb) + 5;
+    attrs.width = 14; attrs.height = Math.max(4, Math.abs(yb - ya) - 10);
+    attrs.style = 'cursor:move';
+    g.appendChild(_svgEl('rect', attrs));
+    k.handle(xx, ya, 'from', 'ns-resize'); k.handle(xx, yb, 'to', 'ns-resize');
+    var cajaLenV = _rotuloLargoRango(g, rango, L.cual, eje, k.activa, false, ya, yb, xx, k.VW, k.VH, sfx);
+    if (k.activa && !L.segunda) _dibujarTramosRango(g, k.d, rango, false, Y, xx, k.plano, eje, L.cual);
+    if (_arrastrandoLinea(L.cual)) _cotasVivas(g, rango, eje, false, Y, xx, k.VW, k.VH, cajaLenV);
+    else if (_cotasBordeSel()) _cotasVivas(g, rango, eje, false, Y, xx, k.VW, k.VH, cajaLenV, true);
+  }
+
+  // UNA línea de reparto en esta vista (si su eje se ve acá).
+  function _dibujarLineaRango(svg, L, def, activa, d, plano, X, Y, VW, VH, rect) {
+    var eje = L.eje, rango = L.r;
+    if (eje !== def.u && eje !== def.v) return;   // este eje no se ve en esta vista
+    if (!rango || rango.from == null || rango.to == null) return;
+    var gAttrs = activa ? {} : { opacity: 0.35, 'data-rango-preview': '1' };
+    var g = _svgEl('g', gAttrs);
+    svg.appendChild(g);
+    var sfx = L.segunda ? ' te-r2' : '';
+    var attrs = { 'class': 'te-rango-hit', 'data-rango': ST.selCi, 'data-rango-eje': eje, 'data-rango-cual': L.cual };
+    var k = { g: g, L: L, eje: eje, rango: rango, activa: activa, d: d, sfx: sfx, attrs: attrs,
+      handle: _handleDeRango(g, sfx, eje, L), plano: plano, X: X, Y: Y, VW: VW, VH: VH, rect: rect };
+    if (eje === def.u) _dibujarLineaRangoHoriz(k);
+    else _dibujarLineaRangoVert(k);
+  }
+
   function _dibujarFlechaRango(svg, plano, X, Y, VW, VH, rect) {
     if (ST.selCi < 0 || !ST.receta) return;
     var c = ST.receta.componentes[ST.selCi];
@@ -5035,74 +5539,12 @@
     var d = c.distribucion || {};
     var def = (_defsPlanos() || {})[plano]; if (!def) return;
     var activa = !!d.activa;
-    // Las ZONAS de la semilla (confinamiento) se editan por campos, no con la flecha.
-    if (activa && !d.rango && d.zonas && d.zonas.length) return;
+    if (_flechaRangoSoloPorCampos(d, activa)) return;
 
-    // LAS DOS LÍNEAS (15-ago). El ARREGLO reparte por ÁREA: cada línea tiene su
-    // eje, su rango y su @, y CADA UNA se dibuja en la vista que la contiene —
-    // por eso el usuario ve dos flechas en el plano que muestra los dos ejes, y
-    // una sola en los otros dos. La 2ª va en su propio color (clase te-r2) para
-    // que no haya que adivinar cuál es cuál.
-    var lineas = [{ cual: 'rango', eje: (d.rango && d.rango.eje) || _ejeDistDe(c), r: activa ? d.rango : _rangoDefault(d.sep, _ejeDistDe(c)) }];
-    if (_modoDe(c) === 'arreglo' && d.rango2 && d.rango2.from != null && d.rango2.to != null) {
-      lineas.push({ cual: 'rango2', eje: d.rango2.eje || 'y', r: d.rango2, segunda: true });
-    }
+    var lineas = _lineasDeRangoSel(c, d, activa);
 
     lineas.forEach(function (L) {
-      var eje = L.eje, rango = L.r;
-      if (eje !== def.u && eje !== def.v) return;   // este eje no se ve en esta vista
-      if (!rango || rango.from == null || rango.to == null) return;
-      var gAttrs = activa ? {} : { opacity: 0.35, 'data-rango-preview': '1' };
-      var g = _svgEl('g', gAttrs);
-      svg.appendChild(g);
-      var sfx = L.segunda ? ' te-r2' : '';
-      var attrs = { 'class': 'te-rango-hit', 'data-rango': ST.selCi, 'data-rango-eje': eje, 'data-rango-cual': L.cual };
-      function handle(cx, cy, cualEnd, cursor) {
-        g.appendChild(_svgEl('rect', {
-          'class': 'te-rango-end' + sfx, x: cx - 3.5, y: cy - 3.5, width: 7, height: 7,
-          'data-rango': ST.selCi, 'data-rango-end': cualEnd, 'data-rango-eje': eje,
-          'data-rango-cual': L.cual, style: 'cursor:' + cursor
-        }));
-      }
-      if (eje === def.u) {
-        // la 2ª línea horizontal se separa un poco para no pisar a la 1ª cuando
-        // las dos caen en el mismo eje de la vista.
-        var bordeY = _bordeElementoPx(rect, X, Y, true);
-        var yy = Math.max(TE_RANGO_OFF_V,
-          (bordeY == null ? TE_RANGO_OFF_V : bordeY - TE_RANGO_GAP_V)) + (L.segunda ? 16 : 0);
-        var xa = X(rango.from), xb = X(rango.to);
-        g.appendChild(_svgEl('line', { 'class': 'te-rango-line' + sfx, x1: xa, y1: yy, x2: xb, y2: yy }));
-        g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xa + 7) + ',' + (yy - 4) + ' L' + xa + ',' + yy + ' L' + (xa + 7) + ',' + (yy + 4) }));
-        g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xb - 7) + ',' + (yy - 4) + ' L' + xb + ',' + yy + ' L' + (xb - 7) + ',' + (yy + 4) }));
-        attrs.x = Math.min(xa, xb) + 5; attrs.y = yy - 7;
-        attrs.width = Math.max(4, Math.abs(xb - xa) - 10); attrs.height = 14;
-        attrs.style = 'cursor:move';
-        g.appendChild(_svgEl('rect', attrs));
-        handle(xa, yy, 'from', 'ew-resize'); handle(xb, yy, 'to', 'ew-resize');
-        var cajaLen = _rotuloLargoRango(g, rango, L.cual, eje, activa, true, xa, xb, yy, VW, VH, sfx);
-        if (activa && !L.segunda) _dibujarTramosRango(g, d, rango, true, X, yy, plano, eje, L.cual);
-        // LO ÚLTIMO = encima de todo (igual que las cotas por lado): son números que
-        // el usuario está leyendo MIENTRAS mueve, no se leen a medio tapar.
-        if (_arrastrandoLinea(L.cual)) _cotasVivas(g, rango, eje, true, X, yy, VW, VH, cajaLen);
-        else if (_cotasBordeSel()) _cotasVivas(g, rango, eje, true, X, yy, VW, VH, cajaLen, true);
-      } else {
-        var bordeX = _bordeElementoPx(rect, X, Y, false);
-        var xx = Math.max(TE_RANGO_OFF_H,
-          (bordeX == null ? TE_RANGO_OFF_H : bordeX - TE_RANGO_GAP_H)) + (L.segunda ? 16 : 0);
-        var ya = Y(rango.from), yb = Y(rango.to);
-        g.appendChild(_svgEl('line', { 'class': 'te-rango-line' + sfx, x1: xx, y1: ya, x2: xx, y2: yb }));
-        g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xx - 4) + ',' + (ya + 7) + ' L' + xx + ',' + ya + ' L' + (xx + 4) + ',' + (ya + 7) }));
-        g.appendChild(_svgEl('path', { 'class': 'te-rango-arrow' + sfx, d: 'M' + (xx - 4) + ',' + (yb - 7) + ' L' + xx + ',' + yb + ' L' + (xx + 4) + ',' + (yb - 7) }));
-        attrs.x = xx - 7; attrs.y = Math.min(ya, yb) + 5;
-        attrs.width = 14; attrs.height = Math.max(4, Math.abs(yb - ya) - 10);
-        attrs.style = 'cursor:move';
-        g.appendChild(_svgEl('rect', attrs));
-        handle(xx, ya, 'from', 'ns-resize'); handle(xx, yb, 'to', 'ns-resize');
-        var cajaLenV = _rotuloLargoRango(g, rango, L.cual, eje, activa, false, ya, yb, xx, VW, VH, sfx);
-        if (activa && !L.segunda) _dibujarTramosRango(g, d, rango, false, Y, xx, plano, eje, L.cual);
-        if (_arrastrandoLinea(L.cual)) _cotasVivas(g, rango, eje, false, Y, xx, VW, VH, cajaLenV);
-        else if (_cotasBordeSel()) _cotasVivas(g, rango, eje, false, Y, xx, VW, VH, cajaLenV, true);
-      }
+      _dibujarLineaRango(svg, L, def, activa, d, plano, X, Y, VW, VH, rect);
     });
   }
 
@@ -5136,24 +5578,36 @@
     }
   }
 
-  function _divisorTramo(svg, idx, x, y, horiz, plano, eje, cual) {
+  // Geometría del divisor: la rayita y su zona de clic, según la flecha sea
+  // horizontal o vertical.
+  function _geomDivisorTramo(x, y, horiz) {
     var L = 6;
+    if (horiz) {
+      return { x1: x, y1: y - L, x2: x, y2: y + L,
+        hx: x - 4, hy: y - L - 2, hw: 8, hh: 2 * L + 4, cursor: 'ew-resize' };
+    }
+    return { x1: x - L, y1: y, x2: x + L, y2: y,
+      hx: x - L - 2, hy: y - 4, hw: 2 * L + 4, hh: 8, cursor: 'ns-resize' };
+  }
+
+  function _divisorTramo(svg, idx, x, y, horiz, plano, eje, cual) {
+    var gd = _geomDivisorTramo(x, y, horiz);
     svg.appendChild(_svgEl('line', {
       'class': 'te-rango-div',
-      x1: horiz ? x : x - L, y1: horiz ? y - L : y,
-      x2: horiz ? x : x + L, y2: horiz ? y + L : y
+      x1: gd.x1, y1: gd.y1,
+      x2: gd.x2, y2: gd.y2
     }));
     svg.appendChild(_svgEl('rect', {
       'class': 'te-rango-divhit',
-      x: (horiz ? x - 4 : x - L - 2), y: (horiz ? y - L - 2 : y - 4),
-      width: (horiz ? 8 : 2 * L + 4), height: (horiz ? 2 * L + 4 : 8),
+      x: gd.hx, y: gd.hy,
+      width: gd.hw, height: gd.hh,
       // EL EJE Y LA LÍNEA VIAJAN EN EL TIRADOR (fix 19-ago): el arrastre del divisor
       // los deducía con _ejeDistDe(comp), que es el eje de reparto de AHORA. Girada
       // la pieza, ese eje cambia y el del rango guardado no, así que el divisor se
       // arrastraba contra el eje equivocado y no seguía al cursor. Manda lo dibujado.
       'data-rango-div': idx, 'data-plano': plano,
       'data-rango-eje': eje || '', 'data-rango-cual': cual || 'rango',
-      style: 'cursor:' + (horiz ? 'ew-resize' : 'ns-resize')
+      style: 'cursor:' + gd.cursor
     }));
   }
 
@@ -5366,12 +5820,59 @@
   // mide contra el ancla del rango y la de la pieza contra la cara del hormigón
   // (ver _cotasVivasPieza), pero se dibujan igual — y un segundo dibujo copiado
   // divergiría en el primer ajuste de encaje.
+  function _cotaEntreFinitos(p0, p1, fija) {
+    return !(!isFinite(p0) || !isFinite(p1) || !isFinite(fija));
+  }
+
+  // La primera caja de `obst` que se solapa con `caja` (o null).
+  function _primerChoqueCota(caja, obst) {
+    for (var i = 0; i < obst.length; i++) if (_solapa(caja, obst[i])) return obst[i];
+    return null;
+  }
+
+  // ESQUIVAR lo que ya está dibujado en el mismo renglón. Se corre a lo largo del
+  // eje de la flecha (la única dirección libre: arriba está el título de la vista,
+  // que llega hasta ~27 del viewBox, y abajo los "@N" de los tramos).
+  function _esquivarObstaculosCota(m, w, horiz, fija, obst, sgn) {
+    for (var k = 0; k < 3; k++) {
+      var choque = _primerChoqueCota(_cajaCota(m, w, horiz, fija), obst);
+      if (!choque) break;
+      var lo = horiz ? choque.x0 : choque.y0, hi = horiz ? choque.x1 : choque.y1;
+      m = (sgn > 0) ? Math.max(m, hi + w / 2 + 3) : Math.min(m, lo - w / 2 - 3);
+    }
+    return m;
+  }
+
+  // Línea de extensión + tick en cada punta (una cota de plano de toda la vida).
+  // Va ANTES del texto: el halo blanco de .te-rango-cota la borra por detrás del
+  // número, que es exactamente el efecto que se busca.
+  function _lineasCotaEntre(g, p0, p1, horiz, fija, sfxSel) {
+    var T = 3;
+    if (horiz) {
+      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: p0, y1: fija, x2: p1, y2: fija }));
+      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: p1, y1: fija - T, x2: p1, y2: fija + T }));
+    } else {
+      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: fija, y1: p0, x2: fija, y2: p1 }));
+      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: fija - T, y1: p1, x2: fija + T, y2: p1 }));
+    }
+  }
+
+  function _textoCotaEntre(g, txt, m, w, horiz, fija, marca, sfxSel) {
+    var t = _svgEl('text', {
+      'class': 'te-rango-cota' + sfxSel, 'text-anchor': 'middle',
+      x: horiz ? m : (fija + 7 + w / 2), y: (horiz ? fija : m) + 3.5,
+      'data-cota-viva': (marca || '')
+    });
+    t.textContent = txt;
+    g.appendChild(t);
+  }
+
   function _cotaEntre(g, p0, p1, txt, horiz, fija, VW, VH, obst, marca, sel) {
     // `sel` = la cota se dibuja porque la barra esta SELECCIONADA, no porque se
     // este arrastrando: mismo dibujo, otra tinta (amarillo). El color vive en el
     // CSS; aca solo se elige la clase.
     var sfxSel = sel ? '-sel' : '';
-    if (!isFinite(p0) || !isFinite(p1) || !isFinite(fija)) return null;
+    if (!_cotaEntreFinitos(p0, p1, fija)) return null;
     var lim = horiz ? VW : VH;
     // Ni el punto ni su referencia entran en el cuadrante: no se dibuja (misma
     // regla que el rótulo del largo — un número suelto en el borde no se entiende).
@@ -5383,36 +5884,10 @@
     // El trecho no da para el número (extremo pegado a su referencia): se sale por
     // fuera de la referencia en vez de encimarse a la línea de extensión.
     if (Math.abs(p1 - p0) < w + 6) m = p1 + sgn * (w / 2 + 5);
-    // ESQUIVAR lo que ya está dibujado en el mismo renglón. Se corre a lo largo del
-    // eje de la flecha (la única dirección libre: arriba está el título de la vista,
-    // que llega hasta ~27 del viewBox, y abajo los "@N" de los tramos).
-    for (var k = 0; k < 3; k++) {
-      var caja = _cajaCota(m, w, horiz, fija);
-      var choque = null;
-      for (var i = 0; i < obst.length; i++) if (_solapa(caja, obst[i])) { choque = obst[i]; break; }
-      if (!choque) break;
-      var lo = horiz ? choque.x0 : choque.y0, hi = horiz ? choque.x1 : choque.y1;
-      m = (sgn > 0) ? Math.max(m, hi + w / 2 + 3) : Math.min(m, lo - w / 2 - 3);
-    }
+    m = _esquivarObstaculosCota(m, w, horiz, fija, obst, sgn);
     m = Math.max(w / 2 + 1, Math.min(m, lim - w / 2 - 1));
-    // Línea de extensión + tick en cada punta (una cota de plano de toda la vida).
-    // Va ANTES del texto: el halo blanco de .te-rango-cota la borra por detrás del
-    // número, que es exactamente el efecto que se busca.
-    var T = 3;
-    if (horiz) {
-      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: p0, y1: fija, x2: p1, y2: fija }));
-      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: p1, y1: fija - T, x2: p1, y2: fija + T }));
-    } else {
-      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: fija, y1: p0, x2: fija, y2: p1 }));
-      g.appendChild(_svgEl('line', { 'class': 'te-rango-cotaL' + sfxSel, x1: fija - T, y1: p1, x2: fija + T, y2: p1 }));
-    }
-    var t = _svgEl('text', {
-      'class': 'te-rango-cota' + sfxSel, 'text-anchor': 'middle',
-      x: horiz ? m : (fija + 7 + w / 2), y: (horiz ? fija : m) + 3.5,
-      'data-cota-viva': (marca || '')
-    });
-    t.textContent = txt;
-    g.appendChild(t);
+    _lineasCotaEntre(g, p0, p1, horiz, fija, sfxSel);
+    _textoCotaEntre(g, txt, m, w, horiz, fija, marca, sfxSel);
     return _cajaCota(m, w, horiz, fija);
   }
 
@@ -5478,6 +5953,55 @@
   // contra los 3.6 ms que cuesta generarViga en ese mismo frame: el arrastre no lo
   // nota. Por eso no se cachea nada.
   // ==========================================================================
+  // QUÉ EJES SE ROTULAN. Redimensionando: sólo el borde que la mano arrastra.
+  // Moviendo: los dos ejes que la vista controla (el arrastre toca los dos).
+  function _filasCotasPieza(def, marco) {
+    return marco
+      ? [{ eje: (marco.eje === 'u') ? def.u : def.v, horiz: (marco.eje === 'u'), lado: marco.ladoUV }]
+      : [{ eje: def.u, horiz: true, lado: null }, { eje: def.v, horiz: false, lado: null }];
+  }
+  // Extremos [a0, a1] de la pieza en el eje de la fila: el bbox proyectado, o el
+  // borde del acero cuando hay bbox en ejes del mundo.
+  function _extremosPiezaEnEje(f, b, bbB) {
+    var a0 = f.horiz ? Math.min(b.u0, b.u1) : Math.min(b.v0, b.v1);
+    var a1 = f.horiz ? Math.max(b.u0, b.u1) : Math.max(b.v0, b.v1);
+    if (bbB && bbB[f.eje]) { a0 = bbB[f.eje].loB; a1 = bbB[f.eje].hiB; }
+    return { a0: a0, a1: a1 };
+  }
+  // La cota corre por el MEDIO de la pieza en el eje perpendicular (como una
+  // cota temporal de Revit): el trecho queda FUERA del bbox, así que la línea
+  // no cruza el dibujo de la barra — sólo el número cae en el hueco.
+  function _fijaCotaPieza(f, b, X, Y, VW, VH) {
+    var q0 = f.horiz ? Y(b.v0) : X(b.u0), q1 = f.horiz ? Y(b.v1) : X(b.u1);
+    return Math.max(12, Math.min((q0 + q1) / 2, (f.horiz ? VH : VW) - 4));
+  }
+  // Una cota de hueco de la pieza; 1 si se dibujó (y queda como obstáculo), 0 si no.
+  function _cotaHuecoPieza(g, ini, fin, texto, horiz, fija, VW, VH, obst) {
+    var c = _cotaEntre(g, ini, fin, texto, horiz, fija, VW, VH, obst, 'pieza');
+    if (c) { obst.push(c); return 1; }
+    return 0;
+  }
+  // Las cotas de UNA fila (un eje); devuelve cuántas dibujó.
+  function _cotasPiezaFila(g, f, marco, b, bbB, X, Y, VW, VH) {
+    var caras = _facesEje(f.eje);                  // [−dim/2, +dim/2, …] del eje
+    if (!caras || caras.length < 2) return 0;
+    // Contra qué se mide: recubrimiento estirando, hormigón moviendo (ver arriba).
+    var lim = marco ? _lineasRecubEje(f.eje)
+      : { lo: Math.min(caras[0], caras[1]), hi: Math.max(caras[0], caras[1]) };
+    var loW = lim.lo, hiW = lim.hi;
+    var ext = _extremosPiezaEnEje(f, b, bbB);
+    var a0 = ext.a0, a1 = ext.a1;
+    var P = f.horiz ? X : Y;
+    var fija = _fijaCotaPieza(f, b, X, Y, VW, VH);
+    var obst = [], n = 0;
+    // Los dos huecos (o sólo el del borde arrastrado). Un hueco NEGATIVO se
+    // escribe con su signo: la barra se pasó de la línea contra la que se mide y
+    // eso se dice, no se tapa (el aviso del motor ya lo repite con el mismo
+    // número cuando además sale del hormigón).
+    if (f.lado !== '+') n += _cotaHuecoPieza(g, P(a0), P(loW), String(Math.round(a0 - loW)), f.horiz, fija, VW, VH, obst);
+    if (f.lado !== '-') n += _cotaHuecoPieza(g, P(a1), P(hiW), String(Math.round(hiW - a1)), f.horiz, fija, VW, VH, obst);
+    return n;
+  }
   function _cotasVivasPieza(svg, plano, X, Y, VW, VH, b) {
     var def = (_defsPlanos() || {})[plano]; if (!def || !b) return;
     var marco = ST.dragMarco;
@@ -5487,42 +6011,10 @@
     // (0.01 ms en la viga-semilla, contra los 3.6 ms de generarViga del mismo frame).
     // Sin bbox —un `out` que no sea ST.ultimoOut— se cae al proyectado de siempre.
     var bbB = _bboxCompMundo(ST.selCi);
-    // QUÉ EJES SE ROTULAN. Redimensionando: sólo el borde que la mano arrastra.
-    // Moviendo: los dos ejes que la vista controla (el arrastre toca los dos).
-    var filas = marco
-      ? [{ eje: (marco.eje === 'u') ? def.u : def.v, horiz: (marco.eje === 'u'), lado: marco.ladoUV }]
-      : [{ eje: def.u, horiz: true, lado: null }, { eje: def.v, horiz: false, lado: null }];
+    var filas = _filasCotasPieza(def, marco);
     var g = _svgEl('g', {}), n = 0;
     for (var i = 0; i < filas.length; i++) {
-      var f = filas[i];
-      var caras = _facesEje(f.eje);                  // [−dim/2, +dim/2, …] del eje
-      if (!caras || caras.length < 2) continue;
-      // Contra qué se mide: recubrimiento estirando, hormigón moviendo (ver arriba).
-      var lim = marco ? _lineasRecubEje(f.eje)
-        : { lo: Math.min(caras[0], caras[1]), hi: Math.max(caras[0], caras[1]) };
-      var loW = lim.lo, hiW = lim.hi;
-      var a0 = f.horiz ? Math.min(b.u0, b.u1) : Math.min(b.v0, b.v1);
-      var a1 = f.horiz ? Math.max(b.u0, b.u1) : Math.max(b.v0, b.v1);
-      if (bbB && bbB[f.eje]) { a0 = bbB[f.eje].loB; a1 = bbB[f.eje].hiB; }
-      var P = f.horiz ? X : Y;
-      // La cota corre por el MEDIO de la pieza en el eje perpendicular (como una
-      // cota temporal de Revit): el trecho queda FUERA del bbox, así que la línea
-      // no cruza el dibujo de la barra — sólo el número cae en el hueco.
-      var q0 = f.horiz ? Y(b.v0) : X(b.u0), q1 = f.horiz ? Y(b.v1) : X(b.u1);
-      var fija = Math.max(12, Math.min((q0 + q1) / 2, (f.horiz ? VH : VW) - 4));
-      var obst = [];
-      // Los dos huecos (o sólo el del borde arrastrado). Un hueco NEGATIVO se
-      // escribe con su signo: la barra se pasó de la línea contra la que se mide y
-      // eso se dice, no se tapa (el aviso del motor ya lo repite con el mismo
-      // número cuando además sale del hormigón).
-      if (f.lado !== '+') {
-        var c1 = _cotaEntre(g, P(a0), P(loW), String(Math.round(a0 - loW)), f.horiz, fija, VW, VH, obst, 'pieza');
-        if (c1) { obst.push(c1); n++; }
-      }
-      if (f.lado !== '-') {
-        var c2 = _cotaEntre(g, P(a1), P(hiW), String(Math.round(hiW - a1)), f.horiz, fija, VW, VH, obst, 'pieza');
-        if (c2) { obst.push(c2); n++; }
-      }
+      n += _cotasPiezaFila(g, filas[i], marco, b, bbB, X, Y, VW, VH);
     }
     if (n) svg.appendChild(g);
   }
@@ -5537,18 +6029,21 @@
 
   // Rótulos de UN tramo: [largo][@], pegados, en la misma fila — así no hay dos
   // cajas peleando por el mismo sitio cuando el tramo es corto.
+  // ENCAJE (defecto de auditoría 19-ago): la pareja mide el DOBLE que el "@N" solo,
+  // así que en tramos cortos los rótulos de dos tramos vecinos se pisan y queda un
+  // borrón que no se lee ni corrige nada. Si no cabe, se cae el LARGO y queda el
+  // "@N" de siempre — el largo sigue estando en el panel y en el rótulo del abanico.
+  // Horizontal: la pareja corre A LO LARGO del tramo. Vertical: va al costado, así
+  // que lo que aprieta es el ALTO de la caja contra el trecho del tramo.
+  function _largoAtNoCabe(tLen, trechoPx, horiz, wLen, wAt) {
+    return tLen && trechoPx != null && trechoPx < (horiz ? (wLen + 2 + wAt + 4) : (ROT_H + 2));
+  }
   function _etiquetaAt(svg, sep, idx, x, y, horiz, plano, largo, trechoPx) {
     var tAt = '@' + (Math.round(Number(sep) * 10) / 10);
     var wAt = _anchoRotulo(tAt);
     var tLen = (largo != null) ? String(Math.round(Number(largo))) : null;
     var wLen = tLen ? _anchoRotulo(tLen) : 0;
-    // ENCAJE (defecto de auditoría 19-ago): la pareja mide el DOBLE que el "@N" solo,
-    // así que en tramos cortos los rótulos de dos tramos vecinos se pisan y queda un
-    // borrón que no se lee ni corrige nada. Si no cabe, se cae el LARGO y queda el
-    // "@N" de siempre — el largo sigue estando en el panel y en el rótulo del abanico.
-    // Horizontal: la pareja corre A LO LARGO del tramo. Vertical: va al costado, así
-    // que lo que aprieta es el ALTO de la caja contra el trecho del tramo.
-    if (tLen && trechoPx != null && trechoPx < (horiz ? (wLen + 2 + wAt + 4) : (ROT_H + 2))) {
+    if (_largoAtNoCabe(tLen, trechoPx, horiz, wLen, wAt)) {
       tLen = null; wLen = 0;
     }
     var hueco = tLen ? 2 : 0;
@@ -5719,16 +6214,40 @@
   // sumado a 1 daría 592.4 → 593.4 y el rótulo, que redondea, saltaría de 592 a 593.
   var _ruedaUndoT = 0;
   function _enPaso(v) { return Math.round(Number(v) / PASO_ARRASTRE_CM) * PASO_ARRASTRE_CM; }
-  function _ruedaRotulo(plano, svg, evt) {
-    if (evt.shiftKey) return;
-    var t = evt.target; if (!t || !t.getAttribute) return;
+  // ¿Es la rueda de un rótulo? → { t, cual, tl, d }; null = que la rueda haga zoom.
+  function _objetivoRuedaRotulo(evt) {
+    if (evt.shiftKey) return null;
+    var t = evt.target; if (!t || !t.getAttribute) return null;
     var cual = t.getAttribute('data-rango-len');
     var tl = t.getAttribute('data-rango-tlen');
-    if (cual == null && tl == null) return;      // no es un rótulo: que la rueda haga zoom
-    var d = _distSel(); if (!d) return;
+    if (cual == null && tl == null) return null;      // no es un rótulo: que la rueda haga zoom
+    var d = _distSel(); if (!d) return null;
     // Rótulo HUÉRFANO (la línea que rotulaba ya no existe): no se toca el evento, así
     // la rueda sigue siendo el zoom en vez de quedar muerta sobre un número viejo.
-    if (cual != null && !d[cual]) return;
+    if (cual != null && !d[cual]) return null;
+    return { t: t, cual: cual, tl: tl, d: d };
+  }
+  // SE CALCULA EL VALOR NUEVO ANTES DE APILAR EL UNDO: seguir dando vueltas contra
+  // el piso (largo 0) no puede llenar la pila de deshacer con pasos que no movieron
+  // nada. Sólo se apila cuando el número VA a cambiar. Ojo: contra el piso el evento
+  // YA se consumió y eso es a propósito — con el cursor sobre un rótulo la rueda es
+  // del rótulo, y ponerse a hacer zoom porque el valor tocó fondo sería un salto
+  // que el usuario no pidió. Devuelve { idx, nuevo } o null si nada cambia.
+  function _nuevoValorRueda(o, paso) {
+    var d = o.d, cual = o.cual, idx = -1, nuevo = 0, a;
+    if (cual != null) {
+      nuevo = _enPaso(_largoRango(d[cual])) + paso;
+      if (nuevo < 0 || Math.abs(nuevo - _largoRango(d[cual])) < 1e-9) return null;
+    } else {
+      idx = Number(o.tl); a = _tramosDe(d);
+      if (!a[idx] || a.length < 2) return null;
+      nuevo = Math.max(0, _enPaso(a[idx].long) + paso);
+      if (Math.abs(nuevo - a[idx].long) < 1e-9) return null;
+    }
+    return { idx: idx, nuevo: nuevo };
+  }
+  function _ruedaRotulo(plano, svg, evt) {
+    var o = _objetivoRuedaRotulo(evt); if (!o) return;
     // Un evento SIN deltaY vertical (rueda horizontal, trackpad de lado) no es un
     // gesto de "sube/baja": si se tomara igual, rozar el rótulo de costado sumaría
     // un centímetro que nadie pidió. Se deja pasar y el zoom tampoco hace nada con él.
@@ -5736,29 +6255,14 @@
     if (!dy) return;
     evt.preventDefault(); evt.stopPropagation();
     var paso = (dy > 0 ? -1 : 1) * PASO_ARRASTRE_CM;
-    // SE CALCULA EL VALOR NUEVO ANTES DE APILAR EL UNDO: seguir dando vueltas contra
-    // el piso (largo 0) no puede llenar la pila de deshacer con pasos que no movieron
-    // nada. Sólo se apila cuando el número VA a cambiar. Ojo: contra el piso el evento
-    // YA se consumió y eso es a propósito — con el cursor sobre un rótulo la rueda es
-    // del rótulo, y ponerse a hacer zoom porque el valor tocó fondo sería un salto
-    // que el usuario no pidió.
-    var idx = -1, nuevo = 0, a;
-    if (cual != null) {
-      nuevo = _enPaso(_largoRango(d[cual])) + paso;
-      if (nuevo < 0 || Math.abs(nuevo - _largoRango(d[cual])) < 1e-9) return;
-    } else {
-      idx = Number(tl); a = _tramosDe(d);
-      if (!a[idx] || a.length < 2) return;
-      nuevo = Math.max(0, _enPaso(a[idx].long) + paso);
-      if (Math.abs(nuevo - a[idx].long) < 1e-9) return;
-    }
+    var r = _nuevoValorRueda(o, paso); if (!r) return;
     // UN GESTO DE RUEDA = UN SOLO UNDO. Sin esto, deshacer un ajuste de 20 cm costaría
     // veinte Ctrl+Z y la pila (acotada) se comería el resto del historial.
     var ahora = Date.now();
     if (ahora - _ruedaUndoT > 500) _pushUndo();
     _ruedaUndoT = ahora;
-    if (cual != null) _setLargoRango(d, cual, nuevo, t.getAttribute('data-rango-eje'));
-    else _setLongTramo(d, idx, nuevo);
+    if (o.cual != null) _setLargoRango(o.d, o.cual, r.nuevo, o.t.getAttribute('data-rango-eje'));
+    else _setLongTramo(o.d, r.idx, r.nuevo);
     _mutDiferido();     // repinta el overlay (el rótulo) y el panel, coalescidos en un rAF
   }
 
@@ -5910,6 +6414,172 @@
   // ==========================================================================
   // COLOCAR — clic en una vista crea un componente anclado.
   // ==========================================================================
+  // Borde resaltado bajo el cursor en ESTA vista (o null).
+  function _bordeClicado(plano) {
+    return (ST.caraHi && ST.caraHi.plano === plano && ST.caraHi.cara) ? ST.caraHi : null;
+  }
+  // EL BORDE CLICADO MANDA (§colocación con borde): la arista resaltada bajo el
+  // cursor define la CARA y —cuando esa cara no lleva el signo en el nombre— su
+  // LADO, con el signo del borde. Y NADA MÁS.
+  //
+  // EL ESPEJO NO SE TOCA ACÁ (defecto D3 del verificador). El comentario viejo
+  // prometía "los 2 ganchos por esquina" y hacía justo lo contrario, porque
+  // `lado` y `espejo` NO son el mismo giro:
+  //   · `lado = −1` ya pone la barra en la CORTINA opuesta, con su gancho
+  //     doblando hacia el núcleo (la normal de la cara cambia de signo).
+  //   · `espejo` refleja el eje LONGITUDINAL de la pieza: manda el gancho al otro
+  //     EXTREMO del muro.
+  // Medido en un muro 400×250×20 con una MH 102A (un solo gancho), vista sección:
+  //     borde +z            → punta del gancho en x = −197
+  //     borde −z CON espejo → punta del gancho en x = +197   ← esquina OPUESTA
+  //     borde −z sin espejo → punta del gancho en x = −197   ← LA MISMA esquina
+  // O sea: sin el espejo las dos cortinas cierran su gancho en la MISMA esquina,
+  // que es exactamente la regla de obra que se buscaba. Con figuras simétricas
+  // (una 103B con A = C) el espejo es un no-op geométrico, y por eso el doble
+  // volteo pasaba desapercibido hasta encontrarse una figura de un solo gancho.
+  // El espejo sigue siendo un control EXPLÍCITO del usuario (botón de la ficha):
+  // acoplarlo al borde le quitaba el control sin decírselo.
+  function _poseDesdeBorde(pose, f) {
+    pose.cara = f.cara;
+    if (_CARA_CON_LADO[f.cara] && f.axis === _NORMAL_DE_CARA[f.cara]) {
+      pose.lado = (f.sign < 0) ? -1 : 1;
+    }
+    if (!_rumboValido(pose.cara, pose.rumbo)) pose.rumbo = _rumboDefaultDeCara(pose.cara);
+  }
+  // FALLBACK por altura del click (sólo sin tabla del motor y sin borde tocado).
+  // Aplica SOLO a tipologías cuya cara default es sup/inf (CBS/CBI de viga):
+  // antes PISABA la cara 'lateral' de las mallas de muro (MH/MV), que colocadas
+  // en la elevación caían a sup/inf y repartían en el ESPESOR (±7 cm → 2 barras)
+  // en vez de la ALTURA (hallazgo del verificador de la Tanda F).
+  function _caraPorAlturaClick(pose, plano, host, rol, deTabla) {
+    if (!deTabla && rol === 'cabezal' && pose.cara !== 'lateral' && (plano === 'seccion' || plano === 'largo')) {
+      pose.cara = (host.y >= 0) ? 'sup' : 'inf';
+    }
+  }
+  // LADO de la cara CORTINA cuando el clic NO tocó un borde: lo elige DÓNDE puso la
+  // barra el usuario (no el arrastre posterior: pos_hint es traslación pura).
+  function _ladoCortinaPorClick(pose, host) {
+    if (pose.cara === 'lateral' && Number(host.z) < 0) pose.lado = -1;
+    if (pose.cara === 'extremo' && Number(host.x) < 0) pose.lado = -1;
+  }
+  // "PIEZA DE SECCIÓN" LO DECIDE TAMBIÉN LA TOPOLOGÍA, no sólo la tipología
+  // (bug 14-ago·2: un estribo 104D colocado con la tipología MV activa tenía
+  // rol UI 'cabezal' → esta regla lo trataba como longitudinal y le metía el
+  // rumbo DENTRO de la vista: clickeado en la sección aparecía en la
+  // elevación XZ. El motor ya fuerza el rol por topología; acá se pregunta lo
+  // mismo ANTES de elegir el rumbo).
+  // UNA SOLA AUTORIDAD (regla del usuario, 14-ago): decide la FAMILIA DE
+  // DIBUJO de la pieza (cómo se traza), nunca la tipología a mano. Estribo,
+  // marco y traba viven EN el plano de la vista (su rumbo es la normal /
+  // el reparto); todo lo demás corre DENTRO del plano. Antes había un
+  // `rol === 'estribo' || rol === 'traba'` acá — la segunda tabla en
+  // paralelo que ya costó el estribo bajo tipología MV y la traba flotando.
+  // (fix del fix, mismo 14-ago): la primera versión le pasaba el ROL a la
+  // clasificación y familiaDeDibujo('106A', 'cabezal') contesta 'cabezal' —
+  // la tipología PISABA a la topología y el estribo bajo MH caía al camino
+  // de las abiertas (regresión reportada al minuto). La autoridad es DOBLE
+  // y en este orden: la TOPOLOGÍA pura (cerrada = sección, venga la
+  // tipología que venga — familiaDeDibujo con rol null, como el motor en
+  // _baseDeComponente) O el rol de sección con su figura dibujable
+  // (esPiezaDeSeccion: traba/estribo con 101x/103x/305A… = cadena/traba).
+  // (Modelo A, 14-ago): la TRABA ya no entra como pieza de sección — toda
+  // figura abierta entra COMO SE DIBUJÓ y se gira con ESPACIO. Sección =
+  // topología cerrada, o rol estribo con figura de sección (305A/104B-ES).
+  // (25-ago) LA SEGUNDA MITAD PREGUNTABA POR TIPOLOGIA, y era la ultima rama que
+  // le quedaba a la regla de colocacion. `rol === 'estribo' && esPiezaDeSeccion`
+  // es verdadero para CUALQUIER figura puesta con EC/ES/ESC, asi que una figura
+  // abierta -un 103B- nacia apuntando al FONDO de la vista y se veia como un
+  // punto. MEDIDO: misma figura, mismo borde clicado, seis tipologias -> MH, MV,
+  // TC, TR y CB daban la misma cara, el mismo lado y el mismo rumbo; EC era la
+  // unica que se salia. Justo lo que el usuario venia diciendo: "la tipologia no
+  // determina posicion y no debemos tener ramas".
+  //
+  // Se reemplaza por TOPOLOGIA PURA, que es lo que esta pregunta siempre quiso
+  // decir: se muestra de frente en la vista lo que ENCUADRA una seccion, o sea
+  // una figura cerrada o una cadena de 4+ lados trazable en seccion. MEDIDO sobre
+  // el catalogo: cambia exactamente las 17 figuras que estaban rotas (101A a 201A)
+  // y deja intactas 104D, 106A, 305A, 104B y 105A, que son las que este camino
+  // existe para sostener.
+  // (24-ago) …Y LA SEGUNDA MITAD, `esCadenaDeSeccion`, TAMBIÉN SE VA. Decía «una
+  // cadena de 4+ lados trazable en sección también se muestra de frente», y eso
+  // sólo tenía sentido mientras una cadena abierta pudiera ser pieza de sección
+  // —o sea mientras el chip la convirtiera—. Hoy el rol es topología pura: una
+  // cadena ABIERTA tiene lado dominante y CORRE por él, así que nacer «de frente»
+  // significa nacer con el rumbo apuntando al FONDO de la vista. MEDIDO en la
+  // elevación de un muro: 104B, 105A y 305A nacían con pose {sup, rumbo z}, o sea
+  // corriendo por el espesor (15 cm útiles) y viéndose como un punto en la vista
+  // donde se acababa de clicar — exactamente el defecto que el bloque de arriba
+  // arregló para las 17 figuras de 1–3 lados. Con la mitad quitada nacen como el
+  // 103B: en el plano de la vista.
+  // Queda la pregunta que sigue siendo verdad: sólo el CONTORNO CERRADO se ve de
+  // frente, porque no tiene ningún lado que recorrer — su forma entera la fija el
+  // marco de la sección. 104D y 106A no se mueven.
+  function _esPiezaDeSeccionV(figura) {
+    var fpV = global.ModeladorFiguraPuntos;
+    return !!(fpV && fpV.familiaDeDibujo &&
+      fpV.familiaDeDibujo(figura, null) === 'estribo');
+  }
+  // AQUI VIVIO UN OVERRIDE PARA LA TRABA, Y ESTUVO MAL (25-ago). Se le hizo
+  // ignorar esta regla para que cruzara el espesor viniera de donde viniera. El
+  // usuario lo corto de raiz: «la tipologia NO DECIDE LA COLOCACION. La logica de
+  // inserccion debe ser siempre la misma. Con cualquier barra tendras un caso mal
+  // insertado si elegimos mal la vista o la cara: por eso el usuario debe tener
+  // el control». Tiene razon y la regla es una sola: la barra nace en el plano de
+  // la vista donde se clico, sea cual sea su tipologia. Si eso deja una traba
+  // acostada en la elevacion, es porque ahi la puso el usuario — y la mueve.
+  // Lo que la tipologia SI aporta es la pose de PARTIDA (POSES_DEFAULT), igual
+  // que para MH, MV o un cabezal; esta regla la ajusta despues, para todos por
+  // igual y sin excepciones.
+  function _poseSeccionEnVista(pose, defV, f) {
+    if (_NORMAL_DE_CARA[pose.cara] === defV.depth) {
+      // la cara default quedó ∥ al plano de la pieza: elegir una cara VÁLIDA
+      // (normal dentro del plano de la vista), priorizando el borde clickeado
+      var cands = [f && f.cara, 'lateral', 'sup', 'extremo'];
+      for (var c9 = 0; c9 < cands.length; c9++) {
+        var cc = cands[c9];
+        if (cc && _NORMAL_DE_CARA[cc] && _NORMAL_DE_CARA[cc] !== defV.depth) { pose.cara = cc; break; }
+      }
+    }
+    pose.rumbo = defV.depth;
+  }
+  // Pieza ABIERTA: corre DENTRO del plano de la vista, "como se dibujó".
+  // Si el clic fue en un BORDE, el dominante corre PARALELO a ese borde
+  // (borde de arriba → ____ con las patas hacia abajo — regla del usuario);
+  // sin borde, u y luego v. Antes solo se corregía cuando el rumbo default
+  // apuntaba a la profundidad: un default en-plano pero perpendicular al
+  // borde clickeado se quedaba como estaba.
+  function _poseAbiertaEnVista(pose, defV, f) {
+    var candsR = [defV.u, defV.v];
+    var nBorde = (f && f.cara) ? _NORMAL_DE_CARA[f.cara] : null;
+    if (nBorde === defV.u) candsR = [defV.v, defV.u];        // borde vertical → corre en v
+    else if (nBorde === defV.v) candsR = [defV.u, defV.v];   // borde horizontal → corre en u
+    if (pose.rumbo === defV.depth || nBorde) {
+      for (var c8 = 0; c8 < candsR.length; c8++) {
+        if (_rumboValido(pose.cara, candsR[c8])) { pose.rumbo = candsR[c8]; break; }
+      }
+    }
+  }
+  // ==========================================================================
+  // COLOCACIÓN POR VISTA (regla CONFIRMADA por el usuario, 14-ago): la pieza
+  // nace EN el plano de la vista donde se hace clic — universal para cualquier
+  // barra, con los autos re-derivándose solos contra la pose resultante.
+  //   · Una pieza de SECCIÓN (estribo/traba/marco) vive ⊥ a su rumbo, así que
+  //     su rumbo = la PROFUNDIDAD de la vista (el eje que sale de la pantalla).
+  //     Antes el estribo tomaba la pose default de la tabla y podía aparecer
+  //     "de canto" en otra vista (la 106A clickeada en la sección del muro
+  //     aparecía en la elevación XZ).
+  //   · Una LONGITUDINAL corre DENTRO de la vista: si su rumbo default es la
+  //     profundidad (se vería de punta), pasa al eje horizontal de la vista
+  //     (o al vertical si la cara no admite el horizontal).
+  // El borde clickeado sigue mandando cara/lado: sus aristas viven EN el plano
+  // de la vista, así que nunca choca con el rumbo elegido acá.
+  function _poseEnPlanoDeVista(pose, plano, sel, f) {
+    var defV = (_defsPlanos() || {})[plano] || null;
+    if (!defV) return;
+    if (_esPiezaDeSeccionV(sel.figura)) _poseSeccionEnVista(pose, defV, f);
+    else _poseAbiertaEnVista(pose, defV, f);
+    if (!_rumboValido(pose.cara, pose.rumbo)) pose.rumbo = _rumboDefaultDeCara(pose.cara);
+  }
   // COMPONENTE QUE NACE DE UN CLIC — FUENTE ÚNICA, sin efectos.
   // La usan los DOS lados de la misma acción: el GHOST (para previsualizar la
   // barra REAL bajo el cursor) y _colocarEnVista (para crearla). Que sea la MISMA
@@ -5926,160 +6596,11 @@
     // _metaModular) quedan SÓLO como fallback mientras el motor no publique la tabla.
     var pose = _poseDefault(sel.tipologia, meta);
     var deTabla = !!_poseDefaultMotor(sel.tipologia);
-
-    // EL BORDE CLICADO MANDA (§colocación con borde): la arista resaltada bajo el
-    // cursor define la CARA y —cuando esa cara no lleva el signo en el nombre— su
-    // LADO, con el signo del borde. Y NADA MÁS.
-    //
-    // EL ESPEJO NO SE TOCA ACÁ (defecto D3 del verificador). El comentario viejo
-    // prometía "los 2 ganchos por esquina" y hacía justo lo contrario, porque
-    // `lado` y `espejo` NO son el mismo giro:
-    //   · `lado = −1` ya pone la barra en la CORTINA opuesta, con su gancho
-    //     doblando hacia el núcleo (la normal de la cara cambia de signo).
-    //   · `espejo` refleja el eje LONGITUDINAL de la pieza: manda el gancho al otro
-    //     EXTREMO del muro.
-    // Medido en un muro 400×250×20 con una MH 102A (un solo gancho), vista sección:
-    //     borde +z            → punta del gancho en x = −197
-    //     borde −z CON espejo → punta del gancho en x = +197   ← esquina OPUESTA
-    //     borde −z sin espejo → punta del gancho en x = −197   ← LA MISMA esquina
-    // O sea: sin el espejo las dos cortinas cierran su gancho en la MISMA esquina,
-    // que es exactamente la regla de obra que se buscaba. Con figuras simétricas
-    // (una 103B con A = C) el espejo es un no-op geométrico, y por eso el doble
-    // volteo pasaba desapercibido hasta encontrarse una figura de un solo gancho.
-    // El espejo sigue siendo un control EXPLÍCITO del usuario (botón de la ficha):
-    // acoplarlo al borde le quitaba el control sin decírselo.
-    var f = (ST.caraHi && ST.caraHi.plano === plano && ST.caraHi.cara) ? ST.caraHi : null;
-    if (f) {
-      pose.cara = f.cara;
-      if (_CARA_CON_LADO[f.cara] && f.axis === _NORMAL_DE_CARA[f.cara]) {
-        pose.lado = (f.sign < 0) ? -1 : 1;
-      }
-      if (!_rumboValido(pose.cara, pose.rumbo)) pose.rumbo = _rumboDefaultDeCara(pose.cara);
-    } else if (!deTabla && rol === 'cabezal' && pose.cara !== 'lateral' && (plano === 'seccion' || plano === 'largo')) {
-      // FALLBACK por altura del click (sólo sin tabla del motor y sin borde tocado).
-      // Aplica SOLO a tipologías cuya cara default es sup/inf (CBS/CBI de viga):
-      // antes PISABA la cara 'lateral' de las mallas de muro (MH/MV), que colocadas
-      // en la elevación caían a sup/inf y repartían en el ESPESOR (±7 cm → 2 barras)
-      // en vez de la ALTURA (hallazgo del verificador de la Tanda F).
-      pose.cara = (host.y >= 0) ? 'sup' : 'inf';
-    }
-    // LADO de la cara CORTINA cuando el clic NO tocó un borde: lo elige DÓNDE puso la
-    // barra el usuario (no el arrastre posterior: pos_hint es traslación pura).
-    if (!f && pose.cara === 'lateral' && Number(host.z) < 0) pose.lado = -1;
-    if (!f && pose.cara === 'extremo' && Number(host.x) < 0) pose.lado = -1;
-
-    // ==========================================================================
-    // COLOCACIÓN POR VISTA (regla CONFIRMADA por el usuario, 14-ago): la pieza
-    // nace EN el plano de la vista donde se hace clic — universal para cualquier
-    // barra, con los autos re-derivándose solos contra la pose resultante.
-    //   · Una pieza de SECCIÓN (estribo/traba/marco) vive ⊥ a su rumbo, así que
-    //     su rumbo = la PROFUNDIDAD de la vista (el eje que sale de la pantalla).
-    //     Antes el estribo tomaba la pose default de la tabla y podía aparecer
-    //     "de canto" en otra vista (la 106A clickeada en la sección del muro
-    //     aparecía en la elevación XZ).
-    //   · Una LONGITUDINAL corre DENTRO de la vista: si su rumbo default es la
-    //     profundidad (se vería de punta), pasa al eje horizontal de la vista
-    //     (o al vertical si la cara no admite el horizontal).
-    // El borde clickeado sigue mandando cara/lado: sus aristas viven EN el plano
-    // de la vista, así que nunca choca con el rumbo elegido acá.
-    var defV = (_defsPlanos() || {})[plano] || null;
-    if (defV) {
-      // "PIEZA DE SECCIÓN" LO DECIDE TAMBIÉN LA TOPOLOGÍA, no sólo la tipología
-      // (bug 14-ago·2: un estribo 104D colocado con la tipología MV activa tenía
-      // rol UI 'cabezal' → esta regla lo trataba como longitudinal y le metía el
-      // rumbo DENTRO de la vista: clickeado en la sección aparecía en la
-      // elevación XZ. El motor ya fuerza el rol por topología; acá se pregunta lo
-      // mismo ANTES de elegir el rumbo).
-      var fpV = global.ModeladorFiguraPuntos;
-      // UNA SOLA AUTORIDAD (regla del usuario, 14-ago): decide la FAMILIA DE
-      // DIBUJO de la pieza (cómo se traza), nunca la tipología a mano. Estribo,
-      // marco y traba viven EN el plano de la vista (su rumbo es la normal /
-      // el reparto); todo lo demás corre DENTRO del plano. Antes había un
-      // `rol === 'estribo' || rol === 'traba'` acá — la segunda tabla en
-      // paralelo que ya costó el estribo bajo tipología MV y la traba flotando.
-      // (fix del fix, mismo 14-ago): la primera versión le pasaba el ROL a la
-      // clasificación y familiaDeDibujo('106A', 'cabezal') contesta 'cabezal' —
-      // la tipología PISABA a la topología y el estribo bajo MH caía al camino
-      // de las abiertas (regresión reportada al minuto). La autoridad es DOBLE
-      // y en este orden: la TOPOLOGÍA pura (cerrada = sección, venga la
-      // tipología que venga — familiaDeDibujo con rol null, como el motor en
-      // _baseDeComponente) O el rol de sección con su figura dibujable
-      // (esPiezaDeSeccion: traba/estribo con 101x/103x/305A… = cadena/traba).
-      // (Modelo A, 14-ago): la TRABA ya no entra como pieza de sección — toda
-      // figura abierta entra COMO SE DIBUJÓ y se gira con ESPACIO. Sección =
-      // topología cerrada, o rol estribo con figura de sección (305A/104B-ES).
-      // (25-ago) LA SEGUNDA MITAD PREGUNTABA POR TIPOLOGIA, y era la ultima rama que
-      // le quedaba a la regla de colocacion. `rol === 'estribo' && esPiezaDeSeccion`
-      // es verdadero para CUALQUIER figura puesta con EC/ES/ESC, asi que una figura
-      // abierta -un 103B- nacia apuntando al FONDO de la vista y se veia como un
-      // punto. MEDIDO: misma figura, mismo borde clicado, seis tipologias -> MH, MV,
-      // TC, TR y CB daban la misma cara, el mismo lado y el mismo rumbo; EC era la
-      // unica que se salia. Justo lo que el usuario venia diciendo: "la tipologia no
-      // determina posicion y no debemos tener ramas".
-      //
-      // Se reemplaza por TOPOLOGIA PURA, que es lo que esta pregunta siempre quiso
-      // decir: se muestra de frente en la vista lo que ENCUADRA una seccion, o sea
-      // una figura cerrada o una cadena de 4+ lados trazable en seccion. MEDIDO sobre
-      // el catalogo: cambia exactamente las 17 figuras que estaban rotas (101A a 201A)
-      // y deja intactas 104D, 106A, 305A, 104B y 105A, que son las que este camino
-      // existe para sostener.
-      // (24-ago) …Y LA SEGUNDA MITAD, `esCadenaDeSeccion`, TAMBIÉN SE VA. Decía «una
-      // cadena de 4+ lados trazable en sección también se muestra de frente», y eso
-      // sólo tenía sentido mientras una cadena abierta pudiera ser pieza de sección
-      // —o sea mientras el chip la convirtiera—. Hoy el rol es topología pura: una
-      // cadena ABIERTA tiene lado dominante y CORRE por él, así que nacer «de frente»
-      // significa nacer con el rumbo apuntando al FONDO de la vista. MEDIDO en la
-      // elevación de un muro: 104B, 105A y 305A nacían con pose {sup, rumbo z}, o sea
-      // corriendo por el espesor (15 cm útiles) y viéndose como un punto en la vista
-      // donde se acababa de clicar — exactamente el defecto que el bloque de arriba
-      // arregló para las 17 figuras de 1–3 lados. Con la mitad quitada nacen como el
-      // 103B: en el plano de la vista.
-      // Queda la pregunta que sigue siendo verdad: sólo el CONTORNO CERRADO se ve de
-      // frente, porque no tiene ningún lado que recorrer — su forma entera la fija el
-      // marco de la sección. 104D y 106A no se mueven.
-      var esSeccionV = !!(fpV && fpV.familiaDeDibujo &&
-        fpV.familiaDeDibujo(sel.figura, null) === 'estribo');
-      // AQUI VIVIO UN OVERRIDE PARA LA TRABA, Y ESTUVO MAL (25-ago). Se le hizo
-      // ignorar esta regla para que cruzara el espesor viniera de donde viniera. El
-      // usuario lo corto de raiz: «la tipologia NO DECIDE LA COLOCACION. La logica de
-      // inserccion debe ser siempre la misma. Con cualquier barra tendras un caso mal
-      // insertado si elegimos mal la vista o la cara: por eso el usuario debe tener
-      // el control». Tiene razon y la regla es una sola: la barra nace en el plano de
-      // la vista donde se clico, sea cual sea su tipologia. Si eso deja una traba
-      // acostada en la elevacion, es porque ahi la puso el usuario — y la mueve.
-      // Lo que la tipologia SI aporta es la pose de PARTIDA (POSES_DEFAULT), igual
-      // que para MH, MV o un cabezal; esta regla la ajusta despues, para todos por
-      // igual y sin excepciones.
-      if (esSeccionV) {
-        if (_NORMAL_DE_CARA[pose.cara] === defV.depth) {
-          // la cara default quedó ∥ al plano de la pieza: elegir una cara VÁLIDA
-          // (normal dentro del plano de la vista), priorizando el borde clickeado
-          var cands = [f && f.cara, 'lateral', 'sup', 'extremo'];
-          for (var c9 = 0; c9 < cands.length; c9++) {
-            var cc = cands[c9];
-            if (cc && _NORMAL_DE_CARA[cc] && _NORMAL_DE_CARA[cc] !== defV.depth) { pose.cara = cc; break; }
-          }
-        }
-        pose.rumbo = defV.depth;
-      } else {
-        // Pieza ABIERTA: corre DENTRO del plano de la vista, "como se dibujó".
-        // Si el clic fue en un BORDE, el dominante corre PARALELO a ese borde
-        // (borde de arriba → ____ con las patas hacia abajo — regla del usuario);
-        // sin borde, u y luego v. Antes solo se corregía cuando el rumbo default
-        // apuntaba a la profundidad: un default en-plano pero perpendicular al
-        // borde clickeado se quedaba como estaba.
-        var candsR = [defV.u, defV.v];
-        var nBorde = (f && f.cara) ? _NORMAL_DE_CARA[f.cara] : null;
-        if (nBorde === defV.u) candsR = [defV.v, defV.u];        // borde vertical → corre en v
-        else if (nBorde === defV.v) candsR = [defV.u, defV.v];   // borde horizontal → corre en u
-        if (pose.rumbo === defV.depth || nBorde) {
-          for (var c8 = 0; c8 < candsR.length; c8++) {
-            if (_rumboValido(pose.cara, candsR[c8])) { pose.rumbo = candsR[c8]; break; }
-          }
-        }
-      }
-      if (!_rumboValido(pose.cara, pose.rumbo)) pose.rumbo = _rumboDefaultDeCara(pose.cara);
-    }
+    var f = _bordeClicado(plano);
+    if (f) _poseDesdeBorde(pose, f);
+    else _caraPorAlturaClick(pose, plano, host, rol, deTabla);
+    if (!f) _ladoCortinaPorClick(pose, host);
+    _poseEnPlanoDeVista(pose, plano, sel, f);
 
     // ESPEJO DEL PREVISUALIZADOR (ESPACIO en colocación, pedido 13-ago): se aplica
     // acá para que el GHOST ya se vea reflejado y la barra se inserte igual.
@@ -6196,19 +6717,13 @@
   // el mismo criterio que se aplica al rango. Sin esto, al voltear una viga de 600
   // las zonas (150/300/150) se siguen midiendo contra los 30 cm del ancho y el
   // distribuidor corta el reparto casi entero.
-  function _reencuadrarZonas(d, eje) {
-    var zs = d && d.zonas;
-    if (!zs || !zs.length) return;
-    var g = ST.receta.geometria;
-    var dim = Number(eje === 'z' ? g.ancho : (eje === 'y' ? g.alto : g.largo));
-    // el motor consume las zonas entre ±dim/2 ∓ start_offset (mismo margen que el rango)
+  // el motor consume las zonas entre ±dim/2 ∓ start_offset (mismo margen que el rango)
+  function _inicioZonasEje(d, eje, dim) {
     var rd = _rangoDefault(d.sep || 20, eje);
-    var start = isFinite(Number(d.start_offset)) ? Number(d.start_offset) : (dim - (rd.to - rd.from)) / 2;
-    var util = dim - 2 * start;
-    if (!isFinite(util) || util <= 0) return;
-    // zonas placeholder (todas long 0) = distribución por rango: no se tocan.
-    var total = zs.reduce(function (a, z) { return a + (Number(z.long) || 0); }, 0);
-    if (total <= 0) return;
+    return isFinite(Number(d.start_offset)) ? Number(d.start_offset) : (dim - (rd.to - rd.from)) / 2;
+  }
+  // Reparte `util` entre las zonas en proporción a su largo actual (`total`).
+  function _repartirZonasEnUtil(zs, total, util) {
     var acum = 0;
     for (var i = 0; i < zs.length; i++) {
       var v = (i === zs.length - 1)
@@ -6217,6 +6732,18 @@
       zs[i].long = Math.max(0, v);
       acum += zs[i].long;
     }
+  }
+  function _reencuadrarZonas(d, eje) {
+    var zs = d && d.zonas;
+    if (!zs || !zs.length) return;
+    var dim = _dimEjeGeo(eje);
+    var start = _inicioZonasEje(d, eje, dim);
+    var util = dim - 2 * start;
+    if (!isFinite(util) || util <= 0) return;
+    // zonas placeholder (todas long 0) = distribución por rango: no se tocan.
+    var total = zs.reduce(function (a, z) { return a + (Number(z.long) || 0); }, 0);
+    if (total <= 0) return;
+    _repartirZonasEnUtil(zs, total, util);
   }
 
   // ==========================================================================
@@ -6241,6 +6768,13 @@
   // del componente. `ejeAntes` (opcional) = el eje que tenía antes del cambio: si no
   // cambió, no se toca nada (una rotación de 180° no debe borrar el rango que el
   // usuario ajustó a mano). Sin `ejeAntes` se re-encuadra siempre.
+  // ¿Hace falta reencuadrar? (rango en un eje que no es el de reparto, o cambio de eje)
+  function _hayQueReencuadrar(d, ejeAntes, ejeN) {
+    var rangoMal = !!(d.rango && d.rango.eje && d.rango.eje !== ejeN);
+    if (!rangoMal && ejeAntes && ejeAntes === ejeN) return false;
+    if (!rangoMal && !ejeAntes) return false;   // sin cambio de eje ni rango torcido
+    return true;
+  }
   function _reencuadrarReparto(comp, ejeAntes) {
     var d = comp && comp.distribucion;
     if (!d) return;
@@ -6252,9 +6786,7 @@
     // guardada vieja, o una rotación que no pasó por acá), se quedaba mal para
     // siempre. Ahora se compara contra el eje REAL del rango: idempotente y
     // autocorrectivo — cualquier rotación deja el reparto en el rumbo nuevo.
-    var rangoMal = !!(d.rango && d.rango.eje && d.rango.eje !== ejeN);
-    if (!rangoMal && ejeAntes && ejeAntes === ejeN) return;
-    if (!rangoMal && !ejeAntes) return;   // sin cambio de eje ni rango torcido
+    if (!_hayQueReencuadrar(d, ejeAntes, ejeN)) return;
     if (d.rango) d.rango = _rangoDefault(d.rango.sep || d.sep || 20, ejeN);
     _reencuadrarZonas(d, ejeN);
   }
@@ -6359,29 +6891,34 @@
   // la normal del plano de la pieza (motor.normalDePieza, la misma medición del
   // reparto): un estribo gira sin salirse de su plano, da igual qué vista esté
   // activa. Si el motor no puede medirla, cae al giro por vista (como R).
+  // PIEZA DE MARCO (estribo cerrado): girar la pose no mueve NADA visible — el
+  // marco se re-deriva del hormigón siempre alineado a los ejes. Lo que SÍ
+  // gira en un estribo son sus GANCHOS de esquina, y esos los manda el lado
+  // dominante (reporte 17-ago: «los ganchos del estribo no rotan con
+  // espacio»). ESPACIO avanza el dominante al siguiente lado del marco: los
+  // ganchos recorren las 4 esquinas, la caja no se toca. true = lo atendió.
+  function _rotarGanchosMarco(comp) {
+    var fpR = global.ModeladorFiguraPuntos || {};
+    var ordenM = fpR.ladosMarcoOrdenados ? fpR.ladosMarcoOrdenados(comp.figura, _rolComp(comp)) : null;
+    if (!(ordenM && ordenM.length === 4)) return false;
+    _pushUndo();
+    var cur = _ladoDomElegido(comp) || ordenM[0];
+    var sig = ordenM[(ordenM.indexOf(cur) + 1) % 4];
+    comp.lado_dominante = sig;
+    _mut(ST.selCi, true);
+    _actualizarStatus('Ganchos → lado ' + sig + ' (ESPACIO sigue girándolos; la caja no cambia).');
+    return true;
+  }
+  function _normalDePiezaComp(comp) {
+    var reglas = global.ModeladorReglas;
+    return (reglas && reglas.normalDePieza) ? reglas.normalDePieza(comp, ST.receta.geometria) : null;
+  }
   function _rotarEnPlanoPropio() {
     if (_bloqueadoSoloVista()) return;
     if (!ST.receta || ST.selCi < 0) { _rotarPoseSeleccion(_vistaActiva()); return; }
     var comp = ST.receta.componentes[ST.selCi];
-    // PIEZA DE MARCO (estribo cerrado): girar la pose no mueve NADA visible — el
-    // marco se re-deriva del hormigón siempre alineado a los ejes. Lo que SÍ
-    // gira en un estribo son sus GANCHOS de esquina, y esos los manda el lado
-    // dominante (reporte 17-ago: «los ganchos del estribo no rotan con
-    // espacio»). ESPACIO avanza el dominante al siguiente lado del marco: los
-    // ganchos recorren las 4 esquinas, la caja no se toca.
-    var fpR = global.ModeladorFiguraPuntos || {};
-    var ordenM = fpR.ladosMarcoOrdenados ? fpR.ladosMarcoOrdenados(comp.figura, _rolComp(comp)) : null;
-    if (ordenM && ordenM.length === 4) {
-      _pushUndo();
-      var cur = _ladoDomElegido(comp) || ordenM[0];
-      var sig = ordenM[(ordenM.indexOf(cur) + 1) % 4];
-      comp.lado_dominante = sig;
-      _mut(ST.selCi, true);
-      _actualizarStatus('Ganchos → lado ' + sig + ' (ESPACIO sigue girándolos; la caja no cambia).');
-      return;
-    }
-    var reglas = global.ModeladorReglas;
-    var eje = (reglas && reglas.normalDePieza) ? reglas.normalDePieza(comp, ST.receta.geometria) : null;
+    if (_rotarGanchosMarco(comp)) return;
+    var eje = _normalDePiezaComp(comp);
     if (eje !== 'x' && eje !== 'y' && eje !== 'z') { _rotarPoseSeleccion(_vistaActiva()); return; }
     _rotarPoseSeleccionEje(eje);
   }
@@ -6603,11 +7140,8 @@
   //   · era LA selección   → se cede el puesto al primer acompañante (y si no hay,
   //                          se suelta todo). Así ctrl+clic siempre "quita lo que
   //                          clicaste", sin importar cuál de los dos papeles tenía.
-  function _alternarSeleccion(ci) {
-    ci = Number(ci);
-    var n = (ST.receta && ST.receta.componentes) ? ST.receta.componentes.length : 0;
-    if (!(ci >= 0) || ci >= n) return;
-    ST.selExtra = ST.selExtra || [];
+  // Suma o quita `ci` de la selección (principal + extras).
+  function _alternarCiEnSeleccion(ci) {
     if (ci === ST.selCi) {
       var siguiente = ST.selExtra.length ? ST.selExtra.shift() : -1;
       ST.selCi = siguiente;
@@ -6617,6 +7151,13 @@
       else if (ST.selCi < 0) ST.selCi = ci;
       else ST.selExtra.push(ci);
     }
+  }
+  function _alternarSeleccion(ci) {
+    ci = Number(ci);
+    var n = (ST.receta && ST.receta.componentes) ? ST.receta.componentes.length : 0;
+    if (!(ci >= 0) || ci >= n) return;
+    ST.selExtra = ST.selExtra || [];
+    _alternarCiEnSeleccion(ci);
     _renderSeleccion();
     _redibujar2D(ST.ultimoOut);
     _marcarBotonEspejo();
@@ -6739,6 +7280,196 @@
   // ==========================================================================
   // EVENTOS DE LAS VISTAS 2D
   // ==========================================================================
+  // ---- MOUSEDOWN EN UNA VISTA 2D (el dispatch de _bindVistas, por partes) ----
+  // El atributo `nombre` del objetivo del evento (misma guarda de siempre: sin
+  // objetivo o sin getAttribute devuelve ese mismo valor falso).
+  function _attrDeObjetivo(evt, nombre) {
+    return evt.target && evt.target.getAttribute && evt.target.getAttribute(nombre);
+  }
+  // Botones y teclas que el mousedown de la vista NO atiende.
+  function _mdIgnorado(evt) {
+    if (evt.button === 2) return true;             // el botón derecho lo maneja contextmenu
+    // El botón MEDIO es del PAN: aquí se filtra completo — antes caía a la
+    // lógica de selección/colocación (un middle-click en modo colocar PONÍA
+    // una barra) y peleaba con el arrastre del pan ("no agarra a la primera").
+    if (evt.button === 1) return true;
+    // SHIFT = GATE DE COTAS POR LADO (19-ago). Este `return` estaba desde que
+    // shift era el PAN de la vista (los dos handlers se disputaban el mousedown y
+    // el pan "no agarraba"); ahora shift no panea, pero el filtro SE QUEDA y por
+    // una razón mejor: con shift apretado el cuadrante es de MIRAR. Un clic ahí
+    // no selecciona, no coloca y no arranca ningún arrastre — que es justo lo que
+    // hay que evitar cuando la mano está en el teclado leyendo medidas (antes,
+    // en modo colocar, el clic dejaba una barra suelta).
+    return !!evt.shiftKey;
+  }
+  // SOLO VISTA - el cuadrante pasa a ser de MIRAR. Se corta ACA, en el dispatch,
+  // y no gesto por gesto: todo lo que sigue (tiradores del marco, rotulos de
+  // largo, rango, tramos, colocacion, espejo y el arrastre de la barra) MUTA la
+  // receta. Lo unico que se deja vivo es SELECCIONAR, que es lectura pura: es
+  // como se abre la ficha de una barra para leer su figura, su diametro y sus
+  // medidas, que es justo a lo que se viene.
+  function _mdSoloVista(plano, sp, evt) {
+    var ciSV = _attrDeObjetivo(evt, 'data-ci');
+    if (ciSV != null && evt.target.getAttribute('data-hit')) {
+      evt.preventDefault(); _seleccionar(Number(ciSV)); return;
+    }
+    var pkSV = _pickBarra(plano, sp.px, sp.py);
+    _seleccionar(pkSV >= 0 ? pkSV : -1);
+  }
+  // ¿tocó un TIRADOR DEL MARCO de la barra seleccionada? true = lo atendió.
+  function _mdTiradorMarco(plano, sp, evt) {
+    var tgtMarco = _attrDeObjetivo(evt, 'data-marco');
+    if (!(tgtMarco && ST.selCi >= 0)) return false;
+    evt.preventDefault();
+    var uvM = _pixelToUV(plano, sp.px, sp.py);
+    if (uvM) _iniciarDragMarco(plano, ST.selCi, tgtMarco,
+      evt.target.getAttribute('data-mlado') || '+', uvM);
+    return true;
+  }
+  // Los rótulos editables del abanico. true = lo atendió.
+  function _mdRotulosRango(plano, svg, evt) {
+    // ¿tocó la etiqueta "@N" de un tramo? → input inline (no arrastra nada).
+    var tgtAt = _attrDeObjetivo(evt, 'data-rango-at');
+    if (tgtAt != null) { evt.preventDefault(); _abrirEditorAt(plano, svg, Number(tgtAt), evt); return true; }
+
+    // ¿tocó el rótulo del LARGO del abanico (o el de un tramo)? → input inline.
+    // Van ANTES del divisor y del rect de arrastre porque son objetivos pequeños
+    // dibujados encima; el divisor, que se dibuja DESPUÉS del rótulo del abanico,
+    // conserva igual su tirador completo (ver _rotuloLargoRango).
+    var tgtLen = _attrDeObjetivo(evt, 'data-rango-len');
+    if (tgtLen != null) {
+      evt.preventDefault();
+      _abrirEditorLargo(plano, svg, tgtLen, evt, evt.target.getAttribute('data-rango-eje'));
+      return true;
+    }
+    var tgtTLen = _attrDeObjetivo(evt, 'data-rango-tlen');
+    if (tgtTLen != null) { evt.preventDefault(); _abrirEditorLargoTramo(plano, svg, Number(tgtTLen), evt); return true; }
+    return false;
+  }
+  // Divisores de tramo y flecha de rango: arman ST.dragRango. true = lo atendió.
+  function _mdArrastreRango(plano, sp, evt) {
+    // ¿tocó un DIVISOR de tramo? → arrastra el límite entre dos tramos contiguos
+    // (el par conserva su largo total; el rango no cambia).
+    var tgtDiv = _attrDeObjetivo(evt, 'data-rango-div');
+    if (tgtDiv != null) {
+      evt.preventDefault(); _pushUndo();
+      ST.dragRango = {
+        ci: ST.selCi, plano: plano, lastX: sp.px, lastY: sp.py,
+        end: null, div: Number(tgtDiv),
+        // El eje y la línea los dice EL TIRADOR DIBUJADO, no _ejeDistDe(comp)
+        // (ver _divisorTramo): con la pieza girada los dos ya no coinciden.
+        eje: evt.target.getAttribute('data-rango-eje') || null,
+        cual: evt.target.getAttribute('data-rango-cual') || 'rango'
+      };
+      return true;
+    }
+
+    // ¿tocó la flecha de RANGO? (un handle de extremo achica/agranda ese
+    // extremo; el tramo del medio desplaza el rango completo). Si la flecha era
+    // la PREVIEW inactiva, el arrastre ACTIVA la distribución (_dragRangoMove).
+    var tgtRango = _attrDeObjetivo(evt, 'data-rango');
+    if (tgtRango != null) {
+      evt.preventDefault(); _pushUndo();
+      ST.dragRango = {
+        ci: Number(tgtRango), plano: plano, lastX: sp.px, lastY: sp.py,
+        end: evt.target.getAttribute('data-rango-end') || null,
+        eje: evt.target.getAttribute('data-rango-eje') || null,
+        cual: evt.target.getAttribute('data-rango-cual') || 'rango'
+      };
+      // repintar YA: la cota viva al borde sólo se dibuja mientras hay
+      // arrastre, y sin esto aparecía recién al primer movimiento.
+      _sincronizarOverlayOrto();
+      return true;
+    }
+    return false;
+  }
+  // ESPEJO ARMADO: este clic elige la CARA de destino y se consume. Va antes
+  // que todo lo demás —incluso antes de colocar— porque es un modo de un solo
+  // clic: mientras está armado, el clic no hace ninguna otra cosa.
+  function _mdEspejo(plano, uv, evt) {
+    evt.preventDefault();
+    // UN CLIC SOBRE UNA BARRA LA ELIGE, no espeja. Es la otra mitad de «el
+    // orden no importa»: con el modo ya armado, lo que falta es decirle a QUÉ
+    // barra, y el gesto para eso es el de siempre. Sólo el hit exacto de la
+    // barra cuenta —no el pick por proximidad—, porque las caras viven pegadas
+    // al hormigón y ahí siempre hay barras cerca.
+    var ciEsp = _attrDeObjetivo(evt, 'data-ci');
+    if (ciEsp != null && evt.target.getAttribute('data-hit')) { _seleccionar(Number(ciEsp)); return; }
+    if (ST.selCi < 0) {
+      _actualizarStatus('ESPEJAR — elige primero la barra: clic sobre ella o sobre su caluga.');
+      return;
+    }
+    // Lo normal es clicar la BANDA (que trae su propio listener). Esto es la
+    // red: un clic en cualquier otra parte de la vista toma la cara MÁS
+    // CERCANA, sin umbral. La primera versión exigía caer dentro de 9 cm de la
+    // arista —9 píxeles en un muro de 600— y por eso «no pude seleccionar la
+    // cara»: no hay puntería que valga, así que ya no hace falta tenerla.
+    var fEsp = uv ? _caraMasCercana(plano, uv) : null;
+    if (!fEsp) { _actualizarStatus('Espejar: clic DENTRO de una de las tres vistas.'); return; }
+    _espejarEnCara(fEsp);
+  }
+  // MODO COLOCACIÓN: el clic COLOCA (aunque caiga encima de otra barra — es un
+  // modo explícito, no se "roba" el clic para seleccionar).
+  // CLAMP (tarea 3): si el clic cae FUERA del hormigón, NO se coloca nada
+  // (mata "barras al aire"). El ghost ya avisó en rojo + not-allowed.
+  function _mdColocar(plano, uv, evt) {
+    if (!uv) return;
+    if (!_dentroDelBoundary(plano, uv)) { _actualizarStatus('Fuera del hormigón: clic dentro del contorno para colocar.'); return; }
+    evt.preventDefault();
+    _colocarEnVista(plano, _clickHost(plano, uv));
+  }
+  // ¿tocó una barra? (data-hit) → seleccionar (+ preparar mover). true = lo atendió.
+  function _mdHitBarra(plano, uv, evt) {
+    var ci = _attrDeObjetivo(evt, 'data-ci');
+    if (!(ci != null && evt.target.getAttribute('data-hit'))) return false;
+    ci = Number(ci);
+    // CTRL+CLIC suma o quita, igual que en la teja. En los cuadrantes 2D ctrl
+    // está libre: el pan es el botón del medio y shift son las cotas.
+    if (evt.ctrlKey || evt.metaKey) { _alternarSeleccion(ci); return true; }
+    _seleccionar(ci);
+    if (ST.tool === 'mover' && uv) {
+      // pushed:false → el snapshot se toma en el 1er movimiento real (un
+      // simple clic para seleccionar NO ensucia el stack de undo).
+      // bloq: ver TE_MOVER_A_MANO. El arrastre SE ARMA igual estando apagado,
+      // a propósito: así el primer movimiento real tiene a quién avisarle en
+      // vez de que la barra simplemente no responda y parezca un cuelgue.
+      ST.dragMove = { ci: ci, plano: plano, startHost: _clickHost(plano, uv), startHint: _clonHint(ci), pushed: false, bloq: !TE_MOVER_A_MANO };
+    }
+    evt.preventDefault();
+    return true;
+  }
+  // Rotar: clic en vacío no hace nada; se rota con ESPACIO o botón.
+  // Mover: pick por PROXIMIDAD (fallback del data-ci — cubre clics sobre el
+  // render 3D de la barra fuera de la geometría SVG de hit) y recién si no
+  // hay nada cerca, deseleccionar.
+  function _mdMoverProximidad(plano, sp, uv, evt) {
+    var pk = _pickBarra(plano, sp.px, sp.py);
+    if (pk >= 0) {
+      _seleccionar(pk);
+      if (uv) ST.dragMove = { ci: pk, plano: plano, startHost: _clickHost(plano, uv), startHint: _clonHint(pk), pushed: false, bloq: !TE_MOVER_A_MANO };
+      evt.preventDefault();
+      return;
+    }
+    _seleccionar(-1);
+  }
+  // Marco, rótulos y rango, en ese orden. true = alguno atendió el clic.
+  function _mdTiradores(plano, svg, sp, evt) {
+    return _mdTiradorMarco(plano, sp, evt) || _mdRotulosRango(plano, svg, evt) || _mdArrastreRango(plano, sp, evt);
+  }
+  function _mousedownVista(plano, svg, evt) {
+    if (_mdIgnorado(evt)) return;
+    ST.ultimoPlano = plano;
+    var sp = _svgPoint(svg, evt); if (!sp) return;
+    if (ST.soloVista) { _mdSoloVista(plano, sp, evt); return; }
+    if (_mdTiradores(plano, svg, sp, evt)) return;
+
+    var uv = _pixelToUV(plano, sp.px, sp.py);
+    if (ST.espejoPend) { _mdEspejo(plano, uv, evt); return; }
+    if (ST.tool === 'colocar') { _mdColocar(plano, uv, evt); return; }
+    if (_mdHitBarra(plano, uv, evt)) return;
+    if (ST.tool === 'mover') _mdMoverProximidad(plano, sp, uv, evt);
+  }
+
   function _bindVistas() {
     ['seccion', 'largo', 'planta'].forEach(function (plano) {
       var svg = $(SVG_ID[plano]);
@@ -6790,176 +7521,7 @@
         _salirModoColocacion();
       });
 
-      svg.addEventListener('mousedown', function (evt) {
-        if (evt.button === 2) return;             // el botón derecho lo maneja contextmenu
-        // El botón MEDIO es del PAN: aquí se filtra completo — antes caía a la
-        // lógica de selección/colocación (un middle-click en modo colocar PONÍA
-        // una barra) y peleaba con el arrastre del pan ("no agarra a la primera").
-        if (evt.button === 1) return;
-        // SHIFT = GATE DE COTAS POR LADO (19-ago). Este `return` estaba desde que
-        // shift era el PAN de la vista (los dos handlers se disputaban el mousedown y
-        // el pan "no agarraba"); ahora shift no panea, pero el filtro SE QUEDA y por
-        // una razón mejor: con shift apretado el cuadrante es de MIRAR. Un clic ahí
-        // no selecciona, no coloca y no arranca ningún arrastre — que es justo lo que
-        // hay que evitar cuando la mano está en el teclado leyendo medidas (antes,
-        // en modo colocar, el clic dejaba una barra suelta).
-        if (evt.shiftKey) return;
-        ST.ultimoPlano = plano;
-        var sp = _svgPoint(svg, evt); if (!sp) return;
-
-        // SOLO VISTA - el cuadrante pasa a ser de MIRAR. Se corta ACA, en el dispatch,
-        // y no gesto por gesto: todo lo que sigue (tiradores del marco, rotulos de
-        // largo, rango, tramos, colocacion, espejo y el arrastre de la barra) MUTA la
-        // receta. Lo unico que se deja vivo es SELECCIONAR, que es lectura pura: es
-        // como se abre la ficha de una barra para leer su figura, su diametro y sus
-        // medidas, que es justo a lo que se viene.
-        if (ST.soloVista) {
-          var ciSV = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-ci');
-          if (ciSV != null && evt.target.getAttribute('data-hit')) {
-            evt.preventDefault(); _seleccionar(Number(ciSV)); return;
-          }
-          var pkSV = _pickBarra(plano, sp.px, sp.py);
-          _seleccionar(pkSV >= 0 ? pkSV : -1);
-          return;
-        }
-
-        // ¿tocó un TIRADOR DEL MARCO de la barra seleccionada?
-        var tgtMarco = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-marco');
-        if (tgtMarco && ST.selCi >= 0) {
-          evt.preventDefault();
-          var uvM = _pixelToUV(plano, sp.px, sp.py);
-          if (uvM) _iniciarDragMarco(plano, ST.selCi, tgtMarco,
-            evt.target.getAttribute('data-mlado') || '+', uvM);
-          return;
-        }
-
-        // ¿tocó la etiqueta "@N" de un tramo? → input inline (no arrastra nada).
-        var tgtAt = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-rango-at');
-        if (tgtAt != null) { evt.preventDefault(); _abrirEditorAt(plano, svg, Number(tgtAt), evt); return; }
-
-        // ¿tocó el rótulo del LARGO del abanico (o el de un tramo)? → input inline.
-        // Van ANTES del divisor y del rect de arrastre porque son objetivos pequeños
-        // dibujados encima; el divisor, que se dibuja DESPUÉS del rótulo del abanico,
-        // conserva igual su tirador completo (ver _rotuloLargoRango).
-        var tgtLen = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-rango-len');
-        if (tgtLen != null) {
-          evt.preventDefault();
-          _abrirEditorLargo(plano, svg, tgtLen, evt, evt.target.getAttribute('data-rango-eje'));
-          return;
-        }
-        var tgtTLen = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-rango-tlen');
-        if (tgtTLen != null) { evt.preventDefault(); _abrirEditorLargoTramo(plano, svg, Number(tgtTLen), evt); return; }
-
-        // ¿tocó un DIVISOR de tramo? → arrastra el límite entre dos tramos contiguos
-        // (el par conserva su largo total; el rango no cambia).
-        var tgtDiv = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-rango-div');
-        if (tgtDiv != null) {
-          evt.preventDefault(); _pushUndo();
-          ST.dragRango = {
-            ci: ST.selCi, plano: plano, lastX: sp.px, lastY: sp.py,
-            end: null, div: Number(tgtDiv),
-            // El eje y la línea los dice EL TIRADOR DIBUJADO, no _ejeDistDe(comp)
-            // (ver _divisorTramo): con la pieza girada los dos ya no coinciden.
-            eje: evt.target.getAttribute('data-rango-eje') || null,
-            cual: evt.target.getAttribute('data-rango-cual') || 'rango'
-          };
-          return;
-        }
-
-        // ¿tocó la flecha de RANGO? (un handle de extremo achica/agranda ese
-        // extremo; el tramo del medio desplaza el rango completo). Si la flecha era
-        // la PREVIEW inactiva, el arrastre ACTIVA la distribución (_dragRangoMove).
-        var tgtRango = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-rango');
-        if (tgtRango != null) {
-          evt.preventDefault(); _pushUndo();
-          ST.dragRango = {
-            ci: Number(tgtRango), plano: plano, lastX: sp.px, lastY: sp.py,
-            end: evt.target.getAttribute('data-rango-end') || null,
-            eje: evt.target.getAttribute('data-rango-eje') || null,
-            cual: evt.target.getAttribute('data-rango-cual') || 'rango'
-          };
-          // repintar YA: la cota viva al borde sólo se dibuja mientras hay
-          // arrastre, y sin esto aparecía recién al primer movimiento.
-          _sincronizarOverlayOrto();
-          return;
-        }
-
-        var uv = _pixelToUV(plano, sp.px, sp.py);
-
-        // MODO COLOCACIÓN: el clic COLOCA (aunque caiga encima de otra barra — es un
-        // modo explícito, no se "roba" el clic para seleccionar).
-        // CLAMP (tarea 3): si el clic cae FUERA del hormigón, NO se coloca nada
-        // (mata "barras al aire"). El ghost ya avisó en rojo + not-allowed.
-        // ESPEJO ARMADO: este clic elige la CARA de destino y se consume. Va antes
-        // que todo lo demás —incluso antes de colocar— porque es un modo de un solo
-        // clic: mientras está armado, el clic no hace ninguna otra cosa.
-        if (ST.espejoPend) {
-          evt.preventDefault();
-          // UN CLIC SOBRE UNA BARRA LA ELIGE, no espeja. Es la otra mitad de «el
-          // orden no importa»: con el modo ya armado, lo que falta es decirle a QUÉ
-          // barra, y el gesto para eso es el de siempre. Sólo el hit exacto de la
-          // barra cuenta —no el pick por proximidad—, porque las caras viven pegadas
-          // al hormigón y ahí siempre hay barras cerca.
-          var ciEsp = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-ci');
-          if (ciEsp != null && evt.target.getAttribute('data-hit')) { _seleccionar(Number(ciEsp)); return; }
-          if (ST.selCi < 0) {
-            _actualizarStatus('ESPEJAR — elige primero la barra: clic sobre ella o sobre su caluga.');
-            return;
-          }
-          // Lo normal es clicar la BANDA (que trae su propio listener). Esto es la
-          // red: un clic en cualquier otra parte de la vista toma la cara MÁS
-          // CERCANA, sin umbral. La primera versión exigía caer dentro de 9 cm de la
-          // arista —9 píxeles en un muro de 600— y por eso «no pude seleccionar la
-          // cara»: no hay puntería que valga, así que ya no hace falta tenerla.
-          var fEsp = uv ? _caraMasCercana(plano, uv) : null;
-          if (!fEsp) { _actualizarStatus('Espejar: clic DENTRO de una de las tres vistas.'); return; }
-          _espejarEnCara(fEsp);
-          return;
-        }
-
-        if (ST.tool === 'colocar') {
-          if (!uv) return;
-          if (!_dentroDelBoundary(plano, uv)) { _actualizarStatus('Fuera del hormigón: clic dentro del contorno para colocar.'); return; }
-          evt.preventDefault();
-          _colocarEnVista(plano, _clickHost(plano, uv));
-          return;
-        }
-
-        // ¿tocó una barra? (data-hit) → seleccionar (+ preparar mover).
-        var ci = evt.target && evt.target.getAttribute && evt.target.getAttribute('data-ci');
-        if (ci != null && evt.target.getAttribute('data-hit')) {
-          ci = Number(ci);
-          // CTRL+CLIC suma o quita, igual que en la teja. En los cuadrantes 2D ctrl
-          // está libre: el pan es el botón del medio y shift son las cotas.
-          if (evt.ctrlKey || evt.metaKey) { _alternarSeleccion(ci); return; }
-          _seleccionar(ci);
-          if (ST.tool === 'mover' && uv) {
-            // pushed:false → el snapshot se toma en el 1er movimiento real (un
-            // simple clic para seleccionar NO ensucia el stack de undo).
-            // bloq: ver TE_MOVER_A_MANO. El arrastre SE ARMA igual estando apagado,
-            // a propósito: así el primer movimiento real tiene a quién avisarle en
-            // vez de que la barra simplemente no responda y parezca un cuelgue.
-            ST.dragMove = { ci: ci, plano: plano, startHost: _clickHost(plano, uv), startHint: _clonHint(ci), pushed: false, bloq: !TE_MOVER_A_MANO };
-          }
-          evt.preventDefault();
-          return;
-        }
-
-        // Rotar: clic en vacío no hace nada; se rota con ESPACIO o botón.
-        // Mover: pick por PROXIMIDAD (fallback del data-ci — cubre clics sobre el
-        // render 3D de la barra fuera de la geometría SVG de hit) y recién si no
-        // hay nada cerca, deseleccionar.
-        if (ST.tool === 'mover') {
-          var pk = _pickBarra(plano, sp.px, sp.py);
-          if (pk >= 0) {
-            _seleccionar(pk);
-            if (uv) ST.dragMove = { ci: pk, plano: plano, startHost: _clickHost(plano, uv), startHint: _clonHint(pk), pushed: false, bloq: !TE_MOVER_A_MANO };
-            evt.preventDefault();
-            return;
-          }
-          _seleccionar(-1);
-        }
-      });
+      svg.addEventListener('mousedown', function (evt) { _mousedownVista(plano, svg, evt); });
 
     });
 
@@ -6997,40 +7559,49 @@
     return c && c.pos_hint ? { x: c.pos_hint.x, y: c.pos_hint.y, z: c.pos_hint.z } : {};
   }
 
+  // MOVER A MANO APAGADO (ver TE_MOVER_A_MANO): se avisa UNA vez por arrastre —no en
+  // cada mousemove— y no se toca la barra. true = bloqueado.
+  function _moverAManoBloqueado(dm) {
+    if (!dm.bloq) return false;
+    if (!dm.aviso) {
+      dm.aviso = true;
+      _actualizarStatus('Mover la barra a mano está desactivado. Usa los campos de Offset de la ficha, o arrastra los tiradores del marco y del abanico.');
+    }
+    return true;
+  }
+  // pos_hint[eje] = la del inicio del arrastre + el desplazamiento.
+  function _hintArrastreEje(c, base, eje, delta) {
+    c.pos_hint[eje] = (base[eje] || 0) + delta;
+  }
+  // CORRECCIÓN INTERNA (§INTERACCIÓN-2.0 · triple contabilidad de Y): un CABEZAL
+  // NO puede moverse en Y — la Y la manda el sistema de capas (distribuidorLayered)
+  // + el retranqueo por dependencias. Escribir pos_hint.y en un cabezal chocaría
+  // con las capas. Por eso, para cabezales, el arrastre solo toca X/Z (la Y queda
+  // gobernada por las capas). Estribos/trabas SÍ pueden ajustar Y (no son layered).
+  function _hintArrastrePorPlano(c, plano, base, dx, dy, dz) {
+    var esCabezal = (_rolComp(c) === 'cabezal');
+    // Solo mueve en los ejes que el plano controla.
+    if (plano === 'seccion') {
+      _hintArrastreEje(c, base, 'z', dz);                        // ancho (Z) — siempre
+      if (!esCabezal) _hintArrastreEje(c, base, 'y', dy);        // Y sólo si NO es cabezal
+    } else if (plano === 'largo') {
+      _hintArrastreEje(c, base, 'x', dx);                        // largo (X) — siempre
+      if (!esCabezal) _hintArrastreEje(c, base, 'y', dy);        // Y sólo si NO es cabezal
+    } else {
+      _hintArrastreEje(c, base, 'x', dx);
+      _hintArrastreEje(c, base, 'z', dz);
+    }
+  }
   function _dragMover(plano, uv) {
     var dm = ST.dragMove; if (!dm) return;
-    // MOVER A MANO APAGADO (ver TE_MOVER_A_MANO): se avisa UNA vez por arrastre —no en
-    // cada mousemove— y no se toca la barra.
-    if (dm.bloq) {
-      if (!dm.aviso) {
-        dm.aviso = true;
-        _actualizarStatus('Mover la barra a mano está desactivado. Usa los campos de Offset de la ficha, o arrastra los tiradores del marco y del abanico.');
-      }
-      return;
-    }
+    if (_moverAManoBloqueado(dm)) return;
     var c = ST.receta.componentes[dm.ci]; if (!c) return;
     if (!dm.pushed) { _pushUndo(); dm.pushed = true; }   // snapshot en el 1er move
     var host = _clickHost(plano, uv);
     var dx = host.x - dm.startHost.x, dy = host.y - dm.startHost.y, dz = host.z - dm.startHost.z;
     var base = dm.startHint || {};
     c.pos_hint = c.pos_hint || {};
-    // CORRECCIÓN INTERNA (§INTERACCIÓN-2.0 · triple contabilidad de Y): un CABEZAL
-    // NO puede moverse en Y — la Y la manda el sistema de capas (distribuidorLayered)
-    // + el retranqueo por dependencias. Escribir pos_hint.y en un cabezal chocaría
-    // con las capas. Por eso, para cabezales, el arrastre solo toca X/Z (la Y queda
-    // gobernada por las capas). Estribos/trabas SÍ pueden ajustar Y (no son layered).
-    var esCabezal = (_rolComp(c) === 'cabezal');
-    // Solo mueve en los ejes que el plano controla.
-    if (plano === 'seccion') {
-      c.pos_hint.z = (base.z || 0) + dz;                         // ancho (Z) — siempre
-      if (!esCabezal) c.pos_hint.y = (base.y || 0) + dy;         // Y sólo si NO es cabezal
-    } else if (plano === 'largo') {
-      c.pos_hint.x = (base.x || 0) + dx;                         // largo (X) — siempre
-      if (!esCabezal) c.pos_hint.y = (base.y || 0) + dy;         // Y sólo si NO es cabezal
-    } else {
-      c.pos_hint.x = (base.x || 0) + dx;
-      c.pos_hint.z = (base.z || 0) + dz;
-    }
+    _hintArrastrePorPlano(c, plano, base, dx, dy, dz);
     // DONDE LA SOLTASTE ES EL ANCLA: la POSICIÓN de la barra se guarda como distancia
     // al borde más cercano de su eje, no como coordenada fija. Sin esto, la barra
     // arrastrada a 50 cm del testero aparecía a 150 cm del testero en cuanto la viga
@@ -7098,18 +7669,21 @@
   // en el otro. MEDIDO (estribo repartido a lo alto, 2º tirador de 40 cm arrastrado
   // con el mouse): el borde ya colocado se corría 19,5 cm — medio centímetro por
   // cada centímetro de medida. Invalidándola acá: 0.
-  function _bordesEjeMundo(c, eje) {
-    var R = global.ModeladorReglas, host = ST.receta && ST.receta.geometria;
-    if (!R || !R.expandirComponente || !host || !c || !eje) return null;
-    var pls;
+  // Reemplazador de JSON.stringify que deja fuera los campos runtime (_*).
+  function _sinCamposRuntime(k, v) {
+    return (String(k).charAt(0) === '_') ? undefined : v;
+  }
+  // Clon del componente sin campos runtime, colocado por su pos_hint crudo y
+  // expandido con el hormigón dado. null si el motor revienta.
+  function _expandirClonSinAncla(R, c, host) {
     try {
-      var clon = JSON.parse(JSON.stringify(c, function (k, v) {
-        return (String(k).charAt(0) === '_') ? undefined : v;
-      }));
+      var clon = JSON.parse(JSON.stringify(c, _sinCamposRuntime));
       _sinAnclaVieja(clon, host);
-      pls = R.expandirComponente(clon, host) || [];
+      return R.expandirComponente(clon, host) || [];
     } catch (e) { return null; }
-    var pl = pls[0];
+  }
+  // {lo, hi} de los puntos de un placement sobre un eje del mundo (null si no hay).
+  function _rangoPuntosPlEnEje(pl, eje) {
     if (!pl || !pl.puntos || !pl.puntos.length) return null;
     var lo = Infinity, hi = -Infinity;
     pl.puntos.forEach(function (q) {
@@ -7119,6 +7693,13 @@
       if (v > hi) hi = v;
     });
     return isFinite(lo) ? { lo: lo, hi: hi } : null;
+  }
+  function _bordesEjeMundo(c, eje) {
+    var R = global.ModeladorReglas, host = ST.receta && ST.receta.geometria;
+    if (!R || !R.expandirComponente || !host || !c || !eje) return null;
+    var pls = _expandirClonSinAncla(R, c, host);
+    if (!pls) return null;
+    return _rangoPuntosPlEnEje(pls[0], eje);
   }
 
   // ¿Hacia donde crece este eje del mundo en la vista? La camara de algunos
@@ -7133,207 +7714,261 @@
     return (d < 0) ? -1 : 1;
   }
 
-  function _iniciarDragMarco(plano, ci, eje, ladoUV, uv0) {
-    var c = ST.receta.componentes[ci]; if (!c) return;
-    var R = global.ModeladorReglas, host = ST.receta && ST.receta.geometria;
-    if (!R || !R.expandirComponente || !host) return;
-    var PROBE = 5;   // cm del sondeo: grande contra redondeos, chico contra avisos
-    // expande un CLON (sin campos runtime _*) con un Δ extra opcional en un lado.
-    // EL SONDEO MIDE EN EL MISMO RÉGIMEN QUE EL ARRASTRE (25-ago): con el ancla de
-    // posición viva, el motor pincha el CENTRO del grupo y TODO candidato mueve los
-    // dos bordes por igual — el sondeo devolvía ratio 0,5 para los dos extremos y el
-    // desempate «seguí el extremo ya escrito» dejaba el tirador cargando por el lado
-    // contrario al que el usuario agarró. MEDIDO: un 3er gesto de 25 cm sobre el
-    // borde 'fin' seguía escribiendo extremo 'ini' y la pieza se achicaba centrada,
-    // 12,5 cm de deriva del borde opuesto en un solo salto.
-    function expandir(mod) {
-      var clon = JSON.parse(JSON.stringify(c, function (k, val) {
-        return (String(k).charAt(0) === '_') ? undefined : val;
-      }));
-      _sinAnclaVieja(clon, host);
-      if (mod) {
-        clon.dims = clon.dims || {};
-        var d = clon.dims[mod.L];
-        if (!d || typeof d !== 'object') {
-          d = clon.dims[mod.L] = (d != null && isFinite(Number(d)))
-            ? { modo: 'fija', valor: Number(d) } : { modo: 'auto' };
-        }
-        d.delta = (Number(d.delta) || 0) + mod.delta;
-        d.extremo = mod.extremo;
-      }
-      try { return R.expandirComponente(clon, host) || []; } catch (e) { return []; }
+  var PROBE_MARCO = 5;   // cm del sondeo: grande contra redondeos, chico contra avisos
+  // Dim de un lado como OBJETO (un número suelto pasa a medida fija; nada = auto).
+  function _dimComoObjeto(d) {
+    return (d != null && isFinite(Number(d))) ? { modo: 'fija', valor: Number(d) } : { modo: 'auto' };
+  }
+  // La dim del lado L lista para escribirle encima (la crea como objeto si hace falta).
+  function _dimObjetoEscribible(c, L) {
+    c.dims = c.dims || {};
+    var d = c.dims[L];
+    if (!d || typeof d !== 'object') {
+      d = c.dims[L] = _dimComoObjeto(d);
     }
-    // La expansión base sirve para DOS cosas: el bbox contra el que se sondea y
-    // la MEDIDA que tiene ahora mismo cada lado (`pl.dims`), que es la que el
-    // arrastre va a mover y a dejar escrita.
-    var pls0 = expandir(null);
-    var b0 = _bboxUVdePls(pls0, plano);
-    var dims0 = (pls0[0] && pls0[0].dims) || {};
-    if (!b0) { _actualizarStatus('No se pudo medir la pieza en esta vista.'); return; }
-    // EL PAR ESPEJO ES UNA SOLA PERILLA (fix 17-ago, «pasado la mitad se
-    // bloquea»). B y D miden LA MISMA medida del marco: escribir Δ propio en los
-    // DOS dispara la regla del motor «Δ distintos en el par → se dibuja el
-    // mayor», y el sondeo sobre el par de un lado ya arrastrado no medía el
-    // efecto de +5 sino el salto del conflicto (~40 cm de borde por cm de Δ):
-    // ganaba el par, el drag escribía el lado equivocado y el estribo quedaba
-    // trabado/saltando. Por eso: todo candidato se PLIEGA al lado del par que ya
-    // trae perilla propia, y el par jamás recibe nada nuevo desde el tirador — su
-    // medida (o su Δ) se la replica el motor, que es donde vive esa regla.
+    return d;
+  }
+  // La dim del lado L si ya es objeto; null si no.
+  function _dimObjetoDe(c, L) {
+    return (c.dims && typeof c.dims[L] === 'object') ? c.dims[L] : null;
+  }
+  // expande un CLON (sin campos runtime _*) con un Δ extra opcional en un lado.
+  // EL SONDEO MIDE EN EL MISMO RÉGIMEN QUE EL ARRASTRE (25-ago): con el ancla de
+  // posición viva, el motor pincha el CENTRO del grupo y TODO candidato mueve los
+  // dos bordes por igual — el sondeo devolvía ratio 0,5 para los dos extremos y el
+  // desempate «seguí el extremo ya escrito» dejaba el tirador cargando por el lado
+  // contrario al que el usuario agarró. MEDIDO: un 3er gesto de 25 cm sobre el
+  // borde 'fin' seguía escribiendo extremo 'ini' y la pieza se achicaba centrada,
+  // 12,5 cm de deriva del borde opuesto en un solo salto.
+  function _expandirSondeoMarco(sd, mod) {
+    var clon = JSON.parse(JSON.stringify(sd.c, _sinCamposRuntime));
+    _sinAnclaVieja(clon, sd.host);
+    if (mod) {
+      var d = _dimObjetoEscribible(clon, mod.L);
+      d.delta = (Number(d.delta) || 0) + mod.delta;
+      d.extremo = mod.extremo;
+    }
+    try { return sd.R.expandirComponente(clon, sd.host) || []; } catch (e) { return []; }
+  }
+  // PERILLA PROPIA de un lado = lo que el usuario ya escribió en ÉL: un Δ, o
+  // una MEDIDA FIJA. Antes sólo contaba el Δ porque era lo único que el tirador
+  // escribía; desde que escribe medida, un lado ya arrastrado se reconoce por su
+  // fija — si no, el 2º arrastre podía plegarse al par y escribir el lado
+  // equivocado (que es el defecto que este plegado existe para impedir).
+  function _perillaPropiaMarco(c, L) {
+    var d = c.dims && c.dims[L];
+    if (!d || typeof d !== 'object') return null;
+    return (d.delta || (d.modo === 'fija' && isFinite(Number(d.valor)))) ? d : null;
+  }
+  function _plegarAlKnobMarco(c, pares, L) {
+    if (_perillaPropiaMarco(c, L)) return L;
+    var P = pares[L];
+    return (P && _perillaPropiaMarco(c, P)) ? P : L;
+  }
+  // EL PAR ESPEJO ES UNA SOLA PERILLA (fix 17-ago, «pasado la mitad se
+  // bloquea»). B y D miden LA MISMA medida del marco: escribir Δ propio en los
+  // DOS dispara la regla del motor «Δ distintos en el par → se dibuja el
+  // mayor», y el sondeo sobre el par de un lado ya arrastrado no medía el
+  // efecto de +5 sino el salto del conflicto (~40 cm de borde por cm de Δ):
+  // ganaba el par, el drag escribía el lado equivocado y el estribo quedaba
+  // trabado/saltando. Por eso: todo candidato se PLIEGA al lado del par que ya
+  // trae perilla propia, y el par jamás recibe nada nuevo desde el tirador — su
+  // medida (o su Δ) se la replica el motor, que es donde vive esa regla.
+  function _paresEspejoDeComp(c) {
     var fpM = global.ModeladorFiguraPuntos || {};
-    var pares = (fpM.paresEspejoFigura ? fpM.paresEspejoFigura(c.figura) : null) || {};
-    // PERILLA PROPIA de un lado = lo que el usuario ya escribió en ÉL: un Δ, o
-    // una MEDIDA FIJA. Antes sólo contaba el Δ porque era lo único que el tirador
-    // escribía; desde que escribe medida, un lado ya arrastrado se reconoce por su
-    // fija — si no, el 2º arrastre podía plegarse al par y escribir el lado
-    // equivocado (que es el defecto que este plegado existe para impedir).
-    function perillaPropiaDe(L) {
-      var d = c.dims && c.dims[L];
-      if (!d || typeof d !== 'object') return null;
-      return (d.delta || (d.modo === 'fija' && isFinite(Number(d.valor)))) ? d : null;
-    }
-    function plegarAlKnob(L) {
-      if (perillaPropiaDe(L)) return L;
-      var P = pares[L];
-      return (P && perillaPropiaDe(P)) ? P : L;
-    }
-    // candidatos: primero los lados que YA traen Δ propio (arrastrar continúa lo
-    // escrito en vez de pelearlo), después el resto de los lados de la figura —
-    // cada uno PLEGADO a su knob y sin duplicados.
+    return (fpM.paresEspejoFigura ? fpM.paresEspejoFigura(c.figura) : null) || {};
+  }
+  // candidatos: primero los lados que YA traen Δ propio (arrastrar continúa lo
+  // escrito en vez de pelearlo), después el resto de los lados de la figura —
+  // cada uno PLEGADO a su knob y sin duplicados.
+  function _ladosCandidatosMarco(c, pares) {
     var spec = _figSpec(c.figura);
     var lados = [];
-    function agregar(L) { L = plegarAlKnob(L); if (lados.indexOf(L) < 0) lados.push(L); }
-    Object.keys(c.dims || {}).forEach(function (L) { if (perillaPropiaDe(L)) agregar(L); });
+    function agregar(L) { L = _plegarAlKnobMarco(c, pares, L); if (lados.indexOf(L) < 0) lados.push(L); }
+    Object.keys(c.dims || {}).forEach(function (L) { if (_perillaPropiaMarco(c, L)) agregar(L); });
     ((spec && spec.parciales) || Object.keys(c.dims || {})).forEach(agregar);
+    return lados;
+  }
+  // La perilla ya escrita en ESTE lado (Δ o medida) y el borde por el que se
+  // desarrolla. El default no es el mismo en las dos: un Δ sin extremo crece
+  // por 'fin' y una medida fija sin extremo crece CENTRADA — es lo que hace el
+  // motor, y si acá se supusiera otra cosa la línea base del sondeo mediría un
+  // recolocado que no existe.
+  function _extremoDePerilla(dEx) {
+    if (!dEx) return null;
+    if (dEx.extremo === 'ini') return 'ini';
+    if (dEx.extremo === 'fin') return 'fin';
+    if (dEx.extremo === 'centro') return 'centro';
+    return dEx.delta ? 'fin' : 'centro';
+  }
+  function _spanBboxEje(b, eje) {
+    return (eje === 'u') ? (b.u1 - b.u0) : (b.v1 - b.v0);
+  }
+  // cuánto salió hacia AFUERA el borde agarrado (ag), y cuánto el opuesto (op)
+  function _movBordesMarco(b0, b1, eje, ladoUV) {
+    if (eje === 'u') {
+      return { ag: (ladoUV === '+') ? (b1.u1 - b0.u1) : -(b1.u0 - b0.u0),
+        op: (ladoUV === '+') ? -(b1.u0 - b0.u0) : (b1.u1 - b0.u1) };
+    }
+    return { ag: (ladoUV === '+') ? (b1.v1 - b0.v1) : -(b1.v0 - b0.v0),
+      op: (ladoUV === '+') ? -(b1.v0 - b0.v0) : (b1.v1 - b0.v1) };
+  }
+  // El candidato (lado L, extremo E) del sondeo, o null si no manda en el borde.
+  function _candidatoMarco(sd, L, E, dEx, extEx) {
+    var PROBE = PROBE_MARCO;
+    // LÍNEA BASE POR CANDIDATO: si el lado ya acumula Δ con OTRO extremo,
+    // compararlo contra el estado actual mediría el volteo del acumulado
+    // (todo el Δ cambia de borde), no el efecto de +5. Se rebasa: la base
+    // de ese candidato es el MISMO Δ ya recolocado en el extremo E.
+    var b0E = sd.b0;
+    if (dEx && extEx !== E) {
+      b0E = _bboxUVdePls(_expandirSondeoMarco(sd, { L: L, delta: 0, extremo: E }), sd.plano);
+      if (!b0E) return null;
+    }
+    var span0E = _spanBboxEje(b0E, sd.eje);
+    var b1 = _bboxUVdePls(_expandirSondeoMarco(sd, { L: L, delta: PROBE, extremo: E }), sd.plano);
+    if (!b1) return null;
+    var span1 = _spanBboxEje(b1, sd.eje);
+    if (Math.abs(span1 - span0E) < 0.25 * PROBE) return null;   // no manda en este eje
+    var m = _movBordesMarco(b0E, b1, sd.eje, sd.ladoUV);
+    var mAg = m.ag, mOp = m.op;
+    if (mAg < 0.1 * PROBE) return null;   // ese extremo crece hacia el otro lado
+    return {
+      L: L, extremo: E,
+      ratio: mAg / PROBE,                                  // cm de borde por cm de Δ
+      // 1 = solo ese borde se mueve; continuar el extremo YA escrito gana
+      // los empates (cambiar de extremo recoloca el acumulado = salto)
+      score: (mAg - Math.max(0, mOp)) / PROBE + ((dEx && extEx === E) ? 0.05 : 0)
+    };
+  }
+  function _mejorCandidatoMarco(mejor, cand) {
+    if (!mejor || cand.score > mejor.score + 1e-9 ||
+        (Math.abs(cand.score - mejor.score) <= 1e-9 && cand.ratio > mejor.ratio)) return cand;
+    return mejor;
+  }
+  // El mejor candidato del sondeo sobre todos los lados (null = ninguno manda).
+  function _mejorLadoMarco(sd, lados) {
     var mejor = null;
     lados.forEach(function (L) {
-      // La perilla ya escrita en ESTE lado (Δ o medida) y el borde por el que se
-      // desarrolla. El default no es el mismo en las dos: un Δ sin extremo crece
-      // por 'fin' y una medida fija sin extremo crece CENTRADA — es lo que hace el
-      // motor, y si acá se supusiera otra cosa la línea base del sondeo mediría un
-      // recolocado que no existe.
-      var dEx = perillaPropiaDe(L);
-      var extEx = !dEx ? null
-        : ((dEx.extremo === 'ini') ? 'ini'
-          : (dEx.extremo === 'fin' ? 'fin'
-            : (dEx.extremo === 'centro' ? 'centro' : (dEx.delta ? 'fin' : 'centro'))));
+      var dEx = _perillaPropiaMarco(sd.c, L);
+      var extEx = _extremoDePerilla(dEx);
       ['fin', 'ini'].forEach(function (E) {
-        // LÍNEA BASE POR CANDIDATO: si el lado ya acumula Δ con OTRO extremo,
-        // compararlo contra el estado actual mediría el volteo del acumulado
-        // (todo el Δ cambia de borde), no el efecto de +5. Se rebasa: la base
-        // de ese candidato es el MISMO Δ ya recolocado en el extremo E.
-        var b0E = b0;
-        if (dEx && extEx !== E) {
-          b0E = _bboxUVdePls(expandir({ L: L, delta: 0, extremo: E }), plano);
-          if (!b0E) return;
-        }
-        var span0E = (eje === 'u') ? (b0E.u1 - b0E.u0) : (b0E.v1 - b0E.v0);
-        var b1 = _bboxUVdePls(expandir({ L: L, delta: PROBE, extremo: E }), plano);
-        if (!b1) return;
-        var span1 = (eje === 'u') ? (b1.u1 - b1.u0) : (b1.v1 - b1.v0);
-        if (Math.abs(span1 - span0E) < 0.25 * PROBE) return;   // no manda en este eje
-        // cuánto salió hacia AFUERA el borde agarrado, y cuánto el opuesto
-        var mAg, mOp;
-        if (eje === 'u') {
-          mAg = (ladoUV === '+') ? (b1.u1 - b0E.u1) : -(b1.u0 - b0E.u0);
-          mOp = (ladoUV === '+') ? -(b1.u0 - b0E.u0) : (b1.u1 - b0E.u1);
-        } else {
-          mAg = (ladoUV === '+') ? (b1.v1 - b0E.v1) : -(b1.v0 - b0E.v0);
-          mOp = (ladoUV === '+') ? -(b1.v0 - b0E.v0) : (b1.v1 - b0E.v1);
-        }
-        if (mAg < 0.1 * PROBE) return;   // ese extremo crece hacia el otro lado
-        var cand = {
-          L: L, extremo: E,
-          ratio: mAg / PROBE,                                  // cm de borde por cm de Δ
-          // 1 = solo ese borde se mueve; continuar el extremo YA escrito gana
-          // los empates (cambiar de extremo recoloca el acumulado = salto)
-          score: (mAg - Math.max(0, mOp)) / PROBE + ((dEx && extEx === E) ? 0.05 : 0)
-        };
-        if (!mejor || cand.score > mejor.score + 1e-9 ||
-            (Math.abs(cand.score - mejor.score) <= 1e-9 && cand.ratio > mejor.ratio)) mejor = cand;
+        var cand = _candidatoMarco(sd, L, E, dEx, extEx);
+        if (cand) mejor = _mejorCandidatoMarco(mejor, cand);
       });
     });
-    if (!mejor) {
-      _actualizarStatus('Ningún lado de la ' + (c.figura || 'figura') + ' mueve ese borde en esta vista.');
-      return;
+    return mejor;
+  }
+  // ↔ CENTRADO: EL TIRADOR YA NO LO PISA (25-ago).
+  // El sondeo de arriba sólo prueba 'fin' e 'ini' —los dos únicos estados que la
+  // flecha del Δ tenía hasta hoy—, así que arrastrar un borde de una pieza puesta
+  // en ↔ le escribía 'fin' y le deshacía el centrado al usuario. Es la mitad que
+  // faltaba del tercer estado: el motor ya sabe repartir, la ficha ya sabe pedirlo,
+  // pero el gesto directo lo borraba.
+  // LO QUE HACE EL GESTO EN ↔: el borde agarrado sigue al cursor igual, y el opuesto
+  // se abre lo mismo. Así se preserva el centrado SIN perder la manipulación directa
+  // —que es lo que se perdería si el borde arrastrado se moviera la mitad—.
+  // LA RAZÓN SALE DEL SONDEO, no de un 2× escrito a mano: se vuelve a medir este
+  // mismo lado con extremo 'centro' y se usa cuánto salió el borde agarrado. Si el
+  // motor NO reparte por este eje (la pieza se apoya de otra forma), el sondeo lo
+  // dice y se sigue como siempre en vez de forzar un número que no se cumple.
+  function _ajusteCentradoMarco(sd, mejor) {
+    var PROBE = PROBE_MARCO;
+    var dPropia = _dimObjetoDe(sd.c, mejor.L);
+    if (!(dPropia && dPropia.extremo === 'centro')) return { mejor: mejor, centrado: false };
+    var b0C = _bboxUVdePls(_expandirSondeoMarco(sd, { L: mejor.L, delta: 0, extremo: 'centro' }), sd.plano);
+    var b1C = b0C ? _bboxUVdePls(_expandirSondeoMarco(sd, { L: mejor.L, delta: PROBE, extremo: 'centro' }), sd.plano) : null;
+    var mAgC = (b0C && b1C) ? _movBordesMarco(b0C, b1C, sd.eje, sd.ladoUV).ag : null;
+    if (mAgC != null && mAgC > 0.1 * PROBE) {
+      return { mejor: { L: mejor.L, extremo: 'centro', ratio: mAgC / PROBE, score: mejor.score }, centrado: true };
     }
-    // ↔ CENTRADO: EL TIRADOR YA NO LO PISA (25-ago).
-    // El sondeo de arriba sólo prueba 'fin' e 'ini' —los dos únicos estados que la
-    // flecha del Δ tenía hasta hoy—, así que arrastrar un borde de una pieza puesta
-    // en ↔ le escribía 'fin' y le deshacía el centrado al usuario. Es la mitad que
-    // faltaba del tercer estado: el motor ya sabe repartir, la ficha ya sabe pedirlo,
-    // pero el gesto directo lo borraba.
-    // LO QUE HACE EL GESTO EN ↔: el borde agarrado sigue al cursor igual, y el opuesto
-    // se abre lo mismo. Así se preserva el centrado SIN perder la manipulación directa
-    // —que es lo que se perdería si el borde arrastrado se moviera la mitad—.
-    // LA RAZÓN SALE DEL SONDEO, no de un 2× escrito a mano: se vuelve a medir este
-    // mismo lado con extremo 'centro' y se usa cuánto salió el borde agarrado. Si el
-    // motor NO reparte por este eje (la pieza se apoya de otra forma), el sondeo lo
-    // dice y se sigue como siempre en vez de forzar un número que no se cumple.
-    var dPropia = (c.dims && typeof c.dims[mejor.L] === 'object') ? c.dims[mejor.L] : null;
-    var centrado = !!(dPropia && dPropia.extremo === 'centro');
-    if (centrado) {
-      var b0C = _bboxUVdePls(expandir({ L: mejor.L, delta: 0, extremo: 'centro' }), plano);
-      var b1C = b0C ? _bboxUVdePls(expandir({ L: mejor.L, delta: PROBE, extremo: 'centro' }), plano) : null;
-      var mAgC = null;
-      if (b0C && b1C) {
-        mAgC = (eje === 'u')
-          ? ((ladoUV === '+') ? (b1C.u1 - b0C.u1) : -(b1C.u0 - b0C.u0))
-          : ((ladoUV === '+') ? (b1C.v1 - b0C.v1) : -(b1C.v0 - b0C.v0));
-      }
-      if (mAgC != null && mAgC > 0.1 * PROBE) {
-        mejor = { L: mejor.L, extremo: 'centro', ratio: mAgC / PROBE, score: mejor.score };
-      } else {
-        centrado = false;   // por este eje el motor no reparte: el tirador va como siempre
-      }
-    }
-
-    // MEDIDA DE PARTIDA del lado que manda: la que ese lado tiene AHORA según el
-    // motor. Es la que el arrastre mueve y la que va a quedar escrita — el gesto
-    // dice «que mida esto». `delta0` es el Δ que el usuario haya escrito A MANO en
-    // ese lado: sigue vivo y se descuenta del valor guardado para que la suma
-    // (valor + Δ) dé exactamente la medida hasta donde se soltó el tirador.
-    var dRef = (c.dims && typeof c.dims[mejor.L] === 'object') ? c.dims[mejor.L] : null;
-    var d0 = dRef ? (Number(dRef.delta) || 0) : 0;
-    var m0 = Number(dims0[mejor.L]);
-    if (!isFinite(m0)) {
-      _actualizarStatus('El motor no reporta medida para el lado ' + mejor.L +
-        ': no se puede redimensionar arrastrando.');
-      return;
-    }
-    // EL BORDE OPUESTO SE QUEDA QUIETO (24-ago). Ver la nota larga en
-    // _dragMarcoMove: el tirador cambia el TAMANO y el motor vuelve a centrar la
-    // pieza, asi que los DOS bordes se mueven. Acá se decide si esta pieza acepta
-    // que le compensemos la posicion, y contra que borde del mundo.
-    //   · EL EJE DEL MUNDO que corre por el borde agarrado.
-    //   · SI LA POSICION EN ESE EJE ES NUESTRA: la misma lista que ofrecen los
-    //     campos de Offset de la ficha (_ejesDesplazables). Si por ese eje la pieza
-    //     REPARTE, la posicion la manda el abanico y no se toca: ahi el tirador
-    //     sigue como siempre (crece centrado sobre cada copia).
-    //   · QUE BORDE es el agarrado en coordenadas del mundo (la camara puede estar
-    //     mirando al reves).
-    // Con compensacion el borde agarrado sigue al cursor 1:1, asi que la razon del
-    // sondeo (0.5 cuando el motor centra) deja de aplicarse al numero.
+    return { mejor: mejor, centrado: false };   // por este eje el motor no reparte: el tirador va como siempre
+  }
+  // Contexto del sondeo: componente, motor y hormigón (null si no se puede sondear).
+  function _ctxSondeoMarco(plano, ci, eje, ladoUV) {
+    var c = ST.receta.componentes[ci]; if (!c) return null;
+    var R = global.ModeladorReglas, host = ST.receta && ST.receta.geometria;
+    if (!R || !R.expandirComponente || !host) return null;
+    return { c: c, R: R, host: host, plano: plano, eje: eje, ladoUV: ladoUV, b0: null };
+  }
+  // La expansión base sirve para DOS cosas: el bbox contra el que se sondea y
+  // la MEDIDA que tiene ahora mismo cada lado (`pl.dims`), que es la que el
+  // arrastre va a mover y a dejar escrita. null si no se pudo medir.
+  function _baseSondeoMarco(sd) {
+    var pls0 = _expandirSondeoMarco(sd, null);
+    var b0 = _bboxUVdePls(pls0, sd.plano);
+    var dims0 = (pls0[0] && pls0[0].dims) || {};
+    return b0 ? { b0: b0, dims0: dims0 } : null;
+  }
+  // MEDIDA DE PARTIDA del lado que manda: la que ese lado tiene AHORA según el
+  // motor. Es la que el arrastre mueve y la que va a quedar escrita — el gesto
+  // dice «que mida esto». `delta0` es el Δ que el usuario haya escrito A MANO en
+  // ese lado: sigue vivo y se descuenta del valor guardado para que la suma
+  // (valor + Δ) dé exactamente la medida hasta donde se soltó el tirador.
+  function _medidaPartidaMarco(c, L, dims0) {
+    var dRef = _dimObjetoDe(c, L);
+    return { d0: dRef ? (Number(dRef.delta) || 0) : 0, m0: Number(dims0[L]) };
+  }
+  // EL EJE DEL MUNDO que corre por el borde agarrado (null si la vista no tiene def).
+  function _ejeMundoDeTirador(plano, eje) {
     var defP = (_defsPlanos() || {})[plano] || null;
-    var ejeMundo = defP ? ((eje === 'u') ? defP.u : defP.v) : null;
+    return defP ? ((eje === 'u') ? defP.u : defP.v) : null;
+  }
+  // EL BORDE OPUESTO SE QUEDA QUIETO (24-ago). Ver la nota larga en
+  // _dragMarcoMove: el tirador cambia el TAMANO y el motor vuelve a centrar la
+  // pieza, asi que los DOS bordes se mueven. Acá se decide si esta pieza acepta
+  // que le compensemos la posicion, y contra que borde del mundo.
+  //   · EL EJE DEL MUNDO que corre por el borde agarrado.
+  //   · SI LA POSICION EN ESE EJE ES NUESTRA: la misma lista que ofrecen los
+  //     campos de Offset de la ficha (_ejesDesplazables). Si por ese eje la pieza
+  //     REPARTE, la posicion la manda el abanico y no se toca: ahi el tirador
+  //     sigue como siempre (crece centrado sobre cada copia).
+  //   · QUE BORDE es el agarrado en coordenadas del mundo (la camara puede estar
+  //     mirando al reves).
+  // Con compensacion el borde agarrado sigue al cursor 1:1, asi que la razon del
+  // sondeo (0.5 cuando el motor centra) deja de aplicarse al numero.
+  function _armarDragMarco(sd, ci, uv0, mejor, centrado, med) {
+    var plano = sd.plano, eje = sd.eje, ladoUV = sd.ladoUV;
+    var ejeMundo = _ejeMundoDeTirador(plano, eje);
     // …Y EN ↔ NO SE COMPENSA. La compensación existe para dejar QUIETO el borde
     // opuesto, que es exactamente lo contrario de lo que pide el centrado: ahí los dos
     // bordes tienen que abrirse. Si se compensara, el ↔ quedaría escrito en la receta
     // pero el gesto lo desmentiría en pantalla.
-    var compensa = !centrado && !!(ejeMundo && _ejesDesplazables(c).indexOf(ejeMundo) >= 0);
+    var compensa = !centrado && !!(ejeMundo && _ejesDesplazables(sd.c).indexOf(ejeMundo) >= 0);
     var signo = ejeMundo ? _ejeMundoCreceHacia(plano, eje, ejeMundo) : 1;
     ST.dragMarco = {
       plano: plano, ci: ci, eje: eje, ladoUV: ladoUV,
       L: mejor.L, extremo: mejor.extremo, ratio: mejor.ratio || 1,
-      medida0: m0, delta0: d0, uv0: uv0, pushed: false,
+      medida0: med.m0, delta0: med.d0, uv0: uv0, pushed: false,
       ejeMundo: ejeMundo, compensa: compensa,
       agarradoEsMax: (ladoUV === '+') ? (signo > 0) : (signo < 0)
     };
   }
+  function _iniciarDragMarco(plano, ci, eje, ladoUV, uv0) {
+    var sd = _ctxSondeoMarco(plano, ci, eje, ladoUV); if (!sd) return;
+    var c = sd.c;
+    var base = _baseSondeoMarco(sd);
+    if (!base) { _actualizarStatus('No se pudo medir la pieza en esta vista.'); return; }
+    sd.b0 = base.b0;
+    var pares = _paresEspejoDeComp(c);
+    var mejor = _mejorLadoMarco(sd, _ladosCandidatosMarco(c, pares));
+    if (!mejor) {
+      _actualizarStatus('Ningún lado de la ' + (c.figura || 'figura') + ' mueve ese borde en esta vista.');
+      return;
+    }
+    var aj = _ajusteCentradoMarco(sd, mejor);
+    mejor = aj.mejor;
+    var med = _medidaPartidaMarco(c, mejor.L, base.dims0);
+    if (!isFinite(med.m0)) {
+      _actualizarStatus('El motor no reporta medida para el lado ' + mejor.L +
+        ': no se puede redimensionar arrastrando.');
+      return;
+    }
+    _armarDragMarco(sd, ci, uv0, mejor, aj.centrado, med);
+  }
 
-  function _dragMarcoMove(plano, uv) {
-    var dm = ST.dragMarco; if (!dm || !uv) return;
-    var c = ST.receta.componentes[dm.ci]; if (!c) return;
-    if (!dm.pushed) { _pushUndo(); dm.pushed = true; }   // snapshot en el 1er move real
+  // La medida que pide el cursor para el lado que manda.
+  function _medidaArrastreMarco(dm, uv) {
     var mov = (dm.eje === 'u') ? (uv.u - dm.uv0.u) : (uv.v - dm.uv0.v);
     var afuera = (dm.ladoUV === '+') ? mov : -mov;       // + = agrandar la pieza
     // PASO 1 cm, el mismo del resto de los arrastres: era 0.5 y el usuario lo corrigió
@@ -7342,16 +7977,45 @@
     // EL BORDE AGARRADO SIGUE AL CURSOR 1:1 cuando compensamos (abajo). Sin
     // compensacion vale la razon del sondeo: si el motor reparte el crecimiento
     // entre los dos bordes, 1 cm de cursor son 2 cm de medida.
-    var medida = Math.round((dm.medida0 + afuera / (dm.compensa ? 1 : (dm.ratio || 1))) / pasoT) * pasoT;
+    return Math.round((dm.medida0 + afuera / (dm.compensa ? 1 : (dm.ratio || 1))) / pasoT) * pasoT;
+  }
+  // Devuelve el borde NO agarrado a donde estaba (b0) corrigiendo la posición, e
+  // invalida el ancla (ver EL BORDE OPUESTO SE QUEDA QUIETO en _dragMarcoMove).
+  function _compensarBordeOpuestoMarco(c, dm, b0) {
+    var b1 = _bordesEjeMundo(c, dm.ejeMundo);
+    if (b1) {
+      var corr = dm.agarradoEsMax ? (b0.lo - b1.lo) : (b0.hi - b1.hi);
+      if (isFinite(corr) && corr) {
+        c.pos_hint = c.pos_hint || {};
+        c.pos_hint[dm.ejeMundo] = (Number(c.pos_hint[dm.ejeMundo]) || 0) + corr;
+      }
+    }
+    // EL ANCLA SE INVALIDA AUNQUE LA CORRECCIÓN HAYA DADO 0 (25-ago, la deriva que
+    // quedaba). Cambiar el TAMAÑO ya la dejó vieja: guarda `base + hint` y `base`
+    // depende del tamaño. Dejarla viva no es «no tocar nada» — el motor la resuelve
+    // en la regeneración siguiente, pincha el CENTRO del grupo y REESCRIBE el hint
+    // con lo que le dé, así que la pieza se achica hacia adentro por los dos lados.
+    // MEDIDO: medio centímetro de borde opuesto por cada centímetro de medida, o
+    // sea 19,5 cm en un arrastre de 40 hecho con el mouse (paso a paso) y 12,5 en
+    // uno de 25 de un solo salto. La re-estampa el motor al expandir, ya con el
+    // tamaño y la posición nuevos.
+    _anclarHintUI(c);
+  }
+  function _textoStatusMarco(dm, medida) {
+    return 'Lado ' + dm.L + ' = ' + medida + ' cm (' +
+      (dm.extremo === 'centro' ? '↔ centrado'
+        : (dm.extremo === 'ini' ? '← ini' : 'fin →')) + ')' +
+      (dm.delta0 ? ' — incluye el Δ ' + dm.delta0 + ' de la ficha' : '') + '.';
+  }
+  function _dragMarcoMove(plano, uv) {
+    var dm = ST.dragMarco; if (!dm || !uv) return;
+    var c = ST.receta.componentes[dm.ci]; if (!c) return;
+    if (!dm.pushed) { _pushUndo(); dm.pushed = true; }   // snapshot en el 1er move real
+    var medida = _medidaArrastreMarco(dm, uv);
     // Donde esta AHORA el borde que NO se agarro. Se mide antes de escribir la dim
     // para poder devolverlo a su sitio despues.
     var b0 = dm.compensa ? _bordesEjeMundo(c, dm.ejeMundo) : null;
-    c.dims = c.dims || {};
-    var d = c.dims[dm.L];
-    if (!d || typeof d !== 'object') {
-      d = c.dims[dm.L] = (d != null && isFinite(Number(d)))
-        ? { modo: 'fija', valor: Number(d) } : { modo: 'auto' };
-    }
+    var d = _dimObjetoEscribible(c, dm.L);
     // EL TIRADOR ESCRIBE UNA MEDIDA, NO UN DESCUENTO (21-ago).
     // Antes escribía Δ, o sea «tanto menos de lo que dé el hormigón»: un ajuste
     // RELATIVO. El usuario achicó un estribo de confinamiento con el muro en 600 y
@@ -7402,55 +8066,34 @@
     // y no es nuestra para tocar (los campos de Offset tampoco la ofrecen). Ahí el
     // tirador sigue comportándose como antes: cada copia crece centrada.
     // ==================================================================
-    if (dm.compensa && b0) {
-      var b1 = _bordesEjeMundo(c, dm.ejeMundo);
-      if (b1) {
-        var corr = dm.agarradoEsMax ? (b0.lo - b1.lo) : (b0.hi - b1.hi);
-        if (isFinite(corr) && corr) {
-          c.pos_hint = c.pos_hint || {};
-          c.pos_hint[dm.ejeMundo] = (Number(c.pos_hint[dm.ejeMundo]) || 0) + corr;
-        }
-      }
-      // EL ANCLA SE INVALIDA AUNQUE LA CORRECCIÓN HAYA DADO 0 (25-ago, la deriva que
-      // quedaba). Cambiar el TAMAÑO ya la dejó vieja: guarda `base + hint` y `base`
-      // depende del tamaño. Dejarla viva no es «no tocar nada» — el motor la resuelve
-      // en la regeneración siguiente, pincha el CENTRO del grupo y REESCRIBE el hint
-      // con lo que le dé, así que la pieza se achica hacia adentro por los dos lados.
-      // MEDIDO: medio centímetro de borde opuesto por cada centímetro de medida, o
-      // sea 19,5 cm en un arrastre de 40 hecho con el mouse (paso a paso) y 12,5 en
-      // uno de 25 de un solo salto. La re-estampa el motor al expandir, ya con el
-      // tamaño y la posición nuevos.
-      _anclarHintUI(c);
-    }
-    _actualizarStatus('Lado ' + dm.L + ' = ' + medida + ' cm (' +
-      (dm.extremo === 'centro' ? '↔ centrado'
-        : (dm.extremo === 'ini' ? '← ini' : 'fin →')) + ')' +
-      (dm.delta0 ? ' — incluye el Δ ' + dm.delta0 + ' de la ficha' : '') + '.');
+    if (dm.compensa && b0) _compensarBordeOpuestoMarco(c, dm, b0);
+    _actualizarStatus(_textoStatusMarco(dm, medida));
     _regenerarDiferido();
   }
 
-  // Arrastre del rango: se mueve sobre el EJE DE DISTRIBUCIÓN REAL del componente
-  // (X normal, Z si la pieza está volteada), sea ese eje el horizontal o el vertical
-  // de la vista. Los factores ku/kv llevan el signo del transform → el arrastre sigue
-  // al cursor también en las vistas cuya cámara mira "al revés".
-  function _dragRangoMove(plano, sp) {
-    var dr = ST.dragRango; if (!dr) return;
-    var c = ST.receta.componentes[dr.ci]; if (!c) return;
-    var t = ST.transforms[plano]; if (!t) return;
-    var def = (_defsPlanos() || {})[plano]; if (!def) return;
-    // QUÉ LÍNEA se está arrastrando (1ª o la 2ª del arreglo): viene del elemento
-    // que se agarró. Sin esto, mover la 2ª flecha reescribía el rango de la 1ª.
-    var cual = dr.cual || 'rango';
-    var eje = dr.eje || _ejeDistDe(c);
-    var dHost;
-    if (eje === def.u) { dHost = (sp.px - dr.lastX) / t.ku; }
-    else if (eje === def.v) { dHost = (sp.py - dr.lastY) / t.kv; }
-    else return;
+  // Lo que el arrastre del rango necesita: drag, componente, transform y def de la vista.
+  function _ctxDragRango(plano) {
+    var dr = ST.dragRango; if (!dr) return null;
+    var c = ST.receta.componentes[dr.ci]; if (!c) return null;
+    var t = ST.transforms[plano]; if (!t) return null;
+    var def = (_defsPlanos() || {})[plano]; if (!def) return null;
+    return { dr: dr, c: c, t: t, def: def };
+  }
+  // Δ del cursor medido sobre el eje del rango (cm del host). null = el eje no es
+  // visible en esta vista, o el movimiento no sirve (no se toca nada más).
+  function _deltaArrastreRango(x, sp, eje) {
+    var dr = x.dr, dHost;
+    if (eje === x.def.u) { dHost = (sp.px - dr.lastX) / x.t.ku; }
+    else if (eje === x.def.v) { dHost = (sp.py - dr.lastY) / x.t.kv; }
+    else return null;
     dr.lastX = sp.px; dr.lastY = sp.py;
-    if (!isFinite(dHost) || !dHost) return;
+    if (!isFinite(dHost) || !dHost) return null;
+    return dHost;
+  }
+  // PRIMER arrastre sobre la flecha "inactiva" (preview): ACTIVAR la distribución.
+  // Ese es el único gesto que la enciende (ya no hay herramienta ↔ Rango de 2 clics).
+  function _distParaArrastreRango(c, cual, eje) {
     var d = c.distribucion = c.distribucion || {};
-    // PRIMER arrastre sobre la flecha "inactiva" (preview): ACTIVAR la distribución.
-    // Ese es el único gesto que la enciende (ya no hay herramienta ↔ Rango de 2 clics).
     if (!d.activa && cual === 'rango') {
       if (d.sep == null) d.sep = _sepDefault(c.tipologia);
       if (_modoDe(c) !== 'arreglo') { c.modo = 'lineal'; d.modo = 'linear'; }
@@ -7469,50 +8112,57 @@
       // ST + el listener global del window, no en el DOM del panel.
       _renderPanel();
     }
-    var rango = d[cual] || _rangoDefault(d.sep, eje);
-    if (dr.div != null) {
-      // DIVISOR de tramo: mueve el límite entre dos tramos contiguos. Trabaja con la
-      // coordenada ABSOLUTA bajo el cursor (no con el delta) para poder SNAPear a las
-      // caras del eje igual que los handles.
-      d[cual] = rango;
-      var hd = _hostEnEje(plano, sp, eje);
-      if (hd == null) return;
-      hd = _snapValor(hd, _facesEje(eje));
-      var sgn = (Number(rango.to) >= Number(rango.from)) ? 1 : -1;
-      _moverDivisor(d, dr.div, sgn * (hd - rango.from));
-      _regenerarDiferido();
-      return;
+    return d;
+  }
+  // DIVISOR de tramo: mueve el límite entre dos tramos contiguos. Trabaja con la
+  // coordenada ABSOLUTA bajo el cursor (no con el delta) para poder SNAPear a las
+  // caras del eje igual que los handles.
+  function _dragDivisorTramo(plano, sp, eje, d, cual, rango, dr) {
+    d[cual] = rango;
+    var hd = _hostEnEje(plano, sp, eje);
+    if (hd == null) return;
+    hd = _snapValor(hd, _facesEje(eje));
+    var sgn = (Number(rango.to) >= Number(rango.from)) ? 1 : -1;
+    _moverDivisor(d, dr.div, sgn * (hd - rango.from));
+    _regenerarDiferido();
+  }
+  // SNAP A NODOS (punto 4c) — el handle de extremo ya no se ajusta "al ojo": la
+  // coordenada bajo el cursor se pega a las caras del eje (bordes del hormigón,
+  // líneas de recubrimiento, centro) y a la grilla, igual que al colocar. `grab`
+  // conserva el desfase con que se agarró el handle → no salta al cursor.
+  function _dragExtremoRango(plano, sp, eje, rango, dr, dHost) {
+    var hv = _hostEnEje(plano, sp, eje);
+    if (hv == null) { rango[dr.end] += dHost; }
+    else {
+      if (dr.grab == null) dr.grab = hv - rango[dr.end];
+      rango[dr.end] = _snapValor(hv - dr.grab, _facesEje(eje));
     }
-    if (dr.end === 'from' || dr.end === 'to') {
-      // SNAP A NODOS (punto 4c) — el handle de extremo ya no se ajusta "al ojo": la
-      // coordenada bajo el cursor se pega a las caras del eje (bordes del hormigón,
-      // líneas de recubrimiento, centro) y a la grilla, igual que al colocar. `grab`
-      // conserva el desfase con que se agarró el handle → no salta al cursor.
-      var hv = _hostEnEje(plano, sp, eje);
-      if (hv == null) { rango[dr.end] += dHost; }
-      else {
-        if (dr.grab == null) dr.grab = hv - rango[dr.end];
-        rango[dr.end] = _snapValor(hv - dr.grab, _facesEje(eje));
-      }
-    } else {
-      // TRAMO DEL MEDIO → DESPLAZA EL RANGO ENTERO. Antes iba con el delta crudo y
-      // el snap se PERDÍA apenas se arrastraba (el usuario: "cuando desplazamos la
-      // línea verde se pierde el snap inicial"): los extremos snapeaban al agarrar
-      // y después flotaban. Ahora se snapea el extremo que va ADELANTE del gesto
-      // (el que el usuario está mirando) contra las mismas caras que usan los
-      // handles, y el otro lo acompaña RÍGIDO: el largo del rango no cambia.
-      var largoR = Number(rango.to) - Number(rango.from);
-      var hm = _hostEnEje(plano, sp, eje);
-      if (hm == null) { rango.from += dHost; rango.to += dHost; }
-      else {
-        var haciaFin = (dHost > 0) === (largoR >= 0);
-        var guia = haciaFin ? 'to' : 'from';
-        if (dr.grabMid == null) dr.grabMid = hm - Number(rango[guia]);
-        var nuevo = _snapValor(hm - dr.grabMid, _facesEje(eje));
-        if (guia === 'to') { rango.to = nuevo; rango.from = nuevo - largoR; }
-        else { rango.from = nuevo; rango.to = nuevo + largoR; }
-      }
+  }
+  // TRAMO DEL MEDIO → DESPLAZA EL RANGO ENTERO. Antes iba con el delta crudo y
+  // el snap se PERDÍA apenas se arrastraba (el usuario: "cuando desplazamos la
+  // línea verde se pierde el snap inicial"): los extremos snapeaban al agarrar
+  // y después flotaban. Ahora se snapea el extremo que va ADELANTE del gesto
+  // (el que el usuario está mirando) contra las mismas caras que usan los
+  // handles, y el otro lo acompaña RÍGIDO: el largo del rango no cambia.
+  function _dragTramoMedioRango(plano, sp, eje, rango, dr, dHost) {
+    var largoR = Number(rango.to) - Number(rango.from);
+    var hm = _hostEnEje(plano, sp, eje);
+    if (hm == null) { rango.from += dHost; rango.to += dHost; }
+    else {
+      var haciaFin = (dHost > 0) === (largoR >= 0);
+      var guia = haciaFin ? 'to' : 'from';
+      if (dr.grabMid == null) dr.grabMid = hm - Number(rango[guia]);
+      var nuevo = _snapValor(hm - dr.grabMid, _facesEje(eje));
+      if (guia === 'to') { rango.to = nuevo; rango.from = nuevo - largoR; }
+      else { rango.from = nuevo; rango.to = nuevo + largoR; }
     }
+  }
+  function _moverRangoArrastrado(plano, sp, eje, rango, dr, dHost) {
+    if (dr.end === 'from' || dr.end === 'to') _dragExtremoRango(plano, sp, eje, rango, dr, dHost);
+    else _dragTramoMedioRango(plano, sp, eje, rango, dr, dHost);
+  }
+  // Deja el rango escrito, re-anclado y con N/tramos al día, y regenera.
+  function _cerrarPasoDragRango(d, cual, rango, eje) {
     if (rango.eje == null) rango.eje = eje;
     d[cual] = rango;
     // ARRASTRASTE = MOVISTE LA INTENCIÓN: el ancla se re-deriva del punto donde
@@ -7530,6 +8180,25 @@
     // 3.6 ms por frame y _dibujarFlechaRango 0.59 ms por vista — el repintado
     // duplicado era ~1.8 ms de los 16.7 que da un frame a 60 fps, tirados.
     _regenerarDiferido();
+  }
+  // Arrastre del rango: se mueve sobre el EJE DE DISTRIBUCIÓN REAL del componente
+  // (X normal, Z si la pieza está volteada), sea ese eje el horizontal o el vertical
+  // de la vista. Los factores ku/kv llevan el signo del transform → el arrastre sigue
+  // al cursor también en las vistas cuya cámara mira "al revés".
+  function _dragRangoMove(plano, sp) {
+    var x = _ctxDragRango(plano); if (!x) return;
+    var dr = x.dr, c = x.c;
+    // QUÉ LÍNEA se está arrastrando (1ª o la 2ª del arreglo): viene del elemento
+    // que se agarró. Sin esto, mover la 2ª flecha reescribía el rango de la 1ª.
+    var cual = dr.cual || 'rango';
+    var eje = dr.eje || _ejeDistDe(c);
+    var dHost = _deltaArrastreRango(x, sp, eje);
+    if (dHost === null) return;
+    var d = _distParaArrastreRango(c, cual, eje);
+    var rango = d[cual] || _rangoDefault(d.sep, eje);
+    if (dr.div != null) { _dragDivisorTramo(plano, sp, eje, d, cual, rango, dr); return; }
+    _moverRangoArrastrado(plano, sp, eje, rango, dr, dHost);
+    _cerrarPasoDragRango(d, cual, rango, eje);
   }
 
   // ==========================================================================
@@ -7632,24 +8301,55 @@
   // ZONA DE DETALLE — la ficha del componente seleccionado, en sitio FIJO.
   // Aquí (y sólo aquí) se resetea ST._panelVivo: todos los campos vivos los registra
   // _compBody, así que el DOM que se va es exactamente el que los tenía.
+  function _compDetalleSel() {
+    return (ST.selCi >= 0 && ST.receta && ST.receta.componentes) ? ST.receta.componentes[ST.selCi] : null;
+  }
+
+  function _botonesDetalle(c, sw, bDup, bDel) {
+    if (sw) sw.style.display = c ? '' : 'none';
+    if (bDup) bDup.style.display = c ? '' : 'none';
+    if (bDel) bDel.style.display = c ? '' : 'none';
+  }
+
+  function _detalleVacio(host, tag) {
+    if (tag) tag.textContent = '';
+    var vac = _div('te-detvacio');
+    vac.textContent = 'Selecciona una barra —abajo en la grilla o directo en una vista— y su ficha se abre aquí.';
+    host.appendChild(vac);
+  }
+
+  // ¿Hay varias elegidas? Pinta la lista en vez de la ficha y devuelve true.
+  function _detalleVarias(host, tag, bDup) {
+    var todos = _selTodos();
+    if (todos.length > 1) {
+      if (tag) tag.textContent = todos.length + ' barras';
+      if (bDup) bDup.style.display = 'none';   // duplicar es de UNA (ver _duplicar)
+      host.appendChild(_detalleMultiple(todos));
+      return true;
+    }
+    return false;
+  }
+
+  function _detalleFicha(host, c, sw, tag) {
+    if (sw) sw.style.background = _colorComp(c);
+    if (tag) tag.textContent = (c.tipologia || '') + ' · ' + (c.figura || '—') +
+      (_poseDe(c).espejo ? ' ⇋' : '');
+    host.appendChild(_compBody(c, ST.selCi, _rolComp(c)));
+  }
+
   function _renderDetalle() {
     var host = $('te_detBody'); if (!host) return;
     _bindDetalleAcciones();
     host.innerHTML = '';
     ST._panelVivo = [];   // el DOM viejo se va: sus refrescadores también
     ST._medVivas = [];    // idem: los <span> de las medidas por lado
-    var c = (ST.selCi >= 0 && ST.receta && ST.receta.componentes) ? ST.receta.componentes[ST.selCi] : null;
+    var c = _compDetalleSel();
     var sw = $('te_detSw'), tag = $('te_detTag'), bDup = $('te_detDup'), bDel = $('te_detDel');
-    if (sw) sw.style.display = c ? '' : 'none';
-    if (bDup) bDup.style.display = c ? '' : 'none';
-    if (bDel) bDel.style.display = c ? '' : 'none';
+    _botonesDetalle(c, sw, bDup, bDel);
     // SIN SELECCIÓN la zona NO se encoge: el hueco reservado es lo que impide que la
     // grilla salte de sitio al seleccionar (que es todo el punto del cambio).
     if (!c) {
-      if (tag) tag.textContent = '';
-      var vac = _div('te-detvacio');
-      vac.textContent = 'Selecciona una barra —abajo en la grilla o directo en una vista— y su ficha se abre aquí.';
-      host.appendChild(vac);
+      _detalleVacio(host, tag);
       return;
     }
     // ==================================================================
@@ -7668,17 +8368,8 @@
     //
     // SE SALE CLICANDO una de la lista: esa queda sola y su ficha se abre. Es el
     // camino de vuelta más corto y no hay que explicarlo.
-    var todos = _selTodos();
-    if (todos.length > 1) {
-      if (tag) tag.textContent = todos.length + ' barras';
-      if (bDup) bDup.style.display = 'none';   // duplicar es de UNA (ver _duplicar)
-      host.appendChild(_detalleMultiple(todos));
-      return;
-    }
-    if (sw) sw.style.background = _colorComp(c);
-    if (tag) tag.textContent = (c.tipologia || '') + ' · ' + (c.figura || '—') +
-      (_poseDe(c).espejo ? ' ⇋' : '');
-    host.appendChild(_compBody(c, ST.selCi, _rolComp(c)));
+    if (_detalleVarias(host, tag, bDup)) return;
+    _detalleFicha(host, c, sw, tag);
   }
 
   // El panel de la selección múltiple. Dice CUÁNTAS, CUÁLES, y qué se puede hacer
@@ -7851,6 +8542,23 @@
     return _num(Math.round(Number(v) * 10) / 10);
   }
 
+  function _subtituloBarras(res) {
+    var cnt = $('te_barrasCount');
+    if (cnt) {
+      cnt.textContent = (res.items || 0) + ' items · ' + (res.barras || 0) + ' barras · ' +
+        _num(res.kg || 0) + ' kg · se actualiza en vivo';
+    }
+  }
+
+  function _totalBarrasHtml(res) {
+    var tot = '<tr>' +
+      '<td colspan="3" class="te-btot">Total' + (res.items ? ' · ' + res.items + ' items' : '') + '</td>' +
+      '<td class="te-bnum">' + (res.barras || 0) + '</td>' +
+      '<td colspan="8"></td>' +
+      '<td class="te-bnum">' + _num(res.kg || 0) + '</td></tr>';
+    return tot;
+  }
+
   function _renderBarras() {
     var box = $('te_barrasBox'); if (!box) return;
     var out = ST.ultimoOut;
@@ -7858,11 +8566,7 @@
     var res = (out && out.resumen) || {};
     // SUBTÍTULO VIVO — el mismo texto del Enfierrador. Se refresca SIEMPRE (aunque la
     // franja esté oculta) porque cuesta nada y así al abrirla ya está al día.
-    var cnt = $('te_barrasCount');
-    if (cnt) {
-      cnt.textContent = (res.items || 0) + ' items · ' + (res.barras || 0) + ' barras · ' +
-        _num(res.kg || 0) + ' kg · se actualiza en vivo';
-    }
+    _subtituloBarras(res);
     var body = $('te_barrasBody'); if (!body) return;
     if (!box.classList.contains('open')) { body.innerHTML = ''; return; }
     if (!barras.length) { body.innerHTML = '<div class="te-barras-vacio">Todavía no hay barras.</div>'; return; }
@@ -7892,11 +8596,7 @@
     // y el encabezado otro, y no habría forma de saber cuál miente.
     // Reparto de las 13 columnas: 3 para el rótulo · 1 = Cant · 8 vacías · 1 = Kg,
     // así los dos números caen JUSTO bajo su columna.
-    var tot = '<tr>' +
-      '<td colspan="3" class="te-btot">Total' + (res.items ? ' · ' + res.items + ' items' : '') + '</td>' +
-      '<td class="te-bnum">' + (res.barras || 0) + '</td>' +
-      '<td colspan="8"></td>' +
-      '<td class="te-bnum">' + _num(res.kg || 0) + '</td></tr>';
+    var tot = _totalBarrasHtml(res);
     body.innerHTML = '<table class="te-btab"><thead><tr>' +
       '<th>Tip.</th><th>Figura</th><th class="te-bnum">φ</th><th class="te-bnum">Cant</th>' +
       '<th class="te-bnum">A</th><th class="te-bnum">B</th><th class="te-bnum">C</th><th class="te-bnum">D</th>' +
@@ -7913,9 +8613,29 @@
   // todos los datos ya están en el componente y en el ST.ultimoOut vigente, así que
   // no toca el presupuesto del 3D (que es render-on-demand).
   // ==========================================================================
+  function _textoRepartoFicha(c, d) {
+    var modo = _modoDe(c);
+    var repTxt;
+    if (modo === 'arreglo') repTxt = 'arreglo ' + (d.n_capas || 2) + ' capas · @' + (d.sep || 20) + ' cm';
+    else if (modo === 'puntual') repTxt = (d.n_capas || 1) + ' capa(s) × ' + (d.barras_capa || 1) + ' por capa';
+    else repTxt = 'lineal @' + (d.sep || 20) + ' cm';
+    return repTxt;
+  }
+
+  function _filasFichaSelHtml(c, p, caraTxt, repTxt, ang, n) {
+    var filas =
+      '<div class="te-sct"><span class="te-scsw" style="background:' + _colorComp(c) + '"></span>' +
+      _esc(_rolComp(c) === 'estribo' ? 'Estribo' : 'Barra') + ' · ' + _esc(c.tipologia || '') + '</div>' +
+      '<div class="te-scr">Figura <b>' + _esc(c.figura || '—') + '</b> · ø<b>' + _esc(c.diam) + '</b></div>' +
+      '<div class="te-scr">Cara ' + _esc(caraTxt) + (p.espejo ? ' (esp.)' : '') + _esc(ang) + '</div>' +
+      '<div class="te-scr">' + _esc(repTxt) + '</div>' +
+      '<div class="te-scr">Cantidad en el elemento: <b>' + n + '</b></div>';
+    return filas;
+  }
+
   function _pintarFichaSel() {
     var card = $('te_selcard'); if (!card) return;
-    var c = (ST.selCi >= 0 && ST.receta && ST.receta.componentes) ? ST.receta.componentes[ST.selCi] : null;
+    var c = _compDetalleSel();
     if (!c) { card.style.display = 'none'; card.innerHTML = ''; return; }
     var d = c.distribucion || {};
     var p = _poseDe(c);
@@ -7925,19 +8645,9 @@
     // misma cuenta que podían divergir al primer cambio).
     var n = _nBarrasComp(ST.selCi);
     if (n == null) n = 0;
-    var modo = _modoDe(c);
-    var repTxt;
-    if (modo === 'arreglo') repTxt = 'arreglo ' + (d.n_capas || 2) + ' capas · @' + (d.sep || 20) + ' cm';
-    else if (modo === 'puntual') repTxt = (d.n_capas || 1) + ' capa(s) × ' + (d.barras_capa || 1) + ' por capa';
-    else repTxt = 'lineal @' + (d.sep || 20) + ' cm';
+    var repTxt = _textoRepartoFicha(c, d);
     var ang = (c.orient && c.orient.deg) ? (' · girada ' + c.orient.deg + '°') : '';
-    var filas =
-      '<div class="te-sct"><span class="te-scsw" style="background:' + _colorComp(c) + '"></span>' +
-      _esc(_rolComp(c) === 'estribo' ? 'Estribo' : 'Barra') + ' · ' + _esc(c.tipologia || '') + '</div>' +
-      '<div class="te-scr">Figura <b>' + _esc(c.figura || '—') + '</b> · ø<b>' + _esc(c.diam) + '</b></div>' +
-      '<div class="te-scr">Cara ' + _esc(caraTxt) + (p.espejo ? ' (esp.)' : '') + _esc(ang) + '</div>' +
-      '<div class="te-scr">' + _esc(repTxt) + '</div>' +
-      '<div class="te-scr">Cantidad en el elemento: <b>' + n + '</b></div>';
+    var filas = _filasFichaSelHtml(c, p, caraTxt, repTxt, ang, n);
     card.innerHTML = filas;
     card.style.display = '';
   }
@@ -7946,6 +8656,15 @@
   // en la zona fija de arriba (_renderDetalle). Lleva lo mínimo que identifica a la
   // barra y lo que se cambia sin abrirla: color · tipología·figura · cantidad·ø ·
   // jerarquía · puntitos de arrastre.
+  function _nombreTejaComp(c, sinFig, ajena) {
+    var nm = _span(
+      (sinFig ? '⛔ ' : '') + (ajena ? '⚠ ' : '') + (c.tipologia || ''));
+    nm.className = 'te-nm';
+    if (sinFig) nm.style.color = 'var(--te-err)';
+    else if (ajena) nm.style.color = 'var(--te-warn)';
+    return nm;
+  }
+
   function _compEl(c, ci) {
     var col = _colorComp(c);   // el swatch muestra el color REAL de la barra (override incluido)
     var sel = (ci === ST.selCi);
@@ -8013,11 +8732,7 @@
     // LA TIPOLOGÍA VA ARRIBA, junto al asa y al color — y nada más. La figura bajó a
     // la línea chica (21-ago): era el texto más largo del renglón y obligaba a la teja
     // a ser ancha para nada.
-    var nm = _span(
-      (sinFig ? '⛔ ' : '') + (ajena ? '⚠ ' : '') + (c.tipologia || ''));
-    nm.className = 'te-nm';
-    if (sinFig) nm.style.color = 'var(--te-err)';
-    else if (ajena) nm.style.color = 'var(--te-warn)';
+    var nm = _nombreTejaComp(c, sinFig, ajena);
     top.appendChild(nm);
 
     var de = _div('te-de');
@@ -8113,16 +8828,7 @@
     return sel;
   }
 
-  function _compBody(c, ci, rol) {
-    var body = document.createElement('div'); body.className = 'te-cbody';
-    var spec = _figSpec(c.figura);
-    var d = c.distribucion || {};
-    // FICHA POR FAMILIA: la barra que se dibuja como CONTORNO CERRADO no tiene
-    // patas que apuntar ni extremo libre que empalmar (el marco manda la forma),
-    // así que esos controles no se ofrecen.
-    var cerrado = _esContornoCerrado(c);
-
-    // Identidad
+  function _filaIdentidadComp(c, ci) {
     var idRow = _div('te-idrow');
     idRow.appendChild(_fld('Figura', _figInputComp(c, ci)));
     idRow.appendChild(_fld('φ mm', _select(TE_DIAMS.map(String), String(c.diam), function (v) { c.diam = Number(v); _mut(ci); })));
@@ -8137,19 +8843,10 @@
     // barra (figura, φ, sufijo) porque es de la misma naturaleza: describe ESTA barra,
     // no cómo se reparte.
     idRow.appendChild(_fld('Jerarquía', _selJerarquia(c, ci)));
-    body.appendChild(idRow);
-    // HUECO para la fila de color: se reserva acá —arriba, junto a la identidad de la
-    // barra— pero la fila se construye más abajo, donde vive el resto de su lógica.
-    // Appendearla aquí directamente la metía como `undefined`: la variable existe por
-    // hoisting pero todavía no tiene valor.
-    var huecoCol = _div(''); body.appendChild(huecoCol);
+    return idRow;
+  }
 
-    // TIPOLOGÍA HUÉRFANA (ver _tipAjenaAlElemento) — esta barra quedó con la
-    // tipología de otro elemento, típicamente tras cambiar Viga → Muro. El aviso
-    // de la barra de estado dura hasta el primer clic; esta nota NO se va hasta
-    // que se arregle, y trae el arreglo puesto: la tipología no se podía cambiar
-    // en ninguna parte (se elegía al colocar), así que la única salida era borrar
-    // la barra y volver a colocarla perdiendo su pose.
+  function _notaTipologiaAjenaComp(body, c, ci) {
     var avTipAj = _tipAjenaAlElemento(c);
     if (avTipAj) {
       var nTipAj = _div('te-note');
@@ -8174,9 +8871,9 @@
       tipRow.appendChild(selTipAj);
       body.appendChild(tipRow);
     }
+  }
 
-    // La figura GUARDADA puede no estar en el catálogo (receta vieja, figura dada de
-    // baja): se dice en la ficha, porque esa barra no se dibuja ni pesa.
+  function _notaFiguraComp(body, c) {
     var errFig = _figError(c.figura);
     if (errFig) {
       var nErr = _div('te-note');
@@ -8196,17 +8893,30 @@
         body.appendChild(nAv);
       }
     }
+  }
 
-    // ------------------------------------------------------------------
-    // ORIENTACIÓN — cómo está puesta la pieza, TODO en un bloque (22-ago).
-    //
-    // Reemplaza las cinco filas de antes (Cara/anclaje · Lado · Rotar · Pose · Patas),
-    // que decían la misma cosa repartida en cinco renglones y en coordenadas del
-    // modelo. Ver la nota grande de _fraseOrientacion: el DATO es el mismo —la pose
-    // sigue siendo {cara, lado, rumbo, espejo} y se escribe siempre con _setPose, así
-    // que ficha, botón de giro y motor no pueden divergir— y lo que cambia es que
-    // arriba se LEE el resultado y abajo se ACTÚA, separado por una línea.
-    // ------------------------------------------------------------------
+  function _patasOrientacionComp(accRow, c, ci, rol, cerrado, patas) {
+    if (!cerrado && rol !== 'estribo' && rol !== 'traba' && (patas.inicio || patas.fin)) {
+      // El rótulo y sus flechas van en UN envoltorio: la fila de acciones envuelve
+      // cuando no cabe, y sueltos el "Patas" podía quedarse en un renglón y sus
+      // flechas irse al siguiente.
+      // 22-ago: sin rótulo. Las cuatro flechas se explican solas y el texto "Patas"
+      // gastaba ancho en una fila donde el ancho es lo escaso.
+      var patWrap = _div('te-opatas');
+      var spinNow = ((((Number(c.orient && c.orient.spin) || 0) % 360) + 360) % 360);
+      var spinSeg = _radial([['0', '↓'], ['90', '→'], ['180', '↑'], ['270', '←']], String(spinNow), function (v) {
+        _pushUndo();
+        c.orient = c.orient || {};
+        c.orient.spin = Number(v) || 0;
+        _mut(ci, true);   // redibuja la ficha → el botón activo sigue al valor
+      });
+      spinSeg.title = 'Dirección de las patas (la barra no se mueve de su sitio)';
+      patWrap.appendChild(spinSeg);
+      accRow.appendChild(patWrap);
+    }
+  }
+
+  function _bloqueOrientacionComp(body, c, ci, rol, cerrado) {
     var pose = _poseDe(c);
     // Las PATAS suben desde el final de la ficha: son una ACCIÓN sobre la orientación
     // (giran los ganchos sin mover la barra), no un campo suelto. `patas` lo sigue
@@ -8339,64 +9049,13 @@
     // gira SÓLO las patas alrededor del eje longitudinal, la barra NO se mueve de su
     // sitio. Sólo si la figura TIENE patas y el rol no es estribo/traba (esos son
     // marcos cerrados: no hay dirección de pata que elegir).
-    if (!cerrado && rol !== 'estribo' && rol !== 'traba' && (patas.inicio || patas.fin)) {
-      // El rótulo y sus flechas van en UN envoltorio: la fila de acciones envuelve
-      // cuando no cabe, y sueltos el "Patas" podía quedarse en un renglón y sus
-      // flechas irse al siguiente.
-      // 22-ago: sin rótulo. Las cuatro flechas se explican solas y el texto "Patas"
-      // gastaba ancho en una fila donde el ancho es lo escaso.
-      var patWrap = _div('te-opatas');
-      var spinNow = ((((Number(c.orient && c.orient.spin) || 0) % 360) + 360) % 360);
-      var spinSeg = _radial([['0', '↓'], ['90', '→'], ['180', '↑'], ['270', '←']], String(spinNow), function (v) {
-        _pushUndo();
-        c.orient = c.orient || {};
-        c.orient.spin = Number(v) || 0;
-        _mut(ci, true);   // redibuja la ficha → el botón activo sigue al valor
-      });
-      spinSeg.title = 'Dirección de las patas (la barra no se mueve de su sitio)';
-      patWrap.appendChild(spinSeg);
-      accRow.appendChild(patWrap);
-    }
+    _patasOrientacionComp(accRow, c, ci, rol, cerrado, patas);
     oriBox.appendChild(accRow);
     body.appendChild(oriBox);
+    return patas;
+  }
 
-    // POSICIÓN MEDIDA — va PEGADA a ORIENTACIÓN porque es la misma familia: contra qué
-    // cara se ancla la pieza y a cuántos centímetros de ella.
-    _filasDesplazamiento(body, c, ci);
-
-    // Recub override — SUBE antes del kit de rotaciones (pedido 13-ago: Rotación,
-    // Pose/Espejo —y la rotación de plano cuando vuelva— quedan AGRUPADAS abajo).
-    // "Recub. override" era el nombre del campo de la receta puesto en pantalla.
-    // El dato sigue llamándose recub_override; lo que se lee dice qué hace.
-    // (la fila propia de «Recub. propio» se retiro: el campo vive ahora en la fila de
-    //  identidad, detras del diametro, y con dos digitos le sobra)
-
-    // (Las filas «Pose», «Rotar» y «Patas» que vivían acá se fueron ARRIBA, al bloque
-    // ORIENTACIÓN: eran el mismo asunto —cómo está puesta la pieza— repartido por la
-    // ficha, con el estado y las acciones mezclados en filas idénticas.)
-
-    // Δ de EXTREMO LIBRE (empalme) — sólo en los extremos SIN pata.
-    _filasEmpalme(body, c, ci, rol, patas, cerrado);
-
-    // (Limpieza 19-ago) Aquí salían DOS notas grises explicando por qué la ficha de
-    // un marco cerrado —o de un estribo/traba— trae menos controles: que el marco
-    // manda la forma, que el motor sólo aplica el Δ de empalme a las longitudinales.
-    // Eso es funcionamiento interno del motor: va en este comentario, no en la
-    // pantalla. Quien cubica fierro no necesita que le expliquen la ausencia de un
-    // control que nunca vio. Motivo técnico, para quien lea el código:
-    //   · contorno cerrado → el largo sale del contorno, no hay pata ni extremo libre;
-    //   · estribo/traba → reglas.js ignora `empalme` (empIgnorado), así que ofrecerlo
-    //     sería un campo que no cambia el fierro.
-
-    // COLOR DE LA BARRA — default el de su tipología (COL2D), editable por
-    // componente y guardado en la receta (D9 del usuario: "colores por defecto
-    // pero se pueden cambiar en el componente"). Se aplica en 'change' (al cerrar
-    // el picker), no en 'input': cada cambio regenera motor+3D y el arrastre del
-    // picker dispara decenas por segundo.
-    // 22-ago: SIN rótulo y en UNA sola línea. Un selector de color se reconoce solo,
-    // así que la palabra "Color" era un renglón regalado; y la barra ancha del picker
-    // pasa a ser un cuadro del alto de la fila, con los colores ya usados a su lado en
-    // la MISMA línea en vez de bajar a una segunda.
+  function _filaColorComp(huecoCol, c, ci) {
     var rowCol = _div('te-rowcol');
     var wCol = _div(''); wCol.style.display = 'flex'; wCol.style.gap = '6px'; wCol.style.alignItems = 'center';
     wCol.style.flexWrap = 'nowrap'; wCol.style.minWidth = '0';
@@ -8435,13 +9094,9 @@
     }
     rowCol.appendChild(wCol);
     huecoCol.appendChild(rowCol);   // ← al hueco reservado arriba, no al final
+  }
 
-    // Distribución
-    body.appendChild(_distBox(c, ci, rol, d));
-
-    // Dimensiones dinámicas de la figura (Fija/Auto por dim). El LADO DOMINANTE va
-    // MARCADO: es el que se estira/ancla contra el elemento, y saber cuál es explica
-    // por qué al girar la pieza cambia ESE y no los otros.
+  function _ladoDomFichaComp(body, c, spec) {
     c.dims = c.dims || {};
     var dom = _ladoDominante(c);
     // PIEZA DE MARCO: el «dominante» no es el lado que se estira (no existe en un
@@ -8458,17 +9113,21 @@
     // (15-ago) La fila "Dominante" separada murió: la LETRA de cada dim ES ahora
     // su botón radial (ver _dimRow). Sólo queda la nota, y sólo cuando aporta.
     _notaLadoDominante(body, c, spec, dom, esMarcoDom);
-    spec.parciales.forEach(function (L) {
-      body.appendChild(_dimRow(c, ci, L, dom));
-    });
-    // ÁNGULOS EDITABLES POR BARRA (tanda 14-ago; el motor los consume desde WF1:
-    // el trazado Y generar.js pasan por figura_puntos.angulosEfectivos, así que el
-    // que se dibuja y el que se factura son EL MISMO número). Regla del usuario:
-    // el catálogo SUGIERE (default), la barra decide; el ángulo se desplaza DENTRO
-    // del rango de su doblez (≤90 se mueve en 0–90, >90 en 90–180 — cambiar de
-    // rango sería otra figura); sólo varía la posición del gancho, el largo total
-    // no cambia. Un valor fuera de rango se guarda tal cual (dato honesto) pero el
-    // motor lo ignora con aviso — acá se pinta .bad y se dice el motivo al tiro.
+    return dom;
+  }
+
+  function _validarAnguloComp(inpA, nAngMsg, c, fpAng, i, a, ovr) {
+    if (ovr != null && fpAng.validarAngulo) {
+      var vv = fpAng.validarAngulo(c.figura, i, ovr);
+      if (!vv.ok && !vv.vacio) {
+        inpA.classList.add('bad');
+        nAngMsg.style.color = 'var(--te-warn)';
+        nAngMsg.textContent = '⚠ α' + (i + 1) + ': ' + vv.motivo + '. El motor usa el del catálogo (' + a + '°) y avisa.';
+      }
+    }
+  }
+
+  function _filaAngulosComp(body, c, ci, spec) {
     if (spec.angulos.length) {
       // TODOS LOS ÁNGULOS EN UNA FILA (pedido 15-ago): con la grilla de 2 columnas
       // una figura de 4 ángulos ocupaba dos renglones. Ahora la fila tiene tantas
@@ -8500,14 +9159,7 @@
           inpA.title = 'α' + (i + 1) + ' = ' + a + '° · no describe un doblez: no hay rango en el que moverlo.';
         }
         // validación viva: pinta el campo y dice el motivo (el mismo texto del motor)
-        if (ovr != null && fpAng.validarAngulo) {
-          var vv = fpAng.validarAngulo(c.figura, i, ovr);
-          if (!vv.ok && !vv.vacio) {
-            inpA.classList.add('bad');
-            nAngMsg.style.color = 'var(--te-warn)';
-            nAngMsg.textContent = '⚠ α' + (i + 1) + ': ' + vv.motivo + '. El motor usa el del catálogo (' + a + '°) y avisa.';
-          }
-        }
+        _validarAnguloComp(inpA, nAngMsg, c, fpAng, i, a, ovr);
         angRow.appendChild(_fld('α' + (i + 1) + ' (°)', inpA));
       });
       body.appendChild(angRow);
@@ -8516,6 +9168,108 @@
       // lo mismo que ya dice el tooltip de cada campo α, en una línea gris fija.
       if (nAngMsg.textContent) body.appendChild(nAngMsg);
     }
+  }
+
+  function _compBody(c, ci, rol) {
+    var body = document.createElement('div'); body.className = 'te-cbody';
+    var spec = _figSpec(c.figura);
+    var d = c.distribucion || {};
+    // FICHA POR FAMILIA: la barra que se dibuja como CONTORNO CERRADO no tiene
+    // patas que apuntar ni extremo libre que empalmar (el marco manda la forma),
+    // así que esos controles no se ofrecen.
+    var cerrado = _esContornoCerrado(c);
+
+    // Identidad
+    var idRow = _filaIdentidadComp(c, ci);
+    body.appendChild(idRow);
+    // HUECO para la fila de color: se reserva acá —arriba, junto a la identidad de la
+    // barra— pero la fila se construye más abajo, donde vive el resto de su lógica.
+    // Appendearla aquí directamente la metía como `undefined`: la variable existe por
+    // hoisting pero todavía no tiene valor.
+    var huecoCol = _div(''); body.appendChild(huecoCol);
+
+    // TIPOLOGÍA HUÉRFANA (ver _tipAjenaAlElemento) — esta barra quedó con la
+    // tipología de otro elemento, típicamente tras cambiar Viga → Muro. El aviso
+    // de la barra de estado dura hasta el primer clic; esta nota NO se va hasta
+    // que se arregle, y trae el arreglo puesto: la tipología no se podía cambiar
+    // en ninguna parte (se elegía al colocar), así que la única salida era borrar
+    // la barra y volver a colocarla perdiendo su pose.
+    _notaTipologiaAjenaComp(body, c, ci);
+
+    // La figura GUARDADA puede no estar en el catálogo (receta vieja, figura dada de
+    // baja): se dice en la ficha, porque esa barra no se dibuja ni pesa.
+    _notaFiguraComp(body, c);
+
+    // ------------------------------------------------------------------
+    // ORIENTACIÓN — cómo está puesta la pieza, TODO en un bloque (22-ago).
+    //
+    // Reemplaza las cinco filas de antes (Cara/anclaje · Lado · Rotar · Pose · Patas),
+    // que decían la misma cosa repartida en cinco renglones y en coordenadas del
+    // modelo. Ver la nota grande de _fraseOrientacion: el DATO es el mismo —la pose
+    // sigue siendo {cara, lado, rumbo, espejo} y se escribe siempre con _setPose, así
+    // que ficha, botón de giro y motor no pueden divergir— y lo que cambia es que
+    // arriba se LEE el resultado y abajo se ACTÚA, separado por una línea.
+    // ------------------------------------------------------------------
+    var patas = _bloqueOrientacionComp(body, c, ci, rol, cerrado);
+
+    // POSICIÓN MEDIDA — va PEGADA a ORIENTACIÓN porque es la misma familia: contra qué
+    // cara se ancla la pieza y a cuántos centímetros de ella.
+    _filasDesplazamiento(body, c, ci);
+
+    // Recub override — SUBE antes del kit de rotaciones (pedido 13-ago: Rotación,
+    // Pose/Espejo —y la rotación de plano cuando vuelva— quedan AGRUPADAS abajo).
+    // "Recub. override" era el nombre del campo de la receta puesto en pantalla.
+    // El dato sigue llamándose recub_override; lo que se lee dice qué hace.
+    // (la fila propia de «Recub. propio» se retiro: el campo vive ahora en la fila de
+    //  identidad, detras del diametro, y con dos digitos le sobra)
+
+    // (Las filas «Pose», «Rotar» y «Patas» que vivían acá se fueron ARRIBA, al bloque
+    // ORIENTACIÓN: eran el mismo asunto —cómo está puesta la pieza— repartido por la
+    // ficha, con el estado y las acciones mezclados en filas idénticas.)
+
+    // Δ de EXTREMO LIBRE (empalme) — sólo en los extremos SIN pata.
+    _filasEmpalme(body, c, ci, rol, patas, cerrado);
+
+    // (Limpieza 19-ago) Aquí salían DOS notas grises explicando por qué la ficha de
+    // un marco cerrado —o de un estribo/traba— trae menos controles: que el marco
+    // manda la forma, que el motor sólo aplica el Δ de empalme a las longitudinales.
+    // Eso es funcionamiento interno del motor: va en este comentario, no en la
+    // pantalla. Quien cubica fierro no necesita que le expliquen la ausencia de un
+    // control que nunca vio. Motivo técnico, para quien lea el código:
+    //   · contorno cerrado → el largo sale del contorno, no hay pata ni extremo libre;
+    //   · estribo/traba → reglas.js ignora `empalme` (empIgnorado), así que ofrecerlo
+    //     sería un campo que no cambia el fierro.
+
+    // COLOR DE LA BARRA — default el de su tipología (COL2D), editable por
+    // componente y guardado en la receta (D9 del usuario: "colores por defecto
+    // pero se pueden cambiar en el componente"). Se aplica en 'change' (al cerrar
+    // el picker), no en 'input': cada cambio regenera motor+3D y el arrastre del
+    // picker dispara decenas por segundo.
+    // 22-ago: SIN rótulo y en UNA sola línea. Un selector de color se reconoce solo,
+    // así que la palabra "Color" era un renglón regalado; y la barra ancha del picker
+    // pasa a ser un cuadro del alto de la fila, con los colores ya usados a su lado en
+    // la MISMA línea en vez de bajar a una segunda.
+    _filaColorComp(huecoCol, c, ci);
+
+    // Distribución
+    body.appendChild(_distBox(c, ci, rol, d));
+
+    // Dimensiones dinámicas de la figura (Fija/Auto por dim). El LADO DOMINANTE va
+    // MARCADO: es el que se estira/ancla contra el elemento, y saber cuál es explica
+    // por qué al girar la pieza cambia ESE y no los otros.
+    var dom = _ladoDomFichaComp(body, c, spec);
+    spec.parciales.forEach(function (L) {
+      body.appendChild(_dimRow(c, ci, L, dom));
+    });
+    // ÁNGULOS EDITABLES POR BARRA (tanda 14-ago; el motor los consume desde WF1:
+    // el trazado Y generar.js pasan por figura_puntos.angulosEfectivos, así que el
+    // que se dibuja y el que se factura son EL MISMO número). Regla del usuario:
+    // el catálogo SUGIERE (default), la barra decide; el ángulo se desplaza DENTRO
+    // del rango de su doblez (≤90 se mueve en 0–90, >90 en 90–180 — cambiar de
+    // rango sería otra figura); sólo varía la posición del gancho, el largo total
+    // no cambia. Un valor fuera de rango se guarda tal cual (dato honesto) pero el
+    // motor lo ignora con aviso — acá se pinta .bad y se dice el motivo al tiro.
+    _filaAngulosComp(body, c, ci, spec);
     // FIGURA CON RADIO (catálogo: radio = true, p.ej. 201A). Se DICE, no se ofrece un
     // campo: generar.js escribe `radio: null` fijo en la BarraPayload, así que un
     // input aquí sería un valor que el usuario edita y que nunca llega al backend.
@@ -8603,17 +9357,21 @@
   // Un `empalme` YA GUARDADO no se borra ni se migra a escondidas —el motor lo
   // sigue aplicando y sería fierro que cambia solo—: se DICE que está y se
   // ofrece pasarlo al Δ del lado que lo recibe.
+  function _textoEmpalmeGuardado(e) {
+    return '⚠ Esta barra tiene un empalme guardado (' +
+      (e.inicio ? 'inicio ' + e.inicio + ' cm' : '') +
+      (e.inicio && e.fin ? ' · ' : '') +
+      (e.fin ? 'fin ' + e.fin + ' cm' : '') +
+      '). Sigue sumando al largo de corte; el traslapo ahora se pone con el Δ de cada lado.';
+  }
+
   function _filasEmpalme(body, c, ci, rol, patas, cerrado) {
     var e = _empalmeDe(c);
     var total = (Number(e.inicio) || 0) + (Number(e.fin) || 0);
     if (!total) return;
     var n = _div('te-note');
     n.style.color = 'var(--te-warn)';
-    n.textContent = '⚠ Esta barra tiene un empalme guardado (' +
-      (e.inicio ? 'inicio ' + e.inicio + ' cm' : '') +
-      (e.inicio && e.fin ? ' · ' : '') +
-      (e.fin ? 'fin ' + e.fin + ' cm' : '') +
-      '). Sigue sumando al largo de corte; el traslapo ahora se pone con el Δ de cada lado.';
+    n.textContent = _textoEmpalmeGuardado(e);
     body.appendChild(n);
     var dom = _ladoDominante(c);
     if (!dom || !c.dims || !c.dims[dom]) return;
@@ -8692,62 +9450,61 @@
     }
   }
 
-  function _dimRow(c, ci, L, dom) {
-    var d = c.dims[L] || { modo: 'auto' };
-    c.dims[L] = d;
-    // `te-dimrow`: columna de la letra ANGOSTA (la genérica son 96 px de label y
-    // aquí sólo va una letra) — ese ancho es justo el que necesita el Δ.
-    var row = _div('te-row te-dimrow');
-    var fp = global.ModeladorFiguraPuntos || {};
-    var elegibles = (fp.ladosDominantesElegibles ? fp.ladosDominantesElegibles(c.figura) : []) || [];
-    var elegido = _ladoDomElegido(c);
-
-    // --- LA LETRA = BOTÓN RADIAL DEL DOMINANTE -------------------------------
-    // La letra es SIEMPRE un botón (15-ago): antes, en un contorno cerrado —donde
-    // no hay dominante que elegir— caía a una etiqueta suelta y la fila se veía
-    // distinta según la figura. Ahora se ve igual siempre y el bloqueo se dice
-    // con el gris, que es el mismo idioma que el resto de la fila.
+  // --- LA LETRA = BOTÓN RADIAL DEL DOMINANTE -------------------------------
+  // La letra es SIEMPRE un botón (15-ago): antes, en un contorno cerrado —donde
+  // no hay dominante que elegir— caía a una etiqueta suelta y la fila se veía
+  // distinta según la figura. Ahora se ve igual siempre y el bloqueo se dice
+  // con el gris, que es el mismo idioma que el resto de la fila.
+  function _letraDominanteDimRow(c, ci, L, dom, fp, elegibles, elegido) {
     var lbl = document.createElement('button');
     lbl.type = 'button';
     lbl.textContent = L;
     var puede = elegibles.indexOf(L) >= 0;
     lbl.className = 'te-dimletra' + (elegido === L ? ' on' : '') + (L === dom ? ' manda' : '');
-    {
-      if (puede) {
-        lbl.title = (L === dom ? 'Manda ahora. ' : '') +
-          'Elegir ' + L + ' como lado dominante (clic de nuevo = volver a automático)';
-        lbl.onclick = function () {
-          // segundo clic sobre el elegido = volver a la cascada del catálogo
-          _setLadoDominante(c, (elegido === L) ? null : L);
-          // RE-RENDER (fix del reporte): sin esto la letra nueva no se pintaba —
-          // el color de TODAS las letras depende de cuál está elegida y cuál
-          // manda, así que hay que repintar la ficha, no sólo este botón.
-          _mut(ci); _renderPanel();
-        };
-      } else {
-        lbl.disabled = true;
-        var vr = fp.validarLadoDominante ? fp.validarLadoDominante(c.figura, L) : null;
-        lbl.title = (!elegibles.length)
-          ? 'Esta figura cierra sobre sí misma: no tiene lado dominante que elegir.'
-          : ((vr && vr.motivo) ? vr.motivo : 'Este lado no puede ser dominante');
-      }
+    if (puede) {
+      lbl.title = (L === dom ? 'Manda ahora. ' : '') +
+        'Elegir ' + L + ' como lado dominante (clic de nuevo = volver a automático)';
+      lbl.onclick = function () {
+        // segundo clic sobre el elegido = volver a la cascada del catálogo
+        _setLadoDominante(c, (elegido === L) ? null : L);
+        // RE-RENDER (fix del reporte): sin esto la letra nueva no se pintaba —
+        // el color de TODAS las letras depende de cuál está elegida y cuál
+        // manda, así que hay que repintar la ficha, no sólo este botón.
+        _mut(ci); _renderPanel();
+      };
+    } else {
+      lbl.disabled = true;
+      var vr = fp.validarLadoDominante ? fp.validarLadoDominante(c.figura, L) : null;
+      lbl.title = (!elegibles.length)
+        ? 'Esta figura cierra sobre sí misma: no tiene lado dominante que elegir.'
+        : ((vr && vr.motivo) ? vr.motivo : 'Este lado no puede ser dominante');
     }
-    row.appendChild(lbl);
-    var wrap = _div(''); wrap.style.display = 'flex'; wrap.style.gap = '4px'; wrap.style.alignItems = 'center';
-    // El placeholder DICE qué falta: en Fija sin valor el campo ya no llega con un 0
-    // inventado, así que tiene que verse que ahí va una medida escrita por el usuario.
-    // SIN CANDADO (22-ago, idea del usuario). El campo está SIEMPRE habilitado y el
-    // modo lo decide lo que haya escrito: un número lo fija, y vaciarlo —o poner 0—
-    // lo devuelve a auto. Antes había que pulsar un candado sólo para poder escribir,
-    // y ese botón ocupaba sitio en una fila donde el ancho es lo escaso.
-    // El 0 vuelve a auto y no se acepta como medida a propósito: un lado de 0 cm no
-    // es una barra, así que tratarlo como "no escribí nada" es lo que el usuario
-    // quiso decir. Es el mismo criterio que ya usa el Δ de la fila de al lado.
-    var inp = _input({ value: (d.modo === 'fija' && d.valor != null) ? d.valor : '', placeholder: 'auto', type: 'number' }, function (v) {
-      var s = String(v == null ? '' : v).trim();
-      if (s === '' || Number(s) === 0 || !isFinite(Number(s))) { d.modo = 'auto'; delete d.valor; }
-      else { d.modo = 'fija'; d.valor = Number(s); }
-      _mut(ci, true);   // el modo cambió: la ficha tiene que reflejarlo en el acto
+    return lbl;
+  }
+
+  // El placeholder DICE qué falta: en Fija sin valor el campo ya no llega con un 0
+  // inventado, así que tiene que verse que ahí va una medida escrita por el usuario.
+  // SIN CANDADO (22-ago, idea del usuario). El campo está SIEMPRE habilitado y el
+  // modo lo decide lo que haya escrito: un número lo fija, y vaciarlo —o poner 0—
+  // lo devuelve a auto. Antes había que pulsar un candado sólo para poder escribir,
+  // y ese botón ocupaba sitio en una fila donde el ancho es lo escaso.
+  // El 0 vuelve a auto y no se acepta como medida a propósito: un lado de 0 cm no
+  // es una barra, así que tratarlo como "no escribí nada" es lo que el usuario
+  // quiso decir. Es el mismo criterio que ya usa el Δ de la fila de al lado.
+  function _escribirMedidaDimRow(d, ci, v) {
+    var s = String(v == null ? '' : v).trim();
+    if (s === '' || Number(s) === 0 || !isFinite(Number(s))) { d.modo = 'auto'; delete d.valor; }
+    else { d.modo = 'fija'; d.valor = Number(s); }
+    _mut(ci, true);   // el modo cambió: la ficha tiene que reflejarlo en el acto
+  }
+
+  function _valorMedidaDimRow(d) {
+    return (d.modo === 'fija' && d.valor != null) ? d.valor : '';
+  }
+
+  function _inputMedidaDimRow(c, ci, L, d) {
+    var inp = _input({ value: _valorMedidaDimRow(d), placeholder: 'auto', type: 'number' }, function (v) {
+      _escribirMedidaDimRow(d, ci, v);
     });
     // ESPEJO DE UNA MEDIDA FIJA: en un contorno CERRADO el lado opuesto mide lo
     // mismo y el motor le replica el crecimiento (reglas._fijasEspejo). El campo lo
@@ -8765,23 +9522,34 @@
     // pieza, la ficha tiene que decir la medida que el tirador acaba de dejar en la
     // receta y no la de antes de agarrarla. Misma regla que el resto de los campos
     // vivos; el lado espejo se deja quieto porque su valor lo replica el motor.
-    if (!fEsp[L]) _vivo(function () { _valVivo(inp, (d.modo === 'fija' && d.valor != null) ? d.valor : ''); });
+    if (!fEsp[L]) _vivo(function () { _valVivo(inp, _valorMedidaDimRow(d)); });
     // (El candado que estaba acá se retiró: el modo lo dice el propio campo.)
     inp.title = 'Medida de este lado en cm. Vacío = la deriva el elemento (auto).';
-    wrap.appendChild(inp);
+    return inp;
+  }
 
-    // --- Δ DE ESTE LADO + POR QUÉ PUNTA ---------------------------------------
-    // El motor ya lo consume entero (suma al largo de corte y a los kg, y en una
-    // figura CERRADA lo replica en el lado espejo). Acá sólo se escribe y se
-    // MUESTRA de dónde viene: si el Δ de este lado llegó por réplica, el campo lo
-    // dice en vez de aparecer vacío mintiendo.
+  // --- Δ DE ESTE LADO + POR QUÉ PUNTA ---------------------------------------
+  // El motor ya lo consume entero (suma al largo de corte y a los kg, y en una
+  // figura CERRADA lo replica en el lado espejo). Acá sólo se escribe y se
+  // MUESTRA de dónde viene: si el Δ de este lado llegó por réplica, el campo lo
+  // dice en vez de aparecer vacío mintiendo.
+  function _deltaInfoDimRow(c, L, d) {
     var R = global.ModeladorReglas;
     var dEf = (R && R.deltasDeComponente) ? (R.deltasDeComponente(c) || {}) : {};
     var info = dEf[L] || null;
     var propio = (d.delta != null && d.delta !== '');
     var esEspejo = !!(info && info.origen === 'espejo' && !propio);
+    return { info: info, propio: propio, esEspejo: esEspejo };
+  }
+
+  function _valorDeltaDimRow(d) {
+    return (d.delta != null && d.delta !== '') ? d.delta : '';
+  }
+
+  function _inputDeltaDimRow(ci, d, di) {
+    var info = di.info, esEspejo = di.esEspejo;
     var inDelta = _input({
-      value: esEspejo ? info.delta : (propio ? d.delta : ''),
+      value: esEspejo ? info.delta : (di.propio ? d.delta : ''),
       placeholder: 'Δ',
       type: 'number'
     }, function (v) {
@@ -8803,52 +9571,59 @@
     } else {
       inDelta.title = 'Δ de este lado en cm: se suma al largo de corte y a los kg. Negativo acorta.';
     }
-    var lblD = document.createElement('span');
-    lblD.className = 'te-deltalbl'; lblD.textContent = 'Δ';
-    lblD.title = 'Prolongación de este lado (traslapo). Se suma al largo de corte y a los kg.';
-    wrap.appendChild(lblD);
-    wrap.appendChild(inDelta);
-    // ESTE Δ YA NO LO ESCRIBE EL TIRADOR (21-ago): el tirador escribe la MEDIDA (el
-    // campo de arriba). El Δ se queda como estaba porque sigue siendo una intención
-    // distinta y válida —«tanto menos de lo que dé el hormigón»— y el motor lo suma
-    // a la medida. Se refresca en vivo igual: un arrastre puede cambiar la medida de
-    // este lado y el panel no puede decir un número distinto del que se dibuja.
-    // El lado espejo se deja quieto: su valor lo replica el motor y el campo está
-    // bloqueado.
-    if (!esEspejo) _vivo(function () { _valVivo(inDelta, (d.delta != null && d.delta !== '') ? d.delta : ''); });
+    return inDelta;
+  }
 
-    // FLECHA: por qué punta crece o se acorta. En un contorno CERRADO no se
-    // ofrece — ahí el Δ va en pareja y el marco crece SIMÉTRICO (el motor ignora
-    // `extremo`), así que un control que no hace nada sería una mentira.
+  // FLECHA: por qué punta crece o se acorta. En un contorno CERRADO no se
+  // ofrece — ahí el Δ va en pareja y el marco crece SIMÉTRICO (el motor ignora
+  // `extremo`), así que un control que no hace nada sería una mentira.
+  function _figuraCerradaDimRow(fp, c) {
     var pares = (fp.paresEspejoFigura ? fp.paresEspejoFigura(c.figura) : null) || {};
-    var cerrada = !!Object.keys(pares).length;
-    // FLECHA DE DIRECCIÓN — en las abiertas es de 2 estados (por qué punta crece) y
-    // en las CERRADAS de 3, con el CENTRO por defecto: un contorno cerrado crecía
-    // siempre simétrico y el usuario necesita acortar el estribo y CARGARLO a un
-    // costado (estribo de confinamiento). El largo de corte es el mismo en los
-    // tres; lo que cambia es dónde queda la barra.
-    // LA FLECHA SE PINTA EN LOS DOS LADOS DEL PAR (reporte 19-ago: «deja la flecha,
-    // que estén linkeadas también»). Antes sólo salía en el lado que el usuario tocó,
-    // así que la fila del espejo tenía una celda MENOS y el par se veía desalineado
-    // (B: «Δ −577 → 60φ» · D: «Δ −577 60φ»). El espejo la muestra BLOQUEADA, igual que
-    // su campo Δ: el motor replica `extremo` junto con el valor, o sea que es el mismo
-    // dato y no puede tener dos estados.
-    // OJO: el estado se lee del lado que MANDA (`dFlecha`), no de _deltasEfectivos.
-    // Esa función normaliza «sin extremo» a 'fin' y aquí el default de una figura
-    // CERRADA es 'centro' — leerla de ahí habría pintado '→' en el espejo mientras su
-    // par muestra '↔', que es otra vez el par diciendo dos cosas distintas.
-    var dFlecha = esEspejo ? (c.dims[info.de] || {}) : d;
-    // EL CENTRADO YA NO ES PRIVILEGIO DEL MARCO CERRADO (25-ago, pedido del usuario:
-    // «que deje la barra al medio y reparta el delta hacia cada lado»). Antes un
-    // 'centro' guardado en una figura ABIERTA ni siquiera se leía acá — caía al default
-    // y la flecha pintaba '→' mientras la receta decía otra cosa. Ahora los tres
-    // estados se leen igual en toda figura; lo único que sigue dependiendo de la
-    // topología es el DEFAULT: el marco cerrado crece centrado por naturaleza, la
-    // cadena abierta crece por su punta final.
-    var ext = (dFlecha.extremo === 'ini') ? 'ini'
+    return !!Object.keys(pares).length;
+  }
+
+  // FLECHA DE DIRECCIÓN — en las abiertas es de 2 estados (por qué punta crece) y
+  // en las CERRADAS de 3, con el CENTRO por defecto: un contorno cerrado crecía
+  // siempre simétrico y el usuario necesita acortar el estribo y CARGARLO a un
+  // costado (estribo de confinamiento). El largo de corte es el mismo en los
+  // tres; lo que cambia es dónde queda la barra.
+  // LA FLECHA SE PINTA EN LOS DOS LADOS DEL PAR (reporte 19-ago: «deja la flecha,
+  // que estén linkeadas también»). Antes sólo salía en el lado que el usuario tocó,
+  // así que la fila del espejo tenía una celda MENOS y el par se veía desalineado
+  // (B: «Δ −577 → 60φ» · D: «Δ −577 60φ»). El espejo la muestra BLOQUEADA, igual que
+  // su campo Δ: el motor replica `extremo` junto con el valor, o sea que es el mismo
+  // dato y no puede tener dos estados.
+  // OJO: el estado se lee del lado que MANDA (`dFlecha`), no de _deltasEfectivos.
+  // Esa función normaliza «sin extremo» a 'fin' y aquí el default de una figura
+  // CERRADA es 'centro' — leerla de ahí habría pintado '→' en el espejo mientras su
+  // par muestra '↔', que es otra vez el par diciendo dos cosas distintas.
+  // EL CENTRADO YA NO ES PRIVILEGIO DEL MARCO CERRADO (25-ago, pedido del usuario:
+  // «que deje la barra al medio y reparta el delta hacia cada lado»). Antes un
+  // 'centro' guardado en una figura ABIERTA ni siquiera se leía acá — caía al default
+  // y la flecha pintaba '→' mientras la receta decía otra cosa. Ahora los tres
+  // estados se leen igual en toda figura; lo único que sigue dependiendo de la
+  // topología es el DEFAULT: el marco cerrado crece centrado por naturaleza, la
+  // cadena abierta crece por su punta final.
+  function _extremoFlechaDimRow(c, d, di, cerrada) {
+    var dFlecha = di.esEspejo ? (c.dims[di.info.de] || {}) : d;
+    return (dFlecha.extremo === 'ini') ? 'ini'
       : (dFlecha.extremo === 'fin') ? 'fin'
       : (dFlecha.extremo === 'centro') ? 'centro'
       : (cerrada ? 'centro' : 'fin');
+  }
+
+  function _tituloFlechaDimRow(ext, cerrada) {
+    return (ext === 'centro')
+      ? 'Crece/acorta CENTRADO: la mitad por cada borde, la barra queda al medio. Clic para cargarlo a un lado.'
+      : (ext === 'fin'
+        ? 'Crece/acorta por el borde FINAL' + (cerrada ? ' (el opuesto queda quieto)' : ' (el inicio queda quieto)') + '. Clic para cambiar.'
+        : 'Crece/acorta por el borde INICIAL' + (cerrada ? ' (el opuesto queda quieto)' : ' (el final queda quieto)') + '. Clic para cambiar.');
+  }
+
+  function _flechaDimRow(c, ci, L, dom, d, fp, di) {
+    var esEspejo = di.esEspejo, info = di.info;
+    var cerrada = _figuraCerradaDimRow(fp, c);
+    var ext = _extremoFlechaDimRow(c, d, di, cerrada);
     // LA FLECHA SOLO MANDA EN EL LADO QUE CORRE. En una figura ABIERTA el sesgo del Δ
     // lo aplica reglas._deltaDelDominante, y esa función mira UN solo lado: el
     // longitudinal. En una pata el Δ sí alarga (suma al largo de corte y a los kg),
@@ -8861,11 +9636,7 @@
     var flecha = document.createElement('button');
     flecha.type = 'button'; flecha.className = 'te-deltadir' + (esEspejo ? ' te-deltadir-esp' : '');
     flecha.textContent = (ext === 'fin') ? '→' : (ext === 'ini' ? '←' : '↔');
-    flecha.title = (ext === 'centro')
-      ? 'Crece/acorta CENTRADO: la mitad por cada borde, la barra queda al medio. Clic para cargarlo a un lado.'
-      : (ext === 'fin'
-        ? 'Crece/acorta por el borde FINAL' + (cerrada ? ' (el opuesto queda quieto)' : ' (el inicio queda quieto)') + '. Clic para cambiar.'
-        : 'Crece/acorta por el borde INICIAL' + (cerrada ? ' (el opuesto queda quieto)' : ' (el final queda quieto)') + '. Clic para cambiar.');
+    flecha.title = _tituloFlechaDimRow(ext, cerrada);
     if (esEspejo) {
       flecha.disabled = true;
       flecha.title = 'Por dónde crece este lado: lo mismo que ' + info.de + ' (contorno cerrado), ' +
@@ -8887,7 +9658,40 @@
         _mut(ci); _renderPanel();
       };
     }
-    wrap.appendChild(flecha);
+    return flecha;
+  }
+
+  function _dimRow(c, ci, L, dom) {
+    var d = c.dims[L] || { modo: 'auto' };
+    c.dims[L] = d;
+    // `te-dimrow`: columna de la letra ANGOSTA (la genérica son 96 px de label y
+    // aquí sólo va una letra) — ese ancho es justo el que necesita el Δ.
+    var row = _div('te-row te-dimrow');
+    var fp = global.ModeladorFiguraPuntos || {};
+    var elegibles = (fp.ladosDominantesElegibles ? fp.ladosDominantesElegibles(c.figura) : []) || [];
+    var elegido = _ladoDomElegido(c);
+
+    row.appendChild(_letraDominanteDimRow(c, ci, L, dom, fp, elegibles, elegido));
+    var wrap = _div(''); wrap.style.display = 'flex'; wrap.style.gap = '4px'; wrap.style.alignItems = 'center';
+    wrap.appendChild(_inputMedidaDimRow(c, ci, L, d));
+
+    var di = _deltaInfoDimRow(c, L, d);
+    var inDelta = _inputDeltaDimRow(ci, d, di);
+    var lblD = document.createElement('span');
+    lblD.className = 'te-deltalbl'; lblD.textContent = 'Δ';
+    lblD.title = 'Prolongación de este lado (traslapo). Se suma al largo de corte y a los kg.';
+    wrap.appendChild(lblD);
+    wrap.appendChild(inDelta);
+    // ESTE Δ YA NO LO ESCRIBE EL TIRADOR (21-ago): el tirador escribe la MEDIDA (el
+    // campo de arriba). El Δ se queda como estaba porque sigue siendo una intención
+    // distinta y válida —«tanto menos de lo que dé el hormigón»— y el motor lo suma
+    // a la medida. Se refresca en vivo igual: un arrastre puede cambiar la medida de
+    // este lado y el panel no puede decir un número distinto del que se dibuja.
+    // El lado espejo se deja quieto: su valor lo replica el motor y el campo está
+    // bloqueado.
+    if (!di.esEspejo) _vivo(function () { _valVivo(inDelta, _valorDeltaDimRow(d)); });
+
+    wrap.appendChild(_flechaDimRow(c, ci, L, dom, d, fp, di));
 
     // ATAJO 60φ — rescatado de la fila de EMPALME, que se retiró por redundante
     // (era el mismo concepto —prolongar el extremo libre— en otro campo y sólo para
@@ -9177,6 +9981,40 @@
 
   // ARREGLO — rango en un sentido + n_capas + sep_capas (rango × capas). El eje de
   // profundidad de las capas lo fija el plano de trabajo (eje_capas).
+  // Una receta VIEJA con capas (n_capas/sep_capas/eje_capas) se muestra tal cual,
+  // con el botón para pasarla a la 2ª línea de distribución.
+  function _capasLegadoArreglo(box, c, ci, d) {
+    var g3 = _div('te-grid3');
+    g3.appendChild(_fld('N° capas', _input({ value: d.n_capas || 2, type: 'number' }, function (v) { d.n_capas = Math.max(1, Number(v) || 1); _mut(ci); })));
+    g3.appendChild(_fld('Sep. ejes cm', _input({ value: d.sep_capas != null ? d.sep_capas : 10, type: 'number' }, function (v) { d.sep_capas = Number(v) || 0; _mut(ci); }),
+      'Separación entre ejes de capas (eje a eje)'));
+    g3.appendChild(_fld('Prof. (capas)', _selectPairs([['x', 'largo'], ['y', 'alto'], ['z', 'ancho']], d.eje_capas || _ejeCapasDefault(), function (v) { d.eje_capas = v; _mut(ci); })));
+    box.appendChild(g3);
+    var conv = document.createElement('button');
+    conv.type = 'button'; conv.className = 'te-ctool'; conv.textContent = 'Convertir a 2ª línea de distribución';
+    conv.title = 'Pasa estas capas a un segundo rango (from → to con su @), que es la forma nueva: ' +
+      'se puede arrastrar, admite tramos y no está atada a la profundidad.';
+    conv.onclick = function () { d.rango2 = _rango2Default(c, d); _mut(ci); _renderPanel(); };
+    box.appendChild(conv);
+  }
+
+  function _segundaLineaArreglo(box, c, ci, d) {
+    // (25-ago) Los `if (!d.rango2) …` que vivían acá se fueron con la regla de
+    // arriba: pintar no escribe. rango2 lo garantizan las puertas de mutación.
+    // EJE DE LA 2ª LÍNEA: AUTOMÁTICO (pedido 17-ago). Es el único eje que queda:
+    // el plano de la pieza tiene dos, la 1ª línea reparte por la normal, así que
+    // la 2ª corre por el otro eje del plano.
+    var nomEje2 = ({ x: 'largo', y: 'alto', z: 'ancho' })[d.rango2.eje] || d.rango2.eje;
+    var g2b = _div('te-grid2');
+    g2b.appendChild(_fld('@ sep (2ª) cm', _inputSep(d.rango2.sep || 20, function (v) {
+      d.rango2.sep = v; _syncN(d, 'rango2'); _mut(ci, true);
+    }), 'Espaciamiento de la SEGUNDA línea (la del eje ' + nomEje2 + ')'));
+    var edR2 = _rangoEditor(c, d, ci, 'rango2', 'Rango 2ª · ' + nomEje2);
+    g2b.appendChild(_fld(edR2._rotulo(), edR2,
+      'La 2ª línea corre por el ' + nomEje2 + ' (automático: el otro eje del plano de la pieza).'));
+    box.appendChild(g2b);
+  }
+
   function _camposArreglo(box, c, ci, rol, d) {
     // ACÁ NO SE ESCRIBE (25-ago). Esta función sembraba d.rango y d.rango2 si
     // faltaban — pintando, sin regenerar. Eso ENMASCARÓ el bug del nacimiento a
@@ -9204,33 +10042,9 @@
     // barras sin permiso—: se muestran sus campos con el botón para pasarla.
     var legadoCapas = (!d.rango2 && Number(d.n_capas) > 1);
     if (legadoCapas) {
-      var g3 = _div('te-grid3');
-      g3.appendChild(_fld('N° capas', _input({ value: d.n_capas || 2, type: 'number' }, function (v) { d.n_capas = Math.max(1, Number(v) || 1); _mut(ci); })));
-      g3.appendChild(_fld('Sep. ejes cm', _input({ value: d.sep_capas != null ? d.sep_capas : 10, type: 'number' }, function (v) { d.sep_capas = Number(v) || 0; _mut(ci); }),
-        'Separación entre ejes de capas (eje a eje)'));
-      g3.appendChild(_fld('Prof. (capas)', _selectPairs([['x', 'largo'], ['y', 'alto'], ['z', 'ancho']], d.eje_capas || _ejeCapasDefault(), function (v) { d.eje_capas = v; _mut(ci); })));
-      box.appendChild(g3);
-      var conv = document.createElement('button');
-      conv.type = 'button'; conv.className = 'te-ctool'; conv.textContent = 'Convertir a 2ª línea de distribución';
-      conv.title = 'Pasa estas capas a un segundo rango (from → to con su @), que es la forma nueva: ' +
-        'se puede arrastrar, admite tramos y no está atada a la profundidad.';
-      conv.onclick = function () { d.rango2 = _rango2Default(c, d); _mut(ci); _renderPanel(); };
-      box.appendChild(conv);
+      _capasLegadoArreglo(box, c, ci, d);
     } else {
-      // (25-ago) Los `if (!d.rango2) …` que vivían acá se fueron con la regla de
-      // arriba: pintar no escribe. rango2 lo garantizan las puertas de mutación.
-      // EJE DE LA 2ª LÍNEA: AUTOMÁTICO (pedido 17-ago). Es el único eje que queda:
-      // el plano de la pieza tiene dos, la 1ª línea reparte por la normal, así que
-      // la 2ª corre por el otro eje del plano.
-      var nomEje2 = ({ x: 'largo', y: 'alto', z: 'ancho' })[d.rango2.eje] || d.rango2.eje;
-      var g2b = _div('te-grid2');
-      g2b.appendChild(_fld('@ sep (2ª) cm', _inputSep(d.rango2.sep || 20, function (v) {
-        d.rango2.sep = v; _syncN(d, 'rango2'); _mut(ci, true);
-      }), 'Espaciamiento de la SEGUNDA línea (la del eje ' + nomEje2 + ')'));
-      var edR2 = _rangoEditor(c, d, ci, 'rango2', 'Rango 2ª · ' + nomEje2);
-      g2b.appendChild(_fld(edR2._rotulo(), edR2,
-        'La 2ª línea corre por el ' + nomEje2 + ' (automático: el otro eje del plano de la pieza).'));
-      box.appendChild(g2b);
+      _segundaLineaArreglo(box, c, ci, d);
     }
     _filaAnidar(box, c, ci, rol, d);
     var note = _div('te-note');
@@ -10094,11 +10908,7 @@
   //           no pisar lo que el usuario venía usando.
   // Una tipología sin figura o sin φ configurados NO se inventa: ese campo queda como
   // estaba y el gate de colocación sigue pidiéndolo, igual que hoy.
-  function _prellenarRibbonDesdeConfig(forzar) {
-    var cfg = global.ModeladorConfig;
-    if (!cfg || !cfg.cargada || !cfg.cargada()) return;
-    var elem = _tipoElemento(), tip = ST.tipologia;
-
+  function _prellenarFiguraRibbon(cfg, elem, tip, forzar) {
     var fig = $('te_ribFigura');
     var figCfg = cfg.figuraDefault(elem, tip);
     if (fig && figCfg && (forzar || !String(fig.value || '').trim())) {
@@ -10109,7 +10919,9 @@
         ST.figura = figCfg;
       }
     }
+  }
 
+  function _prellenarDiamRibbon(cfg, elem, tip, forzar) {
     var dia = $('te_ribDiam');
     var diamCfg = cfg.diamDefault(elem, tip);
     if (dia && diamCfg && (forzar || !String(dia.value || '').trim())) {
@@ -10120,6 +10932,16 @@
         ST.diam = Number(diamCfg);
       }
     }
+  }
+
+  function _prellenarRibbonDesdeConfig(forzar) {
+    var cfg = global.ModeladorConfig;
+    if (!cfg || !cfg.cargada || !cfg.cargada()) return;
+    var elem = _tipoElemento(), tip = ST.tipologia;
+
+    _prellenarFiguraRibbon(cfg, elem, tip, forzar);
+
+    _prellenarDiamRibbon(cfg, elem, tip, forzar);
     _marcarFigRapida();   // el prellenado también cambia ST.figura
   }
 
@@ -10509,7 +11331,7 @@
     _activarHerramienta('mover');
   }
 
-  function _bindHerramientas() {
+  function _bindCtoolsHerramientas() {
     var ct = $('te_ctools');
     if (ct && !ct._teBound) {
       ct._teBound = true;
@@ -10530,6 +11352,40 @@
         });
       });
     }
+  }
+
+  function _bindBotonLuz() {
+    var luzB = $('te_btnLuz');
+    if (luzB && !luzB._teBound) {
+      luzB._teBound = true;
+      luzB.addEventListener('click', function (e) {
+        e.stopPropagation();
+        // Con el modo encendido y algo apagado, un clic con ALT prende todo de una:
+        // el atajo se dice en el título, no se descubre.
+        if (e.altKey && _nOcultos()) { _encenderTodas(); return; }
+        ST.modoLuz = !ST.modoLuz;
+        _marcarBotonLuz();
+        _renderGrilla();
+      });
+    }
+  }
+
+  function _bindPlegarGrilla() {
+    var plg = $('te_gridPlegar');
+    if (plg && !plg._teBound) {
+      plg._teBound = true;
+      plg.addEventListener('click', function () {
+        var g = $('te_grid'); if (!g) return;
+        var plegado = g.classList.toggle('plegado');
+        plg.textContent = plegado ? '‹' : '›';
+        plg.title = plegado ? 'Mostrar la tira de componentes' : 'Plegar la tira de componentes';
+        _resize();   // el 3D y las ortográficas viven de su tamaño en píxeles
+      });
+    }
+  }
+
+  function _bindHerramientas() {
+    _bindCtoolsHerramientas();
     // OJO: los binds de abajo van FUERA del guard de #te_ctools y con guard PROPIO —
     // si un día #te_ctools ya viniera marcado, el botón Borrar se quedaba sin listener.
     var del = $('te_btnBorrar');
@@ -10553,30 +11409,8 @@
     // cuadrantes; plegada deja una pestaña de 18 px y los devuelve enteros. El 3D vive
     // de su tamaño en píxeles, así que hay que avisarle: sin el resize se queda con el
     // viewport viejo y la escena aparece estirada hasta el siguiente gesto.
-    var luzB = $('te_btnLuz');
-    if (luzB && !luzB._teBound) {
-      luzB._teBound = true;
-      luzB.addEventListener('click', function (e) {
-        e.stopPropagation();
-        // Con el modo encendido y algo apagado, un clic con ALT prende todo de una:
-        // el atajo se dice en el título, no se descubre.
-        if (e.altKey && _nOcultos()) { _encenderTodas(); return; }
-        ST.modoLuz = !ST.modoLuz;
-        _marcarBotonLuz();
-        _renderGrilla();
-      });
-    }
-    var plg = $('te_gridPlegar');
-    if (plg && !plg._teBound) {
-      plg._teBound = true;
-      plg.addEventListener('click', function () {
-        var g = $('te_grid'); if (!g) return;
-        var plegado = g.classList.toggle('plegado');
-        plg.textContent = plegado ? '‹' : '›';
-        plg.title = plegado ? 'Mostrar la tira de componentes' : 'Plegar la tira de componentes';
-        _resize();   // el 3D y las ortográficas viven de su tamaño en píxeles
-      });
-    }
+    _bindBotonLuz();
+    _bindPlegarGrilla();
     var addRib = $('te_btnAgregarBarra');
     if (addRib && !addRib._teBound) { addRib._teBound = true; addRib.addEventListener('click', function () { _entrarModoColocacion(); }); }
     // (el botón "＋ Agregar componente" del panel se retiró el 19-ago: era el mismo
@@ -10599,8 +11433,8 @@
     q.classList.add('tool-' + ST.tool);
   }
 
-  function _actualizarStatus(msg) {
-    var s = $('te_ctoolsStatus'); if (!s) return;
+  // La parte de la barra de estado que habla de la SELECCIÓN y sus avisos del motor.
+  function _textosSeleccionStatus() {
     var selTxt = '', avisoTxt = '';
     if (ST.selCi >= 0 && ST.receta && ST.receta.componentes[ST.selCi]) {
       var c = ST.receta.componentes[ST.selCi];
@@ -10618,6 +11452,13 @@
         avisoTxt = ' · <b style="color:var(--te-err)">⚠ ' + _esc(av.join(' · ')) + '</b>';
       }
     }
+    return { sel: selTxt, aviso: avisoTxt };
+  }
+
+  function _actualizarStatus(msg) {
+    var s = $('te_ctoolsStatus'); if (!s) return;
+    var txs = _textosSeleccionStatus();
+    var selTxt = txs.sel, avisoTxt = txs.aviso;
     // UN MENSAJE DE PASO NO TAPA UN AVISO DEL MOTOR (21-ago). El mensaje del gesto
     // (el del tirador, el de una herramienta) reemplazaba la línea ENTERA, avisos
     // incluidos: arrastrando el marco hasta dejar un lado en −17 cm, el motor lo
@@ -10668,77 +11509,111 @@
   // Teclado: Ctrl+Z deshace · ESPACIO rota el ángulo fino 90° · R gira la pieza 90°
   // EN LA VISTA ACTIVA (rotar-en-vista, TANDA P) · Supr/Backspace borra ·
   // SHIFT prende y apaga las cotas (las dos capas) — es un INTERRUPTOR, no un gate.
+  // ¿El atajo de teclado aplica? Sólo con el modal abierto y fuera de los campos.
+  function _tecladoActivo(e) {
+    var bd = $('te_backdrop');
+    if (!bd || !bd.classList.contains('on')) return false;
+    // no capturar mientras se escribe en un input/select (deja el undo nativo del
+    // campo de texto y el tipeo normal)
+    var tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return false;
+    return true;
+  }
+
+  function _esAtajoCarrusel(e) {
+    return (e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey
+        && _vistaMaximizada();
+  }
+
+  // Los atajos de MIRAR (cotas y carrusel de vistas): valen también en solo vista.
+  // Devuelve true si la tecla se consumió.
+  function _atajosDeMirar(e) {
+    // SHIFT → prende/apaga las cotas (el MISMO estado del botón «Cotas»). Va ANTES
+    // que todo lo demás y con `return`: shift solo no es atajo de nada más, y el
+    // Shift+Ctrl+Z de más abajo se filtra por su propia condición (!e.shiftKey).
+    // `e.repeat` es OBLIGATORIO acá: mantener la tecla auto-repite el keydown
+    // decenas de veces por segundo, y un interruptor que se dispara con cada
+    // repetición parpadearía en vez de conmutar.
+    if (e.key === 'Shift') { if (!e.repeat) _setCotas(!ST.cotas); return true; }
+    // V → SIGUIENTE VISTA mientras hay un cuadrante agrandado. Va ARRIBA del corte
+    // de solo-lectura junto con SHIFT y por la misma razón: mirar no es mutar, y a
+    // un usuario que solo puede ver le sirve igual recorrer las vistas.
+    // Solo actúa si YA hay una agrandada: si no, V no hace nada y la tecla queda
+    // libre para el resto del modal.
+    // CARRUSEL: V siempre AVANZA. Shift+V se retiro (7-sep) -- SHIFT ya conmuta las
+    // cotas dos lineas mas arriba, asi que Shift+V disparaba las dos cosas.
+    if (_esAtajoCarrusel(e)) {
+      e.preventDefault();
+      if (!e.repeat) _cicloVistaMaximizada(1);
+      return true;
+    }
+    return false;
+  }
+
+  function _esDeshacer(e) {
+    return (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey;
+  }
+
+  function _teclaEspacio(e) {
+    // EN COLOCACIÓN (pedido 13-ago): ESPACIO alterna Normal/Espejo del
+    // previsualizador — la barra se inserta con esa mano (el ghost pasa por
+    // _compDesdeClick, así que el reflejo SE VE antes de clicar). Con una
+    // pieza seleccionada, espacio sigue rotando como siempre.
+    if (ST.tool === 'colocar' && ST.cargado) {
+      e.preventDefault();
+      ST.espejoColoc = !ST.espejoColoc;
+      _actualizarStatus('Colocando ' + ST.tipologia + ' ' + ST.figura +
+        (ST.espejoColoc ? ' · ESPEJO' : ' · Normal') + ' — ESPACIO alterna, clic coloca.');
+      // redibujar el ghost EN SU SITIO (sin esperar el próximo mousemove)
+      var gu = ST._ghostUlt;
+      if (gu && gu.plano && gu.svg && gu.sp) _dibujarGhost(gu.plano, gu.svg, gu.sp);
+    } else if (ST.selCi >= 0) {
+      // Con pieza seleccionada, ESPACIO gira EN EL PLANO DE LA PROPIA PIEZA
+      // (17-ago): el eje de giro es la normal del plano de la pieza medida
+      // por el motor, no la profundidad de la vista activa — con otra vista
+      // activa, ESPACIO sacaba al estribo de su plano. R queda POR VISTA.
+      e.preventDefault(); _rotarEnPlanoPropio();
+    }
+  }
+
+  function _teclaR(e) {
+    // R → GIRAR 90° EN LA VISTA ACTIVA (TANDA P · rotar-en-vista): la pieza gira
+    // alrededor del eje que sale de la pantalla en la vista donde se está
+    // trabajando. Ignorar combos con modificadores (Ctrl+R recargar, etc.).
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && ST.selCi >= 0) {
+      e.preventDefault(); _rotarPoseSeleccion(_vistaActiva());
+    }
+  }
+
+  // Los atajos que MUTAN la receta (ESPACIO, R, Supr).
+  function _atajosDeEdicion(e) {
+    if (e.key === ' ' || e.code === 'Space') {
+      _teclaEspacio(e);
+    } else if (e.key === 'r' || e.key === 'R') {
+      _teclaR(e);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (ST.selCi >= 0) { e.preventDefault(); _borrarSeleccion(); }
+    }
+  }
+
   function _bindTeclado() {
     if (ST._tecladoOk) return; ST._tecladoOk = true;
     // El keyup y el blur que APAGABAN las cotas se fueron con el gate (20-ago): con
     // un interruptor, soltar la tecla no significa nada y apagar al perder el foco
     // borraría lo que el usuario dejó encendido a propósito.
     document.addEventListener('keydown', function (e) {
-      var bd = $('te_backdrop');
-      if (!bd || !bd.classList.contains('on')) return;
-      // no capturar mientras se escribe en un input/select (deja el undo nativo del
-      // campo de texto y el tipeo normal)
-      var tag = (e.target && e.target.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-      // SHIFT → prende/apaga las cotas (el MISMO estado del botón «Cotas»). Va ANTES
-      // que todo lo demás y con `return`: shift solo no es atajo de nada más, y el
-      // Shift+Ctrl+Z de más abajo se filtra por su propia condición (!e.shiftKey).
-      // `e.repeat` es OBLIGATORIO acá: mantener la tecla auto-repite el keydown
-      // decenas de veces por segundo, y un interruptor que se dispara con cada
-      // repetición parpadearía en vez de conmutar.
-      if (e.key === 'Shift') { if (!e.repeat) _setCotas(!ST.cotas); return; }
-      // V → SIGUIENTE VISTA mientras hay un cuadrante agrandado. Va ARRIBA del corte
-      // de solo-lectura junto con SHIFT y por la misma razón: mirar no es mutar, y a
-      // un usuario que solo puede ver le sirve igual recorrer las vistas.
-      // Solo actúa si YA hay una agrandada: si no, V no hace nada y la tecla queda
-      // libre para el resto del modal.
-      // CARRUSEL: V siempre AVANZA. Shift+V se retiro (7-sep) -- SHIFT ya conmuta las
-      // cotas dos lineas mas arriba, asi que Shift+V disparaba las dos cosas.
-      if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey
-          && _vistaMaximizada()) {
-        e.preventDefault();
-        if (!e.repeat) _cicloVistaMaximizada(1);
-        return;
-      }
+      if (!_tecladoActivo(e)) return;
+      if (_atajosDeMirar(e)) return;
       // SOLO VISTA - de aqui para abajo TODOS los atajos mutan (Ctrl+Z deshace,
       // ESPACIO y R giran, Supr borra). Se cortan en el dispatch y se DICE por que:
       // una tecla muerta y muda parece un cuelgue. SHIFT queda arriba a proposito
       // porque las cotas son de mirar.
       if (_bloqueadoSoloVista()) return;
       // Ctrl/Cmd+Z → deshacer (tarea 4). Shift+Ctrl+Z NO se usa (sin redo).
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+      if (_esDeshacer(e)) {
         e.preventDefault(); _undo(); return;
       }
-      if (e.key === ' ' || e.code === 'Space') {
-        // EN COLOCACIÓN (pedido 13-ago): ESPACIO alterna Normal/Espejo del
-        // previsualizador — la barra se inserta con esa mano (el ghost pasa por
-        // _compDesdeClick, así que el reflejo SE VE antes de clicar). Con una
-        // pieza seleccionada, espacio sigue rotando como siempre.
-        if (ST.tool === 'colocar' && ST.cargado) {
-          e.preventDefault();
-          ST.espejoColoc = !ST.espejoColoc;
-          _actualizarStatus('Colocando ' + ST.tipologia + ' ' + ST.figura +
-            (ST.espejoColoc ? ' · ESPEJO' : ' · Normal') + ' — ESPACIO alterna, clic coloca.');
-          // redibujar el ghost EN SU SITIO (sin esperar el próximo mousemove)
-          var gu = ST._ghostUlt;
-          if (gu && gu.plano && gu.svg && gu.sp) _dibujarGhost(gu.plano, gu.svg, gu.sp);
-        } else if (ST.selCi >= 0) {
-          // Con pieza seleccionada, ESPACIO gira EN EL PLANO DE LA PROPIA PIEZA
-          // (17-ago): el eje de giro es la normal del plano de la pieza medida
-          // por el motor, no la profundidad de la vista activa — con otra vista
-          // activa, ESPACIO sacaba al estribo de su plano. R queda POR VISTA.
-          e.preventDefault(); _rotarEnPlanoPropio();
-        }
-      } else if (e.key === 'r' || e.key === 'R') {
-        // R → GIRAR 90° EN LA VISTA ACTIVA (TANDA P · rotar-en-vista): la pieza gira
-        // alrededor del eje que sale de la pantalla en la vista donde se está
-        // trabajando. Ignorar combos con modificadores (Ctrl+R recargar, etc.).
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && ST.selCi >= 0) {
-          e.preventDefault(); _rotarPoseSeleccion(_vistaActiva());
-        }
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (ST.selCi >= 0) { e.preventDefault(); _borrarSeleccion(); }
-      }
+      _atajosDeEdicion(e);
     });
   }
 
@@ -10785,34 +11660,7 @@
     });
   }
 
-  function _initVistasOrto() {
-    var THREE = global.THREE;
-    if (!THREE) return;
-    ST.orto = {};   // por plano: { cam, canvas, vista, zoom, panU, panV }
-    var defs = _defsPlanos() || {};
-    ['seccion', 'largo', 'planta'].forEach(function (plano) {
-      var def = defs[plano]; if (!def) return;
-      var vista = document.querySelector('#te_quad .te-vista[data-plano="' + plano + '"]');
-      var canvas = vista ? vista.querySelector('.te-vcanvas') : null;
-      if (!vista || !canvas) return;
-      var cam = new THREE.OrthographicCamera(-100, 100, 100, -100, -6000, 6000);
-      // `plano` = clave SEMÁNTICA de la vista ('seccion'/'largo'/'planta'). Viaja en el
-      // estado porque el CUCHILLO se decide por semántica, no por eje (fix 14-ago): la
-      // sección de la viga corta en x y la del muro en y — cablear el eje rompía al muro.
-      ST.orto[plano] = { cam: cam, canvas: canvas, vista: vista, def: def, plano: plano, zoom: 1, panU: 0, panV: 0, corte: 0.5 };
-      _bindVistaOrto(plano);
-    });
-    // botones de reset (pan/zoom/corte)
-    Array.prototype.forEach.call(document.querySelectorAll('#te_quad .te-vreset'), function (b) {
-      b.addEventListener('click', function (e) {
-        e.stopPropagation();
-        var p = b.getAttribute('data-plano'), o = ST.orto && ST.orto[p];
-        if (o) { o.zoom = 1; o.panU = 0; o.panV = 0; o.corte = 0.5; }
-        var r = document.querySelector('.te-vcut-r[data-plano="' + p + '"]'); if (r) r.value = 50;
-        _marcarSucio();               // PERF: reset de vista → repintar
-        _sincronizarOverlayOrto();    // zoom/pan a cero → transforms del overlay nuevos
-      });
-    });
+  function _bindHerramientas3D() {
     // HERRAMIENTAS DEL 3D (17-ago) — ver la nota del HTML.
     var b3r = $('te_3dReset');
     if (b3r && !b3r._teBound) {
@@ -10869,11 +11717,9 @@
         });
       });
     }
-    // TEMA (fondo + grilla) de LOS 4 CUADRANTES. NO toca los materiales: el color de
-    // cada barra es dato del usuario (tipología o color propio del componente).
-    // La marca en el DOM se repone en cada apertura del modal: #te_quad puede venir
-    // sin clase (primera vez) y el tema vive en memoria entre aperturas.
-    _marcarTemaEnQuad();
+  }
+
+  function _bindCorteBoton() {
     // CORTE — un BOTÓN que despliega su slider (25-ago). La primera propuesta eran
     // tres botones fijos (fino/medio/todo) y el usuario los descartó con razón: «a
     // veces los espaciamientos varían mucho entre elementos y es necesario tener más
@@ -10913,6 +11759,9 @@
         if (bc) bc.classList.remove('on');
       });
     }
+  }
+
+  function _bindTema3D() {
     var tema = $('te_3dTema');
     if (tema && !tema._teBound) {
       tema._teBound = true;
@@ -10927,6 +11776,44 @@
         });
       });
     }
+  }
+
+  function _initVistasOrto() {
+    var THREE = global.THREE;
+    if (!THREE) return;
+    ST.orto = {};   // por plano: { cam, canvas, vista, zoom, panU, panV }
+    var defs = _defsPlanos() || {};
+    ['seccion', 'largo', 'planta'].forEach(function (plano) {
+      var def = defs[plano]; if (!def) return;
+      var vista = document.querySelector('#te_quad .te-vista[data-plano="' + plano + '"]');
+      var canvas = vista ? vista.querySelector('.te-vcanvas') : null;
+      if (!vista || !canvas) return;
+      var cam = new THREE.OrthographicCamera(-100, 100, 100, -100, -6000, 6000);
+      // `plano` = clave SEMÁNTICA de la vista ('seccion'/'largo'/'planta'). Viaja en el
+      // estado porque el CUCHILLO se decide por semántica, no por eje (fix 14-ago): la
+      // sección de la viga corta en x y la del muro en y — cablear el eje rompía al muro.
+      ST.orto[plano] = { cam: cam, canvas: canvas, vista: vista, def: def, plano: plano, zoom: 1, panU: 0, panV: 0, corte: 0.5 };
+      _bindVistaOrto(plano);
+    });
+    // botones de reset (pan/zoom/corte)
+    Array.prototype.forEach.call(document.querySelectorAll('#te_quad .te-vreset'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var p = b.getAttribute('data-plano'), o = ST.orto && ST.orto[p];
+        if (o) { o.zoom = 1; o.panU = 0; o.panV = 0; o.corte = 0.5; }
+        var r = document.querySelector('.te-vcut-r[data-plano="' + p + '"]'); if (r) r.value = 50;
+        _marcarSucio();               // PERF: reset de vista → repintar
+        _sincronizarOverlayOrto();    // zoom/pan a cero → transforms del overlay nuevos
+      });
+    });
+    _bindHerramientas3D();
+    // TEMA (fondo + grilla) de LOS 4 CUADRANTES. NO toca los materiales: el color de
+    // cada barra es dato del usuario (tipología o color propio del componente).
+    // La marca en el DOM se repone en cada apertura del modal: #te_quad puede venir
+    // sin clase (primera vez) y el tema vive en memoria entre aperturas.
+    _marcarTemaEnQuad();
+    _bindCorteBoton();
+    _bindTema3D();
     // sliders de PLANO DE CORTE → o.corte (0..1). Mover el slider ACTIVA esa vista
     // (highlight del cuadrante + plano en el 3D a esa profundidad).
     Array.prototype.forEach.call(document.querySelectorAll('#te_quad .te-vcut-r'), function (r) {
@@ -11040,6 +11927,38 @@
     return best;
   }
 
+  // Dónde corta el CUCHILLO de esta vista y con qué semi-espesor (o.cortePos /
+  // o.corteGrosor). Ver la nota grande de _encuadrarOrto.
+  function _corteDeVistaOrto(o, d, frac, half) {
+    if (o.plano === 'seccion') {
+      var slices = _slicesEnProfundidad(d);
+      var target = -frac * (2 * half) + half;     // frac→posición cruda en [-half..half]
+      // MODO LIBRE (ST.corteIman === false): sin snap. El corte se queda EXACTO donde
+      // lo dejó el slider aunque ahí no haya ninguna pieza (permite cortar entre
+      // estribos). La banda sigue siendo fina: es un cuchillo, no una lonja.
+      if (!ST.corteIman) {
+        o.cortePos = target;
+        o.corteGrosor = slices.diam > 0 ? Math.max(slices.diam * 1.4, 1.2) : 4;
+      } else if (slices.pos.length) {
+        // banda fina centrada en la rebanada (estribo) más cercana al slider.
+        o.cortePos = _sliceMasCercana(slices.pos, target);
+        o.corteGrosor = Math.max(slices.diam * 1.4, 1.2);   // ~1 barra de espesor
+      } else {
+        // Sin estribos que aislar → banda FINA igual (modelo cuchillo total): los
+        // longitudinales cruzan el corte y se ven como su círculo; sus PATAS solo
+        // aparecen si el corte pasa por ellas. (Antes: banda gruesa = jaula entera
+        // → "la pata se ve siempre en la sección".)
+        o.cortePos = target;
+        o.corteGrosor = 4;
+      }
+    } else {
+      // elevaciones/planta (el eje depende del elemento): banda gruesa (semi-espesor
+      // completo) — se ve la jaula entera; frac 0.5 → 0 (centro); el slider pela una cara.
+      o.corteGrosor = Math.max(half, 5);
+      o.cortePos = -frac * (2 * half) + half;
+    }
+  }
+
   function _encuadrarOrto(o, W, H, aspect) {
     var THREE = global.THREE;
     var d = o.def.depth;
@@ -11108,33 +12027,7 @@
     // se ve. Se acota al elemento: pedir más que el propio hormigón no muestra nada
     // nuevo y dejaría el slider con la mitad del recorrido muerto.
     var espManual = _semiEspesorCorte(half);
-    if (o.plano === 'seccion') {
-      var slices = _slicesEnProfundidad(d);
-      var target = -frac * (2 * half) + half;     // frac→posición cruda en [-half..half]
-      // MODO LIBRE (ST.corteIman === false): sin snap. El corte se queda EXACTO donde
-      // lo dejó el slider aunque ahí no haya ninguna pieza (permite cortar entre
-      // estribos). La banda sigue siendo fina: es un cuchillo, no una lonja.
-      if (!ST.corteIman) {
-        o.cortePos = target;
-        o.corteGrosor = slices.diam > 0 ? Math.max(slices.diam * 1.4, 1.2) : 4;
-      } else if (slices.pos.length) {
-        // banda fina centrada en la rebanada (estribo) más cercana al slider.
-        o.cortePos = _sliceMasCercana(slices.pos, target);
-        o.corteGrosor = Math.max(slices.diam * 1.4, 1.2);   // ~1 barra de espesor
-      } else {
-        // Sin estribos que aislar → banda FINA igual (modelo cuchillo total): los
-        // longitudinales cruzan el corte y se ven como su círculo; sus PATAS solo
-        // aparecen si el corte pasa por ellas. (Antes: banda gruesa = jaula entera
-        // → "la pata se ve siempre en la sección".)
-        o.cortePos = target;
-        o.corteGrosor = 4;
-      }
-    } else {
-      // elevaciones/planta (el eje depende del elemento): banda gruesa (semi-espesor
-      // completo) — se ve la jaula entera; frac 0.5 → 0 (centro); el slider pela una cara.
-      o.corteGrosor = Math.max(half, 5);
-      o.cortePos = -frac * (2 * half) + half;
-    }
+    _corteDeVistaOrto(o, d, frac, half);
     if (espManual != null) o.corteGrosor = espManual;
     // El corte lo hacen 2 CLIPPING PLANES en _renderVistasOrto; near/far amplios.
     o.cam.near = -6000; o.cam.far = 6000;
@@ -11192,14 +12085,27 @@
   var _ZOOM_GESTO = 5;        // un gesto no cambia el zoom más de ×5 (ni ÷5)
   var _ZOOM_GAP = 150;        // ms de silencio que cierran el gesto
   var _zUlt = 0, _zAcum = 1, _zSigno = 0;
-  function _factorZoomRueda(e) {
-    var d = Number(e.deltaY) || 0;
-    if (!d) return 1;
+  function _clicksRueda(e, d) {
     // deltaY viene en la unidad que diga deltaMode: 0 = píxeles (≈100 por click de
     // rueda), 1 = líneas (3 por click), 2 = páginas (1 por click). Sin esto un mismo
     // giro movía distinto según el navegador y el trackpad no tenía finura.
     var m = Number(e.deltaMode) || 0;
     var clicks = (m === 1) ? (d / 3) : (m === 2 ? d : (d / 100));
+    return clicks;
+  }
+
+  function _topeGestoZoom(f) {
+    var acum = _zAcum * f;
+    if (acum > _ZOOM_GESTO) { f = _ZOOM_GESTO / _zAcum; acum = _ZOOM_GESTO; }
+    else if (acum < 1 / _ZOOM_GESTO) { f = (1 / _ZOOM_GESTO) / _zAcum; acum = 1 / _ZOOM_GESTO; }
+    _zAcum = acum;
+    return f;
+  }
+
+  function _factorZoomRueda(e) {
+    var d = Number(e.deltaY) || 0;
+    if (!d) return 1;
+    var clicks = _clicksRueda(e, d);
     var sg = (clicks > 0) ? 1 : -1;
     clicks = Math.min(Math.abs(clicks), _ZOOM_EV_MAX);
     if (!(clicks > 0)) return 1;
@@ -11211,10 +12117,7 @@
     // TOPE DEL GESTO: lo que ya se movió en este gesto + lo que pide este evento no
     // puede pasar de ×_ZOOM_GESTO. Pasado el tope se devuelve 1 y la rueda que sigue
     // girando sola no mueve nada hasta que la mano vuelva a tocarla.
-    var acum = _zAcum * f;
-    if (acum > _ZOOM_GESTO) { f = _ZOOM_GESTO / _zAcum; acum = _ZOOM_GESTO; }
-    else if (acum < 1 / _ZOOM_GESTO) { f = (1 / _ZOOM_GESTO) / _zAcum; acum = 1 / _ZOOM_GESTO; }
-    _zAcum = acum;
+    f = _topeGestoZoom(f);
     return (f > 0 && isFinite(f)) ? f : 1;
   }
 
@@ -11345,6 +12248,29 @@
   // Renderiza las 3 vistas ortográficas con scissor sobre el MISMO renderer/canvas
   // grande. El canvas del renderer (te_cv) se estira para cubrir todo te_quad; cada
   // vista se pinta en su rectángulo (viewport+scissor) mirando su .te-vcanvas.
+  // La BANDA del cuchillo de una vista ortográfica: sus dos planos de recorte.
+  function _clipBandaOrto(THREE, o, dep) {
+    var ax = dep === 'x' ? 1 : 0, ay = dep === 'y' ? 1 : 0, az = dep === 'z' ? 1 : 0;
+    var c = (o.cortePos != null ? o.cortePos : 0);
+    var gr = (o.corteGrosor != null ? o.corteGrosor : 9999);
+    if (!o.clipA) { o.clipA = new THREE.Plane(); o.clipB = new THREE.Plane(); }
+    // conserva  coord >= c-gr   → normal +eje, constant = -(c-gr) = gr-c
+    o.clipA.set(new THREE.Vector3(ax, ay, az), gr - c);
+    // conserva  coord <= c+gr   → normal -eje, constant = c+gr
+    o.clipB.set(new THREE.Vector3(-ax, -ay, -az), c + gr);
+    if (!o.clipPlanos) o.clipPlanos = [o.clipA, o.clipB];
+    _clipLocalPorVista(dep, o.clipPlanos);
+  }
+
+  function _luzOrtoEnVista(luz, dep) {
+    if (luz) {
+      var dir = _ORTO_DIR[dep] || _ORTO_DIR.z;
+      luz.position.set(dir.eye[0] * 1000, dir.eye[1] * 1000, dir.eye[2] * 1000);
+      luz.target.position.set(0, 0, 0);
+      luz.target.updateMatrixWorld();
+    }
+  }
+
   function _renderVistasOrto() {
     var THREE = global.THREE;
     if (!THREE || !ST.renderer || !ST.orto) return;
@@ -11378,23 +12304,9 @@
       // entera, el slider PELA una cara). Ahora se aplican LOCALMENTE (por material) y
       // SÓLO a las barras "rebanada" — ver _clipLocalPorVista.
       var dep = def.depth;
-      var ax = dep === 'x' ? 1 : 0, ay = dep === 'y' ? 1 : 0, az = dep === 'z' ? 1 : 0;
-      var c = (o.cortePos != null ? o.cortePos : 0);
-      var gr = (o.corteGrosor != null ? o.corteGrosor : 9999);
-      if (!o.clipA) { o.clipA = new THREE.Plane(); o.clipB = new THREE.Plane(); }
-      // conserva  coord >= c-gr   → normal +eje, constant = -(c-gr) = gr-c
-      o.clipA.set(new THREE.Vector3(ax, ay, az), gr - c);
-      // conserva  coord <= c+gr   → normal -eje, constant = c+gr
-      o.clipB.set(new THREE.Vector3(-ax, -ay, -az), c + gr);
-      if (!o.clipPlanos) o.clipPlanos = [o.clipA, o.clipB];
-      _clipLocalPorVista(dep, o.clipPlanos);
+      _clipBandaOrto(THREE, o, dep);
       // luz frontal en el EYE de ESTA vista (B2·b)
-      if (luz) {
-        var dir = _ORTO_DIR[dep] || _ORTO_DIR.z;
-        luz.position.set(dir.eye[0] * 1000, dir.eye[1] * 1000, dir.eye[2] * 1000);
-        luz.target.position.set(0, 0, 0);
-        luz.target.updateMatrixWorld();
-      }
+      _luzOrtoEnVista(luz, dep);
       ST.renderer.clippingPlanes = [];   // el corte ya NO es global: es por material
       ST.renderer.setViewport(x, y, w, h);
       ST.renderer.setScissor(x, y, w, h);
@@ -11491,14 +12403,18 @@
   // punto finito. Está escrito una sola vez porque lo piden DOS pivotes (el centro de
   // la barra seleccionada y el del elemento cuando todavía no hay hormigón) y dos
   // bboxes que se separen son dos pivotes que se separan.
+  function _ampliarCajaConPunto(lo, hi, p) {
+    if (p.x < lo.x) lo.x = p.x; if (p.x > hi.x) hi.x = p.x;
+    if (p.y < lo.y) lo.y = p.y; if (p.y > hi.y) hi.y = p.y;
+    if (p.z < lo.z) lo.z = p.z; if (p.z > hi.z) hi.z = p.z;
+  }
+
   function _centroDePlacements(pls) {
     var lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity }, n = 0;
     (pls || []).forEach(function (pl) {
       (pl.puntos || []).forEach(function (p) {
         if (!p || !isFinite(p.x) || !isFinite(p.y) || !isFinite(p.z)) return;
-        if (p.x < lo.x) lo.x = p.x; if (p.x > hi.x) hi.x = p.x;
-        if (p.y < lo.y) lo.y = p.y; if (p.y > hi.y) hi.y = p.y;
-        if (p.z < lo.z) lo.z = p.z; if (p.z > hi.z) hi.z = p.z;
+        _ampliarCajaConPunto(lo, hi, p);
         n++;
       });
     });
@@ -11642,22 +12558,28 @@
   // ancho sobre x·y·z). Método de las láminas. Devuelve la profundidad de ENTRADA, o
   // la de salida si el ojo ya está DENTRO de la caja (ahí lo que se ve es la cara de
   // atrás), y null si el rayo no la toca o si quedó entera detrás.
+  // Una LÁMINA (el par de planos ⊥ a un eje de la caja) recorta el intervalo
+  // [iv.t0, iv.t1] del rayo. Devuelve false si el rayo no la cruza.
+  function _recortarLaminaRayo(oi, ui, hi, iv) {
+    if (Math.abs(ui) < 1e-12) {               // rayo paralelo a esta lámina
+      return !(oi < -hi || oi > hi);
+    }
+    var ta = (-hi - oi) / ui, tb = (hi - oi) / ui;
+    if (ta > tb) { var sw = ta; ta = tb; tb = sw; }
+    if (ta > iv.t0) iv.t0 = ta;
+    if (tb < iv.t1) iv.t1 = tb;
+    return !(iv.t0 > iv.t1);
+  }
+
   function _cortarCajaConRayo(r, g) {
     var half = [Number(g.largo) / 2, Number(g.alto) / 2, Number(g.ancho) / 2];
     var o = [r.ojo.x, r.ojo.y, r.ojo.z], u = [r.dir.x, r.dir.y, r.dir.z];
-    var t0 = -Infinity, t1 = Infinity;
+    var iv = { t0: -Infinity, t1: Infinity };
     for (var i = 0; i < 3; i++) {
       if (!(half[i] > 0)) return null;
-      if (Math.abs(u[i]) < 1e-12) {               // rayo paralelo a esta lámina
-        if (o[i] < -half[i] || o[i] > half[i]) return null;
-        continue;
-      }
-      var ta = (-half[i] - o[i]) / u[i], tb = (half[i] - o[i]) / u[i];
-      if (ta > tb) { var sw = ta; ta = tb; tb = sw; }
-      if (ta > t0) t0 = ta;
-      if (tb < t1) t1 = tb;
-      if (t0 > t1) return null;
+      if (!_recortarLaminaRayo(o[i], u[i], half[i], iv)) return null;
     }
+    var t0 = iv.t0, t1 = iv.t1;
     var t = (t0 > 1e-6) ? t0 : t1;
     if (!(t > 1e-6)) return null;
     return { p: { x: o[0] + u[0] * t, y: o[1] + u[1] * t, z: o[2] + u[2] * t }, prof: t };
@@ -11677,27 +12599,31 @@
   // 1200, ordenar por profundidad agarraba la de 600 — una barra que el cursor no está
   // tocando. La profundidad sólo desempata entre las que están IGUAL de bajo el cursor
   // (±EMPATE_PX): ahí gana la de adelante, que es la que tapa a la otra.
-  function _puntoBajoCursor3D(fx, fy, wpx, hpx) {
-    if (!(wpx > 1) || !(hpx > 1)) return null;
-    var r = _rayoDesdeCursor(fx, fy, wpx / hpx);
-    if (!r) return null;
-    var pls = (ST.ultimoOut && ST.ultimoOut.placements) || [];
-    var cand = [];
-    for (var k = 0; k < pls.length; k++) {
-      var pts = pls[k].puntos || [];
-      var radio = (isFinite(pls[k].diam) && Number(pls[k].diam) > 0 ? Number(pls[k].diam) : 1.6) / 2;
-      for (var i = 0; i + 1 < pts.length; i++) {
-        var A = pts[i], B = pts[i + 1];
-        if (!_esPunto3D(A) || !_esPunto3D(B)) continue;
-        var h = _acercarRayoSegmento(r, A, B);
-        if (!h) continue;
-        // cm por píxel a ESA profundidad: lo que entra de alto es 2·prof·tan(FOV/2)
-        var cmPorPx = 2 * h.prof * r.th / hpx;
-        if (h.sep > radio + PICK_PX * cmPorPx) continue;   // ni rozando el cursor
-        h.sepPx = h.sep / cmPorPx;                         // a cuántos píxeles pasa del cursor
-        cand.push(h);
-      }
+  // Radio de pick de una barra (cm): su φ si lo trae, si no 16 mm.
+  function _radioPickBarra(pl) {
+    return (isFinite(pl.diam) && Number(pl.diam) > 0 ? Number(pl.diam) : 1.6) / 2;
+  }
+
+  // Los tramos de UNA barra que el rayo `r` pasa rozando (a menos de PICK_PX), con su
+  // distancia al cursor en píxeles; se agregan a `cand`.
+  function _candidatosPickBarra(r, pl, hpx, cand) {
+    var pts = pl.puntos || [];
+    var radio = _radioPickBarra(pl);
+    for (var i = 0; i + 1 < pts.length; i++) {
+      var A = pts[i], B = pts[i + 1];
+      if (!_esPunto3D(A) || !_esPunto3D(B)) continue;
+      var h = _acercarRayoSegmento(r, A, B);
+      if (!h) continue;
+      // cm por píxel a ESA profundidad: lo que entra de alto es 2·prof·tan(FOV/2)
+      var cmPorPx = 2 * h.prof * r.th / hpx;
+      if (h.sep > radio + PICK_PX * cmPorPx) continue;   // ni rozando el cursor
+      h.sepPx = h.sep / cmPorPx;                         // a cuántos píxeles pasa del cursor
+      cand.push(h);
     }
+  }
+
+  // Entre los candidatos: el más pegado al cursor; si empatan (±EMPATE_PX), el de adelante.
+  function _mejorCandidatoPick(cand) {
     var mejor = null;
     for (var j = 0; j < cand.length; j++) {
       var c = cand[j];
@@ -11705,6 +12631,17 @@
       if (c.sepPx < mejor.sepPx - EMPATE_PX) mejor = c;                        // más pegada al cursor
       else if (c.sepPx <= mejor.sepPx + EMPATE_PX && c.prof < mejor.prof) mejor = c;   // empatan: la de adelante
     }
+    return mejor;
+  }
+
+  function _puntoBajoCursor3D(fx, fy, wpx, hpx) {
+    if (!(wpx > 1) || !(hpx > 1)) return null;
+    var r = _rayoDesdeCursor(fx, fy, wpx / hpx);
+    if (!r) return null;
+    var pls = (ST.ultimoOut && ST.ultimoOut.placements) || [];
+    var cand = [];
+    for (var k = 0; k < pls.length; k++) _candidatosPickBarra(r, pls[k], hpx, cand);
+    var mejor = _mejorCandidatoPick(cand);
     if (mejor) return { x: mejor.p.x, y: mejor.p.y, z: mejor.p.z, tipo: 'barra' };
     // El HORMIGÓN ya no se señala (19-ago, decisión del usuario: «no queremos que
     // detecte la superficie del hormigón, la idea sería que rote en el punto en el que
@@ -11795,10 +12732,15 @@
   //     SE RECHAZA: el gesto cae al giro normal, que no salta.
   // Devuelve false si `p` no sirve de pivote (detrás del ojo o fuera del rango de
   // distancia en el que la cámara sabe vivir).
+  // ¿Hay con qué fijar la cámara? (three cargado, ojo/orientación y un pivote finito)
+  function _pivoteCamValido(THREE, eye, q, p) {
+    if (!THREE || !ST.target || !eye || !q || !p) return false;
+    return isFinite(p.x) && isFinite(p.y) && isFinite(p.z);
+  }
+
   function _fijarCamDesdeOjo(eye, q, p) {
     var THREE = global.THREE;
-    if (!THREE || !ST.target || !eye || !q || !p) return false;
-    if (!isFinite(p.x) || !isFinite(p.y) || !isFinite(p.z)) return false;
+    if (!_pivoteCamValido(THREE, eye, q, p)) return false;
     var derecha = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     var arriba = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     var atras = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
@@ -11954,18 +12896,23 @@
   //              mismo criterio de siempre: un pivote imposible se RECHAZA en vez de
   //              recortarse (recortar la distancia hacía saltar la imagen 152 px);
   //   null     → el gesto no movía nada (radial de eje, o ya contra el tope).
-  function _girarPorArrastre(dx, dy, pivote) {
-    var THREE = global.THREE;
-    if (!THREE || !ST.target) return null;
-    // EJE RESTRINGIDO (radial X/Y/Z): el incremento se recorta ANTES de girar, así
-    // los dos modos usan el MISMO delta y el ctrl no cambia la velocidad del gesto,
-    // sólo su centro. Las letras son las visibles del editor (EJE_DISPLAY): acá la
-    // vertical se rotula 'Z', igual que en el gizmo.
-    //   Z    → sólo el giro de acimut.
-    //   X/Y  → sólo el de elevación.
+  // EJE RESTRINGIDO (radial X/Y/Z): el incremento se recorta ANTES de girar, así
+  // los dos modos usan el MISMO delta y el ctrl no cambia la velocidad del gesto,
+  // sólo su centro. Las letras son las visibles del editor (EJE_DISPLAY): acá la
+  // vertical se rotula 'Z', igual que en el gizmo.
+  //   Z    → sólo el giro de acimut.
+  //   X/Y  → sólo el de elevación.
+  function _deltasGiroArrastre(dx, dy) {
     var eje = ST.ejeRot || 'libre';
     var dAz = (eje === 'libre' || eje === 'z') ? -dx * K_GIRO : 0;
     var dEl = (eje === 'z') ? 0 : dy * K_GIRO;
+    return { dAz: dAz, dEl: dEl };
+  }
+
+  function _girarPorArrastre(dx, dy, pivote) {
+    var THREE = global.THREE;
+    if (!THREE || !ST.target) return null;
+    var dd = _deltasGiroArrastre(dx, dy), dAz = dd.dAz, dEl = dd.dEl;
     if (!dAz && !dEl) return null;
     if (_orbitarMundo(dAz, dEl, pivote || _centroElemento3D())) return 'pivote';
     if (_orbitarMundo(dAz, dEl, _puntoCentroPantalla())) return 'centro';
@@ -12087,6 +13034,36 @@
   // (no de un mousemove posterior, que podía llegar sin shift y caer a rotar). El middle
   // click además necesita preventDefault en 'mousedown' Y 'auxclick' para matar el
   // autoscroll del navegador (que se tragaba los mousemove y hacía que "no paneara").
+  // PAN si: botón medio (1) · botón derecho (2) · o izquierdo con ALT.
+  // SHIFT SE FUE DE ACÁ (20-ago). Las vistas 2D ya se lo habían quitado el
+  // 19-ago; el 3D era el último que lo tenía, y como el atajo de las cotas
+  // escucha el keydown a nivel de DOCUMENTO, panear el 3D con shift prendía de
+  // paso los rótulos de las cuatro vistas. Quedan medio, derecho y alt, que son
+  // los gestos que el usuario ya usaba.
+  function _modoOrbitaDeEvento(e) {
+    var quierePan = (e.button === 1 || e.button === 2 || e.altKey);
+    if (e.button === 0 && !quierePan) return 'rot';   // con o sin ctrl: rotar
+    return quierePan ? 'pan' : null;
+  }
+
+  // Lo que la barra de estado dice tras un paso de giro (null = nada nuevo que decir).
+  function _mensajeGiroOrbita(res, pivCtrl, fuera, MSG) {
+    if (res === 'centro') {
+      return pivCtrl
+        ? 'Ese punto no sirve de pivote (quedó detrás del ojo): se gira alrededor de lo que está al centro de la pantalla.'
+        : 'El centro del elemento quedó DETRÁS de la cámara: se gira alrededor de lo que está al centro de la pantalla (⟳ recentra).';
+    }
+    if (res && pivCtrl) return MSG[pivCtrl.fuente];
+    if (res && fuera) return 'El giro normal orbita el CENTRO DEL ELEMENTO, que ahora quedó fuera de cuadro (el punto rosado del borde marca hacia dónde): ⟳ recentra, y ctrl+arrastre gira sobre el punto que señales.';
+    // GESTO MUDO: con un eje fijado en el radial, media dirección de arrastre no
+    // hace nada. Sin decirlo, el usuario ve el punto del pivote, arrastra y no pasa
+    // NADA — parece que el editor se colgó (lo cazó la auditoría).
+    if (!res && (ST.ejeRot || 'libre') !== 'libre') {
+      return 'El eje ' + String(ST.ejeRot).toUpperCase() + ' está fijado: este arrastre no gira nada (prueba en la otra dirección, o apaga el eje).';
+    }
+    return null;
+  }
+
   function _bindOrbita(cv) {
     var mode = null, lx = 0, ly = 0;
     // pivCtrl = {p, fuente} mientras el ctrl esté apretado; null = giro normal.
@@ -12111,19 +13088,35 @@
       return _pivoteDelCursor((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width, r.height);
     }
 
+    // El modificador se lee del PROPIO mousemove (no del mousedown) para poder
+    // apretarlo y soltarlo A MITAD del gesto: se encuadra con el giro normal y se
+    // remata girando sobre un punto, sin soltar el botón.
+    function _actualizarPivCtrl(e) {
+      var conCtrl = !!(e.ctrlKey || e.metaKey);
+      if (!conCtrl && pivCtrl) { pivCtrl = null; ultimoAviso = ''; }
+      else if (conCtrl && !pivCtrl) { pivCtrl = _pivoteEnEvento(e); ultimoAviso = ''; }
+    }
+
+    // Un paso del arrastre de GIRO (botón izquierdo).
+    function _pasoGiroOrbita(e, dx, dy) {
+      _actualizarPivCtrl(e);
+      var piv = pivCtrl ? pivCtrl.p : _centroElemento3D();
+      var res = _girarPorArrastre(dx, dy, piv);
+      // se dibuja EL PIVOTE QUE SE USÓ, no el que se pidió: cuando el pedido se
+      // rechaza (res = 'centro'), pintar el pedido sería dibujar una mentira justo
+      // en el caso raro, que es cuando más falta hace ver la verdad.
+      var fuera = _dibujarPivote(res === 'centro' ? _puntoCentroPantalla() : piv, !!pivCtrl && res !== 'centro');
+      // La barra de estado dice la VERDAD de lo que acaba de pasar: es la única
+      // señal escrita de qué punto agarró el gesto.
+      var msg = _mensajeGiroOrbita(res, pivCtrl, fuera, MSG);
+      if (msg && msg !== ultimoAviso) { ultimoAviso = msg; _actualizarStatus(msg); }
+    }
+
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });   // botón der = pan, no menú
     cv.addEventListener('auxclick', function (e) { if (e.button === 1) e.preventDefault(); });   // mata autoscroll medio
     cv.addEventListener('mousedown', function (e) {
       lx = e.clientX; ly = e.clientY;
-      // PAN si: botón medio (1) · botón derecho (2) · o izquierdo con ALT.
-      // SHIFT SE FUE DE ACÁ (20-ago). Las vistas 2D ya se lo habían quitado el
-      // 19-ago; el 3D era el último que lo tenía, y como el atajo de las cotas
-      // escucha el keydown a nivel de DOCUMENTO, panear el 3D con shift prendía de
-      // paso los rótulos de las cuatro vistas. Quedan medio, derecho y alt, que son
-      // los gestos que el usuario ya usaba.
-      var quierePan = (e.button === 1 || e.button === 2 || e.altKey);
-      if (e.button === 0 && !quierePan) mode = 'rot';   // con o sin ctrl: rotar
-      else mode = quierePan ? 'pan' : null;
+      mode = _modoOrbitaDeEvento(e);
       if (mode === 'rot') {
         pivCtrl = (e.ctrlKey || e.metaKey) ? _pivoteEnEvento(e) : null;
         ultimoAviso = '';
@@ -12159,34 +13152,7 @@
       if (mode === 'pan') {
         ST.panX -= dx * ST.dist * 0.0011; ST.panY += dy * ST.dist * 0.0011;
       } else {   // rot
-        // El modificador se lee del PROPIO mousemove (no del mousedown) para poder
-        // apretarlo y soltarlo A MITAD del gesto: se encuadra con el giro normal y se
-        // remata girando sobre un punto, sin soltar el botón.
-        var conCtrl = !!(e.ctrlKey || e.metaKey);
-        if (!conCtrl && pivCtrl) { pivCtrl = null; ultimoAviso = ''; }
-        else if (conCtrl && !pivCtrl) { pivCtrl = _pivoteEnEvento(e); ultimoAviso = ''; }
-        var piv = pivCtrl ? pivCtrl.p : _centroElemento3D();
-        var res = _girarPorArrastre(dx, dy, piv);
-        // se dibuja EL PIVOTE QUE SE USÓ, no el que se pidió: cuando el pedido se
-        // rechaza (res = 'centro'), pintar el pedido sería dibujar una mentira justo
-        // en el caso raro, que es cuando más falta hace ver la verdad.
-        var fuera = _dibujarPivote(res === 'centro' ? _puntoCentroPantalla() : piv, !!pivCtrl && res !== 'centro');
-        // La barra de estado dice la VERDAD de lo que acaba de pasar: es la única
-        // señal escrita de qué punto agarró el gesto.
-        var msg = null;
-        if (res === 'centro') {
-          msg = pivCtrl
-            ? 'Ese punto no sirve de pivote (quedó detrás del ojo): se gira alrededor de lo que está al centro de la pantalla.'
-            : 'El centro del elemento quedó DETRÁS de la cámara: se gira alrededor de lo que está al centro de la pantalla (⟳ recentra).';
-        } else if (res && pivCtrl) msg = MSG[pivCtrl.fuente];
-        else if (res && fuera) msg = 'El giro normal orbita el CENTRO DEL ELEMENTO, que ahora quedó fuera de cuadro (el punto rosado del borde marca hacia dónde): ⟳ recentra, y ctrl+arrastre gira sobre el punto que señales.';
-        // GESTO MUDO: con un eje fijado en el radial, media dirección de arrastre no
-        // hace nada. Sin decirlo, el usuario ve el punto del pivote, arrastra y no pasa
-        // NADA — parece que el editor se colgó (lo cazó la auditoría).
-        else if (!res && (ST.ejeRot || 'libre') !== 'libre') {
-          msg = 'El eje ' + String(ST.ejeRot).toUpperCase() + ' está fijado: este arrastre no gira nada (prueba en la otra dirección, o apaga el eje).';
-        }
-        if (msg && msg !== ultimoAviso) { ultimoAviso = msg; _actualizarStatus(msg); }
+        _pasoGiroOrbita(e, dx, dy);
       }
       _marcarSucio();   // PERF: la cámara 3D cambió → repintar
     });
@@ -12477,6 +13443,17 @@
     if (fb) fb.style.display = 'none';
   }
 
+  // El canvas del 3D aparece y el SVG de reemplazo se va.
+  function _mostrarCanvas3D() {
+    var cv = $('te_cv'), fb = $('te_svgFallback');
+    if (cv) cv.style.display = 'block';
+    if (fb) fb.style.display = 'none';
+  }
+
+  function _avisarInicio3D() {
+    global.console && console.log('[Template Editor] 3D iniciado · placements:', (ST.ultimoOut && ST.ultimoOut.placements || []).length);
+  }
+
   function _iniciar3dEnVivo() {
     if (ST.threeCargado) {
       if (ST.webglOk && ST.ultimoOut) _redibujar(ST.ultimoOut);
@@ -12488,9 +13465,7 @@
       if (!ok || !global.THREE) { _mostrarWebglMsg(); return; }
       var iniciado = _initEscena();
       if (!iniciado || !ST.webglOk) { _mostrarWebglMsg(); return; }
-      var cv = $('te_cv'), fb = $('te_svgFallback');
-      if (cv) cv.style.display = 'block';
-      if (fb) fb.style.display = 'none';
+      _mostrarCanvas3D();
       if (ST.ultimoOut) _redibujar(ST.ultimoOut);
       _resize();
       // Ahora ortoActivo=true: RE-dibujar las vistas 2D para LIMPIAR el SVG plano que
@@ -12498,7 +13473,7 @@
       // encima del render orto ("Paint pegado"). Con ortoActivo=true el SVG solo deja
       // el overlay (sin hormigón ni barras).
       if (ST.ultimoOut) _redibujar2D(ST.ultimoOut);
-      global.console && console.log('[Template Editor] 3D iniciado · placements:', (ST.ultimoOut && ST.ultimoOut.placements || []).length);
+      _avisarInicio3D();
     });
   }
 
@@ -12546,24 +13521,19 @@
   // un template fantasma que no salía de la lista y que al guardar creaba una copia
   // huérfana. Nadie la usaba (ni la UI ni los tests) y se retiró: quien llame mal
   // ahora no abre nada y lo dice, en vez de abrir algo que el usuario no pidió.
-  global.templateEditorAbrir = function (cfg) {
-    var bd = $('te_backdrop');
-    if (!bd) { alert('El Template Editor aún se está cargando. Reintenta en un momento.'); return; }
-    // CONTADOR DE APERTURAS — lo lee el Asistente IA (modelador/asistente.js) para
-    // saber que empezó OTRO elemento y reiniciar su conversación («muro nuevo =
-    // chat nuevo», SPECS §12.3). Es un número, no un hook: envolver esta función
-    // desde fuera dependía del orden de carga de los scripts (bootstrap.js los pide
-    // en paralelo), así que el envoltorio se instalaba sobre `undefined` y el chat
-    // se arrastraba de un template a otro — reportado por el usuario 31-ago.
-    global.__teAperturas = (global.__teAperturas || 0) + 1;
-    if (!cfg || !cfg.elemento) {
-      // No es un caso de usuario: es un llamado mal hecho desde el código. Se avisa
-      // por consola y NO se abre (abrir "algo" sería inventarle un template).
-      if (global.console && global.console.warn) {
-        global.console.warn('[TE] templateEditorAbrir necesita { elemento, … }: se entra desde el Gestor de templates.');
-      }
-      return;
+  // Sin { elemento } no se abre. No es un caso de usuario: es un llamado mal hecho
+  // desde el código. Se avisa por consola y NO se abre (abrir "algo" sería
+  // inventarle un template).
+  function _abrirSinElemento(cfg) {
+    if (cfg && cfg.elemento) return false;
+    if (global.console && global.console.warn) {
+      global.console.warn('[TE] templateEditorAbrir necesita { elemento, … }: se entra desde el Gestor de templates.');
     }
+    return true;
+  }
+
+  // Qué template es y de quién.
+  function _abrirFijarIdentidad(cfg) {
     ST.elemento = String(cfg.elemento).toLowerCase();
     ST.nombre = (cfg.nombre || '').trim();
     ST.templateId = (cfg.templateId != null) ? cfg.templateId : null;
@@ -12571,6 +13541,10 @@
     // Sin dato explícito se asume que SÍ (un template nuevo es de quien lo crea);
     // el backend manda el valor real al abrir uno de la biblioteca.
     ST.puedeModificar = (cfg.puedeModificar === false) ? false : true;
+  }
+
+  // El contexto del despiece (modo obra) y el solo-vista.
+  function _abrirFijarObra(cfg) {
     // MODO OBRA — el contexto de despiece entra POR LA PUERTA (decision 1 del
     // usuario): no hay rama, ni fork, ni modal paralelo. Si no viene, las tres
     // variables quedan apagadas y el editor es EXACTAMENTE el de la biblioteca.
@@ -12594,6 +13568,10 @@
     // en pisos que el usuario ya no tiene a la vista.
     ST._pisosSel = [];
     ST._pisosObra = null;
+  }
+
+  // La receta con que se abre: la guardada (normalizada) o un hormigón vacío.
+  function _abrirRecetaInicial(cfg) {
     if (cfg.receta) {
       // "Abrir": receta guardada (params del backend), clonada para no mutar la fuente.
       ST.receta = JSON.parse(JSON.stringify(cfg.receta));
@@ -12610,6 +13588,22 @@
       geo.contorno = null;
       ST.receta = { tipo: ST.elemento, geometria: geo, componentes: [] };
     }
+  }
+
+  global.templateEditorAbrir = function (cfg) {
+    var bd = $('te_backdrop');
+    if (!bd) { alert('El Template Editor aún se está cargando. Reintenta en un momento.'); return; }
+    // CONTADOR DE APERTURAS — lo lee el Asistente IA (modelador/asistente.js) para
+    // saber que empezó OTRO elemento y reiniciar su conversación («muro nuevo =
+    // chat nuevo», SPECS §12.3). Es un número, no un hook: envolver esta función
+    // desde fuera dependía del orden de carga de los scripts (bootstrap.js los pide
+    // en paralelo), así que el envoltorio se instalaba sobre `undefined` y el chat
+    // se arrastraba de un template a otro — reportado por el usuario 31-ago.
+    global.__teAperturas = (global.__teAperturas || 0) + 1;
+    if (_abrirSinElemento(cfg)) return;
+    _abrirFijarIdentidad(cfg);
+    _abrirFijarObra(cfg);
+    _abrirRecetaInicial(cfg);
     if (!ST.receta.tipo) ST.receta.tipo = ST.elemento;
     ST.selCi = -1; ST.selExtra = []; ST.ultimoOut = null;
     ST.dragMove = null; ST.dragMarco = null; ST.dragRango = null;
@@ -12881,19 +13875,18 @@
   }
 
   // Estado VISIBLE del control: nunca se esconde, se apaga y dice por que.
-  function _sincronizarSelectorPisos() {
-    var wrap = $('te_pisosWrap'); if (!wrap) return;
-    var obra = _modoObra();
-    wrap.style.display = obra ? '' : 'none';
-    if (!obra) return;
+  // Por qu\u00e9 el selector de pisos est\u00e1 apagado ('' = no lo est\u00e1).
+  function _motivoSelectorPisos() {
     var regenera = (ST.instanciaId != null);
-    var motivo = ST.soloVista
+    return ST.soloVista
       ? _MOTIVO_SOLOVISTA
       : (regenera
         ? ('Esta estructura ya existe en el despiece: su piso es ' + (ST.piso || '\u2014') +
            ' y no se cambia desde aqu\u00ed. Cargar en varios pisos es de la PRIMERA carga.')
         : '');
-    var sel = ST._pisosSel || [];
+  }
+
+  function _pintarBtnPisos(motivo, sel) {
     var btn = $('te_pisosBtn');
     if (btn) {
       btn.disabled = !!motivo;
@@ -12903,8 +13896,11 @@
         ? ('\ud83c\udfe2 ' + sel.length + ' pisos \u25be')
         : '\ud83c\udfe2 Pisos \u25be';
     }
-    // Lo que se va a cargar, ESCRITO: con pisos marcados el campo de al lado deja de
-    // mandar, y eso no se puede adivinar mirando el ribbon.
+  }
+
+  // Lo que se va a cargar, ESCRITO: con pisos marcados el campo de al lado deja de
+  // mandar, y eso no se puede adivinar mirando el ribbon.
+  function _pintarResumenPisos(sel) {
     var res = $('te_pisosResumen');
     if (res) {
       res.textContent = sel.length ? ('\u2192 ' + sel.join(', ')) : '';
@@ -12913,6 +13909,17 @@
            '. Desmarca todo para usar el campo Piso.')
         : '';
     }
+  }
+
+  function _sincronizarSelectorPisos() {
+    var wrap = $('te_pisosWrap'); if (!wrap) return;
+    var obra = _modoObra();
+    wrap.style.display = obra ? '' : 'none';
+    if (!obra) return;
+    var motivo = _motivoSelectorPisos();
+    var sel = ST._pisosSel || [];
+    _pintarBtnPisos(motivo, sel);
+    _pintarResumenPisos(sel);
     if (motivo) _abrirPopPisos(false);
   }
 
@@ -12947,31 +13954,22 @@
     if (btn && btn.setAttribute) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
 
-  function _bindPisos() {
-    var btn = $('te_pisosBtn'), pop = $('te_pisosPop'), host = $('te_pisosLista');
-    if (btn && !btn._teBound) {
-      btn._teBound = true;
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (btn.disabled) return;
-        _abrirPopPisos(!(pop && pop.style.display !== 'none'));
-      });
-      // Con position:fixed el desplegable ya no viaja con su boton: si el ribbon se
-      // desplaza o la ventana cambia de tamaño, se cierra en vez de quedar suelto.
-      global.addEventListener('resize', function () { _abrirPopPisos(false); });
-      var rib = $('te_ribbon');
-      if (rib) rib.addEventListener('scroll', function () { _abrirPopPisos(false); });
-    }
-    if (host && !host._teBound) {
-      host._teBound = true;
-      // DELEGACION: la lista se repinta con innerHTML, asi que un listener por
-      // casilla se iria con el repintado.
-      host.addEventListener('change', function (e) {
-        var t = e.target;
-        if (!t || t.type !== 'checkbox') return;
-        _togglePisoSel(t.value, !!t.checked);
-      });
-    }
+  function _bindBtnPisos(btn, pop) {
+    btn._teBound = true;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      _abrirPopPisos(!(pop && pop.style.display !== 'none'));
+    });
+    // Con position:fixed el desplegable ya no viaja con su boton: si el ribbon se
+    // desplaza o la ventana cambia de tamaño, se cierra en vez de quedar suelto.
+    global.addEventListener('resize', function () { _abrirPopPisos(false); });
+    var rib = $('te_ribbon');
+    if (rib) rib.addEventListener('scroll', function () { _abrirPopPisos(false); });
+  }
+
+  // Los atajos "todos" / "ninguno" del desplegable de pisos.
+  function _bindTodosNingunoPisos() {
     var todos = $('te_pisosTodos');
     if (todos && !todos._teBound) {
       todos._teBound = true;
@@ -12990,6 +13988,22 @@
         _renderListaPisos(); _sincronizarSelectorPisos();
       });
     }
+  }
+
+  function _bindPisos() {
+    var btn = $('te_pisosBtn'), pop = $('te_pisosPop'), host = $('te_pisosLista');
+    if (btn && !btn._teBound) _bindBtnPisos(btn, pop);
+    if (host && !host._teBound) {
+      host._teBound = true;
+      // DELEGACION: la lista se repinta con innerHTML, asi que un listener por
+      // casilla se iria con el repintado.
+      host.addEventListener('change', function (e) {
+        var t = e.target;
+        if (!t || t.type !== 'checkbox') return;
+        _togglePisoSel(t.value, !!t.checked);
+      });
+    }
+    _bindTodosNingunoPisos();
     if (pop && !pop._teBound) {
       pop._teBound = true;
       // Los clics DENTRO no cierran (se marcan varios pisos seguidos); el de fuera si.
@@ -13053,41 +14067,31 @@
   //   ctx = { loteId, id_proyecto, sector, ciclo, eje, nombre_plano, estructura }
   // Sin receta abre en blanco con el hormigon por defecto del ELEMENTO del lote
   // (su estructura); con receta (reabrir una estructura ya cargada) abre esa.
-  global.templateEditorAbrirEnObra = function (ctx, opts) {
-    if (!ctx || !ctx.loteId) {
-      if (global.console && global.console.warn) {
-        global.console.warn('[TE] templateEditorAbrirEnObra necesita { loteId, ... }.');
-      }
-      return false;
+  function _obraSinLote(ctx) {
+    if (ctx && ctx.loteId) return false;
+    if (global.console && global.console.warn) {
+      global.console.warn('[TE] templateEditorAbrirEnObra necesita { loteId, ... }.');
     }
-    opts = opts || {};
-    // EL ELEMENTO LO DICE EL DESPIECE, NO EL EDITOR. El lote guarda su estructura
-    // (columna `estructura`, migracion 101) desde que se crea: cuando el usuario abre
-    // el enfierrador, el despiece YA sabe si lo que se esta armando es un muro o una
-    // viga. Se normaliza con _figKey ('muro' / 'Muro ' / 'MURO' son el mismo dato) y
-    // solo cuenta si el editor conoce ese elemento — un valor que no reconoce no puede
-    // fijar nada.
+    return true;
+  }
+
+  // EL ELEMENTO LO DICE EL DESPIECE, NO EL EDITOR. El lote guarda su estructura
+  // (columna `estructura`, migracion 101) desde que se crea: cuando el usuario abre
+  // el enfierrador, el despiece YA sabe si lo que se esta armando es un muro o una
+  // viga. Se normaliza con _figKey ('muro' / 'Muro ' / 'MURO' son el mismo dato) y
+  // solo cuenta si el editor conoce ese elemento — un valor que no reconoce no puede
+  // fijar nada.
+  function _elementoDeObra(ctx, opts) {
     var fijo = _figKey(ctx.estructura);
     if (!TPL_DIMS_POR_ELEMENTO[fijo]) fijo = '';
     var elem = _figKey(opts.elemento || fijo || 'VIGA');
     if (!TPL_DIMS_POR_ELEMENTO[elem]) elem = 'VIGA';
-    // NO SE ABRE UN ELEMENTO QUE EL EDITOR NO SABE MODELAR (25-sep).
-    // TPL_DIMS_POR_ELEMENTO no alcanza como filtro: tiene fila para LOSA, pero a la
-    // losa le faltan las tres tablas que de verdad la harian funcionar (planos de
-    // vista, campos de hormigon y caras de obra). Con el filtro viejo un despiece de
-    // losa entraba, caia EN SILENCIO a la configuracion de viga y ademas se armaba con
-    // la geometria rota — el usuario terminaba modelando una viga creyendo que era su
-    // losa. Ahora se pregunta a la MISMA funcion que decide que botones de elemento se
-    // ofrecen adentro (_elementoConDatos), asi no puede haber dos criterios distintos.
-    // El despiece antiguo sin estructura no entra por aca: cayo a VIGA mas arriba y
-    // sigue eligiendo su elemento adentro, como siempre.
-    if (!_elementoConDatos(elem)) {
-      alert('El editor 3D todavia no modela ' + _capitalizar(elem) + '.\n\n' +
-        'Este despiece es de ' + _capitalizar(elem) + ', asi que por ahora sus barras ' +
-        'se ingresan a mano en la grilla (＋ barra / ＋ barras M).');
-      return false;
-    }
-    global.templateEditorAbrir({
+    return { fijo: fijo, elem: elem };
+  }
+
+  // La cfg de templateEditorAbrir para una estructura del despiece.
+  function _cfgAbrirEnObra(ctx, opts, elem, fijo) {
+    return {
       elemento: elem,
       nombre: opts.nombre || '',
       dims: (opts.receta && opts.receta.geometria) || _tplDimsDefault(elem),
@@ -13104,7 +14108,30 @@
       // SOLO VISTA — lo pide el despiece (lote banderado) y el tab de estructuras.
       // Sin la opcion todo queda EXACTAMENTE como estaba: el editor es el de hoy.
       soloVista: (opts.soloVista === true)
-    });
+    };
+  }
+
+  global.templateEditorAbrirEnObra = function (ctx, opts) {
+    if (_obraSinLote(ctx)) return false;
+    opts = opts || {};
+    var de = _elementoDeObra(ctx, opts), fijo = de.fijo, elem = de.elem;
+    // NO SE ABRE UN ELEMENTO QUE EL EDITOR NO SABE MODELAR (25-sep).
+    // TPL_DIMS_POR_ELEMENTO no alcanza como filtro: tiene fila para LOSA, pero a la
+    // losa le faltan las tres tablas que de verdad la harian funcionar (planos de
+    // vista, campos de hormigon y caras de obra). Con el filtro viejo un despiece de
+    // losa entraba, caia EN SILENCIO a la configuracion de viga y ademas se armaba con
+    // la geometria rota — el usuario terminaba modelando una viga creyendo que era su
+    // losa. Ahora se pregunta a la MISMA funcion que decide que botones de elemento se
+    // ofrecen adentro (_elementoConDatos), asi no puede haber dos criterios distintos.
+    // El despiece antiguo sin estructura no entra por aca: cayo a VIGA mas arriba y
+    // sigue eligiendo su elemento adentro, como siempre.
+    if (!_elementoConDatos(elem)) {
+      alert('El editor 3D todavia no modela ' + _capitalizar(elem) + '.\n\n' +
+        'Este despiece es de ' + _capitalizar(elem) + ', asi que por ahora sus barras ' +
+        'se ingresan a mano en la grilla (＋ barra / ＋ barras M).');
+      return false;
+    }
+    global.templateEditorAbrir(_cfgAbrirEnObra(ctx, opts, elem, fijo));
     return true;
   };
 
@@ -13185,6 +14212,25 @@
   // para actualizar lo que cambio, crear lo nuevo y borrar lo que dejo de existir. Asi
   // la barra conserva su id, su historia y su marca de revision en vez de nacer de cero
   // en cada pasada. Ahi no hay huerfana posible: la fila ya estaba antes del PUT.
+  // Enfoca (y selecciona) el campo que falta llenar.
+  function _enfocarCampoTE(id) {
+    var pi = $(id); if (pi && pi.focus) { pi.focus(); if (pi.select) pi.select(); }
+  }
+
+  // Lo que dice la barra de estado tras una carga al despiece que entró completa.
+  function _msgCargaDespiece(regenera, ultima, creadas, barras, hechos) {
+    if (regenera) {
+      var r = ultima || {};
+      return '✅ ' + (r.actualizadas || 0) + ' actualizada(s) · ' + (r.creadas || 0) +
+            ' nueva(s) · ' + (r.eliminadas || 0) + ' borrada(s)';
+    }
+    return '✅ ' + (creadas || (barras.length * hechos.length)) + ' item(s) cargados al despiece' +
+            (hechos.length > 1
+              ? (' en ' + hechos.length + ' pisos: ' +
+                 hechos.map(function (h) { return h.piso; }).join(', '))
+              : '');
+  }
+
   global.templateEditorCargarAlDespiece = function () {
     if (!_modoObra()) return;
     // SOLO VISTA: no hay nada que cargar. La guarda vive aca ademas del boton
@@ -13197,7 +14243,7 @@
     if (!pisos.length) {
       // El backend lo rechaza con 400, pero el arreglo esta ACA (campo del ribbon).
       _errObra('Elige el piso de esta estructura (arriba, en el grupo Despiece).');
-      var pi = $('te_ribPiso'); if (pi && pi.focus) { pi.focus(); if (pi.select) pi.select(); }
+      _enfocarCampoTE('te_ribPiso');
       return;
     }
     var barras = _barrasPayload(ST.instanciaId);
@@ -13298,18 +14344,7 @@
         _fijarPrimera();
         if (btn) { btn.disabled = false; btn.textContent = _textoBotonDespiece(); }
         _errObra('');
-        var msg;
-        if (regenera) {
-          var r = ultima || {};
-          msg = '\u2705 ' + (r.actualizadas || 0) + ' actualizada(s) \u00b7 ' + (r.creadas || 0) +
-                ' nueva(s) \u00b7 ' + (r.eliminadas || 0) + ' borrada(s)';
-        } else {
-          msg = '\u2705 ' + (creadas || (barras.length * hechos.length)) + ' item(s) cargados al despiece' +
-                (hechos.length > 1
-                  ? (' en ' + hechos.length + ' pisos: ' +
-                     hechos.map(function (h) { return h.piso; }).join(', '))
-                  : '');
-        }
+        var msg = _msgCargaDespiece(regenera, ultima, creadas, barras, hechos);
         _actualizarStatus(msg + ' \u00b7 ' + _nombreEstructura());
         // La grilla del despiece tiene que mostrar lo que acaba de entrar. UNA vez al
         // final: recargarla por piso repintaria N veces lo mismo.
@@ -13382,6 +14417,20 @@
   // barras en vez de que se materialice todo de golpe (pedido 31-ago).
   // Es la MISMA secuencia del clic que coloca a mano (push + _regenerar +
   // _renderPanel): no hay un segundo camino de inserción que pueda divergir.
+  // Los MISMOS mutadores que corren al colocar a mano (ver la nota de abajo).
+  function _normalizarCompExterno(c) {
+    if (c.pose) _setPose(c, c.pose);
+    c.dims = c.dims || {};
+    var base = _dimsDefault(c.figura);
+    Object.keys(base).forEach(function (L) {
+      if (!c.dims[L]) c.dims[L] = base[L];          // parcial que la ficha no nombró
+    });
+    Object.keys(c.dims).forEach(function (L) {
+      if (!base[L]) delete c.dims[L];               // lado que la figura NO tiene
+    });
+    _setModoComp(c, _modoDe(c));
+  }
+
   global.templateEditorAgregarComponente = function (comp) {
     if (!ST.receta || !comp || ST.soloVista) return false;
     // EL COMPONENTE DE AFUERA ENTRA POR LAS MISMAS PUERTAS QUE EL CLIC (31-ago,
@@ -13405,16 +14454,7 @@
     var c;
     try { c = JSON.parse(JSON.stringify(comp)); } catch (e) { return false; }
     try {
-      if (c.pose) _setPose(c, c.pose);
-      c.dims = c.dims || {};
-      var base = _dimsDefault(c.figura);
-      Object.keys(base).forEach(function (L) {
-        if (!c.dims[L]) c.dims[L] = base[L];          // parcial que la ficha no nombró
-      });
-      Object.keys(c.dims).forEach(function (L) {
-        if (!base[L]) delete c.dims[L];               // lado que la figura NO tiene
-      });
-      _setModoComp(c, _modoDe(c));
+      _normalizarCompExterno(c);
     } catch (e) {
       if (global.console && global.console.warn) {
         global.console.warn('[TE] componente externo no se pudo normalizar:', e);
@@ -13728,6 +14768,15 @@
       '. El elemento se elige al crear el despiece, no aquí.';
   }
 
+  // El tooltip de cada botón de elemento: por qué está (o no) disponible.
+  function _motivoBotonElem(k, fijo, esAct, listo, conBarras) {
+    return fijo ? _motivoElemFijo()
+      : esAct ? 'Elemento de este template.'
+      : !listo ? (_capitalizar(k) + ' todavía no está disponible (próximamente).')
+      : conBarras ? 'El elemento se elige con la receta vacía: elimina las barras colocadas para cambiarlo.'
+      : ('Cambiar el elemento a ' + _capitalizar(k) + ': se rehacen tipologías, hormigón y las 3 vistas. Las barras ya colocadas se conservan.');
+  }
+
   function _renderElemSel() {
     var fila = $('te_elemBtns'), centro = $('te_elegirBtns');
     if (!fila && !centro) return;
@@ -13750,11 +14799,7 @@
       // El motivo VIVE en el tooltip (como vivía en el title del select): el botón
       // no tiene dónde decirlo sin romper el formato del chip. La traba del despiece
       // lo dice ADEMÁS en la etiqueta de al lado, que se lee sin pasar el mouse.
-      var motivo = fijo ? _motivoElemFijo()
-        : esAct ? 'Elemento de este template.'
-        : !listo ? (_capitalizar(k) + ' todavía no está disponible (próximamente).')
-        : conBarras ? 'El elemento se elige con la receta vacía: elimina las barras colocadas para cambiarlo.'
-        : ('Cambiar el elemento a ' + _capitalizar(k) + ': se rehacen tipologías, hormigón y las 3 vistas. Las barras ya colocadas se conservan.');
+      var motivo = _motivoBotonElem(k, fijo, esAct, listo, conBarras);
       return '<button type="button" class="te-elembtn' + (esAct ? ' on' : '') + '"' +
         ' data-elem="' + _esc(k) + '" style="--elc:' + (TPL_ELEM_COLORES[k] || '#607d8b') + '"' +
         ((!fijo && (esAct || (listo && !conBarras))) ? '' : ' disabled') +
@@ -13834,6 +14879,53 @@
   // su figura, su φ y su posición. Lo que NO se hace es re-estampar las poses por
   // defecto del elemento nuevo (eso pisaría el trabajo del usuario), así que se
   // DICE en la barra de estado en vez de dejarlo pasar en silencio.
+  function _completarGeoElemento(may, min) {
+    if (ST.receta) {
+      ST.receta.tipo = min;
+      // DIMS QUE EL ELEMENTO NUEVO PIDE Y LA RECETA NO TRAE (o trae vacías): se
+      // rellenan con los defaults de ESE elemento. Sin ellas el motor genera NaN
+      // y las vistas salen en blanco. Sólo se toca lo que FALTA: un largo o un
+      // recubrimiento que el usuario ya escribió se respeta.
+      var g = ST.receta.geometria = ST.receta.geometria || {};
+      var defs = _tplDimsDefault(may);
+      Object.keys(defs).forEach(function (k) {
+        if (!isFinite(Number(g[k]))) g[k] = defs[k];
+      });
+    }
+  }
+
+  // Tipologías que quedaron huérfanas: la barra sigue existiendo y dibujándose,
+  // pero su tipología es de otro elemento (una CBS dentro de un muro). No se
+  // toca el dato — se nombra, que es lo que el usuario necesita para arreglarlo.
+  function _tipologiasAjenas(may, comps) {
+    var codigos = (TPL_TIPOLOGIAS[may] || []).map(function (t) { return _figKey(t[0]); });
+    var ajenas = [];
+    comps.forEach(function (c) {
+      var t = _figKey(c.tipologia);
+      if (t && codigos.indexOf(t) < 0 && ajenas.indexOf(c.tipologia) < 0) ajenas.push(c.tipologia);
+    });
+    return ajenas;
+  }
+
+  function _msgCambioElemento(may, min, comps, ajenas) {
+    var msg = 'Elemento: ' + may + '.';
+    if (comps.length) {
+      msg += ' Se conservan las ' + comps.length + ' barra' + (comps.length === 1 ? '' : 's') +
+        ' colocada' + (comps.length === 1 ? '' : 's') + ' con su posición: las poses por defecto ' +
+        'del ' + min + ' NO se vuelven a estampar.';
+      // El mensaje del status lo pisa el primer clic (cualquier _actualizarStatus()
+      // sin argumento): lo que QUEDA es la marca ámbar de _tipAjenaAlElemento en la
+      // lista y en la ficha. Acá se dice dónde mirar, no se confía en este texto.
+      if (ajenas.length) {
+        msg += ' Revisa la tipología de ' + ajenas.join(', ') + ' (no es de ' + may +
+          '): quedan marcadas en ámbar en la lista de barras.';
+      }
+    } else {
+      msg += ' Hormigón, tipologías y vistas actualizados.';
+    }
+    return msg;
+  }
+
   function _cambiarElemento(elem) {
     var may = _figKey(elem), min = may.toLowerCase();
     if (!may || !TPL_DIMS_POR_ELEMENTO[may]) { _renderElemSel(); return; }
@@ -13854,28 +14946,9 @@
     }
     _pushUndo();
     ST.elemento = min;
-    if (ST.receta) {
-      ST.receta.tipo = min;
-      // DIMS QUE EL ELEMENTO NUEVO PIDE Y LA RECETA NO TRAE (o trae vacías): se
-      // rellenan con los defaults de ESE elemento. Sin ellas el motor genera NaN
-      // y las vistas salen en blanco. Sólo se toca lo que FALTA: un largo o un
-      // recubrimiento que el usuario ya escribió se respeta.
-      var g = ST.receta.geometria = ST.receta.geometria || {};
-      var defs = _tplDimsDefault(may);
-      Object.keys(defs).forEach(function (k) {
-        if (!isFinite(Number(g[k]))) g[k] = defs[k];
-      });
-    }
+    _completarGeoElemento(may, min);
     var comps = (ST.receta && ST.receta.componentes) || [];
-    // Tipologías que quedaron huérfanas: la barra sigue existiendo y dibujándose,
-    // pero su tipología es de otro elemento (una CBS dentro de un muro). No se
-    // toca el dato — se nombra, que es lo que el usuario necesita para arreglarlo.
-    var codigos = (TPL_TIPOLOGIAS[may] || []).map(function (t) { return _figKey(t[0]); });
-    var ajenas = [];
-    comps.forEach(function (c) {
-      var t = _figKey(c.tipologia);
-      if (t && codigos.indexOf(t) < 0 && ajenas.indexOf(c.tipologia) < 0) ajenas.push(c.tipologia);
-    });
+    var ajenas = _tipologiasAjenas(may, comps);
 
     // Todo lo que es data-driven por elemento se rehace acá (el mismo juego que
     // corre templateEditorAbrir cuando el elemento cambia entre aperturas).
@@ -13897,22 +14970,7 @@
 
     // El mensaje va AL FINAL: _renderPanel/_regenerar/_sellarCargado llaman a
     // _actualizarStatus() sin argumento y se lo comerían.
-    var msg = 'Elemento: ' + may + '.';
-    if (comps.length) {
-      msg += ' Se conservan las ' + comps.length + ' barra' + (comps.length === 1 ? '' : 's') +
-        ' colocada' + (comps.length === 1 ? '' : 's') + ' con su posición: las poses por defecto ' +
-        'del ' + min + ' NO se vuelven a estampar.';
-      // El mensaje del status lo pisa el primer clic (cualquier _actualizarStatus()
-      // sin argumento): lo que QUEDA es la marca ámbar de _tipAjenaAlElemento en la
-      // lista y en la ficha. Acá se dice dónde mirar, no se confía en este texto.
-      if (ajenas.length) {
-        msg += ' Revisa la tipología de ' + ajenas.join(', ') + ' (no es de ' + may +
-          '): quedan marcadas en ámbar en la lista de barras.';
-      }
-    } else {
-      msg += ' Hormigón, tipologías y vistas actualizados.';
-    }
-    _actualizarStatus(msg);
+    _actualizarStatus(_msgCambioElemento(may, min, comps, ajenas));
   }
 
   // ---- Dirty-tracking ----
@@ -13954,6 +15012,11 @@
   // POST (uno nuevo). "Guardar como nuevo" (POST) sólo aparece con un template
   // abierto — antes era el único botón que había, y por eso la biblioteca se
   // llenaba de copias con el mismo nombre.
+  function _apagarGuardadoSoloVista(nuevo, b) {
+    if (nuevo) { nuevo.disabled = true; nuevo.title = _MOTIVO_SOLOVISTA; }
+    if (b) { b.disabled = true; b.title = _MOTIVO_SOLOVISTA; }
+  }
+
   function _actualizarBtnGuardar() {
     if (ST._guardando) return;   // hay una escritura en vuelo: no pisar "Guardando…"
     var b = $('te_btnGuardar');
@@ -13963,11 +15026,7 @@
     // SOLO VISTA - los dos botones se quedan A LA VISTA pero apagados, y el title
     // dice por que. Va ANTES del resto porque esta funcion corre en cada render: sin
     // este corte, _puedeSobrescribir() los volveria a encender y desharia el cromo.
-    if (ST.soloVista) {
-      if (nuevo) { nuevo.disabled = true; nuevo.title = _MOTIVO_SOLOVISTA; }
-      if (b) { b.disabled = true; b.title = _MOTIVO_SOLOVISTA; }
-      return;
-    }
+    if (ST.soloVista) { _apagarGuardadoSoloVista(nuevo, b); return; }
     if (!b) return;
     if (_puedeSobrescribir()) {
       var hay = _hayCambiosSinGuardar();
@@ -14014,22 +15073,30 @@
   // muro completo ya modelado y un 400 imposible de leer.
   // Se traduce lo que hay: texto → tal cual · objeto → su `msg` (+ los slots, que son
   // la mitad accionable) · lista (validación de FastAPI) → el primer mensaje.
-  function _detalleHttp(data, status) {
-    var d = data ? data.detail : null;
-    if (d == null || d === '') return _msgHttp(status);
-    if (typeof d === 'string') return d;
-    if (Object.prototype.toString.call(d) === '[object Array]') {
-      var uno = d[0];
-      if (!uno) return _msgHttp(status);
-      if (typeof uno === 'string') return uno;
-      return String(uno.msg || JSON.stringify(uno));
-    }
+  // detail = lista (validación de FastAPI): el primer mensaje.
+  function _detalleHttpLista(d, status) {
+    var uno = d[0];
+    if (!uno) return _msgHttp(status);
+    if (typeof uno === 'string') return uno;
+    return String(uno.msg || JSON.stringify(uno));
+  }
+
+  // detail = objeto: su `msg` + los slots (la mitad accionable).
+  function _detalleHttpObjeto(d) {
     var txt = d.msg ? String(d.msg) : '';
     var faltan = d.faltan || d.slots_faltan, sobran = d.slots_sobran;
     if (faltan && faltan.length) txt += ' Falta: ' + faltan.join(', ') + '.';
     if (sobran && sobran.length) txt += ' Sobra: ' + sobran.join(', ') + '.';
     if (d.errores && d.errores.length) txt += ' ' + d.errores.join(' ');
     return txt.trim() || JSON.stringify(d);
+  }
+
+  function _detalleHttp(data, status) {
+    var d = data ? data.detail : null;
+    if (d == null || d === '') return _msgHttp(status);
+    if (typeof d === 'string') return d;
+    if (Object.prototype.toString.call(d) === '[object Array]') return _detalleHttpLista(d, status);
+    return _detalleHttpObjeto(d);
   }
 
   // fetch con el error ya traducido. Rechaza con un Error que lleva `.status` para
@@ -14055,20 +15122,38 @@
   //   actualizar = true  → PUT  /templates/{id}   (sobrescribe el abierto)
   //   actualizar = false → POST /templates        (crea uno nuevo)
   // OJO: el campo del backend es "params" (NO "receta") — modelador.py.
+  function _textoErrGuardado(err, txt) {
+    if (err) err.textContent = txt;
+  }
+
+  // Ruta y método del guardado; a una copia le agrega su obra.
+  function _destinoGuardado(actualizar, body) {
+    if (actualizar) {
+      // `obra` NO se manda: el PUT sólo escribe los campos que VIENEN (no
+      // destructivo), y el editor no elige obra. Mandar null aquí MUDARÍA a
+      // "general" un template que el Enfierrador creó colgado de una obra.
+      return { path: '/templates/' + encodeURIComponent(ST.templateId), metodo: 'PUT' };
+    }
+    // Copia: se queda en la MISMA obra que el original (null = general, que es lo
+    // que crea siempre el editor). Mover la copia a otra obra no lo pidió nadie.
+    body.obra = (ST.obra != null) ? ST.obra : null;
+    return { path: '/templates', metodo: 'POST' };
+  }
+
   function _guardarTemplate(actualizar) {
     var btn = $('te_btnGuardar');
-    var err = $('te_saveErr'); if (err) err.textContent = '';
+    var err = $('te_saveErr'); _textoErrGuardado(err, '');
     if (!ST.receta || ST._guardando) return;
     // SOLO VISTA: el editor esta abierto para MIRAR una estructura del despiece. No
     // hay template que crear ni que actualizar desde aqui. Guarda unica para los dos
     // botones (Guardar y Guardar como nuevo), que es por donde entran los dos.
-    if (ST.soloVista) { if (err) err.textContent = _MOTIVO_SOLOVISTA; return; }
+    if (ST.soloVista) { _textoErrGuardado(err, _MOTIVO_SOLOVISTA); return; }
     var nombre = _nombreLimpio();
     if (!nombre) {
       // El backend lo rechaza con 400, pero el arreglo está ACÁ: el campo del
       // titlebar. Se enfoca en vez de mandar una petición que ya sabemos que falla.
-      if (err) err.textContent = 'Ponle un nombre al template (arriba, en el título).';
-      var inp = $('te_nombre'); if (inp && inp.focus) { inp.focus(); if (inp.select) inp.select(); }
+      _textoErrGuardado(err, 'Ponle un nombre al template (arriba, en el título).');
+      _enfocarCampoTE('te_nombre');
       return;
     }
     ST._guardando = true;
@@ -14076,18 +15161,7 @@
     var nuevoBtn = $('te_btnGuardarNuevo'); if (nuevoBtn) nuevoBtn.disabled = true;
 
     var body = { nombre: nombre, tipo: (ST.elemento || 'viga').toLowerCase(), params: ST.receta };
-    var path = '/templates', metodo = 'POST';
-    if (actualizar) {
-      path = '/templates/' + encodeURIComponent(ST.templateId);
-      metodo = 'PUT';
-      // `obra` NO se manda: el PUT sólo escribe los campos que VIENEN (no
-      // destructivo), y el editor no elige obra. Mandar null aquí MUDARÍA a
-      // "general" un template que el Enfierrador creó colgado de una obra.
-    } else {
-      // Copia: se queda en la MISMA obra que el original (null = general, que es lo
-      // que crea siempre el editor). Mover la copia a otra obra no lo pidió nadie.
-      body.obra = (ST.obra != null) ? ST.obra : null;
-    }
+    var dest = _destinoGuardado(actualizar, body), path = dest.path, metodo = dest.metodo;
 
     // Foto EXACTA de lo que se manda: es lo que quedará en el servidor y por lo
     // tanto lo que se sella como "guardado" (ver _sellarGuardado).
@@ -14340,12 +15414,18 @@
   }
 
   // Las filas que se ven = los tres filtros COMBINADOS (chips + buscador).
+  // ¿Pasa el chip de autor (míos / del equipo)?
+  function _tplPasaAutor(t) {
+    if (_tplFiltros.autor === 'mios' && !_tplEsMio(t)) return false;
+    if (_tplFiltros.autor === 'equipo' && _tplEsMio(t)) return false;
+    return true;
+  }
+
   function _tplVisibles(lista) {
     var q = _tplBusqueda();
     return (lista || []).filter(function (t) {
       if (_tplFiltros.tipo && String(t.tipo || '').toLowerCase() !== _tplFiltros.tipo) return false;
-      if (_tplFiltros.autor === 'mios' && !_tplEsMio(t)) return false;
-      if (_tplFiltros.autor === 'equipo' && _tplEsMio(t)) return false;
+      if (!_tplPasaAutor(t)) return false;
       if (q && String(t.nombre || '').toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
@@ -14523,6 +15603,16 @@
   // Los TRAMOS que un componente ocupa sobre `eje`, en cm del hormigón. Vacío = no está
   // localizado en ese eje (corre entero o reparte por otro), que es lo mismo que decir
   // que no acota nada.
+  // ZONAS: reparten a lo LARGO de la pieza, de borde a borde, y la primera y la
+  // última son por definición las de los extremos (es la forma del reparto por zonas
+  // de una viga: confinamiento · centro · confinamiento).
+  function _tramosDeZonas(zonas, half, out) {
+    var l0 = Number(zonas[0] && zonas[0].long);
+    var ln = Number(zonas[zonas.length - 1] && zonas[zonas.length - 1].long);
+    if (isFinite(l0) && l0 > 0) out.push([-half, -half + l0]);
+    if (isFinite(ln) && ln > 0) out.push([half - ln, half]);
+  }
+
   function _tramosDeComp(c, eje, largo) {
     var d = (c && c.distribucion) || {}, out = [], half = largo / 2;
     [d.rango, d.rango2].forEach(function (r) {
@@ -14530,15 +15620,7 @@
       var a = Number(r.from), b = Number(r.to);
       if (isFinite(a) && isFinite(b)) out.push([Math.min(a, b), Math.max(a, b)]);
     });
-    // ZONAS: reparten a lo LARGO de la pieza, de borde a borde, y la primera y la
-    // última son por definición las de los extremos (es la forma del reparto por zonas
-    // de una viga: confinamiento · centro · confinamiento).
-    if (Array.isArray(d.zonas) && d.zonas.length) {
-      var l0 = Number(d.zonas[0] && d.zonas[0].long);
-      var ln = Number(d.zonas[d.zonas.length - 1] && d.zonas[d.zonas.length - 1].long);
-      if (isFinite(l0) && l0 > 0) out.push([-half, -half + l0]);
-      if (isFinite(ln) && ln > 0) out.push([half - ln, half]);
-    }
+    if (Array.isArray(d.zonas) && d.zonas.length) _tramosDeZonas(d.zonas, half, out);
     return out;
   }
 
@@ -14590,15 +15672,19 @@
   // Lo que UNA fila le exige a la escala común: su lado corto, su lado largo y cuánto
   // elemento hay que enseñar por extremo. null = esta receta no da ni para eso (y
   // entonces tampoco pesa en la escala de las demás).
+  // El eje y los lados (largo/corto) del corte: manda el lado más largo.
+  function _ladosMiniFila(rect, def) {
+    var porU = (rect.W >= rect.H);
+    return { eje: porU ? def.u : def.v, largo: porU ? rect.W : rect.H, corto: porU ? rect.H : rect.W };
+  }
+
   function _tplMiniFila(t) {
     var def = t && t.tipo != null ? _planosDe(t.tipo).seccion : null;
     var geo = t && t.params && t.params.geometria;
     if (!def || !geo) return null;
     var rect = _rectDeDef(geo, def);
     if (!(rect.W > 0) || !(rect.H > 0)) return null;
-    var porU = (rect.W >= rect.H);
-    var eje = porU ? def.u : def.v;
-    var largo = porU ? rect.W : rect.H, corto = porU ? rect.H : rect.W;
+    var lados = _ladosMiniFila(rect, def), eje = lados.eje, largo = lados.largo, corto = lados.corto;
     var confin = _confinDeReceta(t.params, eje, largo);
     var sep = _sepDeclarada(t.params, eje);
     // LA VENTANA: hasta donde termina el confinamiento MÁS UN PAR DE BARRAS del reparto
@@ -14630,6 +15716,47 @@
   // La receta → { svg, titulo }. Es la ÚNICA parte que sabe de templates: el motor
   // recibe una receta y el dibujante recibe placements, y ninguno de los dos pregunta
   // de dónde salieron.
+  // La receta del template por el motor (null = no hay con qué).
+  function _tplMiniGenerar(G, t, def, p) {
+    var geo = p.geometria;
+    if (def && geo && p.componentes && p.componentes.length) {
+      // COPIA: el motor normaliza y estampa campos sobre la receta que recibe, y ésta
+      // es la que el gestor tiene en memoria para abrir el template.
+      return G.generarElemento(JSON.parse(JSON.stringify(
+        { tipo: t.tipo, geometria: geo, componentes: p.componentes })), {});
+    }
+    return null;
+  }
+
+  // El corte dibujado con el dibujante 2D: { svg, titulo }.
+  function _tplMiniDibujado(R, t, p, geo, def, pls) {
+    // Los COLORES, de la paleta ÚNICA del editor (_colorComp → color propio del
+    // componente o COL2D), y entrando por PARÁMETRO: el dibujante no sabe qué es una
+    // tipología. Con la miniatura en un solo tono el usuario tenía que traducir entre
+    // dos vocabularios para leer el mismo muro.
+    var fila = _tplMiniFila(t);
+    var porId = {};
+    (p.componentes || []).forEach(function (c) { if (c && c.comp_id != null) porId[c.comp_id] = c; });
+    var opts = {
+      rect: _rectDeDef(geo, def),
+      colorDe: function (pl) { return _colorComp(porId[pl.comp_id] || { tipologia: pl.tipologia }); },
+      rolDe: _rolComp,
+      // Las LETRAS de los ejes son las del editor (EJE_DISPLAY): que la miniatura y
+      // el cuadrante llamen al plano por el mismo nombre.
+      letras: EJE_DISPLAY,
+      // LA VENTANA sale de la receta: hasta dónde llega el confinamiento más un par
+      // de barras. El ANCHO del dibujo se deduce de ella (no entra: sale).
+      ventana: (fila && fila.ventana) || 0,
+      confin: (fila && fila.confin) || 0
+    };
+    // EL PLAN PRIMERO, y el dibujo con él: el tooltip tiene que decir exactamente lo
+    // que la imagen muestra, y derivarlo dos veces sería arriesgarse a que un día
+    // digan cosas distintas (además de rehacer el trabajo).
+    opts.plan = R.plan(pls, def, TPL_MINI_H, opts);
+    return { svg: R.svg(pls, def, TPL_MINI_H, opts),
+      titulo: R.titulo(opts.plan, def, EJE_DISPLAY) };
+  }
+
   function _tplMiniDibujo(t) {
     var clave = _tplMiniClave(t);
     if (_tplMiniCache[clave]) return _tplMiniCache[clave];
@@ -14642,13 +15769,7 @@
     var def = _planosDe(t.tipo).seccion;
     var p = t.params || {};
     var geo = p.geometria;
-    var out = null;
-    if (def && geo && p.componentes && p.componentes.length) {
-      // COPIA: el motor normaliza y estampa campos sobre la receta que recibe, y ésta
-      // es la que el gestor tiene en memoria para abrir el template.
-      out = G.generarElemento(JSON.parse(JSON.stringify(
-        { tipo: t.tipo, geometria: geo, componentes: p.componentes })), {});
-    }
+    var out = _tplMiniGenerar(G, t, def, p);
     var pls = (out && out.placements) || [];
     var d;
     if (!pls.length) {
@@ -14657,31 +15778,7 @@
       d = { svg: R.hueco(R.ANCHO_MIN, TPL_MINI_H, 'sin barras que dibujar'),
         titulo: 'Con esta receta el motor no genera ninguna barra. Ábrela para ver qué le falta.' };
     } else {
-      // Los COLORES, de la paleta ÚNICA del editor (_colorComp → color propio del
-      // componente o COL2D), y entrando por PARÁMETRO: el dibujante no sabe qué es una
-      // tipología. Con la miniatura en un solo tono el usuario tenía que traducir entre
-      // dos vocabularios para leer el mismo muro.
-      var fila = _tplMiniFila(t);
-      var porId = {};
-      (p.componentes || []).forEach(function (c) { if (c && c.comp_id != null) porId[c.comp_id] = c; });
-      var opts = {
-        rect: _rectDeDef(geo, def),
-        colorDe: function (pl) { return _colorComp(porId[pl.comp_id] || { tipologia: pl.tipologia }); },
-        rolDe: _rolComp,
-        // Las LETRAS de los ejes son las del editor (EJE_DISPLAY): que la miniatura y
-        // el cuadrante llamen al plano por el mismo nombre.
-        letras: EJE_DISPLAY,
-        // LA VENTANA sale de la receta: hasta dónde llega el confinamiento más un par
-        // de barras. El ANCHO del dibujo se deduce de ella (no entra: sale).
-        ventana: (fila && fila.ventana) || 0,
-        confin: (fila && fila.confin) || 0
-      };
-      // EL PLAN PRIMERO, y el dibujo con él: el tooltip tiene que decir exactamente lo
-      // que la imagen muestra, y derivarlo dos veces sería arriesgarse a que un día
-      // digan cosas distintas (además de rehacer el trabajo).
-      opts.plan = R.plan(pls, def, TPL_MINI_H, opts);
-      d = { svg: R.svg(pls, def, TPL_MINI_H, opts),
-        titulo: R.titulo(opts.plan, def, EJE_DISPLAY) };
+      d = _tplMiniDibujado(R, t, p, geo, def, pls);
     }
     _tplMiniCache[clave] = d;
     return d;
@@ -14740,6 +15837,41 @@
   // _tplFiltros + _tplOrden. NO recibe la lista ni la guarda — antes recibía
   // `templates` y de paso escribía _tplLista, y con filtros locales eso habría
   // dejado la lista completa reemplazada por la filtrada en el primer clic.
+  // Celda NOMBRE de la fila: el nombre, la obra (si la tiene) y el autor.
+  function _tplCeldaNombre(t) {
+    return '<td style="padding:4px 6px; font-weight:700;">' + _esc(t.nombre) +
+      // La obra SÓLO aparece cuando el template está colgado de una:
+      // repetir "General" en cada fila era ruido, pero perder el dato en las
+      // filas que sí la tienen habría sido borrar información.
+      (t.obra ? '<span class="tplObra" title="Este template pertenece a una obra">' +
+        _esc(t.obra_nombre || t.obra) + '</span>' : '') +
+      (t.creado_por ? '<div class="muted" style="font-weight:400; font-size:10.5px;">' + _esc(t.creado_por) + '</div>' : '') + '</td>';
+  }
+
+  // ADMINISTRAR EL TEMPLATE — RENOMBRAR y ELIMINAR, con palabra y no sólo
+  // con icono (25-ago, pedido del usuario: «me falta un botón para eliminar y
+  // administrar templates, ya que hoy no los puedo eliminar»). El basurero
+  // ESTABA, pero al 35% de opacidad y encendiéndose sólo al pasar el cursor
+  // por la fila: para el usuario no existía. Es la tercera vez en la semana
+  // que un control escondido tras un hover se reporta como «no está», así que
+  // acá se ven los dos, siempre.
+  // Sólo a quien el BACKEND dijo que puede (puede_modificar): un botón que
+  // siempre termina en 403 no es un botón, es una trampa.
+  function _tplCeldaAdministrar(t, puedo) {
+    return '<td style="padding:4px 6px; text-align:right; white-space:nowrap;">' +
+      '<button data-id="' + _esc(t.id) + '"' + (puedo ? '' : ' disabled') +
+      ' class="tplAccion tplRenombrar" onclick="event.stopPropagation(); tplRenombrarTemplate(this.getAttribute(\'data-id\'))"' +
+      ' title="' + (puedo ? 'Cambiarle el nombre' : 'Sólo su autor (o un administrador) puede editarlo') + '">Renombrar</button>' +
+      '<button data-id="' + _esc(t.id) + '"' + (puedo ? '' : ' disabled') +
+      ' class="tplAccion tplBorrar" onclick="event.stopPropagation(); tplEliminarTemplate(this.getAttribute(\'data-id\'))"' +
+      // SIN EMOJI (25-ago): el 🗑 que llevaba delante es exactamente el
+      // carácter que no dibuja en algunos equipos y que ya costó tres rondas
+      // en otras pantallas. La palabra ES el control; el icono no aportaba
+      // nada que "Eliminar" no diga.
+      ' title="' + (puedo ? 'Eliminar este template' : 'Sólo su autor (o un administrador) puede eliminarlo') + '">Eliminar</button>' +
+      '</td>';
+  }
+
   function _tplPintarLista() {
     var cont = $('tplGuardadosLista'); if (!cont) return;
     _tplPintarOrden();
@@ -14812,39 +15944,14 @@
           ' title="Abrir este template para seguir editandolo"' +
           ' style="border-bottom:1px solid #eee; cursor:pointer;">' +
           '<td class="tplMiniCel">' + _tplMini(t) + '</td>' +
-          '<td style="padding:4px 6px; font-weight:700;">' + _esc(t.nombre) +
-            // La obra SÓLO aparece cuando el template está colgado de una:
-            // repetir "General" en cada fila era ruido, pero perder el dato en las
-            // filas que sí la tienen habría sido borrar información.
-            (t.obra ? '<span class="tplObra" title="Este template pertenece a una obra">' +
-              _esc(t.obra_nombre || t.obra) + '</span>' : '') +
-            (t.creado_por ? '<div class="muted" style="font-weight:400; font-size:10.5px;">' + _esc(t.creado_por) + '</div>' : '') + '</td>' +
+          _tplCeldaNombre(t) +
           '<td style="padding:4px 6px;"><span style="font-size:10px; text-transform:uppercase; font-weight:700; color:#fff; background:' + col + '; border-radius:8px; padding:1px 7px;">' + _esc(tipo) + '</span></td>' +
           '<td ' + tdN + '>' + _tplKpi(comps) + '</td>' +
           '<td style="padding:4px 6px;">' + _tplUso(t) + '</td>' +
           '<td style="padding:4px 6px;">' + _esc(_tplFecha(edit)) +
             (quien ? '<div class="muted" style="font-size:10.5px;">' + _esc(quien) + '</div>' : '') + '</td>' +
-          // ADMINISTRAR EL TEMPLATE — RENOMBRAR y ELIMINAR, con palabra y no sólo
-          // con icono (25-ago, pedido del usuario: «me falta un botón para eliminar y
-          // administrar templates, ya que hoy no los puedo eliminar»). El basurero
-          // ESTABA, pero al 35% de opacidad y encendiéndose sólo al pasar el cursor
-          // por la fila: para el usuario no existía. Es la tercera vez en la semana
-          // que un control escondido tras un hover se reporta como «no está», así que
-          // acá se ven los dos, siempre.
-          // Sólo a quien el BACKEND dijo que puede (puede_modificar): un botón que
-          // siempre termina en 403 no es un botón, es una trampa.
-          '<td style="padding:4px 6px; text-align:right; white-space:nowrap;">' +
-            '<button data-id="' + _esc(t.id) + '"' + (puedo ? '' : ' disabled') +
-            ' class="tplAccion tplRenombrar" onclick="event.stopPropagation(); tplRenombrarTemplate(this.getAttribute(\'data-id\'))"' +
-            ' title="' + (puedo ? 'Cambiarle el nombre' : 'Sólo su autor (o un administrador) puede editarlo') + '">Renombrar</button>' +
-            '<button data-id="' + _esc(t.id) + '"' + (puedo ? '' : ' disabled') +
-            ' class="tplAccion tplBorrar" onclick="event.stopPropagation(); tplEliminarTemplate(this.getAttribute(\'data-id\'))"' +
-            // SIN EMOJI (25-ago): el 🗑 que llevaba delante es exactamente el
-            // carácter que no dibuja en algunos equipos y que ya costó tres rondas
-            // en otras pantallas. La palabra ES el control; el icono no aportaba
-            // nada que "Eliminar" no diga.
-            ' title="' + (puedo ? 'Eliminar este template' : 'Sólo su autor (o un administrador) puede eliminarlo') + '">Eliminar</button>' +
-          '</td></tr>';
+          _tplCeldaAdministrar(t, puedo) +
+          '</tr>';
       }).join('') +
       '</table>';
     // Los cortes se dibujan al entrar en pantalla, no ahora: ver _tplMiniObservar.
