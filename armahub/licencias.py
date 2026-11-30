@@ -136,6 +136,12 @@ def _respuesta(cur, email: str, producto: str, equipo: str, version: str):
         UPDATE licencias SET ultimo_uso = NOW(), ultimo_equipo = %s, version = %s
          WHERE user_id = %s AND producto = %s
     """, (equipo, version, uid, producto))
+    return _ficha_de_respuesta(email, producto, nombre, apellido, vence)
+
+
+def _ficha_de_respuesta(email, producto, nombre, apellido, vence):
+    """Lo que recibe el programa cuando la licencia vale: la ficha nueva y los datos
+    del usuario."""
     return {
         "ok": True,
         "ficha": crear_ficha(email, producto),

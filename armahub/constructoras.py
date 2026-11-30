@@ -217,6 +217,25 @@ def crear_constructora(body: ConstructoraCreate, user=Depends(_require_gestion_c
         raise HTTPException(status_code=400, detail="No se pudo crear la constructora.")
 
 
+def _cambios_de_constructora(body):
+    """(["campo = %s", …], [valores]) de lo que viene en el cuerpo: los textos sin
+    espacios en los extremos; el tipo sólo si es uno de los aceptados."""
+    sets = []
+    params = []
+    for field in ["nombre", "rut", "contacto", "email", "telefono", "direccion", "notas"]:
+        val = getattr(body, field, None)
+        if val is not None:
+            sets.append(f"{field} = %s")
+            params.append(val.strip() if isinstance(val, str) else val)
+    if body.tipo is not None and body.tipo in _TIPOS_CLIENTE:
+        sets.append("tipo = %s")
+        params.append(body.tipo)
+    if body.activo is not None:
+        sets.append("activo = %s")
+        params.append(body.activo)
+    return sets, params
+
+
 @router.patch("/constructoras/{constructora_id}")
 def actualizar_constructora(constructora_id: int, body: ConstructoraUpdate, user=Depends(_require_gestion_clientes)):
     """Actualizar datos de una constructora. Solo el creador o admin/admin_calidad."""
@@ -228,19 +247,7 @@ def actualizar_constructora(constructora_id: int, body: ConstructoraUpdate, user
             if not _puede_modificar_cliente(cur, constructora_id, user):
                 raise HTTPException(status_code=403, detail="Solo puedes editar clientes que tú creaste.")
 
-            sets = []
-            params = []
-            for field in ["nombre", "rut", "contacto", "email", "telefono", "direccion", "notas"]:
-                val = getattr(body, field, None)
-                if val is not None:
-                    sets.append(f"{field} = %s")
-                    params.append(val.strip() if isinstance(val, str) else val)
-            if body.tipo is not None and body.tipo in _TIPOS_CLIENTE:
-                sets.append("tipo = %s")
-                params.append(body.tipo)
-            if body.activo is not None:
-                sets.append("activo = %s")
-                params.append(body.activo)
+            sets, params = _cambios_de_constructora(body)
 
             if not sets:
                 raise HTTPException(status_code=400, detail="Nada que actualizar")

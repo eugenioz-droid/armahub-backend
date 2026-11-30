@@ -354,6 +354,14 @@ def _calcular_peso(diam, largo):
     return peso_unitario_kg(diam, largo)
 
 
+def _ubicacion_del_item(tipo, item):
+    """(sector, piso, ciclo) de la barra de un item: los del item en un pedido
+    específico (NA si faltan); NA/NA/NA en uno genérico."""
+    if tipo == 'especifico':
+        return ((item[5] or 'NA').upper(), (item[6] or 'NA').upper(), (item[7] or 'NA').upper())
+    return 'NA', 'NA', 'NA'
+
+
 @router.post("/pedidos/{pedido_id}/procesar")
 def procesar_pedido(pedido_id: int, user=Depends(require_admin_or_admin_calidad)):
     """Convierte los items de un pedido en barras con origen='pedido'.
@@ -408,15 +416,7 @@ def procesar_pedido(pedido_id: int, user=Depends(require_admin_or_admin_calidad)
                 diam = item[2]
                 largo = item[3]
                 cantidad = item[4] or 1
-
-                if tipo == 'especifico':
-                    sector = (item[5] or 'NA').upper()
-                    piso = (item[6] or 'NA').upper()
-                    ciclo = (item[7] or 'NA').upper()
-                else:
-                    sector = 'NA'
-                    piso = 'NA'
-                    ciclo = 'NA'
+                sector, piso, ciclo = _ubicacion_del_item(tipo, item)
 
                 id_unico = f"PED-{uuid.uuid4().hex[:12].upper()}"
                 peso_unitario = _calcular_peso(diam, largo)

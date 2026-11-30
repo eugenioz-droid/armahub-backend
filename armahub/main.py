@@ -69,6 +69,46 @@ def _iniciar_base():
         )
 
 
+def _salud_db(hlog) -> str:
+    """"ok" si la base responde un SELECT 1; si no, "error" (el detalle va al log)."""
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+    except Exception as e:
+        hlog.error("health db error: %s", e)
+        return "error"
+    return "ok"
+
+
+def _salud_correo(result: dict) -> None:
+    """mail / mail_from / mail_via del /health. El REMITENTE, no sólo si hay clave. Con el
+    remitente de pruebas de Resend (onboarding@resend.dev) los correos sólo le llegan al
+    dueño de la cuenta, así que «mail: ok» no alcanza para saber si un aviso va a
+    llegarle a un cubicador. No es un secreto: es la dirección que aparece en el correo
+    que se manda."""
+    mh = mailer.health()
+    result["mail"] = mh.get("mail", "?")
+    result["mail_from"] = mh.get("from") or "?"
+    result["mail_via"] = mh.get("via") or "?"
+    if "resend.dev" in str(result["mail_from"]):
+        result["mail"] = "remitente-de-pruebas"
+
+
+def _salud_asa(result: dict, hlog) -> None:
+    """EL RELOJ DE aSa. Sin esto no hay manera de saber desde afuera si el espejo se
+    refresca solo: el hilo vive dentro del proceso web y no deja rastro hasta que
+    dispara. Es un on/off —igual que `mail`—, no lleva horarios ni datos de obras."""
+    try:
+        from . import asa, asa_scheduler
+        result["asa"] = "ok" if asa.configurado() else "not-configured"
+        _r = asa_scheduler.estado()
+        result["reloj"] = "on" if _r["corriendo"] else ("sin-hilo" if _r["activo"] else "off")
+    except Exception as e:
+        result["asa"] = "error"
+        hlog.error("health asa error: %s", e)
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="ArmaHub Backend")
 
@@ -183,38 +223,13 @@ def create_app() -> FastAPI:
         # (mensajes de excepción, nombres de bucket, remitente) va al log, no al cliente.
         _hlog = logging.getLogger("armahub.health")
         result = {"status": "ok", "db": "ok"}
-        try:
-            with get_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT 1")
-        except Exception as e:
-            result["db"] = "error"
-            _hlog.error("health db error: %s", e)
+        result["db"] = _salud_db(_hlog)
         sh = storage.health()
         result["storage"] = sh.get("storage", "?")
         if sh.get("detail"):
             _hlog.error("health storage error: %s", sh.get("detail"))
-        mh = mailer.health()
-        result["mail"] = mh.get("mail", "?")
-        # El REMITENTE, no sólo si hay clave. Con el remitente de pruebas de Resend
-        # (onboarding@resend.dev) los correos sólo le llegan al dueño de la cuenta, así
-        # que «mail: ok» no alcanza para saber si un aviso va a llegarle a un cubicador.
-        # No es un secreto: es la dirección que aparece en el correo que se manda.
-        result["mail_from"] = mh.get("from") or "?"
-        result["mail_via"] = mh.get("via") or "?"
-        if "resend.dev" in str(result["mail_from"]):
-            result["mail"] = "remitente-de-pruebas"
-        # EL RELOJ DE aSa. Sin esto no hay manera de saber desde afuera si el espejo se
-        # refresca solo: el hilo vive dentro del proceso web y no deja rastro hasta que
-        # dispara. Es un on/off —igual que `mail`—, no lleva horarios ni datos de obras.
-        try:
-            from . import asa, asa_scheduler
-            result["asa"] = "ok" if asa.configurado() else "not-configured"
-            _r = asa_scheduler.estado()
-            result["reloj"] = "on" if _r["corriendo"] else ("sin-hilo" if _r["activo"] else "off")
-        except Exception as e:
-            result["asa"] = "error"
-            _hlog.error("health asa error: %s", e)
+        _salud_correo(result)
+        _salud_asa(result, _hlog)
         if result["db"] != "ok" or result["storage"] not in ("ok", "not-configured"):
             result["status"] = "error"
         return result
