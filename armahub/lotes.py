@@ -116,15 +116,23 @@ def _valores_barra(fuente, b, i, factor):
                 "slots_faltan": v.get("slots_faltan", []),
                 "errores": v.get("errores", []),
             })
-    largo = _largo_desde_figura(fuente, b.figura, dims)
-    peso_u = _peso_teorico(b.diam, largo)
-    if peso_u is not None:
-        peso_u = peso_u * (1 + factor / 100.0)
-    cant_total = (b.cant or 0) * (b.mult or 1)
-    peso_t = (peso_u * cant_total) if (peso_u is not None) else None
+    largo, peso_u, peso_t, cant_total = _peso_y_cantidad(fuente, b.figura, dims, b.diam, b.cant, b.mult, factor)
     return {"largo": largo, "peso_u": peso_u, "peso_t": peso_t, "cant_total": cant_total,
             # PROD (cod_proyecto) se DERIVA del diámetro (no lo ingresa el usuario).
             "cod_prod": cod_prod_de_diam(b.diam)}
+
+
+def _peso_y_cantidad(fuente, figura, dims, diam, cant, mult, factor):
+    """(largo, peso unitario, peso total, cantidad total) de una barra: largo por suma de
+    lados de la figura, peso teórico con el factor de peso de la obra, cantidad = cant ×
+    mult. La MISMA cuenta para el alta, la regeneración y el duplicado."""
+    largo = _largo_desde_figura(fuente, figura, dims)
+    peso_u = _peso_teorico(diam, largo)
+    if peso_u is not None:
+        peso_u = peso_u * (1 + factor / 100.0)
+    cant_total = (cant or 0) * (mult or 1)
+    peso_t = (peso_u * cant_total) if (peso_u is not None) else None
+    return largo, peso_u, peso_t, cant_total
 
 
 def _origen_valido(origen):
@@ -259,6 +267,40 @@ def _check_permiso(cur, user):
     if not _puede_editar_barras(cur, user):
         raise HTTPException(status_code=403,
                             detail="Solo un miembro del área de Cubicaciones puede crear barras.")
+
+
+def _lote_editable(cur, lote_id):
+    """La fila (id_proyecto, estado, plano) del lote al que se le cargan barras. 404 si no
+    existe; 409 si está terminado (desde ahí se corrige en el Bar Manager). Misma regla
+    para el alta y para la regeneración de una estructura."""
+    cur.execute("SELECT id_proyecto, estado, plano FROM lotes WHERE id = %s", (lote_id,))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(status_code=404, detail="Lote no encontrado.")
+    if r[1] == "terminada":
+        raise HTTPException(status_code=409,
+                            detail="El lote está terminado; edita las barras desde el Bar Manager.")
+    return r
+
+
+def _recontar_lote(cur, lote_id):
+    """n_barras del lote = las barras que tiene de verdad."""
+    cur.execute(
+        "UPDATE lotes SET n_barras = (SELECT COUNT(*) FROM barras WHERE lote_id = %s) WHERE id = %s",
+        (lote_id, lote_id),
+    )
+
+
+def _marcar_sectores(cur, id_proyecto, tocados, email):
+    """5N.4: cambiar el contenido de un sector lo marca 'modificado' (es la señal que el
+    export ya pinta en rojo; no se pregunta nada al usuario). `tocados` = (sector, piso,
+    ciclo). Una falla aquí no tumba la carga: el sector_estado es una señal, no la data."""
+    try:
+        from .sector_estado import marcar_sector_modificado
+        for sec, pis, cic in tocados:
+            marcar_sector_modificado(cur, id_proyecto, sec, pis, cic, por=email)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -410,6 +452,149 @@ class LoteDuplicar(BaseModel):
     eje: str            # eje del NUEVO lote (obligatorio)
 
 
+# nombre_plano/origen/template_instancia_id TAMBIÉN viajan (hallazgo de auditoría: el
+# duplicado los perdía → columna PLANO del export en blanco y trazabilidad de template
+# cortada — "algunas cosas no quedaron bien guardadas").
+# origen_ref viaja también: es la llave con la que el sync de una estructura cruza
+# generaciones — sin él, la primera regeneración de una estructura duplicada borraba y
+# recreaba todas sus barras (perdiendo id y revisión).
+_CAMPOS_DUPLICAR = ["sector", "piso", "marca", "figura", "diam", "cant", "mult",
+                    "dim_a", "dim_b", "dim_c", "dim_d", "dim_e", "dim_f", "dim_g", "dim_h", "dim_i",
+                    "ang1", "ang2", "ang3", "ang4", "radio", "suf_tipo",
+                    "nombre_plano", "origen", "template_instancia_id", "origen_ref"]
+
+
+def _ciclo_eje_del_duplicado(body):
+    """Ciclo y eje del lote NUEVO: los elige el usuario y son obligatorios."""
+    ciclo = (body.ciclo or "").strip()
+    eje = (body.eje or "").strip()
+    if not ciclo or not eje:
+        raise HTTPException(status_code=400, detail="Ciclo y Eje son obligatorios para duplicar.")
+    return ciclo, eje
+
+
+def _barras_a_duplicar(cur, lote_id, estado_o, snap):
+    """Las barras del lote origen, como dicts de _CAMPOS_DUPLICAR: de su snapshot si es
+    una lápida (eliminado), si no de la tabla `barras`."""
+    if estado_o == "eliminado":
+        import json as _json
+        return snap if isinstance(snap, list) else (_json.loads(snap) if snap else [])
+    # TODAS las barras del despiece. ANTES se filtraba `AND origen = 'manual'` y eso
+    # PERDÍA barras en silencio: `origen` admite NULL (por eso el resto del código lo lee
+    # como COALESCE(origen,'csv')), y en SQL `NULL = 'manual'` NO es verdadero → esas
+    # barras quedaban fuera del duplicado. El usuario veía "duplicado (N barras)" con
+    # menos barras que el original, o un 400 "no tiene barras que duplicar" en un
+    # despiece que sí las tenía. El filtro además era redundante: `lote_id` YA acota al
+    # despiece (las barras de CSV y de pedidos no pertenecen a ningún lote).
+    cur.execute("SELECT " + ", ".join(_CAMPOS_DUPLICAR) +
+                " FROM barras WHERE lote_id = %s ORDER BY id", (lote_id,))
+    return [dict(zip(_CAMPOS_DUPLICAR, row)) for row in cur.fetchall()]
+
+
+def _crear_lote_duplicado(conn, cur, id_proyecto, email, ciclo, eje, sector_o, estructura_o):
+    """Crea el lote nuevo (num_obra fijo) y devuelve (id, num_obra). M1.8: reintento
+    sobre el índice único del num_obra."""
+    for _intento in range(3):
+        try:
+            with conn.transaction():
+                cur.execute("SELECT COALESCE(MAX(num_obra), 0) + 1 FROM lotes WHERE id_proyecto = %s", (id_proyecto,))
+                num_obra = int(cur.fetchone()[0])
+                # El lote nuevo nace con su CONTEXTO completo, igual que
+                # crear_lote: sector/estructura heredados del origen y el
+                # ciclo/eje elegidos. Antes quedaban NULL y el despiece
+                # duplicado nacía sin contexto propio (el histórico lo
+                # disimulaba con COALESCE(l.ciclo, MIN(b.ciclo))).
+                cur.execute(
+                    """INSERT INTO lotes (id_proyecto, tipo, estado, creado_por, creado_fecha,
+                                          n_barras, num_obra, ciclo, eje, sector, estructura)
+                       VALUES (%s, 'manual', 'borrador', %s, %s, 0, %s, %s, %s, %s, %s) RETURNING id""",
+                    (id_proyecto, email, _now_iso(), num_obra,
+                     ciclo, eje, sector_o, estructura_o))
+                nuevo_id = cur.fetchone()[0]
+            return nuevo_id, num_obra
+        except UniqueViolation:
+            if _intento == 2:
+                raise HTTPException(status_code=409, detail="Conflicto al numerar el despiece. Reintenta.")
+
+
+def _copiar_instancias(cur, origen, nuevo_id, email, now, ciclo, eje):
+    """LAS ESTRUCTURAS DEL MODELADOR SE DUPLICAN CON EL LOTE (bug "dupliqué un despiece y
+    las modificaciones no se guardan"): antes las barras copiadas conservaban
+    template_instancia_id apuntando a la instancia del lote ORIGEN. En el duplicado,
+    reabrir la estructura (🧱) y "Actualizar en el despiece" hacía PUT + sync: el PUT
+    editaba la receta compartida (¡la del lote original!) y el sync respondía 404 "esa
+    estructura no pertenece a este despiece" (elementos_template.lote_id = lote origen) —
+    los cambios sobre las barras no se guardaban NUNCA. Ahora cada instancia referenciada
+    se copia a una fila PROPIA del lote nuevo (con el ciclo/eje elegidos) y las barras
+    duplicadas apuntan a esa copia. Devuelve {id instancia origen: id copia | None}."""
+    mapa_inst = {}
+    iids = sorted({b.get("template_instancia_id") for b in origen
+                   if b.get("template_instancia_id") is not None})
+    for iid in iids:
+        mapa_inst[iid] = _copiar_instancia(cur, iid, nuevo_id, email, now, ciclo, eje)
+    return mapa_inst
+
+
+def _copiar_instancia(cur, iid, nuevo_id, email, now, ciclo, eje):
+    import json as _json2
+    cur.execute(
+        "SELECT template_id, params, nombre, elemento, piso, id_proyecto, sector "
+        "FROM elementos_template WHERE id = %s", (iid,))
+    ei = cur.fetchone()
+    if not ei:
+        # La instancia origen ya no existe (data anterior a la 107 o purgada): la barra
+        # duplicada queda SIN instancia en vez de heredar una referencia rota que no se
+        # puede reabrir.
+        return None
+    # params es JSONB: psycopg lo entrega como dict → re-serializar para el INSERT
+    # (mismo trato que modelador.py con json.dumps).
+    params_txt = ei[1] if isinstance(ei[1], str) else _json2.dumps(ei[1])
+    cur.execute(
+        """INSERT INTO elementos_template
+             (template_id, lote_id, params, creado_por, fecha, nombre, elemento,
+              piso, estado, id_proyecto, sector, ciclo, eje, updated_at, editado_por)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'activa',%s,%s,%s,%s,%s,%s)
+           RETURNING id""",
+        (ei[0], nuevo_id, params_txt, email, now, ei[2], ei[3], ei[4],
+         ei[5], ei[6], ciclo, eje, now, email))
+    return cur.fetchone()[0]
+
+
+def _fila_duplicada(b, figuras, mapa_inst, d):
+    """Los parámetros del INSERT de UNA barra duplicada. `d` = destino (id_proyecto,
+    ciclo, eje, lote_id, now, email, factor del lote nuevo)."""
+    dims = {f"dim_{L}": b.get(f"dim_{L}") for L in "abcdefghi"}
+    dims.update({a: b.get(a) for a in ("ang1", "ang2", "ang3", "ang4")})
+    dims["radio"] = b.get("radio")
+    largo, peso_u, peso_t, cant_total = _peso_y_cantidad(
+        figuras, b.get("figura"), dims, b.get("diam"), b.get("cant"), b.get("mult"), d["factor"])
+    idu = _id_unico_manual()
+    cod_prod = cod_prod_de_diam(b.get("diam"))
+    # nombre_plano viaja (antes se perdía → columna PLANO del export en blanco); origen
+    # se HEREDA (antes 'manual' fijo: una barra de template duplicada perdía su clase);
+    # template_instancia_id apunta a la COPIA de la instancia hecha arriba (nunca a la
+    # del lote origen) y origen_ref viaja para que el sync pueda cruzar generaciones.
+    iid_nuevo = mapa_inst.get(b.get("template_instancia_id"))
+    return (idu, d["id_proyecto"], b.get("sector"), b.get("piso"), d["ciclo"], d["eje"], b.get("diam"), largo,
+            b.get("mult"), b.get("cant"), cant_total, peso_u, peso_t, b.get("marca"), b.get("figura"), cod_prod,
+            b.get("dim_a"), b.get("dim_b"), b.get("dim_c"), b.get("dim_d"), b.get("dim_e"),
+            b.get("dim_f"), b.get("dim_g"), b.get("dim_h"), b.get("dim_i"),
+            b.get("ang1"), b.get("ang2"), b.get("ang3"), b.get("ang4"), b.get("radio"),
+            _limpio(b.get("suf_tipo")),
+            _limpio(b.get("nombre_plano")),
+            (b.get("origen") or "manual"),
+            iid_nuevo,
+            (b.get("origen_ref") or None),
+            d["lote_id"], d["now"], d["email"], d["email"], d["now"])   # creado_por = quien duplica
+
+
+def _sectores_del_duplicado(origen, ciclo):
+    """(sector, piso, ciclo) que toca el duplicado. Generador: se recorre DENTRO de
+    _marcar_sectores, igual que antes se armaba dentro de su try."""
+    for sec, pis in {(b.get("sector"), b.get("piso")) for b in origen}:
+        yield sec, pis, ciclo
+
+
 @router.post("/lotes/{lote_id}/duplicar")
 def duplicar_lote(lote_id: int, body: LoteDuplicar, user=Depends(get_current_user)):
     """Crea un lote NUEVO con TODA la data del lote origen (piso, sector, tipología, figura, dims,
@@ -417,10 +602,7 @@ def duplicar_lote(lote_id: int, body: LoteDuplicar, user=Depends(get_current_use
     nuevo lote nace en 'borrador' con su propio num_obra. Sirve el origen desde la tabla `barras` o,
     si el origen es una lápida (eliminado), desde su snapshot congelado."""
     email = user.get("email", "?")
-    ciclo = (body.ciclo or "").strip()
-    eje = (body.eje or "").strip()
-    if not ciclo or not eje:
-        raise HTTPException(status_code=400, detail="Ciclo y Eje son obligatorios para duplicar.")
+    ciclo, eje = _ciclo_eje_del_duplicado(body)
     with get_conn() as conn:
         with conn.cursor() as cur:
             _check_permiso(cur, user)
@@ -431,132 +613,24 @@ def duplicar_lote(lote_id: int, body: LoteDuplicar, user=Depends(get_current_use
                 raise HTTPException(status_code=404, detail="Lote origen no encontrado.")
             id_proyecto, estado_o, snap = r[0], r[1], r[2]
             sector_o, estructura_o = r[3], r[4]
-            # nombre_plano/origen/template_instancia_id TAMBIÉN viajan (hallazgo de
-            # auditoría: el duplicado los perdía → columna PLANO del export en
-            # blanco y trazabilidad de template cortada — "algunas cosas no
-            # quedaron bien guardadas").
-            # origen_ref viaja también: es la llave con la que el sync de una estructura
-            # cruza generaciones — sin él, la primera regeneración de una estructura
-            # duplicada borraba y recreaba todas sus barras (perdiendo id y revisión).
-            campos = ["sector", "piso", "marca", "figura", "diam", "cant", "mult",
-                      "dim_a", "dim_b", "dim_c", "dim_d", "dim_e", "dim_f", "dim_g", "dim_h", "dim_i",
-                      "ang1", "ang2", "ang3", "ang4", "radio", "suf_tipo",
-                      "nombre_plano", "origen", "template_instancia_id", "origen_ref"]
-            if estado_o == "eliminado":
-                import json as _json
-                origen = snap if isinstance(snap, list) else (_json.loads(snap) if snap else [])
-            else:
-                # TODAS las barras del despiece. ANTES se filtraba `AND origen = 'manual'`
-                # y eso PERDÍA barras en silencio: `origen` admite NULL (por eso el resto
-                # del código lo lee como COALESCE(origen,'csv')), y en SQL `NULL = 'manual'`
-                # NO es verdadero → esas barras quedaban fuera del duplicado. El usuario
-                # veía "duplicado (N barras)" con menos barras que el original, o un 400
-                # "no tiene barras que duplicar" en un despiece que sí las tenía.
-                # El filtro además era redundante: `lote_id` YA acota al despiece (las
-                # barras de CSV y de pedidos no pertenecen a ningún lote).
-                cur.execute("SELECT " + ", ".join(campos) +
-                            " FROM barras WHERE lote_id = %s ORDER BY id", (lote_id,))
-                origen = [dict(zip(campos, row)) for row in cur.fetchall()]
+            origen = _barras_a_duplicar(cur, lote_id, estado_o, snap)
             if not origen:
                 raise HTTPException(status_code=400, detail="El lote origen no tiene barras que duplicar.")
-            # Crear el lote nuevo (num_obra fijo). M1.8: reintento sobre índice único.
-            for _intento in range(3):
-                try:
-                    with conn.transaction():
-                        cur.execute("SELECT COALESCE(MAX(num_obra), 0) + 1 FROM lotes WHERE id_proyecto = %s", (id_proyecto,))
-                        num_obra = int(cur.fetchone()[0])
-                        # El lote nuevo nace con su CONTEXTO completo, igual que
-                        # crear_lote: sector/estructura heredados del origen y el
-                        # ciclo/eje elegidos. Antes quedaban NULL y el despiece
-                        # duplicado nacía sin contexto propio (el histórico lo
-                        # disimulaba con COALESCE(l.ciclo, MIN(b.ciclo))).
-                        cur.execute(
-                            """INSERT INTO lotes (id_proyecto, tipo, estado, creado_por, creado_fecha,
-                                                  n_barras, num_obra, ciclo, eje, sector, estructura)
-                               VALUES (%s, 'manual', 'borrador', %s, %s, 0, %s, %s, %s, %s, %s) RETURNING id""",
-                            (id_proyecto, email, _now_iso(), num_obra,
-                             ciclo, eje, sector_o, estructura_o))
-                        nuevo_id = cur.fetchone()[0]
-                    break
-                except UniqueViolation:
-                    if _intento == 2:
-                        raise HTTPException(status_code=409, detail="Conflicto al numerar el despiece. Reintenta.")
+            nuevo_id, num_obra = _crear_lote_duplicado(conn, cur, id_proyecto, email, ciclo, eje,
+                                                       sector_o, estructura_o)
             factor = _factor_peso(cur, id_proyecto)
             now = _now_iso()
-            # LAS ESTRUCTURAS DEL MODELADOR SE DUPLICAN CON EL LOTE (bug "dupliqué un
-            # despiece y las modificaciones no se guardan"): antes las barras copiadas
-            # conservaban template_instancia_id apuntando a la instancia del lote
-            # ORIGEN. En el duplicado, reabrir la estructura (🧱) y "Actualizar en el
-            # despiece" hacía PUT + sync: el PUT editaba la receta compartida (¡la del
-            # lote original!) y el sync respondía 404 "esa estructura no pertenece a
-            # este despiece" (elementos_template.lote_id = lote origen) — los cambios
-            # sobre las barras no se guardaban NUNCA. Ahora cada instancia referenciada
-            # se copia a una fila PROPIA del lote nuevo (con el ciclo/eje elegidos) y
-            # las barras duplicadas apuntan a esa copia: reabrir y regenerar funciona
-            # igual que en el despiece original, sin tocar la receta de nadie más.
-            import json as _json2
-            mapa_inst = {}
-            iids = sorted({b.get("template_instancia_id") for b in origen
-                           if b.get("template_instancia_id") is not None})
-            for iid in iids:
-                cur.execute(
-                    "SELECT template_id, params, nombre, elemento, piso, id_proyecto, sector "
-                    "FROM elementos_template WHERE id = %s", (iid,))
-                ei = cur.fetchone()
-                if not ei:
-                    # La instancia origen ya no existe (data anterior a la 107 o
-                    # purgada): la barra duplicada queda SIN instancia en vez de
-                    # heredar una referencia rota que no se puede reabrir.
-                    mapa_inst[iid] = None
-                    continue
-                # params es JSONB: psycopg lo entrega como dict → re-serializar para
-                # el INSERT (mismo trato que modelador.py con json.dumps).
-                params_txt = ei[1] if isinstance(ei[1], str) else _json2.dumps(ei[1])
-                cur.execute(
-                    """INSERT INTO elementos_template
-                         (template_id, lote_id, params, creado_por, fecha, nombre, elemento,
-                          piso, estado, id_proyecto, sector, ciclo, eje, updated_at, editado_por)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'activa',%s,%s,%s,%s,%s,%s)
-                       RETURNING id""",
-                    (ei[0], nuevo_id, params_txt, email, now, ei[2], ei[3], ei[4],
-                     ei[5], ei[6], ciclo, eje, now, email))
-                mapa_inst[iid] = cur.fetchone()[0]
+            mapa_inst = _copiar_instancias(cur, origen, nuevo_id, email, now, ciclo, eje)
             # El catálogo de figuras, UNA vez para todo el duplicado: aquí también era
             # un SELECT por barra (vía _largo_desde_figura). Ver catalogo.CatalogoFiguras.
             from .catalogo import cargar_figuras as _cargar_figuras
             figuras = _cargar_figuras(cur, {b.get("figura") for b in origen if b.get("figura")})
+            destino = {"id_proyecto": id_proyecto, "ciclo": ciclo, "eje": eje, "lote_id": nuevo_id,
+                       "now": now, "email": email, "factor": factor}
             n = 0
             params_dup = []
             for b in origen:
-                dims = {f"dim_{L}": b.get(f"dim_{L}") for L in "abcdefghi"}
-                dims.update({a: b.get(a) for a in ("ang1", "ang2", "ang3", "ang4")})
-                dims["radio"] = b.get("radio")
-                largo = _largo_desde_figura(figuras, b.get("figura"), dims)
-                peso_u = _peso_teorico(b.get("diam"), largo)
-                if peso_u is not None:
-                    peso_u = peso_u * (1 + factor / 100.0)
-                cant_total = (b.get("cant") or 0) * (b.get("mult") or 1)
-                peso_t = (peso_u * cant_total) if (peso_u is not None) else None
-                idu = _id_unico_manual()
-                cod_prod = cod_prod_de_diam(b.get("diam"))
-                # nombre_plano viaja (antes se perdía → columna PLANO del export en
-                # blanco); origen se HEREDA (antes 'manual' fijo: una barra de
-                # template duplicada perdía su clase); template_instancia_id apunta a
-                # la COPIA de la instancia hecha arriba (nunca a la del lote origen) y
-                # origen_ref viaja para que el sync pueda cruzar generaciones.
-                iid_nuevo = mapa_inst.get(b.get("template_instancia_id"))
-                params_dup.append(
-                    (idu, id_proyecto, b.get("sector"), b.get("piso"), ciclo, eje, b.get("diam"), largo,
-                     b.get("mult"), b.get("cant"), cant_total, peso_u, peso_t, b.get("marca"), b.get("figura"), cod_prod,
-                     b.get("dim_a"), b.get("dim_b"), b.get("dim_c"), b.get("dim_d"), b.get("dim_e"),
-                     b.get("dim_f"), b.get("dim_g"), b.get("dim_h"), b.get("dim_i"),
-                     b.get("ang1"), b.get("ang2"), b.get("ang3"), b.get("ang4"), b.get("radio"),
-                     ((b.get("suf_tipo") or "").strip() or None),
-                     ((b.get("nombre_plano") or "").strip() or None),
-                     (b.get("origen") or "manual"),
-                     iid_nuevo,
-                     (b.get("origen_ref") or None),
-                     nuevo_id, now, email, email, now))   # creado_por = quien duplica
+                params_dup.append(_fila_duplicada(b, figuras, mapa_inst, destino))
                 n += 1
             # Las barras del duplicado, EN BLOQUE (antes: un execute por barra → un
             # round-trip a Supabase por barra). Todas nacen con id_unico nuevo, así que
@@ -576,12 +650,7 @@ def duplicar_lote(lote_id: int, body: LoteDuplicar, user=Depends(get_current_use
                                NULL, %s, 'borrador', %s, %s, %s, %s)""",
                     params_dup)
             cur.execute("UPDATE lotes SET n_barras = %s WHERE id = %s", (n, nuevo_id))
-            try:
-                from .sector_estado import marcar_sector_modificado
-                for sec, pis in {(b.get("sector"), b.get("piso")) for b in origen}:
-                    marcar_sector_modificado(cur, id_proyecto, sec, pis, ciclo, por=email)
-            except Exception:
-                pass
+            _marcar_sectores(cur, id_proyecto, _sectores_del_duplicado(origen, ciclo), email)
     _cache.invalidate("stats:", "landing:")
     # El detalle lleva el nº POR OBRA (#N, el que ve el usuario en el histórico)
     # además del id global: sin él, un registro de auditoría no era rastreable
@@ -688,31 +757,15 @@ def agregar_barras(lote_id: int, body: BarrasBatch, user=Depends(get_current_use
     with get_conn() as conn:
         with conn.cursor() as cur:
             _check_permiso(cur, user)
-            cur.execute("SELECT id_proyecto, estado, plano FROM lotes WHERE id = %s", (lote_id,))
-            r = cur.fetchone()
-            if not r:
-                raise HTTPException(status_code=404, detail="Lote no encontrado.")
-            id_proyecto, estado_lote = r[0], r[1]
-            if estado_lote == "terminada":
-                raise HTTPException(status_code=409, detail="El lote está terminado; edita las barras desde el Bar Manager.")
+            r = _lote_editable(cur, lote_id)
+            id_proyecto = r[0]
             if body.instancia is not None:
-                # La estructura, ANTES que las barras y en el MISMO cursor: su id es lo
-                # que cada barra necesita para colgar de ella. El INSERT lo escribe
-                # modelador.py, que es el dueño de elementos_template — aquí sólo se le
-                # presta la transacción. Si cualquier barra de más abajo revienta, esta
-                # fila se va con ella (rollback) y el despiece no se entera.
-                from .modelador import insertar_instancia
-                inst = body.instancia
-                instancia_id = insertar_instancia(
-                    cur, email, lote_id, inst.params, template_id=inst.template_id,
-                    nombre=inst.nombre, elemento=inst.elemento, piso=inst.piso,
-                    id_proyecto=(inst.id_proyecto or id_proyecto), sector=inst.sector,
-                    ciclo=inst.ciclo, eje=inst.eje)
+                instancia_id = _insertar_instancia_del_alta(cur, email, lote_id, body.instancia, id_proyecto)
             # PLANO DEL DESPIECE = dato del LOTE (fuente única). El front no lo manda
             # por barra, así que toda barra agregada DESPUÉS de fijar el plano entraba
             # con nombre_plano NULL y la columna PLANO del export salía en blanco
             # (fijar_plano solo estampa las barras que YA existen). Ahora se hereda.
-            plano_lote = (r[2] or "").strip() or None
+            plano_lote = _limpio(r[2])
             factor = _factor_peso(cur, id_proyecto)
             now = _now_iso()
             sectores_tocados = set()
@@ -768,20 +821,8 @@ def agregar_barras(lote_id: int, body: BarrasBatch, user=Depends(get_current_use
                 v = _valores_barra(figuras, b, i, factor)
                 largo, peso_u, peso_t = v["largo"], v["peso_u"], v["peso_t"]
                 cant_total, cod_prod = v["cant_total"], v["cod_prod"]
-                # IDEMPOTENCIA (ver BarraManual.id_unico): si el front mandó su id 'M-…'
-                # se respeta — un reintento del MISMO guardado trae los MISMOS ids y el
-                # índice único (id_unico, id_proyecto) evita insertar dos veces. Un id
-                # que no respete el formato manual se ignora (protege el espacio de
-                # nombres del CSV, cuyo id_unico es ID_PROYECTO/PLANO/ID).
-                idu_cliente = (b.id_unico or "").strip()
-                if idu_cliente.startswith("M-") and 3 <= len(idu_cliente) <= 40:
-                    idu = idu_cliente
-                else:
-                    idu = _id_unico_manual()
-                # Revisada viaja con la barra: si el cubicador la marcó en la grilla, se guarda
-                # revisada=true + trazabilidad (quién/cuándo). Habilita terminar el lote (5N.19).
-                rev_por = email if b.revisada else None
-                rev_fecha = now if b.revisada else None
+                idu = _id_unico_del_alta(b)
+                rev_por, rev_fecha = _revision_del_alta(b, email, now)
                 # Modelador 3D (T1.1): origen OPCIONAL (default 'manual' → intacto) + template_instancia_id.
                 origen_barra = _origen_valido(b.origen)
                 # La estructura recién creada MANDA sobre lo que traiga la barra: su id
@@ -789,78 +830,26 @@ def agregar_barras(lote_id: int, body: BarrasBatch, user=Depends(get_current_use
                 # si alguien mandara otro, sería una barra colgada de una estructura
                 # ajena — el dueño de estas barras es la instancia de ESTE mismo POST.
                 inst_barra = instancia_id if instancia_id is not None else b.template_instancia_id
+                nombre_plano, suf_tipo, origen_ref = _textos_del_alta(b, plano_lote)
                 filas.append([idu, [
                     idu, id_proyecto, b.sector, b.piso, b.ciclo, b.eje,
-                    ((b.nombre_plano or "").strip() or plano_lote), b.diam, largo,
+                    nombre_plano, b.diam, largo,
                     b.mult, b.cant, cant_total, peso_u, peso_t, b.marca, b.figura, cod_prod,
                     b.dim_a, b.dim_b, b.dim_c, b.dim_d, b.dim_e, b.dim_f, b.dim_g, b.dim_h, b.dim_i,
                     b.ang1, b.ang2, b.ang3, b.ang4, b.radio,
-                    bool(b.revisada), rev_por, rev_fecha, ((b.suf_tipo or "").strip() or None),
-                    origen_barra, inst_barra, ((b.origen_ref or "").strip() or None),
+                    bool(b.revisada), rev_por, rev_fecha, suf_tipo,
+                    origen_barra, inst_barra, origen_ref,
                     lote_id, now, email, email, now,   # creado_por = editado_por = quien cubica
                 ]])
                 sectores_tocados.add((b.sector, b.piso, b.ciclo))
 
-            # ESCRITURA EN BLOQUE. Antes esto era un cur.execute() POR BARRA: 825 barras
-            # = 825 idas y vueltas a Supabase, cada una pagando la latencia de red entera
-            # (Render y la base son dos servicios distintos, no hay socket local que
-            # valga). psycopg manda el executemany en modo pipeline —todas las sentencias
-            # en un solo viaje— cuando el servidor y libpq son ≥14; Supabase lo es.
-            # El ON CONFLICT se sigue evaluando POR FILA (executemany ejecuta una
-            # sentencia por juego de parámetros, no una sentencia multi-VALUES), así que
-            # la idempotencia sobre (id_unico, id_proyecto) es EXACTAMENTE la de antes:
-            # una barra que ya entró se re-escribe y devuelve su id de siempre, no se
-            # duplica. Medido: cargar 825 barras pasó de 2.483 idas a la BD a 10.
-            ids = [None] * len(filas)
-            pendientes = list(range(len(filas)))
-            for _rein in range(2):
-                cur.executemany(sql_ins, [filas[k][1] for k in pendientes], returning=True)
-                # Las filas devueltas se cruzan POR id_unico, no por posición: así el
-                # cruce no depende de que el driver emita un result set vacío por cada
-                # fila que no devolvió nada (las que chocan con otro lote).
-                devueltos = {}
-                while True:
-                    for fila in cur.fetchall():
-                        devueltos[fila[1]] = fila[0]
-                    if not cur.nextset():
-                        break
-                faltan = []
-                for k in pendientes:
-                    bid = devueltos.get(filas[k][0])
-                    if bid is None:
-                        faltan.append(k)
-                    else:
-                        ids[k] = bid
-                pendientes = faltan
-                if not pendientes:
-                    break
-                # Sin fila devuelta = conflicto con una barra de OTRO lote (el
-                # upsert de arriba ya resolvió el caso "mismo lote"). Es una
-                # colisión real de ids — p. ej. una fila clonada en el front que
-                # arrastró el id de su original —: id nuevo del servidor e insertar
-                # de verdad, y sólo esas filas vuelven a intentarse.
-                for k in pendientes:
-                    nuevo_idu = _id_unico_manual()
-                    filas[k][0] = nuevo_idu
-                    filas[k][1][0] = nuevo_idu
-            if pendientes:
-                # Dos colisiones seguidas con uuid nuevo: prácticamente imposible;
-                # mejor abortar (transacción completa) que responder a medias.
-                raise HTTPException(status_code=409, detail="Conflicto de ids al guardar. Reintenta.")
+            ids = _escribir_alta_en_bloque(cur, sql_ins, filas)
             # id numérico + id_unico, EN EL ORDEN DEL PAYLOAD (el front asocia por posición).
             creadas = [{"id": ids[k], "id_unico": filas[k][0]} for k in range(len(filas))]
             # Actualizar contador del lote.
-            cur.execute(
-                "UPDATE lotes SET n_barras = (SELECT COUNT(*) FROM barras WHERE lote_id = %s) WHERE id = %s",
-                (lote_id, lote_id),
-            )
+            _recontar_lote(cur, lote_id)
             # 5N.4: crear barras cambia el contenido de sus sectores → 'modificado'.
-            try:
-                from .sector_estado import marcar_sector_modificado
-                for sec, pis, cic in sectores_tocados:
-                    marcar_sector_modificado(cur, id_proyecto, sec, pis, cic, por=email)
-            except Exception:
-                pass
+            _marcar_sectores(cur, id_proyecto, sectores_tocados, email)
     _cache.invalidate("stats:", "landing:")
     audit(email, "crear_barras_manual", f"{len(creadas)} barras · lote {lote_id}", "lote", str(lote_id))
     if instancia_id is not None:
@@ -872,6 +861,104 @@ def agregar_barras(lote_id: int, body: BarrasBatch, user=Depends(get_current_use
     return {"ok": True, "lote_id": lote_id, "creadas": len(creadas),
             "instancia_id": instancia_id,
             "ids": [c["id"] for c in creadas], "id_unicos": [c["id_unico"] for c in creadas]}
+
+
+def _insertar_instancia_del_alta(cur, email, lote_id, inst, id_proyecto):
+    """La estructura, ANTES que las barras y en el MISMO cursor: su id es lo que cada
+    barra necesita para colgar de ella. El INSERT lo escribe modelador.py, que es el
+    dueño de elementos_template — aquí sólo se le presta la transacción. Si cualquier
+    barra de más abajo revienta, esta fila se va con ella (rollback) y el despiece no se
+    entera."""
+    from .modelador import insertar_instancia
+    return insertar_instancia(
+        cur, email, lote_id, inst.params, template_id=inst.template_id,
+        nombre=inst.nombre, elemento=inst.elemento, piso=inst.piso,
+        id_proyecto=(inst.id_proyecto or id_proyecto), sector=inst.sector,
+        ciclo=inst.ciclo, eje=inst.eje)
+
+
+def _id_unico_del_alta(b):
+    """IDEMPOTENCIA (ver BarraManual.id_unico): si el front mandó su id 'M-…' se respeta —
+    un reintento del MISMO guardado trae los MISMOS ids y el índice único (id_unico,
+    id_proyecto) evita insertar dos veces. Un id que no respete el formato manual se
+    ignora (protege el espacio de nombres del CSV, cuyo id_unico es ID_PROYECTO/PLANO/ID)."""
+    idu_cliente = (b.id_unico or "").strip()
+    if idu_cliente.startswith("M-") and 3 <= len(idu_cliente) <= 40:
+        return idu_cliente
+    return _id_unico_manual()
+
+
+def _revision_del_alta(b, email, now):
+    """Revisada viaja con la barra: si el cubicador la marcó en la grilla, se guarda
+    revisada=true + trazabilidad (quién/cuándo). Habilita terminar el lote (5N.19)."""
+    rev_por = email if b.revisada else None
+    rev_fecha = now if b.revisada else None
+    return rev_por, rev_fecha
+
+
+def _textos_del_alta(b, plano_lote):
+    """nombre_plano (el de la barra o, si no trae, el del lote), sufijo y origen_ref,
+    sin espacios y vacío → NULL."""
+    return ((b.nombre_plano or "").strip() or plano_lote), _limpio(b.suf_tipo), _limpio(b.origen_ref)
+
+
+def _escribir_alta_en_bloque(cur, sql_ins, filas):
+    """ESCRITURA EN BLOQUE. Antes esto era un cur.execute() POR BARRA: 825 barras = 825
+    idas y vueltas a Supabase, cada una pagando la latencia de red entera (Render y la
+    base son dos servicios distintos, no hay socket local que valga). psycopg manda el
+    executemany en modo pipeline —todas las sentencias en un solo viaje— cuando el
+    servidor y libpq son ≥14; Supabase lo es. El ON CONFLICT se sigue evaluando POR FILA
+    (executemany ejecuta una sentencia por juego de parámetros, no una sentencia
+    multi-VALUES), así que la idempotencia sobre (id_unico, id_proyecto) es EXACTAMENTE
+    la de antes: una barra que ya entró se re-escribe y devuelve su id de siempre, no se
+    duplica. Medido: cargar 825 barras pasó de 2.483 idas a la BD a 10.
+    Devuelve el id de cada fila, en el orden de `filas` (cuyo id_unico puede cambiar
+    aquí si choca con otro lote)."""
+    ids = [None] * len(filas)
+    pendientes = list(range(len(filas)))
+    for _rein in range(2):
+        cur.executemany(sql_ins, [filas[k][1] for k in pendientes], returning=True)
+        pendientes = _cruzar_devueltos(_filas_devueltas(cur), filas, pendientes, ids)
+        if not pendientes:
+            break
+        # Sin fila devuelta = conflicto con una barra de OTRO lote (el upsert de arriba
+        # ya resolvió el caso "mismo lote"). Es una colisión real de ids — p. ej. una
+        # fila clonada en el front que arrastró el id de su original —: id nuevo del
+        # servidor e insertar de verdad, y sólo esas filas vuelven a intentarse.
+        for k in pendientes:
+            nuevo_idu = _id_unico_manual()
+            filas[k][0] = nuevo_idu
+            filas[k][1][0] = nuevo_idu
+    if pendientes:
+        # Dos colisiones seguidas con uuid nuevo: prácticamente imposible; mejor abortar
+        # (transacción completa) que responder a medias.
+        raise HTTPException(status_code=409, detail="Conflicto de ids al guardar. Reintenta.")
+    return ids
+
+
+def _filas_devueltas(cur):
+    """{id_unico: id} de lo que devolvió el executemany. Las filas se cruzan POR
+    id_unico, no por posición: así el cruce no depende de que el driver emita un result
+    set vacío por cada fila que no devolvió nada (las que chocan con otro lote)."""
+    devueltos = {}
+    while True:
+        for fila in cur.fetchall():
+            devueltos[fila[1]] = fila[0]
+        if not cur.nextset():
+            break
+    return devueltos
+
+
+def _cruzar_devueltos(devueltos, filas, pendientes, ids):
+    """Anota en `ids` el id de cada fila pendiente que volvió; devuelve las que no."""
+    faltan = []
+    for k in pendientes:
+        bid = devueltos.get(filas[k][0])
+        if bid is None:
+            faltan.append(k)
+        else:
+            ids[k] = bid
+    return faltan
 
 
 @router.post("/lotes/{lote_id}/barras/sync")
@@ -895,7 +982,6 @@ def sincronizar_barras_estructura(lote_id: int, body: BarrasSync, user=Depends(g
     Transaccional: o entra todo o no entra nada. Un lote TERMINADO no se sincroniza
     (409, misma regla que agregar barras: desde ahí se corrige en el Bar Manager).
     """
-    from .barras import _SNAP_COLS_BARRA, _SNAP_COLS_DEST
     email = user.get("email", "?")
     if body.instancia_id is None:
         raise HTTPException(status_code=400, detail="Falta la estructura a sincronizar.")
@@ -903,19 +989,13 @@ def sincronizar_barras_estructura(lote_id: int, body: BarrasSync, user=Depends(g
     with get_conn() as conn:
         with conn.cursor() as cur:
             _check_permiso(cur, user)
-            cur.execute("SELECT id_proyecto, estado, plano FROM lotes WHERE id = %s", (lote_id,))
-            r = cur.fetchone()
-            if not r:
-                raise HTTPException(status_code=404, detail="Lote no encontrado.")
-            id_proyecto, estado_lote = r[0], r[1]
-            if estado_lote == "terminada":
-                raise HTTPException(status_code=409,
-                                    detail="El lote está terminado; edita las barras desde el Bar Manager.")
+            r = _lote_editable(cur, lote_id)
+            id_proyecto = r[0]
             cur.execute("SELECT id FROM elementos_template WHERE id = %s AND lote_id = %s",
                         (body.instancia_id, lote_id))
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="Esa estructura no pertenece a este despiece.")
-            plano_lote = (r[2] or "").strip() or None
+            plano_lote = _limpio(r[2])
             factor = _factor_peso(cur, id_proyecto)
             now = _now_iso()
             sectores_tocados = set()
@@ -928,149 +1008,193 @@ def sincronizar_barras_estructura(lote_id: int, body: BarrasSync, user=Depends(g
                 "SELECT id, origen_ref, sector, piso, ciclo FROM barras "
                 "WHERE lote_id = %s AND template_instancia_id = %s",
                 (lote_id, body.instancia_id))
-            # UN ITEM PUEDE TRAER VARIOS ORÍGENES (21-sep): desde que el generador fusiona
-            # los componentes que producen la misma barra, el origen_ref es 'u0#3;u1#3'.
-            # Se indexa por CADA origen, así una barra guardada con un solo origen
-            # (cargada antes de la fusión) la encuentra el item nuevo que lo contiene, y
-            # un item fusionado la encuentra por cualquiera de los suyos. Lo que no cruce
-            # con nada sigue siendo sobrante y se borra, como siempre.
-            existentes, sobrantes, ids_vistos = {}, [], set()
-            for bid, ref, sec, pis, cic in cur.fetchall():
-                sectores_tocados.add((sec, pis, cic))
-                partes = [p for p in (ref or "").split(";") if p.strip()]
-                nuevos = [p for p in partes if p not in existentes]
-                if nuevos and bid not in ids_vistos:
-                    for p in nuevos:
-                        existentes[p] = bid
-                    ids_vistos.add(bid)
-                elif bid not in ids_vistos:
-                    sobrantes.append(bid)
+            existentes, sobrantes = _indexar_existentes(cur.fetchall(), sectores_tocados)
 
             # El catálogo de figuras, UNA vez para toda la regeneración (ver
             # _figuras_del_lote): antes eran 2 SELECT por barra, 1.650 en un muro de 825.
             figuras = _figuras_del_lote(cur, body.barras)
-            # Las dos sentencias que escribe esta regeneración. Se arman una vez y se
-            # ejecutan EN BLOQUE al final del recorrido (executemany): antes era un
-            # execute por barra — 825 idas y vueltas a Supabase por un muro. Cada
-            # sentencia toca UNA fila distinta (el UPDATE va por id, el INSERT nace con
-            # id_unico nuevo), así que agruparlas no cambia el resultado; y todo sigue
-            # dentro de la MISMA transacción, o entra todo o no entra nada.
-            SQL_UPD = """UPDATE barras SET sector=%s, piso=%s, ciclo=%s, eje=%s, nombre_plano=%s,
-                               diam=%s, largo_total=%s, mult=%s, cant=%s, cant_total=%s,
-                               peso_unitario=%s, peso_total=%s, marca=%s, figura=%s, cod_proyecto=%s,
-                               dim_a=%s, dim_b=%s, dim_c=%s, dim_d=%s, dim_e=%s, dim_f=%s,
-                               dim_g=%s, dim_h=%s, dim_i=%s,
-                               ang1=%s, ang2=%s, ang3=%s, ang4=%s, radio=%s, suf_tipo=%s,
-                               editado_por=%s, editado_fecha=%s
-                             WHERE id = %s"""
-            SQL_INS = """INSERT INTO barras
-                           (id_unico, id_proyecto, sector, piso, ciclo, eje, nombre_plano, diam, largo_total,
-                            mult, cant, cant_total, peso_unitario, peso_total, marca, figura, cod_proyecto,
-                            dim_a, dim_b, dim_c, dim_d, dim_e, dim_f, dim_g, dim_h, dim_i,
-                            ang1, ang2, ang3, ang4, radio,
-                            revisada, suf_tipo,
-                            origen, template_instancia_id, origen_ref, import_id, lote_id, estado,
-                            fecha_carga, creado_por, editado_por, editado_fecha)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s,%s,%s,
-                                   %s,%s,%s,%s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,
-                                   FALSE,%s,
-                                   %s, %s, %s, NULL, %s, 'borrador', %s, %s, %s, %s)"""
+            # Las dos sentencias que escribe esta regeneración (_SQL_SYNC_UPD e
+            # _SQL_SYNC_INS) se ejecutan EN BLOQUE al final del recorrido (executemany):
+            # antes era un execute por barra — 825 idas y vueltas a Supabase por un muro.
+            # Cada sentencia toca UNA fila distinta (el UPDATE va por id, el INSERT nace
+            # con id_unico nuevo), así que agruparlas no cambia el resultado; y todo
+            # sigue dentro de la MISMA transacción, o entra todo o no entra nada.
             params_upd, params_ins = [], []
-
-            vistas, ids_actualizados = set(), set()
+            destino = {"id_proyecto": id_proyecto, "lote_id": lote_id, "instancia_id": body.instancia_id,
+                       "now": now, "email": email}
+            cruce = {"existentes": existentes, "vistas": set(), "ids_actualizados": set()}
             for i, b in enumerate(body.barras):
                 v = _valores_barra(figuras, b, i, factor)
-                ref = (b.origen_ref or "").strip() or None
-                np_val = (b.nombre_plano or "").strip() or plano_lote
                 sectores_tocados.add((b.sector, b.piso, b.ciclo))
-                dim_vals = tuple(getattr(b, f"dim_{L}") for L in "abcdefghi")
-                ang_vals = (b.ang1, b.ang2, b.ang3, b.ang4, b.radio)
-                # El item cruza por CUALQUIERA de sus orígenes; se toma la primera barra
-                # existente que responda. Si varias responden (dos barras viejas que ahora
-                # son un item), una se actualiza y las demás quedan sobrantes: se borran
-                # copiadas a barras_eliminadas, que es exactamente la reconciliación.
-                barra_id = None
-                for p in [x for x in (ref or "").split(";") if x.strip()]:
-                    if existentes.get(p) is not None and p not in vistas:
-                        barra_id = existentes[p]
-                        break
-                if barra_id is not None and barra_id not in ids_actualizados:
-                    ids_actualizados.add(barra_id)
-                    for p in [x for x in (ref or "").split(";") if x.strip()]:
-                        vistas.add(p)
-                    # ACTUALIZAR. NO se tocan: id, id_unico, creado_por, fecha_carga ni
-                    # `revisada` — la marca del cubicador es SUYA, y una regeneración no
-                    # es motivo para borrarle el trabajo de revisión.
-                    params_upd.append(
-                        (b.sector, b.piso, b.ciclo, b.eje, np_val,
-                         b.diam, v["largo"], b.mult, b.cant, v["cant_total"],
-                         v["peso_u"], v["peso_t"], b.marca, b.figura, v["cod_prod"]) +
-                        dim_vals + ang_vals + ((b.suf_tipo or "").strip() or None, email, now, barra_id))
-                else:
-                    # CREAR. Nace igual que por el alta normal (mismo origen, mismo estado).
-                    params_ins.append(
-                        (_id_unico_manual(), id_proyecto, b.sector, b.piso, b.ciclo, b.eje, np_val,
-                         b.diam, v["largo"], b.mult, b.cant, v["cant_total"],
-                         v["peso_u"], v["peso_t"], b.marca, b.figura, v["cod_prod"]) +
-                        dim_vals + ang_vals +
-                        ((b.suf_tipo or "").strip() or None,
-                         _origen_valido(b.origen), body.instancia_id, ref,
-                         lote_id, now, email, email, now))
-                    for p in [x for x in (ref or "").split(";") if x.strip()]:
-                        vistas.add(p)
-            if params_upd:
-                cur.executemany(SQL_UPD, params_upd)
-                actualizadas = len(params_upd)
-            if params_ins:
-                cur.executemany(SQL_INS, params_ins)
-                creadas = len(params_ins)
+                _ubicar_en_la_regeneracion(b, v, plano_lote, cruce, params_upd, params_ins, destino)
+            actualizadas, creadas = _escribir_la_regeneracion(cur, params_upd, params_ins)
+            eliminadas = _borrar_sobrantes(cur, sobrantes, existentes, cruce["ids_actualizados"], email, now)
 
-            # BORRAR lo que dejó de existir. Borrado REAL (sin barras fantasma), pero NO
-            # sin rastro: antes se copia a `barras_eliminadas` con quién y cuándo, igual
-            # que el borrado del Bar Manager.
-            # SE BORRA TODA BARRA QUE NO FUE ACTUALIZADA. No se mira por origen: cuando dos
-            # barras viejas (u0#0 y u1#0, separadas) pasan a ser UN item fusionado, el item
-            # actualiza a una y la otra tiene que irse -- pero su origen quedo "visto" en el
-            # mismo item, asi que filtrar por origenes la dejaba como fantasma duplicada.
-            # (Lo cazo la simulacion del caso 1 antes de tocar la BD.) La lista es unica
-            # porque varios origenes pueden apuntar a la misma barra.
-            a_borrar = list(dict.fromkeys(
-                sobrantes + [bid for bid in existentes.values() if bid not in ids_actualizados]))
-            if a_borrar:
-                cols_src = ", ".join(_SNAP_COLS_BARRA)
-                cols_dst = ", ".join(_SNAP_COLS_DEST)
-                cur.execute(
-                    f"""INSERT INTO barras_eliminadas (eliminada_por, eliminada_fecha, {cols_dst})
-                        SELECT %s, %s, {cols_src} FROM barras WHERE id = ANY(%s)""",
-                    (email, now, a_borrar),
-                )
-                cur.execute("DELETE FROM barras WHERE id = ANY(%s)", (a_borrar,))
-                eliminadas = cur.rowcount
-
-            cur.execute(
-                "UPDATE lotes SET n_barras = (SELECT COUNT(*) FROM barras WHERE lote_id = %s) WHERE id = %s",
-                (lote_id, lote_id),
-            )
-            # La estructura sin barras vivas queda RETIRADA: la fila no se borra para no
-            # perder la traza de quién la creó y con qué receta.
-            cur.execute("SELECT COUNT(*) FROM barras WHERE template_instancia_id = %s", (body.instancia_id,))
-            vivas = int(cur.fetchone()[0] or 0)
-            cur.execute("UPDATE elementos_template SET estado = %s, updated_at = %s, editado_por = %s WHERE id = %s",
-                        ("activa" if vivas else "retirada", now, email, body.instancia_id))
-            # 5N.4: cambiar el contenido de un sector lo marca 'modificado' (es la señal
-            # que el export ya pinta en rojo; no se pregunta nada al usuario).
-            try:
-                from .sector_estado import marcar_sector_modificado
-                for sec, pis, cic in sectores_tocados:
-                    marcar_sector_modificado(cur, id_proyecto, sec, pis, cic, por=email)
-            except Exception:
-                pass
+            _recontar_lote(cur, lote_id)
+            _retirar_si_vacia(cur, body.instancia_id, now, email)
+            _marcar_sectores(cur, id_proyecto, sectores_tocados, email)
     _cache.invalidate("stats:", "landing:")
     audit(email, "sincronizar_estructura",
           f"estructura {body.instancia_id} · {actualizadas} act · {creadas} nuevas · {eliminadas} borradas",
           "lote", str(lote_id))
     return {"ok": True, "lote_id": lote_id, "instancia_id": body.instancia_id,
             "actualizadas": actualizadas, "creadas": creadas, "eliminadas": eliminadas}
+
+
+_SQL_SYNC_UPD = """UPDATE barras SET sector=%s, piso=%s, ciclo=%s, eje=%s, nombre_plano=%s,
+                   diam=%s, largo_total=%s, mult=%s, cant=%s, cant_total=%s,
+                   peso_unitario=%s, peso_total=%s, marca=%s, figura=%s, cod_proyecto=%s,
+                   dim_a=%s, dim_b=%s, dim_c=%s, dim_d=%s, dim_e=%s, dim_f=%s,
+                   dim_g=%s, dim_h=%s, dim_i=%s,
+                   ang1=%s, ang2=%s, ang3=%s, ang4=%s, radio=%s, suf_tipo=%s,
+                   editado_por=%s, editado_fecha=%s
+                 WHERE id = %s"""
+_SQL_SYNC_INS = """INSERT INTO barras
+               (id_unico, id_proyecto, sector, piso, ciclo, eje, nombre_plano, diam, largo_total,
+                mult, cant, cant_total, peso_unitario, peso_total, marca, figura, cod_proyecto,
+                dim_a, dim_b, dim_c, dim_d, dim_e, dim_f, dim_g, dim_h, dim_i,
+                ang1, ang2, ang3, ang4, radio,
+                revisada, suf_tipo,
+                origen, template_instancia_id, origen_ref, import_id, lote_id, estado,
+                fecha_carga, creado_por, editado_por, editado_fecha)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s,%s,%s,
+                       %s,%s,%s,%s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,
+                       FALSE,%s,
+                       %s, %s, %s, NULL, %s, 'borrador', %s, %s, %s, %s)"""
+
+
+def _limpio(texto):
+    """Texto sin espacios en los extremos; vacío → None (NULL)."""
+    return (texto or "").strip() or None
+
+
+def _partes_ref(ref):
+    """Los orígenes de un origen_ref ('u0#3;u1#3' → ['u0#3', 'u1#3']), sin vacíos."""
+    return [p for p in (ref or "").split(";") if p.strip()]
+
+
+def _indexar_existentes(filas, sectores_tocados):
+    """UN ITEM PUEDE TRAER VARIOS ORÍGENES (21-sep): desde que el generador fusiona los
+    componentes que producen la misma barra, el origen_ref es 'u0#3;u1#3'. Se indexa por
+    CADA origen, así una barra guardada con un solo origen (cargada antes de la fusión)
+    la encuentra el item nuevo que lo contiene, y un item fusionado la encuentra por
+    cualquiera de los suyos. Lo que no cruce con nada sigue siendo sobrante y se borra,
+    como siempre. Devuelve ({origen: id}, [ids sobrantes]) y anota sus sectores."""
+    existentes, sobrantes, ids_vistos = {}, [], set()
+    for bid, ref, sec, pis, cic in filas:
+        sectores_tocados.add((sec, pis, cic))
+        nuevos = [p for p in _partes_ref(ref) if p not in existentes]
+        if nuevos and bid not in ids_vistos:
+            for p in nuevos:
+                existentes[p] = bid
+            ids_vistos.add(bid)
+        elif bid not in ids_vistos:
+            sobrantes.append(bid)
+    return existentes, sobrantes
+
+
+def _barra_que_cruza(ref, existentes, vistas):
+    """El item cruza por CUALQUIERA de sus orígenes; se toma la primera barra existente
+    que responda. Si varias responden (dos barras viejas que ahora son un item), una se
+    actualiza y las demás quedan sobrantes: se borran copiadas a barras_eliminadas, que es
+    exactamente la reconciliación."""
+    for p in _partes_ref(ref):
+        if existentes.get(p) is not None and p not in vistas:
+            return existentes[p]
+    return None
+
+
+def _columnas_de_la_regeneracion(b, v, plano_lote):
+    """Lo que el UPDATE y el INSERT de la regeneración escriben igual: ubicación,
+    plano, diámetro, largo, cantidades, pesos, marca, figura, PROD, lados y ángulos."""
+    np_val = (b.nombre_plano or "").strip() or plano_lote
+    dim_vals = tuple(getattr(b, f"dim_{L}") for L in "abcdefghi")
+    ang_vals = (b.ang1, b.ang2, b.ang3, b.ang4, b.radio)
+    return ((b.sector, b.piso, b.ciclo, b.eje, np_val,
+             b.diam, v["largo"], b.mult, b.cant, v["cant_total"],
+             v["peso_u"], v["peso_t"], b.marca, b.figura, v["cod_prod"]) +
+            dim_vals + ang_vals)
+
+
+def _fila_nueva_de_la_regeneracion(b, ref, comunes, d):
+    """Parámetros del INSERT de una barra que la regeneración CREA. `d` = destino
+    (id_proyecto, lote_id, instancia_id, now, email)."""
+    return ((_id_unico_manual(), d["id_proyecto"]) + comunes +
+            (_limpio(b.suf_tipo),
+             _origen_valido(b.origen), d["instancia_id"], ref,
+             d["lote_id"], d["now"], d["email"], d["email"], d["now"]))
+
+
+def _ubicar_en_la_regeneracion(b, v, plano_lote, cruce, params_upd, params_ins, d):
+    """Decide si la barra `b` ACTUALIZA una existente (cruza por origen_ref) o se CREA, y
+    agrega sus parámetros a la lista que corresponde. `cruce` = existentes por origen,
+    orígenes ya vistos e ids ya actualizados; `d` = destino (ver
+    _fila_nueva_de_la_regeneracion)."""
+    ref = _limpio(b.origen_ref)
+    comunes = _columnas_de_la_regeneracion(b, v, plano_lote)
+    barra_id = _barra_que_cruza(ref, cruce["existentes"], cruce["vistas"])
+    if barra_id is not None and barra_id not in cruce["ids_actualizados"]:
+        cruce["ids_actualizados"].add(barra_id)
+        # ACTUALIZAR. NO se tocan: id, id_unico, creado_por, fecha_carga ni `revisada` —
+        # la marca del cubicador es SUYA, y una regeneración no es motivo para borrarle
+        # el trabajo de revisión.
+        params_upd.append(comunes + (_limpio(b.suf_tipo), d["email"], d["now"], barra_id))
+    else:
+        # CREAR. Nace igual que por el alta normal (mismo origen, mismo estado).
+        params_ins.append(_fila_nueva_de_la_regeneracion(b, ref, comunes, d))
+    cruce["vistas"].update(_partes_ref(ref))
+
+
+def _escribir_la_regeneracion(cur, params_upd, params_ins):
+    """Las dos sentencias de la regeneración, EN BLOQUE (executemany). Devuelve
+    (actualizadas, creadas)."""
+    actualizadas = creadas = 0
+    if params_upd:
+        cur.executemany(_SQL_SYNC_UPD, params_upd)
+        actualizadas = len(params_upd)
+    if params_ins:
+        cur.executemany(_SQL_SYNC_INS, params_ins)
+        creadas = len(params_ins)
+    return actualizadas, creadas
+
+
+def _borrar_sobrantes(cur, sobrantes, existentes, ids_actualizados, email, now):
+    """SE BORRA TODA BARRA QUE NO FUE ACTUALIZADA. No se mira por origen: cuando dos
+    barras viejas (u0#0 y u1#0, separadas) pasan a ser UN item fusionado, el item
+    actualiza a una y la otra tiene que irse -- pero su origen quedo "visto" en el mismo
+    item, asi que filtrar por origenes la dejaba como fantasma duplicada. (Lo cazo la
+    simulacion del caso 1 antes de tocar la BD.) La lista es unica porque varios origenes
+    pueden apuntar a la misma barra. Devuelve cuántas borró."""
+    a_borrar = list(dict.fromkeys(
+        sobrantes + [bid for bid in existentes.values() if bid not in ids_actualizados]))
+    if not a_borrar:
+        return 0
+    return _borrar_con_rastro(cur, a_borrar, email, now)
+
+
+def _borrar_con_rastro(cur, a_borrar, email, now):
+    """BORRAR lo que dejó de existir. Borrado REAL (sin barras fantasma), pero NO sin
+    rastro: antes se copia a `barras_eliminadas` con quién y cuándo, igual que el borrado
+    del Bar Manager. Devuelve cuántas borró."""
+    from .barras import _SNAP_COLS_BARRA, _SNAP_COLS_DEST
+    cols_src = ", ".join(_SNAP_COLS_BARRA)
+    cols_dst = ", ".join(_SNAP_COLS_DEST)
+    cur.execute(
+        f"""INSERT INTO barras_eliminadas (eliminada_por, eliminada_fecha, {cols_dst})
+            SELECT %s, %s, {cols_src} FROM barras WHERE id = ANY(%s)""",
+        (email, now, a_borrar),
+    )
+    cur.execute("DELETE FROM barras WHERE id = ANY(%s)", (a_borrar,))
+    return cur.rowcount
+
+
+def _retirar_si_vacia(cur, instancia_id, now, email):
+    """La estructura sin barras vivas queda RETIRADA: la fila no se borra para no perder
+    la traza de quién la creó y con qué receta."""
+    cur.execute("SELECT COUNT(*) FROM barras WHERE template_instancia_id = %s", (instancia_id,))
+    vivas = int(cur.fetchone()[0] or 0)
+    cur.execute("UPDATE elementos_template SET estado = %s, updated_at = %s, editado_por = %s WHERE id = %s",
+                ("activa" if vivas else "retirada", now, email, instancia_id))
 
 
 @router.delete("/lotes/{lote_id}/barras/{barra_id}")
@@ -1296,40 +1420,51 @@ def listar_lotes(proyecto: str, user=Depends(get_current_user)):
             # Columnas: 0 id, 1 estado, 2 creado_por, 3 creado_fecha, 4 terminado_fecha, 5 n_items,
             # 6 n_barras(físicas), 7 kg, 8 sector, 9 ciclo, 10 eje, 11 num_obra, 12 eliminado_por,
             # 13 eliminado_fecha, 14 snap_barras, 15 diam_prom, 16 pisos.
-            import json as _json
-            lotes = []
-            for r in cur.fetchall():
-                n_items = int(r[5] or 0)
-                n_barras = float(r[6] or 0)
-                kg = float(r[7] or 0)
-                snap = None
-                if r[1] == "eliminado":
-                    # Lápida: si el snapshot de resumen (snap_n_barras/snap_kg) quedó vacío pero hay
-                    # detalle (snap_barras), derivar items/barras/kg del detalle. Barras físicas =
-                    # Σ cant×mult; items = nº de filas; kg = Σ peso (si el detalle lo trajera).
-                    snap = r[14]
-                    if isinstance(snap, str):
-                        try: snap = _json.loads(snap)
-                        except Exception: snap = []
-                    if snap:
-                        n_barras = sum((x.get("cant") or 0) * (x.get("mult") or 1) for x in snap)
-                        if not n_items:
-                            n_items = len(snap)
-                lotes.append({
-                    "id": r[0], "estado": r[1], "creado_por": r[2], "creado_fecha": r[3],
-                    "terminado_fecha": r[4], "n_items": n_items, "n_barras": n_barras,
-                    "kg": kg, "sector": r[8], "ciclo": r[9], "eje": r[10],
-                    "num_obra": r[11], "eliminado_por": r[12], "eliminado_fecha": r[13],
-                    # KPIs del despiece. PPB/PPI se derivan en el front (kg/barras,
-                    # kg/items); el Ø prom viene ponderado por peso desde el SQL.
-                    "diam_prom": float(r[15] or 0),
-                    # Un despiece eliminado ya no tiene barras vivas: sus pisos salen
-                    # del snapshot, igual que su n_items.
-                    "pisos": (list(r[16] or []) if r[1] != "eliminado"
-                              else sorted({str(x.get("piso") or "").strip()
-                                           for x in (snap or []) if x.get("piso")})),
-                })
+            lotes = [_lote_del_listado(r) for r in cur.fetchall()]
     return {"ok": True, "lotes": lotes}
+
+
+def _lote_del_listado(r):
+    """Una fila del SELECT de listar_lotes → el dict que ve el front."""
+    n_items = int(r[5] or 0)
+    n_barras = float(r[6] or 0)
+    kg = float(r[7] or 0)
+    snap = None
+    if r[1] == "eliminado":
+        snap, n_items, n_barras = _resumen_de_lapida(r[14], n_items, n_barras)
+    return {
+        "id": r[0], "estado": r[1], "creado_por": r[2], "creado_fecha": r[3],
+        "terminado_fecha": r[4], "n_items": n_items, "n_barras": n_barras,
+        "kg": kg, "sector": r[8], "ciclo": r[9], "eje": r[10],
+        "num_obra": r[11], "eliminado_por": r[12], "eliminado_fecha": r[13],
+        # KPIs del despiece. PPB/PPI se derivan en el front (kg/barras,
+        # kg/items); el Ø prom viene ponderado por peso desde el SQL.
+        "diam_prom": float(r[15] or 0),
+        "pisos": _pisos_del_listado(r, snap),
+    }
+
+
+def _resumen_de_lapida(snap, n_items, n_barras):
+    """Lápida: si el snapshot de resumen (snap_n_barras/snap_kg) quedó vacío pero hay
+    detalle (snap_barras), derivar items/barras del detalle. Barras físicas = Σ cant×mult;
+    items = nº de filas. Devuelve (snap leído, n_items, n_barras)."""
+    import json as _json
+    if isinstance(snap, str):
+        try: snap = _json.loads(snap)
+        except Exception: snap = []
+    if snap:
+        n_barras = sum((x.get("cant") or 0) * (x.get("mult") or 1) for x in snap)
+        if not n_items:
+            n_items = len(snap)
+    return snap, n_items, n_barras
+
+
+def _pisos_del_listado(r, snap):
+    """Un despiece eliminado ya no tiene barras vivas: sus pisos salen del snapshot,
+    igual que su n_items."""
+    if r[1] != "eliminado":
+        return list(r[16] or [])
+    return sorted({str(x.get("piso") or "").strip() for x in (snap or []) if x.get("piso")})
 
 
 @router.get("/lotes/{lote_id}")
