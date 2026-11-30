@@ -40,57 +40,73 @@ async function enviarInformeDesdeDetalle() {
 }
 
 var _enviarInformeReparented = false;
-async function abrirEnviarInformeModal(reclamoId, yaEnviado) {
-  var id = reclamoId || (_reclamoActual && _reclamoActual.id);
-  if (!id) return;
-  _enviarInformeReclamoId = id;
-  // El modal vive dentro de tab-reclamos; al abrirse desde el tab Mailing ese
-  // contenedor está oculto. Lo movemos a body una vez para que flote globalmente.
-  if (!_enviarInformeReparented) {
-    var m = document.getElementById('enviarInformeModal');
-    if (m) { document.body.appendChild(m); _enviarInformeReparented = true; }
-  }
-  var msg = document.getElementById('enviarInformeMsg');
-  msg.textContent = '';
-  document.getElementById('enviarInformeManual').value = '';
+// Mueve el modal a body una vez para que flote globalmente (desde el tab Mailing su contenedor está oculto).
+function _flotarModalEnviarInforme() {
+  if (_enviarInformeReparented) return;
+  var m = document.getElementById('enviarInformeModal');
+  if (m) { document.body.appendChild(m); _enviarInformeReparented = true; }
+}
 
-  // Anti-reenvío: si ya se envió, exigir confirmación escrita antes de reenviar.
+// Anti-reenvío: si ya se envió, exigir confirmación escrita antes de reenviar.
+function _prepararConfirmacionReenvio(yaEnviado) {
   var confWrap = document.getElementById('enviarInformeConfirmWrap');
   var confInput = document.getElementById('enviarInformeConfirm');
   if (confInput) confInput.value = '';
   if (confWrap) confWrap.style.display = yaEnviado ? '' : 'none';
   window._enviarInformeYaEnviado = !!yaEnviado;
+}
 
-  // Pre-cargar asunto/cuerpo desde la plantilla 'informe_validado' (si existe).
-  var asuntoDefault = 'Informe de Reclamo';
-  var cuerpoDefault = 'Estimado/a,\n\nAdjuntamos el informe del reclamo correspondiente.\n\nSaludos,\nEquipo de Calidad — Armacero';
+// Asunto y cuerpo desde la plantilla 'informe_validado' (si existe); si falla o no está, los de siempre.
+async function _plantillaInformeCorreo() {
+  var asunto = 'Informe de Reclamo';
+  var cuerpo = 'Estimado/a,\n\nAdjuntamos el informe del reclamo correspondiente.\n\nSaludos,\nEquipo de Calidad — Armacero';
   try {
     var tpls = await apiGet('/admin/correo-templates');
     var tpl = (tpls || []).filter(function(t) { return t.clave === 'informe_validado'; })[0];
-    if (tpl) { asuntoDefault = tpl.asunto || asuntoDefault; cuerpoDefault = tpl.cuerpo || cuerpoDefault; }
+    if (tpl) { asunto = tpl.asunto || asunto; cuerpo = tpl.cuerpo || cuerpo; }
   } catch (e) { /* si falla, usa los defaults */ }
-  document.getElementById('enviarInformeAsunto').value = asuntoDefault;
-  document.getElementById('enviarInformeCuerpo').value = cuerpoDefault;
+  return { asunto: asunto, cuerpo: cuerpo };
+}
 
-  // Cargar involucrados del proyecto (todos tildados por defecto).
+// Una casilla por involucrado del proyecto, todas tildadas por defecto.
+function _pintarInvolucradosInforme(cont, lista) {
+  if (lista.length === 0) {
+    cont.innerHTML = '<div class="muted" style="font-size:12px;">El proyecto no tiene involucrados cargados. Usa el campo de correos manuales.</div>';
+    return;
+  }
+  cont.innerHTML = lista.map(function(u) {
+    return '<label style="display:block; font-size:12px; padding:2px 0; cursor:pointer;">'
+      + '<input type="checkbox" class="enviar-informe-dest" value="' + u.email + '" checked style="margin-right:6px;" />'
+      + u.display + ' <span class="muted">(' + u.email + (u.rol ? ' · ' + u.rol : '') + ')</span></label>';
+  }).join('');
+}
+
+// Cargar involucrados del proyecto (todos tildados por defecto) y mostrar el modal.
+async function _cargarInvolucradosInforme(id) {
   var cont = document.getElementById('enviarInformeInvolucrados');
   cont.innerHTML = '<div class="muted" style="font-size:12px;">Cargando…</div>';
   document.getElementById('enviarInformeModal').style.display = 'block';
   try {
     var data = await apiGet('/reclamos/' + id + '/involucrados');
-    var lista = (data && data.data) || [];
-    if (lista.length === 0) {
-      cont.innerHTML = '<div class="muted" style="font-size:12px;">El proyecto no tiene involucrados cargados. Usa el campo de correos manuales.</div>';
-    } else {
-      cont.innerHTML = lista.map(function(u) {
-        return '<label style="display:block; font-size:12px; padding:2px 0; cursor:pointer;">'
-          + '<input type="checkbox" class="enviar-informe-dest" value="' + u.email + '" checked style="margin-right:6px;" />'
-          + u.display + ' <span class="muted">(' + u.email + (u.rol ? ' · ' + u.rol : '') + ')</span></label>';
-      }).join('');
-    }
+    _pintarInvolucradosInforme(cont, (data && data.data) || []);
   } catch (e) {
     cont.innerHTML = '<div class="muted" style="font-size:12px; color:#b42318;">No se pudieron cargar los involucrados.</div>';
   }
+}
+
+async function abrirEnviarInformeModal(reclamoId, yaEnviado) {
+  var id = reclamoId || (_reclamoActual && _reclamoActual.id);
+  if (!id) return;
+  _enviarInformeReclamoId = id;
+  _flotarModalEnviarInforme();
+  var msg = document.getElementById('enviarInformeMsg');
+  msg.textContent = '';
+  document.getElementById('enviarInformeManual').value = '';
+  _prepararConfirmacionReenvio(yaEnviado);
+  var plantilla = await _plantillaInformeCorreo();
+  document.getElementById('enviarInformeAsunto').value = plantilla.asunto;
+  document.getElementById('enviarInformeCuerpo').value = plantilla.cuerpo;
+  await _cargarInvolucradosInforme(id);
 }
 
 function cerrarEnviarInformeModal() {
@@ -153,241 +169,244 @@ function toggleEditarReclamo() {
   return _toggleEditarReclamoExterno();
 }
 
+// Rellena un select de obras con las del select del formulario de creación (recProyecto) y deja elegida la del reclamo.
+function _llenarProyectoEdicion(selId, d) {
+  var proySel = document.getElementById(selId);
+  var srcProySel = document.getElementById('recProyecto');
+  if (!(proySel && srcProySel)) return;
+  proySel.innerHTML = '<option value="">— Sin proyecto —</option>';
+  Array.from(srcProySel.options).forEach(function(opt) {
+    if (opt.value) proySel.innerHTML += '<option value="' + opt.value + '">' + opt.textContent + '</option>';
+  });
+  proySel.value = d.id_proyecto || '';
+}
+
+// Muestra el formulario de edición (externo o interno) y esconde la ficha.
+function _mostrarFormEdicion(form, msgId) {
+  document.getElementById(msgId).textContent = '';
+  form.style.display = '';
+  document.getElementById('recDetailInfo').style.display = 'none';
+  document.getElementById('btnEditarReclamo').textContent = '✕ Cancelar';
+}
+
+// Esconde el formulario de edición y vuelve a la ficha.
+function _ocultarFormEdicion(form) {
+  form.style.display = 'none';
+  document.getElementById('recDetailInfo').style.display = '';
+  document.getElementById('btnEditarReclamo').textContent = '✏️ Editar';
+}
+
+// Los campos simples del formulario de edición de un reclamo externo.
+function _llenarCamposEdicionExterno(d) {
+  document.getElementById('recEditTitulo').value = d.titulo || '';
+  document.getElementById('recEditTipo').value = d.tipo_reclamo || 'error';
+  document.getElementById('recEditFechaDeteccion').value = d.fecha_deteccion || '';
+  document.getElementById('recEditAnioCalidad').value = d.anio_calidad || '';
+  document.getElementById('recEditNumeroCalidad').value = d.numero_calidad || '';
+  // anio_calidad: only admin can edit
+  document.getElementById('recEditAnioCalidad').disabled = !_recEsAdmin();
+  document.getElementById('recEditDetectadoPor').value = d.detectado_por || '';
+  document.getElementById('recEditDescripcion').value = d.descripcion || '';
+}
+
+// Responsable: CUALQUIER usuario (sin filtro de rol; ver inventario 5I.19.1).
+function _llenarResponsableEdicion(d) {
+  var sel = document.getElementById('recEditResponsable');
+  sel.innerHTML = '<option value="">— Sin asignar —</option>';
+  _recUsersCache.forEach(function(u) {
+    sel.innerHTML += '<option value="' + u.email + '" data-display="' + u.display + '">' + u.display + '</option>';
+  });
+  sel.value = d.cubicador_asignado || '';
+}
+
+// USC Responsable: reasignable solo por admin/admin_calidad.
+function _llenarUscEdicion(d) {
+  var uscWrap = document.getElementById('recEditAsignadoAWrap');
+  var uscSel = document.getElementById('recEditAsignadoA');
+  if (!(uscWrap && uscSel)) return;
+  if (!_recEsAdmin()) { uscWrap.style.display = 'none'; return; }
+  uscWrap.style.display = '';
+  uscSel.innerHTML = '<option value="">— Sin asignar —</option>';
+  _recUsersCache.filter(function(u) { return u.role === 'usc'; }).forEach(function(u) {
+    uscSel.innerHTML += '<option value="' + u.email + '">' + u.display + '</option>';
+  });
+  uscSel.value = d.asignado_a || '';
+}
+
 // --- EDITAR EXTERNO ---
 function _toggleEditarReclamoExterno() {
   var form = document.getElementById('recEditForm');
-  var info = document.getElementById('recDetailInfo');
-  if (form.style.display === 'none') {
-    var d = _reclamoActual;
-    if (!d) return;
-    document.getElementById('recEditTitulo').value = d.titulo || '';
-    document.getElementById('recEditTipo').value = d.tipo_reclamo || 'error';
-    document.getElementById('recEditFechaDeteccion').value = d.fecha_deteccion || '';
-    document.getElementById('recEditAnioCalidad').value = d.anio_calidad || '';
-    document.getElementById('recEditNumeroCalidad').value = d.numero_calidad || '';
-    // anio_calidad: only admin can edit
-    document.getElementById('recEditAnioCalidad').disabled = !(currentRole === 'admin' || currentRole === 'admin_calidad');
-    document.getElementById('recEditDetectadoPor').value = d.detectado_por || '';
-    document.getElementById('recEditDescripcion').value = d.descripcion || '';
-    // Proyecto dropdown desde recProyecto (ya cargado)
-    var proySel = document.getElementById('recEditProyecto');
-    var srcProySel = document.getElementById('recProyecto');
-    if (proySel && srcProySel) {
-      proySel.innerHTML = '<option value="">— Sin proyecto —</option>';
-      Array.from(srcProySel.options).forEach(function(opt) {
-        if (opt.value) proySel.innerHTML += '<option value="' + opt.value + '">' + opt.textContent + '</option>';
-      });
-      proySel.value = d.id_proyecto || '';
-    }
-    // Responsable: CUALQUIER usuario (sin filtro de rol; ver inventario 5I.19.1).
-    var sel = document.getElementById('recEditResponsable');
-    sel.innerHTML = '<option value="">— Sin asignar —</option>';
-    _recUsersCache.forEach(function(u) {
-      sel.innerHTML += '<option value="' + u.email + '" data-display="' + u.display + '">' + u.display + '</option>';
-    });
-    sel.value = d.cubicador_asignado || '';
-    // USC Responsable: reasignable solo por admin/admin_calidad.
-    var puedeReasignar = (currentRole === 'admin' || currentRole === 'admin_calidad');
-    var uscWrap = document.getElementById('recEditAsignadoAWrap');
-    var uscSel = document.getElementById('recEditAsignadoA');
-    if (uscWrap && uscSel) {
-      if (puedeReasignar) {
-        uscWrap.style.display = '';
-        uscSel.innerHTML = '<option value="">— Sin asignar —</option>';
-        _recUsersCache.filter(function(u) { return u.role === 'usc'; }).forEach(function(u) {
-          uscSel.innerHTML += '<option value="' + u.email + '">' + u.display + '</option>';
-        });
-        uscSel.value = d.asignado_a || '';
-      } else {
-        uscWrap.style.display = 'none';
-      }
-    }
-    document.getElementById('recEditMsg').textContent = '';
-    form.style.display = '';
-    info.style.display = 'none';
-    document.getElementById('btnEditarReclamo').textContent = '✕ Cancelar';
-  } else {
-    form.style.display = 'none';
-    info.style.display = '';
-    document.getElementById('btnEditarReclamo').textContent = '✏️ Editar';
-  }
+  if (form.style.display !== 'none') { _ocultarFormEdicion(form); return; }
+  var d = _reclamoActual;
+  if (!d) return;
+  _llenarCamposEdicionExterno(d);
+  _llenarProyectoEdicion('recEditProyecto', d);
+  _llenarResponsableEdicion(d);
+  _llenarUscEdicion(d);
+  _mostrarFormEdicion(form, 'recEditMsg');
+}
+
+// Los campos simples del formulario de edición de un reclamo interno.
+function _llenarCamposEdicionInterno(d) {
+  document.getElementById('recEditIntTitulo').value = d.titulo || '';
+  document.getElementById('recEditIntTipo').value = d.tipo_reclamo || 'error';
+  document.getElementById('recEditIntFechaDeteccion').value = d.fecha_deteccion || '';
+  document.getElementById('recEditIntAnioCalidad').value = d.anio_calidad || '';
+  document.getElementById('recEditIntAnioCalidad').disabled = !_recEsAdmin();
+  document.getElementById('recEditIntNumeroCalidad').value = d.numero_calidad || '';
+  document.getElementById('recEditIntDescripcion').value = d.descripcion || '';
+}
+
+// Área responsable: reasignable solo por admin/admin_calidad. Reusa los
+// <option> del select de área del form de creación de internos.
+function _llenarAreaEdicionInterno(d) {
+  var areaWrap = document.getElementById('recEditIntAreaWrap');
+  var areaSel = document.getElementById('recEditIntArea');
+  if (!(areaWrap && areaSel)) return;
+  if (!_recEsAdmin()) { areaWrap.style.display = 'none'; return; }
+  areaWrap.style.display = '';
+  var srcArea = document.getElementById('recIntAreaDestino');
+  areaSel.innerHTML = (srcArea && srcArea.innerHTML)
+    ? srcArea.innerHTML
+    : '<option value="">— Seleccionar —</option>';
+  areaSel.value = d.area_id || '';
 }
 
 // --- EDITAR INTERNO (form separado: sin Detectado por / Responsable usuario / USC) ---
 function toggleEditarReclamoInterno() {
   var form = document.getElementById('recEditFormInterno');
-  var info = document.getElementById('recDetailInfo');
-  if (form.style.display === 'none') {
-    var d = _reclamoActual;
-    if (!d) return;
-    document.getElementById('recEditIntTitulo').value = d.titulo || '';
-    document.getElementById('recEditIntTipo').value = d.tipo_reclamo || 'error';
-    document.getElementById('recEditIntFechaDeteccion').value = d.fecha_deteccion || '';
-    document.getElementById('recEditIntAnioCalidad').value = d.anio_calidad || '';
-    document.getElementById('recEditIntAnioCalidad').disabled = !(currentRole === 'admin' || currentRole === 'admin_calidad');
-    document.getElementById('recEditIntNumeroCalidad').value = d.numero_calidad || '';
-    document.getElementById('recEditIntDescripcion').value = d.descripcion || '';
-    // Cliente/Obra dropdown desde recProyecto (ya cargado)
-    var proySel = document.getElementById('recEditIntProyecto');
-    var srcProySel = document.getElementById('recProyecto');
-    if (proySel && srcProySel) {
-      proySel.innerHTML = '<option value="">— Sin proyecto —</option>';
-      Array.from(srcProySel.options).forEach(function(opt) {
-        if (opt.value) proySel.innerHTML += '<option value="' + opt.value + '">' + opt.textContent + '</option>';
-      });
-      proySel.value = d.id_proyecto || '';
-    }
-    // Área responsable: reasignable solo por admin/admin_calidad. Reusa los
-    // <option> del select de área del form de creación de internos.
-    var puedeReasignar = (currentRole === 'admin' || currentRole === 'admin_calidad');
-    var areaWrap = document.getElementById('recEditIntAreaWrap');
-    var areaSel = document.getElementById('recEditIntArea');
-    if (areaWrap && areaSel) {
-      if (puedeReasignar) {
-        areaWrap.style.display = '';
-        var srcArea = document.getElementById('recIntAreaDestino');
-        areaSel.innerHTML = (srcArea && srcArea.innerHTML)
-          ? srcArea.innerHTML
-          : '<option value="">— Seleccionar —</option>';
-        areaSel.value = d.area_id || '';
-      } else {
-        areaWrap.style.display = 'none';
-      }
-    }
-    document.getElementById('recEditIntMsg').textContent = '';
-    form.style.display = '';
-    info.style.display = 'none';
-    document.getElementById('btnEditarReclamo').textContent = '✕ Cancelar';
-  } else {
-    form.style.display = 'none';
-    info.style.display = '';
-    document.getElementById('btnEditarReclamo').textContent = '✏️ Editar';
+  if (form.style.display !== 'none') { _ocultarFormEdicion(form); return; }
+  var d = _reclamoActual;
+  if (!d) return;
+  _llenarCamposEdicionInterno(d);
+  // Cliente/Obra dropdown desde recProyecto (ya cargado)
+  _llenarProyectoEdicion('recEditIntProyecto', d);
+  _llenarAreaEdicionInterno(d);
+  _mostrarFormEdicion(form, 'recEditIntMsg');
+}
+
+// ¿Puede el usuario guardar cambios del reclamo abierto en el modal? Admin y admin_calidad, o el USC
+// que lo creó; un reclamo ya validado sólo lo toca admin.
+function _puedeEditarReclamoActual() {
+  var esCreador = _reclamoActual.creado_por && _reclamoActual.creado_por === currentUserEmail;
+  var puedeEditar = _recEsAdmin() || (currentRole === 'usc' && esCreador);
+  if (_reclamoActual.validacion_resultado && currentRole !== 'admin') puedeEditar = false;
+  return puedeEditar;
+}
+
+// Responsable elegido en el formulario de edición: su correo y el nombre que se ve.
+function _responsableDeEdicion() {
+  var sel = document.getElementById('recEditResponsable');
+  var email = sel.value || null;
+  var opt = sel.options[sel.selectedIndex];
+  return { email: email, display: opt ? opt.getAttribute('data-display') : null };
+}
+
+// El selector de obra mezcla obras de ArmaHub y obras sólo de aSa («asa:ID»): cada una va a su campo.
+function _proyectoOAsaDeSeleccion(valor) {
+  if (!valor) return { id_proyecto: null, asa_job_id: null };
+  if (valor.indexOf('asa:') === 0) return { id_proyecto: null, asa_job_id: valor.slice(4) };
+  return { id_proyecto: valor, asa_job_id: null };
+}
+
+// Cuerpo del PATCH del formulario de edición de un reclamo externo.
+function _cuerpoEdicionExterno(titulo) {
+  var resp = _responsableDeEdicion();
+  var editProySel = document.getElementById('recEditProyecto');
+  var proy = _proyectoOAsaDeSeleccion(editProySel ? editProySel.value : null);
+  var body = {
+    titulo: titulo,
+    descripcion: _recTextoONull('recEditDescripcion'),
+    tipo_reclamo: document.getElementById('recEditTipo').value,
+    fecha_deteccion: _recValorONull('recEditFechaDeteccion'),
+    detectado_por: _recValorONull('recEditDetectadoPor'),
+    responsable: resp.display || resp.email,
+    cubicador_asignado: resp.email || '',
+    id_calidad: null,
+    anio_calidad: _recEnteroONull('recEditAnioCalidad'),
+    numero_calidad: _recEnteroONull('recEditNumeroCalidad'),
+    id_proyecto: proy.id_proyecto,
+    asa_job_id: proy.asa_job_id,
+  };
+  // USC Responsable — reasignable solo por admin/admin_calidad (externos).
+  if (_recEsAdmin()) {
+    var editUscSel = document.getElementById('recEditAsignadoA');
+    if (editUscSel) body.asignado_a = editUscSel.value || null;
+  }
+  return body;
+}
+
+// 5L.4: avisar si al cambiar el responsable/área cambió el área y se reinició la causa raíz.
+function _avisarCausaReiniciada(data) {
+  if (data.ishikawa_limpiado_por_area && typeof showToast === 'function') {
+    showToast('Cambió el área del reclamo: se reinició la causa raíz (Ishikawa). Vuelve a definirla si corresponde.', 'warning');
   }
 }
 
 async function guardarEdicionReclamo() {
   if (!_reclamoActual) return;
-  var esCreador = _reclamoActual.creado_por && _reclamoActual.creado_por === currentUserEmail;
-  var puedeEditar = (currentRole === 'admin' || currentRole === 'admin_calidad') || (currentRole === 'usc' && esCreador);
-  if (_reclamoActual.validacion_resultado && currentRole !== 'admin') puedeEditar = false;
-  if (!puedeEditar) { alert('No tienes permiso para editar este reclamo.'); return; }
+  if (!_puedeEditarReclamoActual()) { alert('No tienes permiso para editar este reclamo.'); return; }
   var msg = document.getElementById('recEditMsg');
   var titulo = document.getElementById('recEditTitulo').value.trim();
-  if (!titulo) { msg.textContent = 'El título es obligatorio'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Guardando...'; msg.style.color = '#666';
-  var editRespSel = document.getElementById('recEditResponsable');
-  var editRespEmail = editRespSel.value || null;
-  var editRespDisplay = editRespSel.options[editRespSel.selectedIndex] ? editRespSel.options[editRespSel.selectedIndex].getAttribute('data-display') : null;
-  var editProySel = document.getElementById('recEditProyecto');
-  var editProyVal = editProySel ? editProySel.value : null;
+  if (!titulo) { _recMsg(msg, 'El título es obligatorio', '#b42318'); return; }
+  _recMsg(msg, 'Guardando...', '#666');
+  var data = await _recPatch(_reclamoActual.id, _cuerpoEdicionExterno(titulo));
+  if (data === undefined) return;
+  if (!data.ok) { _recMsg(msg, 'Error: ' + (data.detail || 'desconocido'), '#b42318'); return; }
+  _recMsg(msg, 'Guardado', '#4E7F16');
+  _avisarCausaReiniciada(data);
+  // Close edit form and refresh
+  _ocultarFormEdicion(document.getElementById('recEditForm'));
+  await verReclamo(_reclamoActual.id);
+  await loadReclamos();
+}
+
+// Cuerpo del PATCH del formulario de edición de un reclamo interno.
+function _cuerpoEdicionInterno(titulo) {
+  var editProySel = document.getElementById('recEditIntProyecto');
   var body = {
     titulo: titulo,
-    descripcion: document.getElementById('recEditDescripcion').value.trim() || null,
-    tipo_reclamo: document.getElementById('recEditTipo').value,
-    fecha_deteccion: document.getElementById('recEditFechaDeteccion').value || null,
-    detectado_por: document.getElementById('recEditDetectadoPor').value || null,
-    responsable: editRespDisplay || editRespEmail,
-    cubicador_asignado: editRespEmail || '',
-    id_calidad: null,
-    anio_calidad: parseInt(document.getElementById('recEditAnioCalidad').value) || null,
-    numero_calidad: parseInt(document.getElementById('recEditNumeroCalidad').value) || null,
-    id_proyecto: (editProyVal && editProyVal.indexOf('asa:') !== 0) ? editProyVal : null,
-    asa_job_id: (editProyVal && editProyVal.indexOf('asa:') === 0) ? editProyVal.slice(4) : null,
+    descripcion: _recTextoONull('recEditIntDescripcion'),
+    tipo_reclamo: document.getElementById('recEditIntTipo').value,
+    fecha_deteccion: _recValorONull('recEditIntFechaDeteccion'),
+    anio_calidad: _recEnteroONull('recEditIntAnioCalidad'),
+    numero_calidad: _recEnteroONull('recEditIntNumeroCalidad'),
+    id_proyecto: (editProySel ? editProySel.value : '') || null,
   };
-  // USC Responsable — reasignable solo por admin/admin_calidad (externos).
-  if (currentRole === 'admin' || currentRole === 'admin_calidad') {
-    var editUscSel = document.getElementById('recEditAsignadoA');
-    if (editUscSel) body.asignado_a = editUscSel.value || null;
+  // Reasignar ÁREA — solo admin/admin_calidad. El backend recalcula el Jefe de
+  // Servicio responsable. No se asigna usuario en internos.
+  if (_recEsAdmin()) {
+    var editAreaSel = document.getElementById('recEditIntArea');
+    if (editAreaSel && editAreaSel.value) body.area_id = parseInt(editAreaSel.value) || null;
   }
-  var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id), {
-    method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    msg.textContent = 'Guardado'; msg.style.color = '#4E7F16';
-    // 5L.4: avisar si al cambiar el responsable cambió el área y se reinició la causa raíz
-    if (data.ishikawa_limpiado_por_area && typeof showToast === 'function') {
-      showToast('Cambió el área del reclamo: se reinició la causa raíz (Ishikawa). Vuelve a definirla si corresponde.', 'warning');
-    }
-    // Close edit form and refresh
-    document.getElementById('recEditForm').style.display = 'none';
-    document.getElementById('recDetailInfo').style.display = '';
-    document.getElementById('btnEditarReclamo').textContent = '✏️ Editar';
-    await verReclamo(_reclamoActual.id);
-    await loadReclamos();
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-  }
+  return body;
 }
 
 // --- GUARDAR EDICIÓN INTERNO (form separado) ---
 async function guardarEdicionReclamoInterno() {
   if (!_reclamoActual) return;
-  var esCreador = _reclamoActual.creado_por && _reclamoActual.creado_por === currentUserEmail;
-  var puedeEditar = (currentRole === 'admin' || currentRole === 'admin_calidad') || (currentRole === 'usc' && esCreador);
-  if (_reclamoActual.validacion_resultado && currentRole !== 'admin') puedeEditar = false;
-  if (!puedeEditar) { alert('No tienes permiso para editar este reclamo.'); return; }
+  if (!_puedeEditarReclamoActual()) { alert('No tienes permiso para editar este reclamo.'); return; }
   var msg = document.getElementById('recEditIntMsg');
   var titulo = document.getElementById('recEditIntTitulo').value.trim();
-  if (!titulo) { msg.textContent = 'El título es obligatorio'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Guardando...'; msg.style.color = '#666';
-  var editProySel = document.getElementById('recEditIntProyecto');
-  var body = {
-    titulo: titulo,
-    descripcion: document.getElementById('recEditIntDescripcion').value.trim() || null,
-    tipo_reclamo: document.getElementById('recEditIntTipo').value,
-    fecha_deteccion: document.getElementById('recEditIntFechaDeteccion').value || null,
-    anio_calidad: parseInt(document.getElementById('recEditIntAnioCalidad').value) || null,
-    numero_calidad: parseInt(document.getElementById('recEditIntNumeroCalidad').value) || null,
-    id_proyecto: (editProySel ? editProySel.value : '') || null,
-  };
-  // Reasignar ÁREA — solo admin/admin_calidad. El backend recalcula el Jefe de
-  // Servicio responsable. No se asigna usuario en internos.
-  if (currentRole === 'admin' || currentRole === 'admin_calidad') {
-    var editAreaSel = document.getElementById('recEditIntArea');
-    if (editAreaSel && editAreaSel.value) body.area_id = parseInt(editAreaSel.value) || null;
-  }
-  var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id), {
-    method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    msg.textContent = 'Guardado'; msg.style.color = '#4E7F16';
-    // 5L.4: avisar si al reasignar el área se reinició la causa raíz
-    if (data.ishikawa_limpiado_por_area && typeof showToast === 'function') {
-      showToast('Cambió el área del reclamo: se reinició la causa raíz (Ishikawa). Vuelve a definirla si corresponde.', 'warning');
-    }
-    document.getElementById('recEditFormInterno').style.display = 'none';
-    document.getElementById('recDetailInfo').style.display = '';
-    document.getElementById('btnEditarReclamo').textContent = '✏️ Editar';
-    await verReclamo(_reclamoActual.id);
-    if (typeof loadReclamosInternos === 'function') await loadReclamosInternos();
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-  }
+  if (!titulo) { _recMsg(msg, 'El título es obligatorio', '#b42318'); return; }
+  _recMsg(msg, 'Guardando...', '#666');
+  var data = await _recPatch(_reclamoActual.id, _cuerpoEdicionInterno(titulo));
+  if (data === undefined) return;
+  if (!data.ok) { _recMsg(msg, 'Error: ' + (data.detail || 'desconocido'), '#b42318'); return; }
+  _recMsg(msg, 'Guardado', '#4E7F16');
+  _avisarCausaReiniciada(data);
+  _ocultarFormEdicion(document.getElementById('recEditFormInterno'));
+  await verReclamo(_reclamoActual.id);
+  if (typeof loadReclamosInternos === 'function') await loadReclamosInternos();
 }
 
 async function guardarAnioNumeroCalidad() {
   if (!_reclamoActual) return;
-  var anio = parseInt(document.getElementById('recDetailAnioCalidad').value) || null;
-  var num = parseInt(document.getElementById('recDetailNumeroCalidad').value) || null;
+  var anio = _recEnteroONull('recDetailAnioCalidad');
+  var num = _recEnteroONull('recDetailNumeroCalidad');
   if (anio === (_reclamoActual.anio_calidad || null) && num === (_reclamoActual.numero_calidad || null)) return;
-  var body = {};
-  body.anio_calidad = anio;
-  body.numero_calidad = num;
-  var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id), {
-    method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
+  var data = await _recPatch(_reclamoActual.id, { anio_calidad: anio, numero_calidad: num });
+  if (data === undefined) return;
   if (data.ok) { await verReclamo(_reclamoActual.id); await loadReclamos(); }
   else { alert('Error: ' + (data.detail || 'desconocido')); }
 }
@@ -479,113 +498,154 @@ function clearReclamoCausa() {
   _clearReclamoCausaFields();
 }
 
+// Tras cambiar «aplica»: actualiza el estado en memoria sin recargar el modal (evita pisar el formulario en edición).
+function _aplicarAplicaEnMemoria(val) {
+  _reclamoActual.aplica = val;
+  if (val === 'no') _clearReclamoCausaFields();
+  _updateAplicaBadge();
+  if (typeof _applyReclamoDetailPermissions === 'function') _applyReclamoDetailPermissions(_reclamoActual);
+}
+
 async function cambiarAplicaReclamo() {
   if (!_reclamoActual) return;
   var val = document.getElementById('recDetailAplica').value;
   if (val === (_reclamoActual.aplica || 'pendiente')) return;
-  var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id), {
-    method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ aplica: val })
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    // Actualizar estado en memoria sin recargar el modal (evita pisar el formulario en edición).
-    _reclamoActual.aplica = val;
-    if (val === 'no') _clearReclamoCausaFields();
-    _updateAplicaBadge();
-    if (typeof _applyReclamoDetailPermissions === 'function') _applyReclamoDetailPermissions(_reclamoActual);
-    var esInterno = _reclamoActual.tipo_origen === 'interno';
-    if (esInterno) {
-      if (typeof loadReclamosInternos === 'function') await loadReclamosInternos();
-    } else {
-      await loadReclamos();
-    }
-    await loadRecLanding();
+  var data = await _recPatch(_reclamoActual.id, { aplica: val });
+  if (data === undefined) return;
+  if (!data.ok) { alert('Error: ' + (data.detail || 'desconocido')); return; }
+  _aplicarAplicaEnMemoria(val);
+  await _recargarListaReclamos(_reclamoActual.tipo_origen === 'interno');
+  await loadRecLanding();
+}
+
+// Método RCA elegido en pantalla (por defecto Ishikawa).
+function _metodoRcaElegido() {
+  return (document.querySelector('input[name="recMetodoRca"]:checked') || {}).value || 'ishikawa';
+}
+
+// Causa de Ishikawa que está en pantalla; el 5 Por Qué se limpia si cambia de método.
+function _agregarCausaIshikawa(body) {
+  _agregarSiHayValor(body, 'categoria_ishikawa', document.getElementById('recDetailCategoria').value);
+  _agregarSiHayValor(body, 'sub_causa', document.getElementById('recDetailSubCausa').value);
+  _agregarSiHayValor(body, 'cod_causa', document.getElementById('recDetailCodCausa').value);
+  body.cinco_por_que = null; // limpiar si cambia de método
+}
+
+// NO SE BORRA LA CAUSA SI NO HAY CON QUE REEMPLAZARLA (bug del 51, 22-sep).
+// Al elegir 5 Por Qué esto mandaba categoria/sub/cod en null SIEMPRE, asi que
+// una respuesta posterior -aunque el cubicador no tocara el metodo- borraba la
+// causa que ya estaba clasificada. Medido en la auditoria del reclamo 51: la
+// causa se puso el 23-may y la devolucion del 18-jun la dejo vacia.
+// Ahora solo se limpia cuando el 5 Por Qué trae contenido de verdad, o sea
+// cuando hay un analisis nuevo que efectivamente reemplaza al anterior.
+function _agregarCincoPorQue(body, pqs) {
+  if (pqs.length === 0) return;
+  body.cinco_por_que = pqs;
+  body.categoria_ishikawa = null;   // el 5 Por Qué reemplaza a la causa Ishikawa
+  body.sub_causa = null;
+  body.cod_causa = null;
+}
+
+// Fecha de análisis, kilos mal fabricados y tiempo de respuesta (con su unidad sólo si hay tiempo).
+// fecha_fin_analisis NO se envía: la pone el backend al enviar a validación y la borra si el
+// reclamo vuelve al analista.
+function _agregarFechaKilosTiempo(body) {
+  _agregarSiHayValor(body, 'fecha_analisis', document.getElementById('recDetailFechaAnalisis').value);
+  _agregarSiHayValor(body, 'kilos_mal_fabricados', parseFloat(document.getElementById('recDetailKilosMal').value));
+  _agregarSiHayValor(body, 'tiempo_respuesta', parseInt(document.getElementById('recTiempoRespuestaAnalisis').value));
+  if (body.tiempo_respuesta != null) {
+    body.tiempo_respuesta_unidad = document.getElementById('recTiempoRespuestaUnidadAnalisis').value || 'horas';
   }
-  else { alert('Error: ' + (data.detail || 'desconocido')); }
+}
+
+// PATCH no destructivo: el body incluye SOLO los campos con valor real.
+// Un campo vacío no se envía → el backend no lo toca (no borra datos en BD).
+function _cuerpoRespuesta() {
+  var body = {};
+  _agregarSiHayValor(body, 'respuesta_texto', document.getElementById('recDetailRespuestaTexto').value.trim());
+  // Método RCA y datos correspondientes
+  var metodoRca = _metodoRcaElegido();
+  body.metodo_rca = metodoRca;
+  if (metodoRca === 'ishikawa') _agregarCausaIshikawa(body);
+  else _agregarCincoPorQue(body, _get5PQData());
+  // area_aplica ya no se envía: el área real vive en area_id (inferida del responsable).
+  _agregarFechaKilosTiempo(body);
+  // Auto-change state to "en_analisis" if current state is "abierto"
+  if (_reclamoActual.estado === 'abierto') body.estado = 'en_analisis';
+  return body;
+}
+
+// Respuesta guardada: aviso temporal, y se recarga el reclamo y las listas.
+async function _recargarTrasRespuesta(msg) {
+  _recMsg(msg, 'Respuesta guardada', '#4E7F16');
+  setTimeout(function() { msg.textContent = ''; }, 2000);
+  var esInterno = _reclamoActual && _reclamoActual.tipo_origen === 'interno';
+  await verReclamo(_reclamoActual.id);
+  await _recargarListaReclamos(esInterno);
+  await loadRecLanding();
 }
 
 // ---- Análisis Causa Raíz ----
 async function guardarRespuesta() {
   if (!_reclamoActual) return;
   var msg = document.getElementById('recRespMsg');
-  msg.textContent = 'Guardando...'; msg.style.color = '#666';
+  _recMsg(msg, 'Guardando...', '#666');
   try {
-    // PATCH no destructivo: el body incluye SOLO los campos con valor real.
-    // Un campo vacío no se envía → el backend no lo toca (no borra datos en BD).
-    var body = {};
-    var _setIf = function(key, val) { if (val !== '' && val != null && !(typeof val === 'number' && isNaN(val))) body[key] = val; };
-
-    _setIf('respuesta_texto', document.getElementById('recDetailRespuestaTexto').value.trim());
-    // Método RCA y datos correspondientes
-    var metodoRca = (document.querySelector('input[name="recMetodoRca"]:checked') || {}).value || 'ishikawa';
-    body.metodo_rca = metodoRca;
-    if (metodoRca === 'ishikawa') {
-      _setIf('categoria_ishikawa', document.getElementById('recDetailCategoria').value);
-      _setIf('sub_causa', document.getElementById('recDetailSubCausa').value);
-      _setIf('cod_causa', document.getElementById('recDetailCodCausa').value);
-      body.cinco_por_que = null; // limpiar si cambia de método
-    } else {
-      var pqs = _get5PQData();
-      // NO SE BORRA LA CAUSA SI NO HAY CON QUE REEMPLAZARLA (bug del 51, 22-sep).
-      // Al elegir 5 Por Qué esto mandaba categoria/sub/cod en null SIEMPRE, asi que
-      // una respuesta posterior -aunque el cubicador no tocara el metodo- borraba la
-      // causa que ya estaba clasificada. Medido en la auditoria del reclamo 51: la
-      // causa se puso el 23-may y la devolucion del 18-jun la dejo vacia.
-      // Ahora solo se limpia cuando el 5 Por Qué trae contenido de verdad, o sea
-      // cuando hay un analisis nuevo que efectivamente reemplaza al anterior.
-      if (pqs.length > 0) {
-        body.cinco_por_que = pqs;
-        body.categoria_ishikawa = null;   // el 5 Por Qué reemplaza a la causa Ishikawa
-        body.sub_causa = null;
-        body.cod_causa = null;
-      }
-    }
-    // area_aplica ya no se envía: el área real vive en area_id (inferida del responsable).
-    _setIf('fecha_analisis', document.getElementById('recDetailFechaAnalisis').value);
-    // fecha_fin_analisis NO se envía: la pone el backend al enviar a validación y la
-    // borra si el reclamo vuelve al analista.
-    _setIf('kilos_mal_fabricados', parseFloat(document.getElementById('recDetailKilosMal').value));
-    _setIf('tiempo_respuesta', parseInt(document.getElementById('recTiempoRespuestaAnalisis').value));
-    // unidad solo si hay un tiempo asociado
-    if (body.tiempo_respuesta != null) {
-      body.tiempo_respuesta_unidad = document.getElementById('recTiempoRespuestaUnidadAnalisis').value || 'horas';
-    }
-    // Auto-change state to "en_analisis" if current state is "abierto"
-    if (_reclamoActual.estado === 'abierto') {
-      body.estado = 'en_analisis';
-    }
-    var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id), {
-      method: 'PATCH',
-      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    if (res.status === 401) { logout(); return; }
-    var data = await res.json();
-    if (data.ok) {
-      msg.textContent = 'Respuesta guardada'; msg.style.color = '#4E7F16';
-      setTimeout(function() { msg.textContent = ''; }, 2000);
-      var esInterno = _reclamoActual && _reclamoActual.tipo_origen === 'interno';
-      await verReclamo(_reclamoActual.id);
-      if (esInterno) {
-        if (typeof loadReclamosInternos === 'function') await loadReclamosInternos();
-      } else {
-        await loadReclamos();
-      }
-      await loadRecLanding();
-    } else {
-      msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-    }
+    var data = await _recPatch(_reclamoActual.id, _cuerpoRespuesta());
+    if (data === undefined) return;
+    if (data.ok) await _recargarTrasRespuesta(msg);
+    else _recMsg(msg, 'Error: ' + (data.detail || 'desconocido'), '#b42318');
   } catch (err) {
     console.error('[guardarRespuesta] Error:', err);
-    msg.textContent = 'Error JS: ' + err.message; msg.style.color = '#b42318';
+    _recMsg(msg, 'Error JS: ' + err.message, '#b42318');
   }
 }
 
 // ---- Acciones (medidas correctivas/preventivas) ----
 var _accionEnEdicion = null; // id de la acción en edición, o null si es alta
+
+// Falta el responsable de la acción: avisa y marca el campo en rojo un momento.
+function _avisarFaltaResponsableAccion() {
+  alert('⚠️ Debes asignar un responsable para la acción');
+  var respField = document.getElementById('recNuevaAccionRespSearch') || document.getElementById('recNuevaAccionResp');
+  respField.style.borderColor = '#f44336';
+  respField.style.backgroundColor = '#ffebee';
+  respField.focus();
+  setTimeout(function() {
+    respField.style.borderColor = '#e0e0e0';
+    respField.style.backgroundColor = '';
+  }, 2000);
+}
+
+// Cuerpo de una acción con lo que hay en el formulario (el alta y la edición lo comparten).
+function _cuerpoAccionDeFormulario(desc, responsable) {
+  return {
+    tipo: document.getElementById('recNuevaAccionTipo').value,
+    descripcion: desc,
+    responsable: responsable,
+    responsable_email: (document.getElementById('recNuevaAccionRespEmail') || {}).value || null,
+    fecha_prevista: document.getElementById('recNuevaAccionFecha').value || null,
+  };
+}
+
+// Acción agregada: deja el formulario listo para otra (sólo limpia la descripción) y recarga la lista.
+async function _avisarAccionAgregada(responsableName) {
+  document.getElementById('recNuevaAccionDesc').value = '';
+  // Mostrar feedback temporal con responsable
+  var descField = document.getElementById('recNuevaAccionDesc');
+  var originalPlaceholder = descField.placeholder;
+  descField.placeholder = '✅ Acción asignada a ' + responsableName + '. Ingresa otra descripción...';
+  descField.style.background = '#e8f5e9';
+  // Restaurar estado normal después de 2 segundos
+  setTimeout(function() {
+    descField.placeholder = originalPlaceholder;
+    descField.style.background = '';
+  }, 2000);
+  // Recargar solo la lista de acciones, no todo el reclamo
+  await refreshAccionesList();
+  // Poner foco en la descripción para facilitar agregar otra acción
+  descField.focus();
+}
 
 // Router del botón: crea (POST) o actualiza (PATCH) según el modo.
 async function agregarAccion() {
@@ -600,69 +660,25 @@ async function agregarAccion() {
     document.getElementById('recNuevaAccionDesc').focus();
     return;
   }
+  if (!responsable || responsable.trim() === '') { _avisarFaltaResponsableAccion(); return; }
 
-  if (!responsable || responsable.trim() === '') {
-    alert('⚠️ Debes asignar un responsable para la acción');
-    var respField = document.getElementById('recNuevaAccionRespSearch') || document.getElementById('recNuevaAccionResp');
-    respField.style.borderColor = '#f44336';
-    respField.style.backgroundColor = '#ffebee';
-    respField.focus();
-    setTimeout(function() {
-      respField.style.borderColor = '#e0e0e0';
-      respField.style.backgroundColor = '';
-    }, 2000);
-    return;
-  }
+  var data = await _recFetchJson(apiUrl('/reclamos/' + _reclamoActual.id + '/acciones'), 'POST',
+    _cuerpoAccionDeFormulario(desc, responsable));
+  if (data === undefined) return;
+  if (!data.ok) { alert('Error: ' + (data.detail || 'desconocido')); return; }
+  await _avisarAccionAgregada(responsable);
+}
 
-  // Guardar estado actual del formulario para preservar datos
-  var formState = {
-    tipo: document.getElementById('recNuevaAccionTipo').value,
-    responsable: responsable,
-    responsable_email: (document.getElementById('recNuevaAccionRespEmail') || {}).value || null,
-    fecha_prevista: document.getElementById('recNuevaAccionFecha').value
-  };
-
-  var body = {
-    tipo: formState.tipo,
-    descripcion: desc,
-    responsable: formState.responsable,
-    responsable_email: formState.responsable_email,
-    fecha_prevista: formState.fecha_prevista || null,
-  };
-
-  var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id + '/acciones'), {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    // Solo limpiar la descripción, preservar el resto del formulario
-    document.getElementById('recNuevaAccionDesc').value = '';
-
-    // Mostrar feedback temporal con responsable
-    var descField = document.getElementById('recNuevaAccionDesc');
-    var originalPlaceholder = descField.placeholder;
-    var responsableName = formState.responsable;
-    descField.placeholder = '✅ Acción asignada a ' + responsableName + '. Ingresa otra descripción...';
-    descField.style.background = '#e8f5e9';
-
-    // Restaurar estado normal después de 2 segundos
-    setTimeout(function() {
-      descField.placeholder = originalPlaceholder;
-      descField.style.background = '';
-    }, 2000);
-
-    // Recargar solo la lista de acciones, no todo el reclamo
-    await refreshAccionesList();
-
-    // Poner foco en la descripción para facilitar agregar otra acción
-    descField.focus();
-
-  } else {
-    alert('Error: ' + (data.detail || 'desconocido'));
-  }
+// Carga los valores de la acción en el formulario (los campos opcionales sólo si existen).
+function _llenarFormularioAccion(a) {
+  document.getElementById('recNuevaAccionTipo').value = a.tipo || 'inmediata';
+  document.getElementById('recNuevaAccionDesc').value = a.descripcion || '';
+  document.getElementById('recNuevaAccionResp').value = a.responsable || '';
+  // Preferir el email guardado; si es legacy (sin email) resolverlo desde el nombre.
+  _recValorSiExiste('recNuevaAccionRespEmail', a.responsable_email || (window._recAccionRespEmailMap || {})[a.responsable] || '');
+  _recValorSiExiste('recNuevaAccionRespSearch', a.responsable || '');
+  document.getElementById('recNuevaAccionFecha').value = a.fecha_prevista || '';
+  _recValorSiExiste('recNuevaAccionEstado', a.estado || 'pendiente');
 }
 
 // 5L.3: entra en modo edición cargando los valores de la acción en el formulario.
@@ -671,17 +687,7 @@ function editarAccion(accionId) {
   var a = acciones.filter(function(x) { return x.id === accionId; })[0];
   if (!a) return;
   _accionEnEdicion = accionId;
-  document.getElementById('recNuevaAccionTipo').value = a.tipo || 'inmediata';
-  document.getElementById('recNuevaAccionDesc').value = a.descripcion || '';
-  document.getElementById('recNuevaAccionResp').value = a.responsable || '';
-  var emailHidden = document.getElementById('recNuevaAccionRespEmail');
-  // Preferir el email guardado; si es legacy (sin email) resolverlo desde el nombre.
-  if (emailHidden) emailHidden.value = a.responsable_email || (window._recAccionRespEmailMap || {})[a.responsable] || '';
-  var searchField = document.getElementById('recNuevaAccionRespSearch');
-  if (searchField) searchField.value = a.responsable || '';
-  document.getElementById('recNuevaAccionFecha').value = a.fecha_prevista || '';
-  var estadoSel = document.getElementById('recNuevaAccionEstado');
-  if (estadoSel) estadoSel.value = a.estado || 'pendiente';
+  _llenarFormularioAccion(a);
   // Mostrar campo estado + botones de edición
   document.getElementById('recAccionEstadoWrap').style.display = '';
   document.getElementById('btnAccionCancelEdit').style.display = '';
@@ -704,27 +710,13 @@ async function _guardarEdicionAccion() {
   var responsable = document.getElementById('recNuevaAccionResp').value;
   if (!desc) { alert('⚠️ La descripción es requerida'); return; }
   if (!responsable || responsable.trim() === '') { alert('⚠️ Debes asignar un responsable'); return; }
-  var body = {
-    tipo: document.getElementById('recNuevaAccionTipo').value,
-    descripcion: desc,
-    responsable: responsable,
-    responsable_email: (document.getElementById('recNuevaAccionRespEmail') || {}).value || null,
-    fecha_prevista: document.getElementById('recNuevaAccionFecha').value || null,
-    estado: document.getElementById('recNuevaAccionEstado').value,
-  };
-  var res = await fetch(apiUrl('/reclamos/' + _reclamoActual.id + '/acciones/' + _accionEnEdicion), {
-    method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    cancelarEdicionAccion();
-    await refreshAccionesList();
-  } else {
-    alert('Error: ' + (data.detail || 'desconocido'));
-  }
+  var body = _cuerpoAccionDeFormulario(desc, responsable);
+  body.estado = document.getElementById('recNuevaAccionEstado').value;
+  var data = await _recFetchJson(apiUrl('/reclamos/' + _reclamoActual.id + '/acciones/' + _accionEnEdicion), 'PATCH', body);
+  if (data === undefined) return;
+  if (!data.ok) { alert('Error: ' + (data.detail || 'desconocido')); return; }
+  cancelarEdicionAccion();
+  await refreshAccionesList();
 }
 
 // Función optimizada para recargar solo las acciones sin perder datos del formulario
@@ -920,18 +912,26 @@ function _open5PQDetalle() {
   if (icon) icon.textContent = '▼ ocultar';
 }
 
-function _onRcaMetodoChange() {
-  var metodo = document.querySelector('input[name="recMetodoRca"]:checked');
-  if (!metodo) return;
-  var isIsh = metodo.value === 'ishikawa';
+// Muestra el bloque del método elegido (Ishikawa o 5 Por Qué) y esconde el otro.
+function _mostrarBloqueRca(isIsh) {
   var bloqueIsh = document.getElementById('recBloqueIshikawa');
   var bloque5PQ = document.getElementById('recBloque5PQ');
   if (bloqueIsh) bloqueIsh.style.display = isIsh ? '' : 'none';
   if (bloque5PQ) bloque5PQ.style.display = isIsh ? 'none' : '';
-  if (!isIsh) {
-    _open5PQDetalle();
-    if (document.getElementById('rec5PQItems').children.length === 0) _agregar5PQ();
-  }
+}
+
+// Con 5 Por Qué: abre el detalle y deja al menos una fila para escribir.
+function _preparar5PQVacio() {
+  _open5PQDetalle();
+  if (document.getElementById('rec5PQItems').children.length === 0) _agregar5PQ();
+}
+
+function _onRcaMetodoChange() {
+  var metodo = document.querySelector('input[name="recMetodoRca"]:checked');
+  if (!metodo) return;
+  var isIsh = metodo.value === 'ishikawa';
+  _mostrarBloqueRca(isIsh);
+  if (!isIsh) _preparar5PQVacio();
 }
 
 function _setRcaMetodo(metodo) {
@@ -941,14 +941,8 @@ function _setRcaMetodo(metodo) {
   if (radioTarget) radioTarget.checked = true;
   if (radioOther)  radioOther.checked  = false;
   // Forzar bloque directamente para evitar problemas cuando el radio está disabled
-  var bloqueIsh = document.getElementById('recBloqueIshikawa');
-  var bloque5PQ = document.getElementById('recBloque5PQ');
-  if (bloqueIsh) bloqueIsh.style.display = isIsh ? '' : 'none';
-  if (bloque5PQ) bloque5PQ.style.display = isIsh ? 'none' : '';
-  if (!isIsh) {
-    _open5PQDetalle();
-    if (document.getElementById('rec5PQItems').children.length === 0) _agregar5PQ();
-  }
+  _mostrarBloqueRca(isIsh);
+  if (!isIsh) _preparar5PQVacio();
 }
 
 // ---- 5 Por Qué ----
@@ -1065,6 +1059,25 @@ function _ishikawaTieneCategorias() {
   });
 }
 
+// Método RCA con que abre el reclamo: se respeta el guardado, pero sin matriz Ishikawa en el
+// área no se puede usar ese método y se fuerza 5 Por Qué (p.ej. la matriz se vació o el método
+// quedó mal seteado). Sin método guardado, Ishikawa.
+function _metodoRcaInicial(data, hayMatriz) {
+  var guardado = data.metodo_rca;
+  if (!hayMatriz) return '5_por_que';
+  return guardado || 'ishikawa';
+}
+
+// Atenuar visualmente la opción Ishikawa cuando no hay matriz.
+function _atenuarOpcionIshikawa(hayMatriz) {
+  var radioIsh = document.getElementById('recRcaRadioIshikawa');
+  var labelIsh = radioIsh ? radioIsh.closest('label') : null;
+  if (!labelIsh) return;
+  labelIsh.style.opacity = hayMatriz ? '' : '0.45';
+  labelIsh.title = hayMatriz ? '' : 'Esta área no tiene matriz Ishikawa configurada';
+  labelIsh.style.cursor = hayMatriz ? 'pointer' : 'not-allowed';
+}
+
 // Decide el método RCA al abrir un reclamo:
 //  - Si el reclamo ya tiene metodo_rca guardado, se respeta.
 //  - Si NO tiene método y el área no tiene matriz Ishikawa → 5 Por Qué.
@@ -1078,25 +1091,8 @@ async function _initRcaMetodoParaReclamo(data) {
   // sin depender del orden async/sync entre render y permisos.
   window._areaSinMatrizIshikawa = !hayMatriz;
 
-  // Si el área NO tiene matriz Ishikawa, no se puede usar ese método: forzar
-  // 5 Por Qué aunque el reclamo tenga metodo_rca='ishikawa' guardado de antes
-  // (p.ej. la matriz se vació o el método quedó mal seteado). Solo se respeta
-  // lo guardado cuando efectivamente hay matriz disponible.
-  var metodo = data.metodo_rca;
-  if (!hayMatriz) {
-    metodo = '5_por_que';
-  } else if (!metodo) {
-    metodo = 'ishikawa';
-  }
-
-  // Atenuar visualmente la opción Ishikawa cuando no hay matriz.
-  var radioIsh = document.getElementById('recRcaRadioIshikawa');
-  var labelIsh = radioIsh ? radioIsh.closest('label') : null;
-  if (labelIsh) {
-    labelIsh.style.opacity = hayMatriz ? '' : '0.45';
-    labelIsh.title = hayMatriz ? '' : 'Esta área no tiene matriz Ishikawa configurada';
-    labelIsh.style.cursor = hayMatriz ? 'pointer' : 'not-allowed';
-  }
+  var metodo = _metodoRcaInicial(data, hayMatriz);
+  _atenuarOpcionIshikawa(hayMatriz);
 
   _setRcaMetodo(metodo);
   if (metodo === '5_por_que') {
@@ -1113,32 +1109,47 @@ async function _initRcaMetodoParaReclamo(data) {
   }
 }
 
+// Lo que la pantalla externa (análisis histórico o auditoría) dice tener elegido; null si el modal es del reclamo.
+// Las pantallas que NO son el formulario del reclamo —'analisis' (análisis histórico) y 'auditoria'
+// (la causa de una barra auditada)— no tienen esos campos: exponen su selección y su área en una función
+// global, y reciben la elegida por otra. Así el mismo modal con la misma matriz sirve para las tres,
+// que es como se evita tener tres matrices desincronizadas.
+function _causaExternaIshikawa() {
+  var _desdeLaPantalla = { analisis: window.ahIshikawa, auditoria: window.audIshikawa };
+  var _lector = _desdeLaPantalla[_ishikawaTarget];
+  return _lector ? _lector() : null;
+}
+
+// La causa ya elegida: la de la pantalla externa o, si no hay, la de los campos del formulario.
+function _causaElegidaActual(ext) {
+  if (ext) return { cat: ext.categoria || '', sub: ext.sub_causa || '', cod: ext.cod_causa || '' };
+  return {
+    cat: document.getElementById('recDetailCategoria').value,
+    sub: document.getElementById('recDetailSubCausa').value,
+    cod: document.getElementById('recDetailCodCausa').value
+  };
+}
+
+// Deja la selección del modal con la causa ya elegida (o sin ninguna) y la muestra.
+function _precargarSeleccionIshikawa(causa) {
+  if (causa.cat && causa.sub && causa.cod) {
+    _ishikawaSelection = { categoria: causa.cat, sub_causa: causa.sub, cod_causa: causa.cod };
+    var catLabel = _recIshikawaLabels[causa.cat] || causa.cat;
+    document.getElementById('ishikawaSelectedDisplay').textContent = '[' + causa.cod + '] ' + catLabel + ' > ' + causa.sub;
+  } else {
+    _ishikawaSelection = { categoria: '', sub_causa: '', cod_causa: '' };
+    document.getElementById('ishikawaSelectedDisplay').textContent = 'Ninguna';
+  }
+}
+
 // ---- Ishikawa Modal ----
 async function abrirIshikawaModal(target) {
   _ishikawaTarget = target || 'create';
   // Reclamo ya enviado: la matriz se consulta, no se cambia.
   var soloLectura = _ishikawaEsSoloConsulta(_ishikawaTarget);
-
-  // Preserve existing selection if it exists. Las pantallas que NO son el formulario del
-  // reclamo —'analisis' (análisis histórico) y 'auditoria' (la causa de una barra
-  // auditada)— no tienen esos campos: exponen su selección y su área en una función
-  // global, y reciben la elegida por otra. Así el mismo modal con la misma matriz sirve
-  // para las tres, que es como se evita tener tres matrices desincronizadas.
-  var _desdeLaPantalla = { analisis: window.ahIshikawa, auditoria: window.audIshikawa };
-  var _lector = _desdeLaPantalla[_ishikawaTarget];
-  var ext = _lector ? _lector() : null;
-  var existingCat = ext ? (ext.categoria || '') : document.getElementById('recDetailCategoria').value;
-  var existingSub = ext ? (ext.sub_causa || '') : document.getElementById('recDetailSubCausa').value;
-  var existingCod = ext ? (ext.cod_causa || '') : document.getElementById('recDetailCodCausa').value;
-  
-  if (existingCat && existingSub && existingCod) {
-    _ishikawaSelection = { categoria: existingCat, sub_causa: existingSub, cod_causa: existingCod };
-    var catLabel = _recIshikawaLabels[existingCat] || existingCat;
-    document.getElementById('ishikawaSelectedDisplay').textContent = '[' + existingCod + '] ' + catLabel + ' > ' + existingSub;
-  } else {
-    _ishikawaSelection = { categoria: '', sub_causa: '', cod_causa: '' };
-    document.getElementById('ishikawaSelectedDisplay').textContent = 'Ninguna';
-  }
+  var ext = _causaExternaIshikawa();
+  // Preserve existing selection if it exists.
+  _precargarSeleccionIshikawa(_causaElegidaActual(ext));
 
   // Cargar matriz del área actual del reclamo (con cache por área)
   var areaId = ext ? ext.area_id : (_reclamoActual && _reclamoActual.area_id);

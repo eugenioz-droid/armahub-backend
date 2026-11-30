@@ -159,54 +159,66 @@ function populateRecFilterProyecto() {
 
 var _recTotalBase = null;   // cuantos hay antes de los filtros de pantalla
 
-async function loadReclamos() {
-  _initScopeToggle();
-  var container = document.getElementById('reclamosList');
-  var estado = document.getElementById('recFiltroEstado').value;
-  var categoria = document.getElementById('recFiltroCategoria').value;
-  var aplica = _recAplicaFilter;
-  var tipo = document.getElementById('recFiltroTipo') ? document.getElementById('recFiltroTipo').value : '';
-  var detectado = document.getElementById('recFiltroDetectado') ? document.getElementById('recFiltroDetectado').value : '';
-  var proyecto = document.getElementById('recFiltroProyecto') ? document.getElementById('recFiltroProyecto').value : '';
-  var responsable = document.getElementById('recFiltroResponsable') ? document.getElementById('recFiltroResponsable').value : '';
-  var busqueda = document.getElementById('recFiltroBusqueda') ? document.getElementById('recFiltroBusqueda').value.trim() : '';
-  var url = '/reclamos';
-  var params = [];
-  if (estado) params.push('estado=' + encodeURIComponent(estado));
-  if (categoria) params.push('categoria=' + encodeURIComponent(categoria));
-  if (aplica) params.push('aplica=' + encodeURIComponent(aplica));
-  if (tipo) params.push('tipo_reclamo=' + encodeURIComponent(tipo));
-  if (detectado) params.push('detectado_por=' + encodeURIComponent(detectado));
-  if (proyecto) params.push('id_proyecto=' + encodeURIComponent(proyecto));
-  if (responsable) params.push('responsable=' + encodeURIComponent(responsable));
-  if (busqueda) params.push('busqueda=' + encodeURIComponent(busqueda));
-  if (_recAbiertoFilter) params.push('abierto_cerrado=' + encodeURIComponent(_recAbiertoFilter));
+// Valor de un filtro de la lista, o '' si el campo no está.
+function _valorFiltroReclamo(id) {
+  var el = document.getElementById(id);
+  return el ? el.value : '';
+}
+
+// Parámetros de la consulta de Reclamos Clientes, según los filtros en pantalla.
+function _paramsFiltrosReclamos() {
+  var filtros = [
+    ['estado', document.getElementById('recFiltroEstado').value],
+    ['categoria', document.getElementById('recFiltroCategoria').value],
+    ['aplica', _recAplicaFilter],
+    ['tipo_reclamo', _valorFiltroReclamo('recFiltroTipo')],
+    ['detectado_por', _valorFiltroReclamo('recFiltroDetectado')],
+    ['id_proyecto', _valorFiltroReclamo('recFiltroProyecto')],
+    ['responsable', _valorFiltroReclamo('recFiltroResponsable')],
+    ['busqueda', _valorFiltroReclamo('recFiltroBusqueda').trim()],
+    ['abierto_cerrado', _recAbiertoFilter]
+  ];
+  var params = filtros
+    .filter(function(f) { return f[1]; })
+    .map(function(f) { return f[0] + '=' + encodeURIComponent(f[1]); });
   // Reclamos Clientes = solo externos (Internos viven en su propio sub-tab).
   params.push('tipo_origen=externo');
   // El alcance lo manda el toggle, para todos por igual. El cliente no llega acá.
   if (!_recScopeAll) params.push('solo_mios=true');
-  if (params.length > 0) url += '?' + params.join('&');
+  return params;
+}
 
-  var data = await apiGet(url);
-  if (!data) {
-    container.innerHTML = '<div class="muted">No fue posible cargar reclamos en este momento</div>';
-    return;
-  }
-  var reclamos = (data.data || data.reclamos || []).map(_normalizeReclamoListItem);
-  _reclamosListaIds = reclamos.map(function(r) { return r.id; });
-  // Universo contra el que se esta filtrando (ver total_base en el endpoint).
-  _recTotalBase = (typeof data.total_base === 'number') ? data.total_base : null;
-  
-  // Load USC users for assignment dropdowns
-  await loadUsuariosUsc();
+// La causa de un reclamo en la tabla: su código, o la categoría Ishikawa, o «-».
+function _causaDeFilaReclamo(r) {
+  if (r.cod_causa) return '[' + r.cod_causa + ']';
+  return r.categoria_ishikawa ? _recIshikawaLabels[r.categoria_ishikawa] : '-';
+}
 
-  if (reclamos.length === 0) {
-    container.innerHTML = '<div class="muted">No hay reclamos con los filtros seleccionados</div>';
-    _pintarConteoReclamos(0);   // "0 de N": el filtro dejo la lista vacia, y se ve
-    return;
-  }
+// Una fila de la tabla de Reclamos Clientes.
+function _filaReclamoCliente(r) {
+  var tipoLabel = _recTipoLabel(r.tipo_reclamo);
+  var tipoColor = _recTipoColor(r.tipo_reclamo);
+  return '<tr style="border-bottom:1px solid #eee; cursor:pointer;" onclick="verReclamo(' + r.id + ', {origen:\'lista\'})">' +
+    _celdaAnioNumero(r) +
+    '<td style="padding:4px 6px; font-weight:500;">' + r.titulo + '</td>' +
+    '<td style="padding:4px 6px;"><span style="color:' + tipoColor + '; font-weight:600; font-size:10px;">' + tipoLabel + '</span></td>' +
+    '<td style="padding:4px 6px; font-size:11px;">' + _recGuion(r.nombre_proyecto) + '</td>' +
+    '<td style="padding:4px 6px; font-size:11px;">' + _recGuion(r.detectado_por) + '</td>' +
+    '<td style="padding:4px 6px; font-size:11px;">' + _recGuion(r.responsable) + '</td>' +
+    '<td style="padding:4px 6px; font-size:11px;">' + _recUsuarioCorto(r.asignado_a) + '</td>' +
+    _celdaEstadoReclamo(r) +
+    _celdaAplicaReclamo(r) +
+    '<td style="padding:4px 6px; font-size:11px;" title="' + (r.sub_causa || '') + '">' + _causaDeFilaReclamo(r) + '</td>' +
+    _celdaFechaReclamo(r) +
+    '<td style="padding:4px 4px; text-align:center;">' + _diasBadgeHtml(r) + '</td>' +
+    '<td style="padding:4px 4px; text-align:center;">' + _diasResolucionBadgeHtml(r) + '</td>' +
+    '<td style="padding:4px 4px;"><button class="secondary" style="font-size:10px; padding:2px 6px;" onclick="event.stopPropagation(); verReclamo(' + r.id + ', {origen:\'lista\'})">Ver</button></td>' +
+    '</tr>';
+}
 
-  container.innerHTML = '<table style="width:100%; font-size:12px; border-collapse:collapse;">' +
+// La tabla de Reclamos Clientes con todas sus filas.
+function _tablaReclamosClientes(reclamos) {
+  return '<table style="width:100%; font-size:12px; border-collapse:collapse;">' +
     '<tr style="background:#f5f5f5; text-align:left;">' +
     '<th style="padding:5px 6px;">Año</th>' +
     '<th style="padding:5px 6px;">N°</th>' +
@@ -224,38 +236,38 @@ async function loadReclamos() {
     '<th style="padding:5px 4px; text-align:center;" title="Días que tomó resolver (solo cerrados)">Resuelto</th>' +
     '<th style="padding:5px 4px;"></th>' +
     '</tr>' +
-    reclamos.map(function(r) {
-      var eColor = _recEstadoColors[r.estado] || '#666';
-      var eLabel = _recEstadoLabels[r.estado] || r.estado;
-      var aplLabel = _recAplicaLabels[r.aplica] || 'Pendiente';
-      var aplColor = _recAplicaColors[r.aplica] || '#ff9800';
-      var tipoLabel = _recTipoLabel(r.tipo_reclamo);
-      var tipoColor = _recTipoColor(r.tipo_reclamo);
-      var causaText = r.cod_causa ? '[' + r.cod_causa + ']' : (r.categoria_ishikawa ? _recIshikawaLabels[r.categoria_ishikawa] : '-');
-      var fecha = r.fecha_deteccion || (r.fecha_creacion ? formatDateShort(r.fecha_creacion) : '');
-      var idLabel = _formatCorrelativoCalidad(r) || (r.correlativo || '#' + r.id);
-      var anioCol = r.anio_calidad || '';
-      var numCol = r.numero_calidad ? String(r.numero_calidad).padStart(3, '0') : '';
-      return '<tr style="border-bottom:1px solid #eee; cursor:pointer;" onclick="verReclamo(' + r.id + ', {origen:\'lista\'})">' +
-        '<td style="padding:4px 6px; font-size:11px;">' + anioCol + '</td>' +
-        '<td style="padding:4px 6px; font-size:11px; font-weight:600;">' + numCol + '</td>' +
-        '<td style="padding:4px 6px; font-weight:500;">' + r.titulo + '</td>' +
-        '<td style="padding:4px 6px;"><span style="color:' + tipoColor + '; font-weight:600; font-size:10px;">' + tipoLabel + '</span></td>' +
-        '<td style="padding:4px 6px; font-size:11px;">' + (r.nombre_proyecto || '-') + '</td>' +
-        '<td style="padding:4px 6px; font-size:11px;">' + (r.detectado_por || '-') + '</td>' +
-        '<td style="padding:4px 6px; font-size:11px;">' + (r.responsable || '-') + '</td>' +
-        '<td style="padding:4px 6px; font-size:11px;">' + (r.asignado_a ? r.asignado_a.split('@')[0] : '-') + '</td>' +
-        '<td style="padding:4px 6px;"><span style="background:' + eColor + '; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">' + eLabel + '</span></td>' +
-        '<td style="padding:4px 6px;"><span style="color:' + aplColor + '; font-weight:600; font-size:10px;">' + aplLabel + '</span></td>' +
-        '<td style="padding:4px 6px; font-size:11px;" title="' + (r.sub_causa || '') + '">' + causaText + '</td>' +
-        '<td style="padding:4px 6px; font-size:11px;" class="muted">' + fecha + '</td>' +
-        '<td style="padding:4px 4px; text-align:center;">' + _diasBadgeHtml(r) + '</td>' +
-        '<td style="padding:4px 4px; text-align:center;">' + _diasResolucionBadgeHtml(r) + '</td>' +
-        '<td style="padding:4px 4px;"><button class="secondary" style="font-size:10px; padding:2px 6px;" onclick="event.stopPropagation(); verReclamo(' + r.id + ', {origen:\'lista\'})">Ver</button></td>' +
-        '</tr>';
-    }).join('') +
+    reclamos.map(_filaReclamoCliente).join('') +
     '</table>' +
     '<div class="muted" style="font-size:11px; margin-top:4px;">Mostrando ' + reclamos.length + ' reclamo(s)</div>';
+}
+
+async function loadReclamos() {
+  _initScopeToggle();
+  var container = document.getElementById('reclamosList');
+  var params = _paramsFiltrosReclamos();
+  var url = '/reclamos';
+  if (params.length > 0) url += '?' + params.join('&');
+
+  var data = await apiGet(url);
+  if (!data) {
+    container.innerHTML = '<div class="muted">No fue posible cargar reclamos en este momento</div>';
+    return;
+  }
+  var reclamos = (data.data || data.reclamos || []).map(_normalizeReclamoListItem);
+  _reclamosListaIds = reclamos.map(function(r) { return r.id; });
+  // Universo contra el que se esta filtrando (ver total_base en el endpoint).
+  _recTotalBase = (typeof data.total_base === 'number') ? data.total_base : null;
+
+  // Load USC users for assignment dropdowns
+  await loadUsuariosUsc();
+
+  if (reclamos.length === 0) {
+    container.innerHTML = '<div class="muted">No hay reclamos con los filtros seleccionados</div>';
+    _pintarConteoReclamos(0);   // "0 de N": el filtro dejo la lista vacia, y se ve
+    return;
+  }
+
+  container.innerHTML = _tablaReclamosClientes(reclamos);
   _pintarConteoReclamos(reclamos.length);
 }
 

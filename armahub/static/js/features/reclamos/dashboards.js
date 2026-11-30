@@ -53,12 +53,8 @@ function _applyRecSubTabsVisibility() {
 }
 
 window.switchDashSubTab = switchDashSubTab;
-function switchRecSubTab(sub) {
-  // Guardia: si el sub-tab pedido no es visible para el rol, caer a 'clientes'
-  // (siempre disponible). Evita restaurar desde hash a un tab prohibido.
-  if (!_recSubTabVisible(sub)) sub = 'clientes';
-  _recSubTabActual = sub;
-
+// Muestra el panel del sub-tab pedido, esconde los demás y pinta su botón.
+function _mostrarPanelSubTab(sub) {
   Object.keys(REC_SUBTABS).forEach(function(key) {
     var cfg = REC_SUBTABS[key];
     var el = document.getElementById(cfg.panel);
@@ -66,20 +62,42 @@ function switchRecSubTab(sub) {
     var btn = document.getElementById(cfg.btn);
     if (btn) btn.classList.toggle('activa', key === sub);
   });
+}
 
-  if (sub === 'rca') { rcaRecIniciar(); }
-  if (sub === 'presentaciones') {
-    var src = document.getElementById('recTabPresentaciones');
-    var dst = document.getElementById('recSubPresentaciones');
-    if (src && dst && dst.children.length === 0) {
-      while (src.firstChild) dst.appendChild(src.firstChild);
-    }
-    loadPresentaciones();
+// Presentaciones: lleva a su panel lo que vive en recTabPresentaciones (una sola vez) y carga.
+function _abrirSubTabPresentaciones() {
+  var src = document.getElementById('recTabPresentaciones');
+  var dst = document.getElementById('recSubPresentaciones');
+  if (src && dst && dst.children.length === 0) {
+    while (src.firstChild) dst.appendChild(src.firstChild);
   }
+  loadPresentaciones();
+}
+
+// Internos: carga la lista y el formulario de creación.
+function _abrirSubTabInternos() {
+  _ensureModalFueraDeSubpaneles();
+  if (typeof loadReclamosInternos === 'function') loadReclamosInternos();
+  if (typeof initInternosForm === 'function') initInternosForm();
+}
+
+// Lo que cada sub-tab carga al abrirse.
+function _cargarSubTab(sub) {
+  if (sub === 'rca') { rcaRecIniciar(); }
+  if (sub === 'presentaciones') _abrirSubTabPresentaciones();
   if (sub === 'validaciones') { _ensureModalFueraDeSubpaneles(); loadRecValidaciones(); }
-  if (sub === 'internos') { _ensureModalFueraDeSubpaneles(); if (typeof loadReclamosInternos === 'function') loadReclamosInternos(); if (typeof initInternosForm === 'function') initInternosForm(); }
+  if (sub === 'internos') _abrirSubTabInternos();
   if (sub === 'acciones') { _ensureModalFueraDeSubpaneles(); if (typeof loadRecAccionesSeguimiento === 'function') loadRecAccionesSeguimiento(); }
   if (sub === 'analisis') { cargarAnalisisHistorico(); }
+}
+
+function switchRecSubTab(sub) {
+  // Guardia: si el sub-tab pedido no es visible para el rol, caer a 'clientes'
+  // (siempre disponible). Evita restaurar desde hash a un tab prohibido.
+  if (!_recSubTabVisible(sub)) sub = 'clientes';
+  _recSubTabActual = sub;
+  _mostrarPanelSubTab(sub);
+  _cargarSubTab(sub);
 
   if (typeof window.__armahubUpdateNavHash === 'function') {
     window.__armahubUpdateNavHash(window.currentModule, 'reclamos', sub);
@@ -240,22 +258,8 @@ function rcaRecVolverAreas() {
   rcaRecIniciar();
 }
 
-async function loadRecLanding() {
-  // Este landing vive en la pestaña de reclamos de CLIENTES: cuenta solo los
-  // externos. Sin el filtro sumaba los internos y el total no cuadraba con la lista
-  // de abajo (usuario 21-sep: 106 arriba, 87 en la lista).
-  var data = await apiGet('/reclamos/mi-resumen?tipo_origen=externo');
-  if (!data) return;
-
-  var isAdmin = (currentRole === 'admin' || currentRole === 'admin_calidad' || currentRole === 'coordinador');
-  var titleEl = document.querySelector('#recLandingCharts').parentElement.querySelector('h3');
-  if (titleEl) titleEl.textContent = isAdmin ? 'Resumen General' : 'Mi Resumen';
-
-  // Chart 1: KPI
-  document.getElementById('recLandTotal').textContent = data.total || 0;
-  document.getElementById('recLandAbiertos').textContent = (data.abiertos || 0) + ' abiertos';
-
-  // Chart 2: Estados (reemplaza Resueltos vs No Resueltos)
+// Chart 2: Estados (reemplaza Resueltos vs No Resueltos)
+function _pintarLandingEstados(data) {
   var porEstado = data.por_estado || {};
 
   // Convertir a array si viene como objeto (landing page)
@@ -318,8 +322,10 @@ async function loadRecLanding() {
       }
     }
   });
+}
 
-  // Chart 3: Historical monthly bar (grouped by year, using fecha_deteccion from backend)
+// Chart 3: Historical monthly bar (grouped by year, using fecha_deteccion from backend)
+function _pintarLandingHistorico(data) {
   var _mesNombres = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   var _anioColores = ['#e53935','#1565C0','#2e7d32','#ff9800','#7B1FA2','#00897B'];
   var anioMesData = data.por_anio_mes || [];
@@ -339,8 +345,10 @@ async function loadRecLanding() {
       scales: { y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 9 } } },
                 x: { ticks: { font: { size: 9 } } } } }
   });
+}
 
-  // Badge de tareas pendientes (responsable de reclamos: miembro/externo)
+// Badge de tareas pendientes (responsable de reclamos: miembro/externo)
+function _pintarLandingPendientes(data) {
   var pendWrap = document.getElementById('recLandPendientesWrap');
   var pendCount = data.pendientes || 0;
   if (pendWrap) {
@@ -351,6 +359,26 @@ async function loadRecLanding() {
       pendWrap.style.display = 'none';
     }
   }
+}
+
+async function loadRecLanding() {
+  // Este landing vive en la pestaña de reclamos de CLIENTES: cuenta solo los
+  // externos. Sin el filtro sumaba los internos y el total no cuadraba con la lista
+  // de abajo (usuario 21-sep: 106 arriba, 87 en la lista).
+  var data = await apiGet('/reclamos/mi-resumen?tipo_origen=externo');
+  if (!data) return;
+
+  var isAdmin = (currentRole === 'admin' || currentRole === 'admin_calidad' || currentRole === 'coordinador');
+  var titleEl = document.querySelector('#recLandingCharts').parentElement.querySelector('h3');
+  if (titleEl) titleEl.textContent = isAdmin ? 'Resumen General' : 'Mi Resumen';
+
+  // Chart 1: KPI
+  document.getElementById('recLandTotal').textContent = data.total || 0;
+  document.getElementById('recLandAbiertos').textContent = (data.abiertos || 0) + ' abiertos';
+
+  _pintarLandingEstados(data);
+  _pintarLandingHistorico(data);
+  _pintarLandingPendientes(data);
 }
 
 // ── SUB-TABS DE DASHBOARDS (21-sep) ──────────────────────────────────────────────
@@ -819,11 +847,7 @@ function rhPintarTodo() {
   // asi, filtrando por un cubicador, el numero es el de ese cubicador.
   var noAplican = {};
   RH.datos.forEach(function (f) {
-    if (f.aplica !== 'no') return;
-    if (RH_F.anio.length && RH_F.anio.indexOf(f.anio) < 0) return;
-    if (RH_F.cubicador.length && RH_F.cubicador.indexOf(f.cubicador) < 0) return;
-    if (RH_F.servicio.length && RH_F.servicio.indexOf(f.servicio) < 0) return;
-    if (RH_F.segmento.length && RH_F.segmento.indexOf(f.segmento) < 0) return;
+    if (!_cuentaComoNoAplica(f)) return;
     noAplican[f.anio] = (noAplican[f.anio] || 0) + f.n;
   });
   // LA ETIQUETA DICE DE QUÉ ES EL NÚMERO. Un total suelto no deja saber si incluye o no
@@ -1088,6 +1112,92 @@ async function ahAbrir(id) {
   ahPintarDetalle();
 }
 
+// Lo que trajo la planilla va arriba y en modo lectura: es lo que hay que leer para
+// decidir la causa, y no se toca desde acá.
+function _bloquesLecturaAnalisis(d) {
+  return [
+    ['Qué pasó', d.descripcion],
+    ['Observaciones', d.observaciones],
+    ['Explicación de la causa', d.explicacion]
+  ].filter(function (x) { return x[1]; }).map(function (x) {
+    return '<div class="ahdato"><b>' + x[0] + '</b>' + ahEsc(x[1]) + '</div>';
+  }).join('');
+}
+
+// Las acciones que trae la ficha, en un solo bloque (vacío si no hay).
+function _accionesFichaAnalisis(d) {
+  return (d.acciones || []).length
+    ? '<div class="ahdato"><b>Acciones de la ficha</b>' + d.acciones.map(function (a) {
+        return '· ' + ahEsc(a.descripcion) + (a.responsable ? ' (' + ahEsc(a.responsable) + ')' : '');
+      }).join('\n') + '</div>'
+    : '';
+}
+
+// El sello del reclamo: validado, viene de planilla sin validar, o sin causa.
+function _selloAnalisis(d) {
+  return d.validado_el
+    ? '<span style="color:#2e7d32; font-weight:700;">Validado por ' + ahEsc((d.validado_por || '').split('@')[0]) + '</span>'
+    : (d.categoria
+        ? '<span style="color:#e65100; font-weight:700;">Viene de planilla, falta validarlo</span>'
+        : '<span style="color:#c62828; font-weight:700;">Sin causa</span>');
+}
+
+// La fila de la causa: el texto, la lupa que abre el modal de Ishikawa y la equis que la quita.
+// LA MISMA FILA QUE EN RECLAMOS: un select propio acá era otra forma de hacer lo mismo, y el
+// modal se lee mejor: las causas van agrupadas por M.
+function _filaCausaAnalisis() {
+  return '<label>Causa raíz (Ishikawa)</label>' +
+    '<div style="display:flex; gap:6px; align-items:center;">' +
+      '<input type="text" id="ahCausaDisplay" readonly style="flex:1; cursor:pointer;" value="' + ahEsc(ahCausaTexto()) + '" placeholder="Sin causa todavía · clic para elegir">' +
+      '<button type="button" class="secondary" id="ahCausaBuscar" style="font-size:11px; padding:4px 8px;">🔍</button>' +
+      '<button type="button" class="secondary" id="ahCausaQuitar" style="font-size:11px; padding:4px 8px; color:#b42318;" title="Quitar la causa">✕</button>' +
+    '</div>';
+}
+
+// Los selectores «Aplica al área» y «Tipo».
+function _selectoresAplicaTipoAnalisis(d) {
+  return '<div style="display:flex; gap:10px; margin-top:8px;">' +
+    '<div style="flex:1"><label>Aplica al área</label><select id="ahAplica">' +
+      ['si', 'no', 'pendiente'].map(function (v) {
+        return '<option value="' + v + '"' + (d.aplica === v ? ' selected' : '') + '>' +
+          ({ si: 'Sí aplica', no: 'No aplica', pendiente: 'Por revisar' })[v] + '</option>';
+      }).join('') + '</select></div>' +
+    '<div style="flex:1"><label>Tipo</label><select id="ahTipo">' +
+      Object.keys(TIPO_TXT).map(function (v) {
+        return '<option value="' + v + '"' + (d.tipo === v ? ' selected' : '') + '>' +
+          ahEsc(TIPO_TXT[v]) + '</option>';
+      }).join('') + '</select></div>' +
+    '</div>';
+}
+
+// El formulario del análisis: causa, explicación, aplica, tipo y el botón de guardar.
+function _formularioAnalisis(d) {
+  return '<div class="ahform">' +
+    _filaCausaAnalisis() +
+    '<label>Explicación</label>' +
+    '<textarea id="ahExplicacion" rows="3" placeholder="Por qué ocurrió, en tus palabras.">' +
+      ahEsc(d.explicacion || '') + '</textarea>' +
+    _selectoresAplicaTipoAnalisis(d) +
+    '<div class="ahpie">' +
+      '<button class="ahbtn" id="ahGuardar">Guardar y siguiente</button>' +
+      '<span style="font-size:10.5px; color:#90a4ae;" id="ahMsg">' +
+        (d.fuente ? 'Origen: ' + ahEsc(d.fuente) : '') + '</span>' +
+    '</div>' +
+  '</div>';
+}
+
+// Conecta los botones del formulario recién pintado.
+function _enlazarFormularioAnalisis() {
+  document.getElementById('ahGuardar').addEventListener('click', ahGuardar);
+  var abrir = function () { if (typeof abrirIshikawaModal === 'function') abrirIshikawaModal('analisis'); };
+  document.getElementById('ahCausaDisplay').addEventListener('click', abrir);
+  document.getElementById('ahCausaBuscar').addEventListener('click', abrir);
+  document.getElementById('ahCausaQuitar').addEventListener('click', function () {
+    AH.causaSel = null;
+    document.getElementById('ahCausaDisplay').value = '';
+  });
+}
+
 function ahPintarDetalle() {
   var det = document.getElementById('ahDetalle');
   var d = AH.detalle;
@@ -1097,30 +1207,13 @@ function ahPintarDetalle() {
       'Elige un reclamo de la lista para analizarlo.</div>';
     return;
   }
-  // Lo que trajo la planilla va arriba y en modo lectura: es lo que hay que leer para
-  // decidir la causa, y no se toca desde acá.
-  var bloques = [
-    ['Qué pasó', d.descripcion],
-    ['Observaciones', d.observaciones],
-    ['Explicación de la causa', d.explicacion]
-  ].filter(function (x) { return x[1]; }).map(function (x) {
-    return '<div class="ahdato"><b>' + x[0] + '</b>' + ahEsc(x[1]) + '</div>';
-  }).join('');
-
-  var acc = (d.acciones || []).length
-    ? '<div class="ahdato"><b>Acciones de la ficha</b>' + d.acciones.map(function (a) {
-        return '· ' + ahEsc(a.descripcion) + (a.responsable ? ' (' + ahEsc(a.responsable) + ')' : '');
-      }).join('\n') + '</div>'
-    : '';
+  var bloques = _bloquesLecturaAnalisis(d);
+  var acc = _accionesFichaAnalisis(d);
 
   // La causa se arranca de lo que trae el reclamo; después la cambia el modal.
   AH.causaSel = d.cod_causa ? { categoria: d.categoria, cod_causa: d.cod_causa, sub_causa: d.sub_causa } : null;
 
-  var sello = d.validado_el
-    ? '<span style="color:#2e7d32; font-weight:700;">Validado por ' + ahEsc((d.validado_por || '').split('@')[0]) + '</span>'
-    : (d.categoria
-        ? '<span style="color:#e65100; font-weight:700;">Viene de planilla, falta validarlo</span>'
-        : '<span style="color:#c62828; font-weight:700;">Sin causa</span>');
+  var sello = _selloAnalisis(d);
 
   det.innerHTML =
     '<div class="ahtit">' + ahEsc(d.titulo) + '</div>' +
@@ -1129,45 +1222,8 @@ function ahPintarDetalle() {
       (d.kilos ? ' · <b>' + rhNum(d.kilos) + ' kg</b> mal fabricados' : ' · sin kilos') +
       (d.analista ? ' · analizó ' + ahEsc(d.analista) : '') + ' · ' + sello + '</div>' +
     bloques + acc +
-    '<div class="ahform">' +
-      // LA MISMA FILA QUE EN RECLAMOS: el texto de la causa, la lupa que abre el modal
-      // de Ishikawa y la equis que la quita. Un select propio acá era otra forma de
-      // hacer lo mismo, y el modal se lee mejor: las causas van agrupadas por M.
-      '<label>Causa raíz (Ishikawa)</label>' +
-      '<div style="display:flex; gap:6px; align-items:center;">' +
-        '<input type="text" id="ahCausaDisplay" readonly style="flex:1; cursor:pointer;" value="' + ahEsc(ahCausaTexto()) + '" placeholder="Sin causa todavía · clic para elegir">' +
-        '<button type="button" class="secondary" id="ahCausaBuscar" style="font-size:11px; padding:4px 8px;">🔍</button>' +
-        '<button type="button" class="secondary" id="ahCausaQuitar" style="font-size:11px; padding:4px 8px; color:#b42318;" title="Quitar la causa">✕</button>' +
-      '</div>' +
-      '<label>Explicación</label>' +
-      '<textarea id="ahExplicacion" rows="3" placeholder="Por qué ocurrió, en tus palabras.">' +
-        ahEsc(d.explicacion || '') + '</textarea>' +
-      '<div style="display:flex; gap:10px; margin-top:8px;">' +
-        '<div style="flex:1"><label>Aplica al área</label><select id="ahAplica">' +
-          ['si', 'no', 'pendiente'].map(function (v) {
-            return '<option value="' + v + '"' + (d.aplica === v ? ' selected' : '') + '>' +
-              ({ si: 'Sí aplica', no: 'No aplica', pendiente: 'Por revisar' })[v] + '</option>';
-          }).join('') + '</select></div>' +
-        '<div style="flex:1"><label>Tipo</label><select id="ahTipo">' +
-          Object.keys(TIPO_TXT).map(function (v) {
-            return '<option value="' + v + '"' + (d.tipo === v ? ' selected' : '') + '>' +
-              ahEsc(TIPO_TXT[v]) + '</option>';
-          }).join('') + '</select></div>' +
-      '</div>' +
-      '<div class="ahpie">' +
-        '<button class="ahbtn" id="ahGuardar">Guardar y siguiente</button>' +
-        '<span style="font-size:10.5px; color:#90a4ae;" id="ahMsg">' +
-          (d.fuente ? 'Origen: ' + ahEsc(d.fuente) : '') + '</span>' +
-      '</div>' +
-    '</div>';
-  document.getElementById('ahGuardar').addEventListener('click', ahGuardar);
-  var abrir = function () { if (typeof abrirIshikawaModal === 'function') abrirIshikawaModal('analisis'); };
-  document.getElementById('ahCausaDisplay').addEventListener('click', abrir);
-  document.getElementById('ahCausaBuscar').addEventListener('click', abrir);
-  document.getElementById('ahCausaQuitar').addEventListener('click', function () {
-    AH.causaSel = null;
-    document.getElementById('ahCausaDisplay').value = '';
-  });
+    _formularioAnalisis(d);
+  _enlazarFormularioAnalisis();
 }
 
 function ahCausaTexto() {
@@ -1466,6 +1522,33 @@ function inNotaBaseOtros() {
     nombres.map(rhEsc).join(', ') + ').';
 }
 
+// ¿La fila cuenta como «no aplica» con todos los demás filtros puestos (menos el de aplica)?
+function _cuentaComoNoAplica(f) {
+  if (f.aplica !== 'no') return false;
+  return ['anio', 'cubicador', 'servicio', 'segmento'].every(function (k) {
+    return !RH_F[k].length || RH_F[k].indexOf(f[k]) >= 0;
+  });
+}
+
+// La fila de la tabla volumen-contra-reclamos: su clase según la tasa contra el promedio.
+function _claseTasaInTabla(f, promedio) {
+  if (f.tasa == null) return 'sinbase';
+  if (promedio != null && f.tasa > promedio * 1.15) return 'peor';
+  if (promedio != null && f.tasa < promedio * 0.85) return 'mejor';
+  return '';
+}
+
+function _filaInTabla(f, conServicio, maxTasa, promedio) {
+  var cls = _claseTasaInTabla(f, promedio);
+  return '<tr><td title="' + rhEsc(f.k) + '">' + rhEsc(f.k) + '</td>' +
+    (conServicio ? '<td>' + rhEsc(f.servicio || '') + '</td>' : '') +
+    '<td>' + (f.ton ? inNum(f.ton) : '<span class="sinbase">·</span>') + '</td>' +
+    '<td>' + (f.nobras || '·') + '</td><td><b>' + inNum(f.n) + '</b></td>' +
+    '<td class="' + cls + '">' + (f.tasa == null ? 'sin base' : inNum(f.tasa, 1)) + '</td>' +
+    '<td><span class="inbar" style="width:' + (f.tasa ? Math.round(f.tasa / maxTasa * 110) : 0) + 'px"></span></td>' +
+    '<td>' + inNum(f.kilos) + '</td><td>' + (f.pct_kg == null ? '·' : inNum(f.pct_kg, 2) + '%') + '</td></tr>';
+}
+
 // La tabla volumen-contra-reclamos. Ordenada por tasa; sin base al final.
 function inTabla(id, filas, titulo, promedio, conServicio) {
   var t = document.getElementById(id);
@@ -1479,16 +1562,7 @@ function inTabla(id, filas, titulo, promedio, conServicio) {
   t.innerHTML = '<thead><tr><th>' + rhEsc(titulo) + '</th>' + (conServicio ? '<th>Servicio</th>' : '') +
     '<th>Ton cubicadas</th><th>Obras</th><th>Reclamos</th><th>Reclamos / 1.000 ton</th><th style="width:120px"></th>' +
     '<th>Kg mal fabricados</th><th>% del cubicado</th></tr></thead><tbody>' +
-    filas.map(function (f) {
-      var cls = f.tasa == null ? 'sinbase' : (promedio != null && f.tasa > promedio * 1.15 ? 'peor' : (promedio != null && f.tasa < promedio * 0.85 ? 'mejor' : ''));
-      return '<tr><td title="' + rhEsc(f.k) + '">' + rhEsc(f.k) + '</td>' +
-        (conServicio ? '<td>' + rhEsc(f.servicio || '') + '</td>' : '') +
-        '<td>' + (f.ton ? inNum(f.ton) : '<span class="sinbase">·</span>') + '</td>' +
-        '<td>' + (f.nobras || '·') + '</td><td><b>' + inNum(f.n) + '</b></td>' +
-        '<td class="' + cls + '">' + (f.tasa == null ? 'sin base' : inNum(f.tasa, 1)) + '</td>' +
-        '<td><span class="inbar" style="width:' + (f.tasa ? Math.round(f.tasa / maxTasa * 110) : 0) + 'px"></span></td>' +
-        '<td>' + inNum(f.kilos) + '</td><td>' + (f.pct_kg == null ? '·' : inNum(f.pct_kg, 2) + '%') + '</td></tr>';
-    }).join('') + '</tbody>';
+    filas.map(function (f) { return _filaInTabla(f, conServicio, maxTasa, promedio); }).join('') + '</tbody>';
 }
 
 // PARETO DE OBRAS: cuántas obras juntan la mitad y el 80% de los reclamos.
@@ -1690,6 +1764,69 @@ var TIPO_TXT = {
   stock: 'Stock', programacion: 'Programación', diferencia_kg: 'Diferencia de kg'
 };
 
+// Universo explicito y SEPARADO: "no aplica" no lleva causa por definicion; "por
+// clasificar" es el pendiente real (cerrado, si aplica, sin causa).
+function _pintarUniversoKpi(data) {
+  var uni = document.getElementById('dashKpiUniverso');
+  if (!uni) return;
+  var partes = ['<b>' + (data.cerrados || 0) + '</b> cerrados', '<b>' + (data.con_causa || 0) + '</b> con causa'];
+  if (data.no_aplica) partes.push(data.no_aplica + ' no aplica');
+  if (data.por_clasificar) partes.push('<span style="color:#e65100; font-weight:700;">' + data.por_clasificar + ' por clasificar</span>');
+  uni.innerHTML = '· ' + partes.join(' · ');
+}
+
+// PARETO (usuario 21-sep): lista PLANA ordenada por ocurrencia, la categoría como
+// columna en vez de como grupo, y el corte del 80% acumulado resaltado. El árbol
+// por grupo escondía lo que importa: que UNA sub-causa es el 40% y con la segunda
+// ya se va en el 56%. Las filas hasta el 80% van sombreadas ("los pocos vitales")
+// y bajo la última de ellas una línea con el rótulo.
+// Devuelve las filas planas (causa, sub-causa, n, % acumulado) y el índice de la que cruza el 80%.
+function _filasParetoKpi(arbol, total) {
+  var filas = [];
+  arbol.forEach(function (c) {
+    (c.subcausas || []).forEach(function (sc) { filas.push({ causa: c.causa, sub: sc.sub, n: sc.n }); });
+  });
+  filas.sort(function (a, b) { return (b.n - a.n) || String(a.sub).localeCompare(b.sub); });
+  var acum = 0, corte = -1;
+  filas.forEach(function (f, k) { acum += f.n; f.acum = Math.round(100 * acum / total); if (corte < 0 && acum >= 0.8 * total) corte = k; });
+  return { filas: filas, corte: corte };
+}
+
+// El % parcial va en SU columna (usuario 21-sep): pegado al conteo quedaba
+// desalineado entre filas de una y dos cifras. SIN la columna Acum. (21-oct, a pedido
+// del usuario): el acumulado se lee en la línea del corte, no hace falta por fila.
+function _colsParetoKpi() { return 'minmax(220px, 30%) 150px 1fr 56px 48px'; }
+
+function _encabezadoParetoKpi() {
+  return '<div style="display:grid; grid-template-columns:' + _colsParetoKpi() + '; gap:10px; padding:2px 0 6px; font-size:10px; color:#78909c; text-transform:uppercase; letter-spacing:.4px;">' +
+    '<div>Sub-causa</div><div>Categoría</div><div></div><div style="text-align:right;">Reclamos</div><div style="text-align:right;">%</div></div>';
+}
+
+// Una fila del Pareto: sub-causa, categoría con su color, barra, cantidad y porcentaje.
+function _filaParetoKpi(f, k, ctx) {
+  var col = ctx.colores[f.causa] || '#546e7a';
+  var pct = Math.max(2, Math.round(100 * f.n / ctx.max));
+  var share = Math.round(100 * f.n / ctx.total);
+  var vital = (k <= ctx.corte);
+  return '<div style="display:grid; grid-template-columns:' + _colsParetoKpi() + '; gap:10px; align-items:center; padding:3px 6px; margin:0 -6px; border-radius:4px;' +
+      (vital ? ' background:#f1f8e9;' : '') + '">' +
+    '<div style="color:#37474f; line-height:1.25;" title="' + _escDash(f.sub) + '">' + _escDash(f.sub) + '</div>' +
+    '<div style="display:flex; align-items:center; gap:6px; color:#546e7a; font-size:11px;">' +
+      '<span style="display:inline-block; width:9px; height:9px; border-radius:2px; background:' + col + '; flex:none;"></span>' +
+      '<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _escDash(ctx.labels[f.causa] || f.causa) + '</span></div>' +
+    '<div style="height:18px; background:#f1f3f4; border-radius:3px;">' +
+      '<div style="width:' + pct + '%; height:100%; background:' + col + '; border-radius:3px; opacity:.85;"></div></div>' +
+    '<div style="text-align:right; color:#263238; font-weight:700;" title="' + f.n + ' de ' + ctx.total + ' con causa">' + f.n + '</div>' +
+    '<div style="text-align:right; color:' + (vital ? '#2e7d32' : '#78909c') + '; font-weight:' + (vital ? '700' : '400') + ';">' + share + '%</div>' +
+    '</div>';
+}
+
+// La línea punteada bajo la fila que cruza el 80% acumulado.
+function _lineaCorteParetoKpi(corte, cantidad) {
+  return '<div style="display:flex; align-items:center; gap:8px; margin:4px 0 6px; color:#2e7d32; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.4px;">' +
+    '<div style="flex:1; border-top:2px dashed #66bb6a;"></div><span>80% acumulado · ' + (corte + 1) + ' de ' + cantidad + ' sub-causas</span><div style="flex:1; border-top:2px dashed #66bb6a;"></div></div>';
+}
+
 // KPI: causas de los reclamos CERRADOS, como árbol causa → sub-causa. La sub-causa
 // es la que importa (pedido del usuario); la causa gruesa solo agrupa. Barras
 // horizontales con la cantidad escrita encima: legible sin leyenda ni tooltip.
@@ -1698,15 +1835,7 @@ async function loadDashKpis() {
   var data = await apiGet('/reclamos/kpi-causas');
   if (!data) return;
   _dashKpisLoaded = true;
-  var uni = document.getElementById('dashKpiUniverso');
-  if (uni) {
-    // Universo explicito y SEPARADO: "no aplica" no lleva causa por definicion; "por
-    // clasificar" es el pendiente real (cerrado, si aplica, sin causa).
-    var partes = ['<b>' + (data.cerrados || 0) + '</b> cerrados', '<b>' + (data.con_causa || 0) + '</b> con causa'];
-    if (data.no_aplica) partes.push(data.no_aplica + ' no aplica');
-    if (data.por_clasificar) partes.push('<span style="color:#e65100; font-weight:700;">' + data.por_clasificar + ' por clasificar</span>');
-    uni.innerHTML = '· ' + partes.join(' · ');
-  }
+  _pintarUniversoKpi(data);
   var cont = document.getElementById('dashKpiArbol');
   if (!cont) return;
   var arbol = data.arbol || [];
@@ -1714,66 +1843,33 @@ async function loadDashKpis() {
     cont.innerHTML = '<div class="muted" style="font-style:italic;">Todavía no hay reclamos cerrados con causa asignada.</div>';
     return;
   }
-  // PARETO (usuario 21-sep): lista PLANA ordenada por ocurrencia, la categoría como
-  // columna en vez de como grupo, y el corte del 80% acumulado resaltado. El árbol
-  // por grupo escondía lo que importa: que UNA sub-causa es el 40% y con la segunda
-  // ya se va en el 56%. Las filas hasta el 80% van sombreadas ("los pocos vitales")
-  // y bajo la última de ellas una línea con el rótulo.
-  var labels = (typeof _recIshikawaLabels !== 'undefined') ? _recIshikawaLabels : {};
-  var colores = (typeof _ishikawaCatColors !== 'undefined') ? _ishikawaCatColors : {};
-  var filas = [];
-  arbol.forEach(function (c) {
-    (c.subcausas || []).forEach(function (sc) { filas.push({ causa: c.causa, sub: sc.sub, n: sc.n }); });
-  });
-  filas.sort(function (a, b) { return (b.n - a.n) || String(a.sub).localeCompare(b.sub); });
-  var total = data.con_causa || 1, max = filas.length ? filas[0].n : 1;
-  var acum = 0, corte = -1;
-  filas.forEach(function (f, k) { acum += f.n; f.acum = Math.round(100 * acum / total); if (corte < 0 && acum >= 0.8 * total) corte = k; });
-  // El % parcial va en SU columna (usuario 21-sep): pegado al conteo quedaba
-  // desalineado entre filas de una y dos cifras. SIN la columna Acum. (21-oct, a pedido
-  // del usuario): el acumulado se lee en la línea del corte, no hace falta por fila.
-  var COLS = 'minmax(220px, 30%) 150px 1fr 56px 48px';
-  var html = '<div style="display:grid; grid-template-columns:' + COLS + '; gap:10px; padding:2px 0 6px; font-size:10px; color:#78909c; text-transform:uppercase; letter-spacing:.4px;">' +
-    '<div>Sub-causa</div><div>Categoría</div><div></div><div style="text-align:right;">Reclamos</div><div style="text-align:right;">%</div></div>';
+  var total = data.con_causa || 1;
+  var pareto = _filasParetoKpi(arbol, total);
+  var filas = pareto.filas;
+  var ctx = {
+    labels: (typeof _recIshikawaLabels !== 'undefined') ? _recIshikawaLabels : {},
+    colores: (typeof _ishikawaCatColors !== 'undefined') ? _ishikawaCatColors : {},
+    total: total, corte: pareto.corte, max: filas.length ? filas[0].n : 1
+  };
+  var html = _encabezadoParetoKpi();
   filas.forEach(function (f, k) {
-    var col = colores[f.causa] || '#546e7a';
-    var pct = Math.max(2, Math.round(100 * f.n / max));
-    var share = Math.round(100 * f.n / total);
-    var vital = (k <= corte);
-    html += '<div style="display:grid; grid-template-columns:' + COLS + '; gap:10px; align-items:center; padding:3px 6px; margin:0 -6px; border-radius:4px;' +
-        (vital ? ' background:#f1f8e9;' : '') + '">' +
-      '<div style="color:#37474f; line-height:1.25;" title="' + _escDash(f.sub) + '">' + _escDash(f.sub) + '</div>' +
-      '<div style="display:flex; align-items:center; gap:6px; color:#546e7a; font-size:11px;">' +
-        '<span style="display:inline-block; width:9px; height:9px; border-radius:2px; background:' + col + '; flex:none;"></span>' +
-        '<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _escDash(labels[f.causa] || f.causa) + '</span></div>' +
-      '<div style="height:18px; background:#f1f3f4; border-radius:3px;">' +
-        '<div style="width:' + pct + '%; height:100%; background:' + col + '; border-radius:3px; opacity:.85;"></div></div>' +
-      '<div style="text-align:right; color:#263238; font-weight:700;" title="' + f.n + ' de ' + total + ' con causa">' + f.n + '</div>' +
-      '<div style="text-align:right; color:' + (vital ? '#2e7d32' : '#78909c') + '; font-weight:' + (vital ? '700' : '400') + ';">' + share + '%</div>' +
-      '</div>';
-    if (k === corte) {
-      html += '<div style="display:flex; align-items:center; gap:8px; margin:4px 0 6px; color:#2e7d32; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.4px;">' +
-        '<div style="flex:1; border-top:2px dashed #66bb6a;"></div><span>80% acumulado · ' + (corte + 1) + ' de ' + filas.length + ' sub-causas</span><div style="flex:1; border-top:2px dashed #66bb6a;"></div></div>';
-    }
+    html += _filaParetoKpi(f, k, ctx);
+    if (k === ctx.corte) html += _lineaCorteParetoKpi(ctx.corte, filas.length);
   });
   cont.innerHTML = html;
 }
 function _escDash(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-async function loadRecAdminDashboards() {
-  if (_adminDashLoaded) return;
-  var data = await apiGet('/reclamos/admin-dashboards');
-  if (!data) return;
-  _adminDashLoaded = true;
-
-  var _mesNombres = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-  var _anioColores = ['#e53935','#1565C0','#2e7d32','#ff9800','#7B1FA2','#00897B'];
-
-  // KPI
+// KPI
+function _pintarDashKpis(data) {
   document.getElementById('recDashTotal').textContent = data.total || 0;
   document.getElementById('recDashAbiertos').textContent = (data.abiertos || 0);
+}
 
-  // Chart 1: Historico mensual (multi-year grouped bar)
+// Chart 1: Historico mensual (multi-year grouped bar)
+function _pintarDashHistorico(data) {
+  var _mesNombres = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  var _anioColores = ['#e53935','#1565C0','#2e7d32','#ff9800','#7B1FA2','#00897B'];
   var anioMesData = data.por_anio_mes || [];
   var aniosSet = {};
   anioMesData.forEach(function(d) { aniosSet[d.anio] = true; });
@@ -1792,8 +1888,10 @@ async function loadRecAdminDashboards() {
       scales: { y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 9 } } }, x: { ticks: { font: { size: 9 } } } } },
     plugins: [ChartDataLabels]
   });
+}
 
-  // Chart 2: Estados (reemplaza Resueltos vs No Resueltos)
+// Chart 2: Estados (reemplaza Resueltos vs No Resueltos)
+function _pintarDashEstados(data) {
   var porEstado = data.por_estado || [];
   // Normalizar: si viene como dict legacy, convertir a array
   if (!Array.isArray(porEstado)) {
@@ -1855,8 +1953,10 @@ async function loadRecAdminDashboards() {
     },
     plugins: [ChartDataLabels]
   });
+}
 
-  // Chart 3: Tipo Error/Faltante/Atraso/Actualización Portal
+// Chart 3: Tipo Error/Faltante/Atraso/Actualización Portal
+function _pintarDashTipos(data) {
   var pt = data.por_tipo || {};
   var errC = pt.error || 0; var falC = pt.faltante || 0; var atrC = pt.atraso || 0; var actC = pt.actualizacion_portal || 0;
   _recDashTipo = replaceChart(_recDashTipo, document.getElementById('recDashChartTipo'), {
@@ -1868,8 +1968,10 @@ async function loadRecAdminDashboards() {
         datalabels: { display: function(ctx) { return ctx.dataset.data[ctx.dataIndex] > 0; }, color: '#fff', font: { size: 11, weight: 'bold' } } } },
     plugins: [ChartDataLabels]
   });
+}
 
-  // Chart 4: Detectados por USC (horizontal bar)
+// Chart 4: Detectados por USC (horizontal bar)
+function _pintarDashUsc(data) {
   var uscData = data.por_usc || [];
   var uscLabels = uscData.map(function(d) { return d.email.split('@')[0]; });
   var uscTotals = uscData.map(function(d) { return d.total; });
@@ -1892,8 +1994,10 @@ async function loadRecAdminDashboards() {
   } else {
     document.getElementById('recDashChartUSC').parentElement.innerHTML = '<div class="muted" style="text-align:center; padding:40px 0; font-size:12px;">Sin datos USC aún</div>';
   }
+}
 
-  // Chart 5: Por cubicador asignado (donut)
+// Chart 5: Por cubicador asignado (donut)
+function _pintarDashCubicadores(data) {
   var cubAsigData = data.por_cubicador_asignado || [];
   _recDashCubAsig = destroyChart(_recDashCubAsig);
   var cubAsigColors = ['#2e7d32','#1565C0','#ff9800','#e53935','#7B1FA2','#00897B','#795548','#607D8B'];
@@ -1911,8 +2015,10 @@ async function loadRecAdminDashboards() {
         datalabels: { display: function(ctx) { return ctx.dataset.data[ctx.dataIndex] > 0; }, color: '#fff', font: { size: 10, weight: 'bold' } } } },
     plugins: [ChartDataLabels]
   });
+}
 
-  // Chart 6: Causas Ishikawa global (donut)
+// Chart 6: Causas Ishikawa global (donut)
+function _pintarDashIshikawa(data) {
   var ishData = data.ishikawa_global || [];
   _recDashIshikawa = destroyChart(_recDashIshikawa);
   if (ishData.length > 0) {
@@ -1930,8 +2036,10 @@ async function loadRecAdminDashboards() {
   } else {
     document.getElementById('recDashChartIshikawa').parentElement.innerHTML = '<div class="muted" style="text-align:center; padding:40px 0; font-size:12px;">Sin causas registradas</div>';
   }
+}
 
-  // Chart 7: Kilos mal fabricados por cubicador (horizontal bar)
+// Chart 7: Kilos mal fabricados por cubicador (horizontal bar)
+function _pintarDashKilos(data) {
   var kilosData = data.kilos_por_cubicador || [];
   _recDashKilos = destroyChart(_recDashKilos);
   if (kilosData.length > 0) {
@@ -1949,8 +2057,10 @@ async function loadRecAdminDashboards() {
   } else {
     document.getElementById('recDashChartKilos').parentElement.innerHTML = '<div class="muted" style="text-align:center; padding:40px 0; font-size:12px;">Sin kilos registrados</div>';
   }
+}
 
-  // Chart 8: Reclamos por Proyecto (horizontal bar) - ALL projects
+// Chart 8: Reclamos por Proyecto (horizontal bar) - ALL projects
+function _pintarDashProyectos(data) {
   var proyData = data.por_proyecto || [];
   var ctxProy = document.getElementById('recDashChartProyecto');
   if (ctxProy) {
@@ -1974,8 +2084,10 @@ async function loadRecAdminDashboards() {
       ctxProy.parentElement.innerHTML = '<div class="muted" style="text-align:center; padding:40px 0; font-size:12px;">Sin datos</div>';
     }
   }
+}
 
-  // Chart 9: Reclamos por Proyecto/Mes - HEATMAP TABLE (scalable for all projects)
+// Chart 9: Reclamos por Proyecto/Mes - HEATMAP TABLE (scalable for all projects)
+function _pintarDashProyectoMes(data) {
   var proyMesData = data.proyecto_por_mes || [];
   var ctxProyMes = document.getElementById('recDashChartProyectoMes');
   if (ctxProyMes) {
@@ -2040,7 +2152,24 @@ async function loadRecAdminDashboards() {
       container.innerHTML = '<div class="muted" style="text-align:center; padding:40px 0; font-size:12px;">Sin datos</div>';
     }
   }
+}
 
+async function loadRecAdminDashboards() {
+  if (_adminDashLoaded) return;
+  var data = await apiGet('/reclamos/admin-dashboards');
+  if (!data) return;
+  _adminDashLoaded = true;
+
+  _pintarDashKpis(data);
+  _pintarDashHistorico(data);
+  _pintarDashEstados(data);
+  _pintarDashTipos(data);
+  _pintarDashUsc(data);
+  _pintarDashCubicadores(data);
+  _pintarDashIshikawa(data);
+  _pintarDashKilos(data);
+  _pintarDashProyectos(data);
+  _pintarDashProyectoMes(data);
 }
 
 // ── Sub-tab Validaciones ──
@@ -2109,6 +2238,26 @@ async function _loadValidacionCalidad() {
   listaInt.innerHTML = _renderColaReclamos(internos);
 }
 
+// Solo el nombre del responsable: el correo entero no cabe y no aporta en una cola de pendientes.
+function _responsableCortoCola(r) {
+  return (r.responsable || '').split('@')[0] || '—';
+}
+
+// Una fila de la cola de pendientes (revisión o validación): N° · Título · Proyecto · Cub. Resp. · Aplica.
+function _filaColaReclamo(r) {
+  var idLabel = (typeof _formatCorrelativoCalidad === 'function' && _formatCorrelativoCalidad(r)) || (r.correlativo || '#' + r.id);
+  var titulo = r.titulo || '';
+  if (titulo.length > 45) titulo = titulo.substring(0, 45) + '…';
+  var cub = _responsableCortoCola(r);
+  return '<tr style="border-bottom:1px solid #eee; cursor:pointer;" onclick="verReclamo(' + r.id + ', {origen:\'validaciones\'})" title="Ver ficha completa">' +
+    '<td style="padding:4px 6px; font-weight:600; white-space:nowrap;">' + idLabel + '</td>' +
+    '<td style="padding:4px 6px;">' + titulo + '</td>' +
+    '<td style="padding:4px 6px; color:#666;">' + (r.nombre_proyecto || '—') + '</td>' +
+    '<td style="padding:4px 6px; color:#37474f; white-space:nowrap;" title="' + _escDash(r.responsable || '') + '">' + _escDash(cub) + '</td>' +
+    _celdaAplicaReclamo(r) +
+    '</tr>';
+}
+
 // Render compacto reutilizando el formato de la lista oficial de reclamos,
 // recortado a lo esencial (N° · Título · Proyecto · CUBICADOR · Aplica). Clic en la fila
 // abre el modal completo (verReclamo). Sin botones en la fila: las acciones
@@ -2128,22 +2277,7 @@ function _renderColaReclamos(reclamos) {
     '<th style="padding:4px 6px;">Cub. Resp.</th>' +
     '<th style="padding:4px 6px;">Aplica</th>' +
     '</tr>';
-  var rows = reclamos.map(function(r) {
-    var idLabel = (typeof _formatCorrelativoCalidad === 'function' && _formatCorrelativoCalidad(r)) || (r.correlativo || '#' + r.id);
-    var aplLabel = _recAplicaLabels[r.aplica] || 'Pendiente';
-    var aplColor = _recAplicaColors[r.aplica] || '#ff9800';
-    var titulo = r.titulo || '';
-    if (titulo.length > 45) titulo = titulo.substring(0, 45) + '…';
-    // Solo el nombre: el correo entero no cabe y no aporta en una cola de pendientes.
-    var cub = (r.responsable || '').split('@')[0] || '—';
-    return '<tr style="border-bottom:1px solid #eee; cursor:pointer;" onclick="verReclamo(' + r.id + ', {origen:\'validaciones\'})" title="Ver ficha completa">' +
-      '<td style="padding:4px 6px; font-weight:600; white-space:nowrap;">' + idLabel + '</td>' +
-      '<td style="padding:4px 6px;">' + titulo + '</td>' +
-      '<td style="padding:4px 6px; color:#666;">' + (r.nombre_proyecto || '—') + '</td>' +
-      '<td style="padding:4px 6px; color:#37474f; white-space:nowrap;" title="' + _escDash(r.responsable || '') + '">' + _escDash(cub) + '</td>' +
-      '<td style="padding:4px 6px;"><span style="color:' + aplColor + '; font-weight:600; font-size:10px;">' + aplLabel + '</span></td>' +
-      '</tr>';
-  }).join('');
+  var rows = reclamos.map(_filaColaReclamo).join('');
   return head + rows + '</table>';
 }
 

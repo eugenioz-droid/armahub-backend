@@ -237,16 +237,21 @@ function _renderPresentacionHeader(detail) {
   aplicaEl.style.color = detail.aplica === 'si' ? '#2e7d32' : (detail.aplica === 'no' ? '#b42318' : '#e65100');
 }
 
+// Pone un texto en un elemento; «—» si no hay.
+function _textoOGuionLargo(id, valor) {
+  document.getElementById(id).textContent = valor || '—';
+}
+
 function _renderPresentacionRegistro(detail) {
-  document.getElementById('presTitulo').textContent = detail.titulo || '—';
-  document.getElementById('presTipo').textContent = detail.tipo_reclamo || '—';
-  document.getElementById('presDetectado').textContent = detail.detectado_por || '—';
-  document.getElementById('presFecha').textContent = detail.fecha_deteccion_input || '—';
-  document.getElementById('presDescripcion').textContent = detail.descripcion || '—';
-  document.getElementById('presResponsable').textContent = detail.responsable || '—';
-  document.getElementById('presPrioridad').textContent = detail.prioridad || '—';
-  document.getElementById('presIdCalidad').textContent = _formatCorrelativoCalidad(detail) || detail.id_calidad || '—';
-  document.getElementById('presObservaciones').textContent = detail.observaciones || '—';
+  _textoOGuionLargo('presTitulo', detail.titulo);
+  _textoOGuionLargo('presTipo', detail.tipo_reclamo);
+  _textoOGuionLargo('presDetectado', detail.detectado_por);
+  _textoOGuionLargo('presFecha', detail.fecha_deteccion_input);
+  _textoOGuionLargo('presDescripcion', detail.descripcion);
+  _textoOGuionLargo('presResponsable', detail.responsable);
+  _textoOGuionLargo('presPrioridad', detail.prioridad);
+  _textoOGuionLargo('presIdCalidad', _formatCorrelativoCalidad(detail) || detail.id_calidad);
+  _textoOGuionLargo('presObservaciones', detail.observaciones);
 }
 
 function _renderPresentacionAnalisis(detail) {

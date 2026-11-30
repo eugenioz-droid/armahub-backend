@@ -37,7 +37,8 @@
   }
 
   // --- Module entry point ---
-  async function _loadReclamosModule() {
+  // Pasos 1 y 2 del montaje, síncronos y antes de cualquier carga.
+  function _montarSubTabInicial() {
     // 1) Visibilidad de los 5 botones de sub-tab según rol — síncrono, antes
     //    de cualquier await, para que los títulos aparezcan de inmediato.
     if (typeof _applyRecSubTabsVisibility === 'function') _applyRecSubTabsVisibility();
@@ -52,6 +53,10 @@
       global.__armahubRecSubTabPendiente = null;
       global.switchRecSubTab(subDestino);
     }
+  }
+
+  async function _loadReclamosModule() {
+    _montarSubTabInicial();
 
     if (typeof global.loadProyectos === 'function') {
       await Promise.resolve(global.loadProyectos());
@@ -67,6 +72,11 @@
     await Promise.resolve(loadRecLanding());
     _initRecImageDropZonesGuarded();
 
+    await _aplicarVisibilidadCrear();
+  }
+
+  // Visibilidad del formulario de crear reclamo según la config.
+  async function _aplicarVisibilidadCrear() {
     // Mostrar/ocultar el formulario de crear reclamo según la config configurable
     // (reclamo_crear_config), no por rol hardcodeado. El backend es la fuente de
     // verdad; aquí solo decidimos la visibilidad del formulario.

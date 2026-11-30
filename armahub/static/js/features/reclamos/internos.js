@@ -17,41 +17,45 @@ var _INT_APLICA_LABELS = { '': 'Aplica: Todos', 'pendiente': 'Pendiente', 'si': 
 var _INT_APLICA_COLORS = { '': '#7b1fa2', 'pendiente': '#f57c00', 'si': '#388e3c', 'no': '#e53935' };
 var _intCreateStagedFiles = [];
 
-// Inicializa el form: visibilidad por config + poblar dropdowns de área y cliente.
-async function initInternosForm() {
+// Visibilidad del formulario de creación según la config (reclamo_crear_config).
+async function _aplicarPermisoCrearInterno() {
   var card = document.getElementById('crearReclamoInternoCard');
-  if (card) {
-    try {
-      var perm = await Promise.resolve(apiGet('/reclamos/puedo-crear?tipo=interno'));
-      card.style.display = (perm && perm.puede) ? '' : 'none';
-    } catch (e) { /* si falla, dejar visible y que el backend valide */ }
-  }
-  // Áreas destino para el selector. Usa el endpoint ligero accesible a cualquier
-  // usuario (/reclamos/areas), NO /admin/areas (admin-only → daba 403 a miembros
-  // y mostraba "Solo admin o admin_calidad" al entrar a sub-tabs de reclamos).
-  var areas = await apiGet('/reclamos/areas');
+  if (!card) return;
+  try {
+    var perm = await Promise.resolve(apiGet('/reclamos/puedo-crear?tipo=interno'));
+    card.style.display = (perm && perm.puede) ? '' : 'none';
+  } catch (e) { /* si falla, dejar visible y que el backend valide */ }
+}
+
+// Selector de área destino con las áreas activas; conserva la elegida.
+function _llenarSelectAreaInterno(areas) {
   var selArea = document.getElementById('recIntAreaDestino');
-  if (selArea && Array.isArray(areas)) {
-    var prev = selArea.value;
-    selArea.innerHTML = '<option value="">— Seleccionar —</option>' +
-      areas.filter(function(a) { return a.activo; })
-        .map(function(a) { return '<option value="' + a.id + '">' + a.nombre + '</option>'; })
-        .join('');
-    selArea.value = prev;
-  }
-  // Poblar datalist del combobox de área
+  if (!(selArea && Array.isArray(areas))) return;
+  var prev = selArea.value;
+  selArea.innerHTML = '<option value="">— Seleccionar —</option>' +
+    areas.filter(function(a) { return a.activo; })
+      .map(function(a) { return '<option value="' + a.id + '">' + a.nombre + '</option>'; })
+      .join('');
+  selArea.value = prev;
+}
+
+// Datalist del combobox de área y mapa nombre→id.
+function _llenarListaAreasInterno(areas) {
   window._intAreaMap = {};
   var dlArea = document.getElementById('recIntAreaList');
-  if (dlArea && Array.isArray(areas)) {
-    dlArea.innerHTML = '';
-    areas.filter(function(a) { return a.activo; }).forEach(function(a) {
-      window._intAreaMap[a.nombre] = a.id;
-      var o = document.createElement('option');
-      o.value = a.nombre;
-      dlArea.appendChild(o);
-    });
-  }
-  // Cliente/proyecto: pobla el datalist del combobox con los proyectos del form externo.
+  if (!(dlArea && Array.isArray(areas))) return;
+  dlArea.innerHTML = '';
+  areas.filter(function(a) { return a.activo; }).forEach(function(a) {
+    window._intAreaMap[a.nombre] = a.id;
+    var o = document.createElement('option');
+    o.value = a.nombre;
+    dlArea.appendChild(o);
+  });
+}
+
+// Cliente/proyecto: pobla el datalist del combobox con los proyectos del form externo
+// y guarda el mapa nombre→id para resolver la selección del combobox.
+function _llenarListaProyectosInterno() {
   var dl = document.getElementById('recIntProyectoList');
   var srcProy = document.getElementById('recProyecto');
   if (dl && srcProy) {
@@ -65,13 +69,24 @@ async function initInternosForm() {
       }
     });
   }
-  // Guardar mapa nombre→id para resolver la selección del combobox
   window._intProyectoMap = {};
   if (srcProy) {
     Array.from(srcProy.options).forEach(function(opt) {
       if (opt.value) window._intProyectoMap[opt.textContent.trim()] = opt.value;
     });
   }
+}
+
+// Inicializa el form: visibilidad por config + poblar dropdowns de área y cliente.
+async function initInternosForm() {
+  await _aplicarPermisoCrearInterno();
+  // Áreas destino para el selector. Usa el endpoint ligero accesible a cualquier
+  // usuario (/reclamos/areas), NO /admin/areas (admin-only → daba 403 a miembros
+  // y mostraba "Solo admin o admin_calidad" al entrar a sub-tabs de reclamos).
+  var areas = await apiGet('/reclamos/areas');
+  _llenarSelectAreaInterno(areas);
+  _llenarListaAreasInterno(areas);
+  _llenarListaProyectosInterno();
   if (!_intFormInit) {
     _intFormInit = true;
     _initInternoDropZone();
@@ -127,69 +142,67 @@ function _addInternoPreview(files) {
   });
 }
 
+// Cuerpo del POST de un reclamo interno nuevo, con sólo lo que se llenó.
+function _cuerpoCrearInterno(titulo, areaId) {
+  var body = { titulo: titulo, tipo_origen: 'interno', area_id: parseInt(areaId) };
+  var respEmail = document.getElementById('recIntResponsable') ? document.getElementById('recIntResponsable').value : '';
+  _ponerSiHay(body, 'cubicador_asignado', respEmail);
+  // Cliente/Obra: si no se elige obra específica, queda sin id_proyecto (se muestra "Armacero" en listado)
+  _ponerSiHay(body, 'id_proyecto', document.getElementById('recIntProyecto').value);
+  _ponerSiHay(body, 'tipo_reclamo', document.getElementById('recIntTipoReclamo').value);
+  _ponerSiHay(body, 'fecha_deteccion', document.getElementById('recIntFechaDeteccion').value);
+  // detectado_por se infiere del creado_por en backend
+  _ponerSiHay(body, 'descripcion', document.getElementById('recIntDescripcion').value.trim());
+  _ponerSiHay(body, 'anio_calidad', parseInt(document.getElementById('recIntAnioCalidad').value));
+  _ponerSiHay(body, 'numero_calidad', parseInt(document.getElementById('recIntNumeroCalidad').value));
+  return body;
+}
+
+// Subir imágenes staged (igual que externos).
+async function _subirImagenesInterno(data, label, msg) {
+  var files = _intCreateStagedFiles.filter(function(f) { return f !== null; });
+  if (files.length === 0) return;
+  msg.textContent = label + ' creado. Subiendo ' + files.length + ' imagen(es)...';
+  for (var i = 0; i < files.length; i++) {
+    var fd = new FormData();
+    fd.append('file', files[i]); fd.append('tipo', 'antecedente');
+    await fetch(apiUrl('/reclamos/' + data.id + '/imagenes'), { method: 'POST', headers: authHeaders(), body: fd });
+  }
+}
+
+// Deja vacío el formulario de reclamo interno nuevo (y sus comboboxes).
+function _limpiarFormularioInterno() {
+  ['recIntTitulo','recIntDescripcion','recIntAreaDestino','recIntFechaDeteccion','recIntAnioCalidad','recIntNumeroCalidad'].forEach(function(id) {
+    var el = document.getElementById(id); if (el) el.value = '';
+  });
+  // Reset comboboxes
+  _recValorSiExiste('recIntProyectoSearch', '');
+  _recValorSiExiste('recIntProyecto', '');
+  _recValorSiExiste('recIntAreaSearch', '');
+  _recValorSiExiste('recIntResponsable', '');
+  var prev = document.getElementById('recIntCreatePreview'); if (prev) prev.innerHTML = '';
+  var dmsg = document.getElementById('recIntCreateDropMsg'); if (dmsg) dmsg.style.display = '';
+}
+
 async function crearReclamoInterno() {
   var titulo = document.getElementById('recIntTitulo').value.trim();
   var msg = document.getElementById('crearReclamoInternoMsg');
   var areaId = document.getElementById('recIntAreaDestino').value;
-  if (!titulo) { msg.textContent = 'El título es requerido'; msg.style.color = '#b42318'; return; }
-  if (!areaId) { msg.textContent = 'Selecciona el área responsable'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Registrando...'; msg.style.color = '#666';
+  if (!titulo) { _recMsg(msg, 'El título es requerido', '#b42318'); return; }
+  if (!areaId) { _recMsg(msg, 'Selecciona el área responsable', '#b42318'); return; }
+  _recMsg(msg, 'Registrando...', '#666');
 
-  var body = { titulo: titulo, tipo_origen: 'interno', area_id: parseInt(areaId) };
-  var respEmail = document.getElementById('recIntResponsable') ? document.getElementById('recIntResponsable').value : '';
-  if (respEmail) body.cubicador_asignado = respEmail;
-  // Cliente/Obra: si no se elige obra específica, queda sin id_proyecto (se muestra "Armacero" en listado)
-  var proy = document.getElementById('recIntProyecto').value;
-  if (proy) body.id_proyecto = proy;
-  var tipo = document.getElementById('recIntTipoReclamo').value;
-  if (tipo) body.tipo_reclamo = tipo;
-  var fecha = document.getElementById('recIntFechaDeteccion').value;
-  if (fecha) body.fecha_deteccion = fecha;
-  // detectado_por se infiere del creado_por en backend
-  var desc = document.getElementById('recIntDescripcion').value.trim();
-  if (desc) body.descripcion = desc;
-  var anio = parseInt(document.getElementById('recIntAnioCalidad').value);
-  if (anio) body.anio_calidad = anio;
-  var num = parseInt(document.getElementById('recIntNumeroCalidad').value);
-  if (num) body.numero_calidad = num;
-
-  var res = await fetch(apiUrl('/reclamos'), {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    var label = data.correlativo || ('#' + data.id);
-    // Subir imágenes staged (igual que externos)
-    var files = _intCreateStagedFiles.filter(function(f) { return f !== null; });
-    if (files.length > 0) {
-      msg.textContent = label + ' creado. Subiendo ' + files.length + ' imagen(es)...';
-      for (var i = 0; i < files.length; i++) {
-        var fd = new FormData();
-        fd.append('file', files[i]); fd.append('tipo', 'antecedente');
-        await fetch(apiUrl('/reclamos/' + data.id + '/imagenes'), { method: 'POST', headers: authHeaders(), body: fd });
-      }
-    }
-    _intCreateStagedFiles = [];
-    msg.textContent = label + ' registrado correctamente'; msg.style.color = '#4E7F16';
-    ['recIntTitulo','recIntDescripcion','recIntAreaDestino','recIntFechaDeteccion','recIntAnioCalidad','recIntNumeroCalidad'].forEach(function(id) {
-      var el = document.getElementById(id); if (el) el.value = '';
-    });
-    // Reset comboboxes
-    var ps = document.getElementById('recIntProyectoSearch'); if (ps) ps.value = '';
-    var ph = document.getElementById('recIntProyecto'); if (ph) ph.value = '';
-    var as = document.getElementById('recIntAreaSearch'); if (as) as.value = '';
-    var rh = document.getElementById('recIntResponsable'); if (rh) rh.value = '';
-    var prev = document.getElementById('recIntCreatePreview'); if (prev) prev.innerHTML = '';
-    var dmsg = document.getElementById('recIntCreateDropMsg'); if (dmsg) dmsg.style.display = '';
-    closeReclamoModal();
-    await loadReclamosInternos();
-    if (typeof loadRecLanding === 'function') await loadRecLanding();
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-  }
+  var data = await _recFetchJson(apiUrl('/reclamos'), 'POST', _cuerpoCrearInterno(titulo, areaId));
+  if (data === undefined) return;
+  if (!data.ok) { _recMsg(msg, 'Error: ' + (data.detail || 'desconocido'), '#b42318'); return; }
+  var label = data.correlativo || ('#' + data.id);
+  await _subirImagenesInterno(data, label, msg);
+  _intCreateStagedFiles = [];
+  _recMsg(msg, label + ' registrado correctamente', '#4E7F16');
+  _limpiarFormularioInterno();
+  closeReclamoModal();
+  await loadReclamosInternos();
+  if (typeof loadRecLanding === 'function') await loadRecLanding();
 }
 
 // Toggle Mis Reclamos / Todos
@@ -252,16 +265,54 @@ function limpiarFiltrosInternos() {
   loadReclamosInternos();
 }
 
-async function loadReclamosInternos() {
-  var cont = document.getElementById('reclamosInternosList');
-  if (!cont) return;
-  cont.innerHTML = '<div class="muted">Cargando reclamos internos...</div>';
+// Parámetros de la consulta de Reclamos Internos, según los filtros en pantalla.
+function _paramsFiltrosInternos() {
   var busqueda = document.getElementById('recIntFiltroBusqueda');
   var params = ['tipo_origen=interno'];
   if (busqueda && busqueda.value.trim()) params.push('busqueda=' + encodeURIComponent(busqueda.value.trim()));
   if (_intAbiertoFilter) params.push('abierto_cerrado=' + encodeURIComponent(_intAbiertoFilter));
   if (_intAplicaFilter) params.push('aplica=' + encodeURIComponent(_intAplicaFilter));
   if (!_intScopeAll && !['admin','admin_calidad'].includes(currentRole)) params.push('scope=mine');
+  return params;
+}
+
+// Una fila de la tabla de Reclamos Internos.
+function _filaReclamoInterno(r) {
+  var cliente = (r.nombre_proyecto && r.nombre_proyecto !== 'Obra eliminada') ? r.nombre_proyecto : 'Armacero';
+  return '<tr style="border-bottom:1px solid #eee; cursor:pointer;" onclick="verReclamo(' + r.id + ', {origen:\'internos\'})">' +
+    _celdaAnioNumero(r) +
+    '<td style="padding:4px 6px; font-weight:500;">' + (r.titulo || '') + '</td>' +
+    '<td style="padding:4px 6px;">' + (r.area_nombre || '—') + '</td>' +
+    '<td style="padding:4px 6px; color:#666;">' + cliente + '</td>' +
+    _celdaEstadoReclamo(r) +
+    _celdaAplicaReclamo(r) +
+    _celdaFechaReclamo(r) +
+    '<td style="padding:4px 4px; text-align:center;">' + (typeof _diasBadgeHtml === 'function' ? _diasBadgeHtml(r) : '') + '</td>' +
+    '<td style="padding:4px 4px; text-align:center;">' + (typeof _diasResolucionBadgeHtml === 'function' ? _diasResolucionBadgeHtml(r) : '') + '</td>' +
+    '</tr>';
+}
+
+// La tabla de Reclamos Internos con todas sus filas.
+function _tablaReclamosInternos(items) {
+  return '<table style="width:100%; font-size:12px; border-collapse:collapse;">' +
+    '<tr style="background:#f5f5f5; text-align:left;">' +
+      '<th style="padding:5px 6px;">Año</th><th style="padding:5px 6px;">N°</th>' +
+      '<th style="padding:5px 6px;">Título</th><th style="padding:5px 6px;">Área responsable</th>' +
+      '<th style="padding:5px 6px;">Cliente</th><th style="padding:5px 6px;">Estado</th>' +
+      '<th style="padding:5px 6px;">Aplica</th><th style="padding:5px 6px;">Fecha</th>' +
+      '<th style="padding:5px 4px; text-align:center;" title="Días transcurridos (abiertos) o hasta cierre">Días</th>' +
+      '<th style="padding:5px 4px; text-align:center;" title="Días que tomó resolver (solo cerrados)">Resuelto</th>' +
+    '</tr>' +
+    items.map(_filaReclamoInterno).join('') +
+    '</table>' +
+    '<div class="muted" style="font-size:11px; margin-top:4px;">Mostrando ' + items.length + ' reclamo(s) interno(s)</div>';
+}
+
+async function loadReclamosInternos() {
+  var cont = document.getElementById('reclamosInternosList');
+  if (!cont) return;
+  cont.innerHTML = '<div class="muted">Cargando reclamos internos...</div>';
+  var params = _paramsFiltrosInternos();
 
   if (typeof loadUsuariosUsc === 'function' && typeof _recUsersCache !== 'undefined' && _recUsersCache.length === 0) {
     await loadUsuariosUsc();
@@ -275,40 +326,7 @@ async function loadReclamosInternos() {
     cont.innerHTML = '<div class="muted">No hay reclamos internos con los filtros seleccionados.</div>';
     return;
   }
-  cont.innerHTML =
-    '<table style="width:100%; font-size:12px; border-collapse:collapse;">' +
-    '<tr style="background:#f5f5f5; text-align:left;">' +
-      '<th style="padding:5px 6px;">Año</th><th style="padding:5px 6px;">N°</th>' +
-      '<th style="padding:5px 6px;">Título</th><th style="padding:5px 6px;">Área responsable</th>' +
-      '<th style="padding:5px 6px;">Cliente</th><th style="padding:5px 6px;">Estado</th>' +
-      '<th style="padding:5px 6px;">Aplica</th><th style="padding:5px 6px;">Fecha</th>' +
-      '<th style="padding:5px 4px; text-align:center;" title="Días transcurridos (abiertos) o hasta cierre">Días</th>' +
-      '<th style="padding:5px 4px; text-align:center;" title="Días que tomó resolver (solo cerrados)">Resuelto</th>' +
-    '</tr>' +
-    items.map(function(r) {
-      var eColor = _recEstadoColors[r.estado] || '#666';
-      var eLabel = _recEstadoLabels[r.estado] || r.estado;
-      var aplLabel = _recAplicaLabels[r.aplica] || 'Pendiente';
-      var aplColor = _recAplicaColors[r.aplica] || '#ff9800';
-      var anioCol = r.anio_calidad || '';
-      var numCol = r.numero_calidad ? String(r.numero_calidad).padStart(3, '0') : '';
-      var fecha = r.fecha_deteccion || (r.fecha_creacion ? formatDateShort(r.fecha_creacion) : '');
-      var cliente = (r.nombre_proyecto && r.nombre_proyecto !== 'Obra eliminada') ? r.nombre_proyecto : 'Armacero';
-      return '<tr style="border-bottom:1px solid #eee; cursor:pointer;" onclick="verReclamo(' + r.id + ', {origen:\'internos\'})">' +
-        '<td style="padding:4px 6px; font-size:11px;">' + anioCol + '</td>' +
-        '<td style="padding:4px 6px; font-size:11px; font-weight:600;">' + numCol + '</td>' +
-        '<td style="padding:4px 6px; font-weight:500;">' + (r.titulo || '') + '</td>' +
-        '<td style="padding:4px 6px;">' + (r.area_nombre || '—') + '</td>' +
-        '<td style="padding:4px 6px; color:#666;">' + cliente + '</td>' +
-        '<td style="padding:4px 6px;"><span style="background:' + eColor + '; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">' + eLabel + '</span></td>' +
-        '<td style="padding:4px 6px;"><span style="color:' + aplColor + '; font-weight:600; font-size:10px;">' + aplLabel + '</span></td>' +
-        '<td style="padding:4px 6px; font-size:11px;" class="muted">' + fecha + '</td>' +
-        '<td style="padding:4px 4px; text-align:center;">' + (typeof _diasBadgeHtml === 'function' ? _diasBadgeHtml(r) : '') + '</td>' +
-        '<td style="padding:4px 4px; text-align:center;">' + (typeof _diasResolucionBadgeHtml === 'function' ? _diasResolucionBadgeHtml(r) : '') + '</td>' +
-        '</tr>';
-    }).join('') +
-    '</table>' +
-    '<div class="muted" style="font-size:11px; margin-top:4px;">Mostrando ' + items.length + ' reclamo(s) interno(s)</div>';
+  cont.innerHTML = _tablaReclamosInternos(items);
 }
 
 // Resuelve el id del proyecto cuando el usuario escribe o selecciona en el combobox.

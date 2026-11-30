@@ -78,6 +78,15 @@ function _accVencBadge(a) {
   return '<span style="display:inline-block; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:700; color:#fff; background:' + color + ';">' + texto + '</span>';
 }
 
+// ¿La acción pasa los filtros de estado, vencimiento y búsqueda de la tabla?
+function _accionPasaFiltros(a, fEstado, fVenc, fBusq) {
+  if (fEstado && a.estado !== fEstado) return false;
+  if (fVenc && a.vencimiento !== fVenc) return false;
+  if (!fBusq) return true;
+  var blob = ((a.descripcion || '') + ' ' + (a.responsable || '') + ' ' + (a.correlativo || '') + ' ' + (a.titulo_reclamo || '')).toLowerCase();
+  return blob.indexOf(fBusq) !== -1;
+}
+
 function renderRecAccionesSeguimiento() {
   var cont = document.getElementById('recAccionesGlobalList');
   if (!cont) return;
@@ -101,15 +110,7 @@ function renderRecAccionesSeguimiento() {
   var fEstado = (document.getElementById('accFiltroEstado') || {}).value || '';
   var fVenc = (document.getElementById('accFiltroVenc') || {}).value || '';
   var fBusq = ((document.getElementById('accFiltroBusqueda') || {}).value || '').trim().toLowerCase();
-  var rows = items.filter(function(a) {
-    if (fEstado && a.estado !== fEstado) return false;
-    if (fVenc && a.vencimiento !== fVenc) return false;
-    if (fBusq) {
-      var blob = ((a.descripcion || '') + ' ' + (a.responsable || '') + ' ' + (a.correlativo || '') + ' ' + (a.titulo_reclamo || '')).toLowerCase();
-      if (blob.indexOf(fBusq) === -1) return false;
-    }
-    return true;
-  });
+  var rows = items.filter(function(a) { return _accionPasaFiltros(a, fEstado, fVenc, fBusq); });
 
   if (rows.length === 0) {
     cont.innerHTML = '<div class="muted">No hay acciones con los filtros seleccionados.</div>';

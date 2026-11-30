@@ -77,77 +77,94 @@ function toggleNuevoReclamo() {
   }
 }
 
-async function crearReclamo() {
-  var titulo = document.getElementById('recTitulo').value.trim();
-  var msg = document.getElementById('crearReclamoMsg');
-  if (!titulo) { msg.textContent = 'El título es requerido'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Registrando...'; msg.style.color = '#666';
+// Texto (sin espacios en los bordes) de un campo que puede no estar; '' si no está.
+function _textoDeCampoOpcional(id) {
+  var el = document.getElementById(id);
+  return el ? el.value.trim() : '';
+}
 
-  var body = { titulo: titulo };
-  var proyecto = document.getElementById('recProyecto').value;
-  var tipoReclamo = document.getElementById('recTipoReclamo').value;
+// Entero de un campo que puede no estar; null si no está.
+function _enteroDeCampoOpcional(id) {
+  var el = document.getElementById(id);
+  return el ? parseInt(el.value) : null;
+}
+
+// LA OBRA VIENE DEL ESPEJO DE aSa. Si ya está en ArmaHub el valor es su id; si no, es
+// «asa:<job>» y el backend la adopta al guardar.
+function _agregarObraACuerpo(body, proyecto) {
+  if (!proyecto) return;
+  if (proyecto.indexOf('asa:') === 0) body.asa_job_id = proyecto.slice(4);
+  else body.id_proyecto = proyecto;
+}
+
+// Responsable elegido: su correo y el nombre que se ve (o el correo, si no hay nombre).
+function _agregarResponsableACuerpo(body) {
   var respSel = document.getElementById('recResponsable');
   var respEmail = respSel.value;
   var respDisplay = respSel.options[respSel.selectedIndex] ? respSel.options[respSel.selectedIndex].getAttribute('data-display') : '';
-  var asignadoA = document.getElementById('recAsignadoA').value;
-  var descripcion = document.getElementById('recDescripcion').value.trim();
-  var detectadoPor = document.getElementById('recDetectadoPor').value;
-  var fechaDeteccion = document.getElementById('recFechaDeteccion').value;
-  var idCalidad = document.getElementById('recIdCalidad') ? document.getElementById('recIdCalidad').value.trim() : '';
-  var anioCalidad = document.getElementById('recAnioCalidad') ? parseInt(document.getElementById('recAnioCalidad').value) : null;
-  var numeroCalidad = document.getElementById('recNumeroCalidad') ? parseInt(document.getElementById('recNumeroCalidad').value) : null;
-  // LA OBRA VIENE DEL ESPEJO DE aSa. Si ya está en ArmaHub el valor es su id; si no, es
-  // «asa:<job>» y el backend la adopta al guardar.
-  if (proyecto) {
-    if (proyecto.indexOf('asa:') === 0) body.asa_job_id = proyecto.slice(4);
-    else body.id_proyecto = proyecto;
-  }
-  if (tipoReclamo) body.tipo_reclamo = tipoReclamo;
   if (respEmail) { body.cubicador_asignado = respEmail; body.responsable = respDisplay || respEmail; }
-  if (asignadoA) body.asignado_a = asignadoA;
-  if (descripcion) body.descripcion = descripcion;
-  if (detectadoPor) body.detectado_por = detectadoPor;
-  if (fechaDeteccion) body.fecha_deteccion = fechaDeteccion;
-  if (idCalidad) body.id_calidad = idCalidad;
-  if (anioCalidad) body.anio_calidad = anioCalidad;
-  if (numeroCalidad) body.numero_calidad = numeroCalidad;
-  var res = await fetch(apiUrl('/reclamos'), {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    var label = data.correlativo || ('#' + data.id);
-    // Upload staged images (filter nulls from removed previews)
-    var filesToUpload = _recCreateStagedFiles.filter(function(f) { return f !== null; });
-    if (filesToUpload.length > 0) {
-      msg.textContent = label + ' creado. Subiendo ' + filesToUpload.length + ' imagen(es)...'; msg.style.color = '#666';
-      for (var i = 0; i < filesToUpload.length; i++) {
-        var formData = new FormData();
-        formData.append('file', filesToUpload[i]);
-        formData.append('tipo', 'antecedente');
-        await fetch(apiUrl('/reclamos/' + data.id + '/imagenes'), { method: 'POST', headers: authHeaders(), body: formData });
-      }
-    }
-    _recCreateStagedFiles = [];
-    msg.textContent = label + ' registrado correctamente'; msg.style.color = '#4E7F16';
-    ['recTitulo','recDescripcion','recResponsable','recAsignadoA','recDetectadoPor','recFechaDeteccion','recIdCalidad','recAnioCalidad','recNumeroCalidad'].forEach(function(id) {
-      var el = document.getElementById(id); if (el) el.value = '';
-    });
-    var pSearch = document.getElementById('recProyectoSearch'); if (pSearch) pSearch.value = '';
-    var rSearch = document.getElementById('recResponsableSearch'); if (rSearch) rSearch.value = '';
-    var rArea = document.getElementById('recResponsableArea'); if (rArea) rArea.value = '';
-    document.getElementById('recProyecto').value = '';
-    document.getElementById('recCreatePreview').innerHTML = '';
-    document.getElementById('recCreateDropMsg').style.display = '';
-    closeReclamoModal();
-    await loadReclamos();
-    await loadRecLanding();
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
+}
+
+// Cuerpo del POST de un reclamo nuevo, con sólo lo que se llenó en el formulario.
+function _cuerpoCrearReclamo(titulo) {
+  var body = { titulo: titulo };
+  _agregarObraACuerpo(body, document.getElementById('recProyecto').value);
+  _ponerSiHay(body, 'tipo_reclamo', document.getElementById('recTipoReclamo').value);
+  _agregarResponsableACuerpo(body);
+  _ponerSiHay(body, 'asignado_a', document.getElementById('recAsignadoA').value);
+  _ponerSiHay(body, 'descripcion', document.getElementById('recDescripcion').value.trim());
+  _ponerSiHay(body, 'detectado_por', document.getElementById('recDetectadoPor').value);
+  _ponerSiHay(body, 'fecha_deteccion', document.getElementById('recFechaDeteccion').value);
+  _ponerSiHay(body, 'id_calidad', _textoDeCampoOpcional('recIdCalidad'));
+  _ponerSiHay(body, 'anio_calidad', _enteroDeCampoOpcional('recAnioCalidad'));
+  _ponerSiHay(body, 'numero_calidad', _enteroDeCampoOpcional('recNumeroCalidad'));
+  return body;
+}
+
+// Sube las imágenes que se dejaron en espera mientras se llenaba el formulario.
+async function _subirImagenesDeCreacion(data, label, msg) {
+  // Upload staged images (filter nulls from removed previews)
+  var filesToUpload = _recCreateStagedFiles.filter(function(f) { return f !== null; });
+  if (filesToUpload.length === 0) return;
+  _recMsg(msg, label + ' creado. Subiendo ' + filesToUpload.length + ' imagen(es)...', '#666');
+  for (var i = 0; i < filesToUpload.length; i++) {
+    var formData = new FormData();
+    formData.append('file', filesToUpload[i]);
+    formData.append('tipo', 'antecedente');
+    await fetch(apiUrl('/reclamos/' + data.id + '/imagenes'), { method: 'POST', headers: authHeaders(), body: formData });
   }
+}
+
+// Deja vacío el formulario de reclamo nuevo.
+function _limpiarFormularioCrearReclamo() {
+  ['recTitulo','recDescripcion','recResponsable','recAsignadoA','recDetectadoPor','recFechaDeteccion','recIdCalidad','recAnioCalidad','recNumeroCalidad'].forEach(function(id) {
+    var el = document.getElementById(id); if (el) el.value = '';
+  });
+  _recValorSiExiste('recProyectoSearch', '');
+  _recValorSiExiste('recResponsableSearch', '');
+  _recValorSiExiste('recResponsableArea', '');
+  document.getElementById('recProyecto').value = '';
+  document.getElementById('recCreatePreview').innerHTML = '';
+  document.getElementById('recCreateDropMsg').style.display = '';
+}
+
+async function crearReclamo() {
+  var titulo = document.getElementById('recTitulo').value.trim();
+  var msg = document.getElementById('crearReclamoMsg');
+  if (!titulo) { _recMsg(msg, 'El título es requerido', '#b42318'); return; }
+  _recMsg(msg, 'Registrando...', '#666');
+
+  var data = await _recFetchJson(apiUrl('/reclamos'), 'POST', _cuerpoCrearReclamo(titulo));
+  if (data === undefined) return;
+  if (!data.ok) { _recMsg(msg, 'Error: ' + (data.detail || 'desconocido'), '#b42318'); return; }
+  var label = data.correlativo || ('#' + data.id);
+  await _subirImagenesDeCreacion(data, label, msg);
+  _recCreateStagedFiles = [];
+  _recMsg(msg, label + ' registrado correctamente', '#4E7F16');
+  _limpiarFormularioCrearReclamo();
+  closeReclamoModal();
+  await loadReclamos();
+  await loadRecLanding();
 }
 
 function toggleNuevoProyectoRec() {

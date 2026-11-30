@@ -1,6 +1,85 @@
 // ArmaHub Reclamos — Helpers & Normalizers
 // Split from index.js (PC.17.2)
 
+// --- Ayudas de pantalla (si el elemento no está, no hacen nada) ---
+// Ponen el display de un elemento por su id.
+function _recDisplay(id, valor) {
+  var el = document.getElementById(id);
+  if (el) el.style.display = valor;
+}
+// Lo muestran ('') u ocultan ('none').
+function _recMostrar(id, visible) { _recDisplay(id, visible ? '' : 'none'); }
+// Habilitan o deshabilitan un control por su id (deshabilitado = true/false).
+function _recDeshabilitar(id, deshabilitado) {
+  var el = document.getElementById(id);
+  if (el) el.disabled = deshabilitado;
+}
+function _recDeshabilitarVarios(ids, deshabilitado) {
+  ids.forEach(function(id) { _recDeshabilitar(id, deshabilitado); });
+}
+
+// ¿Es admin o admin_calidad (Calidad)?
+function _recEsAdmin() {
+  return currentRole === 'admin' || currentRole === 'admin_calidad';
+}
+
+// Texto con su color en un elemento de mensaje.
+function _recMsg(el, texto, color) {
+  el.textContent = texto;
+  el.style.color = color;
+}
+
+// Valor de un campo de texto, o null si está vacío.
+function _recValorONull(id) {
+  return document.getElementById(id).value || null;
+}
+
+// Valor de un campo de texto sin espacios en los bordes, o null si queda vacío.
+function _recTextoONull(id) {
+  return document.getElementById(id).value.trim() || null;
+}
+
+// Valor de un campo como entero, o null si no es un número.
+function _recEnteroONull(id) {
+  return parseInt(document.getElementById(id).value) || null;
+}
+
+// Pone el valor de un campo si el campo existe.
+function _recValorSiExiste(id, valor) {
+  var el = document.getElementById(id);
+  if (el) el.value = valor;
+}
+
+// Llamada a la API con cuerpo JSON (o sin cuerpo en un DELETE). Devuelve la respuesta ya leída,
+// o `undefined` si la sesión venció (ya se llamó logout()).
+async function _recFetchJson(url, metodo, body) {
+  var opciones = (body === undefined)
+    ? { method: metodo, headers: authHeaders() }
+    : { method: metodo, headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  var res = await fetch(url, opciones);
+  if (res.status === 401) { logout(); return undefined; }
+  return await res.json();
+}
+
+// PATCH /reclamos/{id}: el cuerpo lleva sólo los campos a tocar.
+async function _recPatch(id, body) {
+  return await _recFetchJson(apiUrl('/reclamos/' + id), 'PATCH', body);
+}
+
+// Recarga la lista que corresponde al reclamo: la de internos o la de clientes.
+async function _recargarListaReclamos(esInterno) {
+  if (esInterno) {
+    if (typeof loadReclamosInternos === 'function') await loadReclamosInternos();
+  } else {
+    await loadReclamos();
+  }
+}
+
+// Agrega al cuerpo del PATCH el campo sólo si trae un valor real (PATCH no destructivo).
+function _agregarSiHayValor(body, key, val) {
+  if (val !== '' && val != null && !(typeof val === 'number' && isNaN(val))) body[key] = val;
+}
+
 function _calcDiasReclamo(r) {
   if (!r.fecha_creacion) return null;
   var creacion = r.fecha_creacion.substring(0, 10);
@@ -72,18 +151,25 @@ async function _sugerirNumeroCalidad(anio, targetId, tipoOrigen) {
   } catch(e) {}
 }
 
-function _buildReclamoCausaDisplay(detail) {
-  if (detail.metodo_rca === '5_por_que') {
-    var items = detail.cinco_por_que || [];
-    if (items.length === 0) return '5 Por Qué (sin datos)';
-    return '5 Por Qué: ' + items.map(function(p) { return p.n + '. ' + p.texto; }).join(' → ');
-  }
-  var causaDisplay = '';
+// Causa con el método 5 Por Qué: la cadena de respuestas, o «sin datos».
+function _textoCausaCincoPorQue(detail) {
+  var items = detail.cinco_por_que || [];
+  if (items.length === 0) return '5 Por Qué (sin datos)';
+  return '5 Por Qué: ' + items.map(function(p) { return p.n + '. ' + p.texto; }).join(' → ');
+}
+
+// Causa con el método Ishikawa: código y sub-causa, o sólo la categoría, o nada.
+function _textoCausaIshikawa(detail) {
   if (detail.cod_causa && detail.sub_causa) {
-    causaDisplay = '[' + detail.cod_causa + '] ' + (_recIshikawaLabels[detail.categoria_ishikawa] || '') + ' > ' + detail.sub_causa;
-  } else if (detail.categoria_ishikawa) {
-    causaDisplay = _recIshikawaLabels[detail.categoria_ishikawa] || detail.categoria_ishikawa;
+    return '[' + detail.cod_causa + '] ' + (_recIshikawaLabels[detail.categoria_ishikawa] || '') + ' > ' + detail.sub_causa;
   }
+  if (detail.categoria_ishikawa) return _recIshikawaLabels[detail.categoria_ishikawa] || detail.categoria_ishikawa;
+  return '';
+}
+
+function _buildReclamoCausaDisplay(detail) {
+  if (detail.metodo_rca === '5_por_que') return _textoCausaCincoPorQue(detail);
+  var causaDisplay = _textoCausaIshikawa(detail);
   if (causaDisplay && detail.explicacion_causa) {
     causaDisplay += ' — ' + detail.explicacion_causa;
   } else if (!causaDisplay && detail.explicacion_causa) {
@@ -92,28 +178,26 @@ function _buildReclamoCausaDisplay(detail) {
   return causaDisplay;
 }
 
+// Una acción de las fichas viejas (acción correctiva/preventiva escrita en la ficha, sin tabla de acciones).
+function _accionDeFichaLegacy(id, tipo, descripcion, detail) {
+  return {
+    id: id,
+    tipo: tipo,
+    descripcion: descripcion,
+    responsable: detail.responsable || detail.cubicador_asignado || null,
+    fecha_prevista: detail.fecha_analisis || null,
+    estado: 'completada'
+  };
+}
+
 function _adaptLegacyReclamoActionRows(detail) {
   if (detail.acciones && detail.acciones.length > 0) return detail.acciones;
   var legacyAcciones = [];
   if (detail.accion_correctiva) {
-    legacyAcciones.push({
-      id: 'legacy-correctiva',
-      tipo: 'correctiva',
-      descripcion: detail.accion_correctiva,
-      responsable: detail.responsable || detail.cubicador_asignado || null,
-      fecha_prevista: detail.fecha_analisis || null,
-      estado: 'completada'
-    });
+    legacyAcciones.push(_accionDeFichaLegacy('legacy-correctiva', 'correctiva', detail.accion_correctiva, detail));
   }
   if (detail.accion_preventiva) {
-    legacyAcciones.push({
-      id: 'legacy-preventiva',
-      tipo: 'preventiva',
-      descripcion: detail.accion_preventiva,
-      responsable: detail.responsable || detail.cubicador_asignado || null,
-      fecha_prevista: detail.fecha_analisis || null,
-      estado: 'completada'
-    });
+    legacyAcciones.push(_accionDeFichaLegacy('legacy-preventiva', 'preventiva', detail.accion_preventiva, detail));
   }
   return legacyAcciones;
 }
@@ -183,4 +267,44 @@ function _normalizeReclamoDetail(detail) {
   normalized.imagenes_antecedentes = splitImages.antecedentes;
   normalized.imagenes_respuesta = splitImages.respuesta;
   return normalized;
+}
+
+// Pone el campo en el cuerpo sólo si trae algo.
+function _ponerSiHay(body, key, valor) {
+  if (valor) body[key] = valor;
+}
+
+// Texto, o «-» si no hay.
+function _recGuion(valor) { return valor || '-'; }
+
+// --- Celdas de las tablas de reclamos (Clientes e Internos las comparten) ---
+// Año y número de calidad.
+function _celdaAnioNumero(r) {
+  var anioCol = r.anio_calidad || '';
+  var numCol = r.numero_calidad ? String(r.numero_calidad).padStart(3, '0') : '';
+  return '<td style="padding:4px 6px; font-size:11px;">' + anioCol + '</td>' +
+    '<td style="padding:4px 6px; font-size:11px; font-weight:600;">' + numCol + '</td>';
+}
+
+function _celdaEstadoReclamo(r) {
+  var eColor = _recEstadoColors[r.estado] || '#666';
+  var eLabel = _recEstadoLabels[r.estado] || r.estado;
+  return '<td style="padding:4px 6px;"><span style="background:' + eColor + '; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">' + eLabel + '</span></td>';
+}
+
+function _celdaAplicaReclamo(r) {
+  var aplLabel = _recAplicaLabels[r.aplica] || 'Pendiente';
+  var aplColor = _recAplicaColors[r.aplica] || '#ff9800';
+  return '<td style="padding:4px 6px;"><span style="color:' + aplColor + '; font-weight:600; font-size:10px;">' + aplLabel + '</span></td>';
+}
+
+// Fecha de detección (o, si no hay, la de creación).
+function _celdaFechaReclamo(r) {
+  var fecha = r.fecha_deteccion || (r.fecha_creacion ? formatDateShort(r.fecha_creacion) : '');
+  return '<td style="padding:4px 6px; font-size:11px;" class="muted">' + fecha + '</td>';
+}
+
+// El usuario sin el dominio del correo, o «-».
+function _recUsuarioCorto(email) {
+  return email ? email.split('@')[0] : '-';
 }

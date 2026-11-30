@@ -8,13 +8,8 @@
 //   renderAcciones, renderImagenesEnContainer, renderReclamoTimeline,
 //   _applyReclamoDetailPermissions (detail-permissions.js), openReclamoModal (detail.js).
 
-function _populateReclamoDetailSelectors(data) {
-  document.getElementById('recDetailAplica').value = data.aplica || 'pendiente';
-  var anioField = document.getElementById('recDetailAnioCalidad');
-  if (anioField) anioField.value = data.anio_calidad || '';
-  var numField = document.getElementById('recDetailNumeroCalidad');
-  if (numField) numField.value = data.numero_calidad || '';
-
+// Selector de obra del detalle (copia del de creación) y el texto de la obra elegida.
+function _llenarProyectoDetalle(data) {
   var srcSel = document.getElementById('recProyecto');
   var detSel = document.getElementById('recDetailProyecto');
   var detDisplay = document.getElementById('recDetailProyectoDisplay');
@@ -26,12 +21,14 @@ function _populateReclamoDetailSelectors(data) {
     var selOpt = detSel && detSel.options[detSel.selectedIndex];
     detDisplay.textContent = (selOpt && selOpt.value) ? selOpt.textContent : '— Sin obra —';
   }
+}
 
-  // Asignación en el detalle:
-  //  - EXTERNO: selector de USC Responsable (usuario), reasignable por admin.
-  //  - INTERNO: NO se asigna por usuario. Se muestra el ÁREA destino como texto;
-  //    para reasignar el área hay que entrar a Editar. La visibilidad de cada
-  //    bloque la decide _applyReclamoDetailPermissions.
+// Asignación en el detalle:
+//  - EXTERNO: selector de USC Responsable (usuario), reasignable por admin.
+//  - INTERNO: NO se asigna por usuario. Se muestra el ÁREA destino como texto;
+//    para reasignar el área hay que entrar a Editar. La visibilidad de cada
+//    bloque la decide _applyReclamoDetailPermissions.
+function _llenarAsignacionDetalle(data) {
   var esInterno = data.tipo_origen === 'interno';
   var detAsignado = document.getElementById('recDetailAsignadoA');
   var detAsigLabel = document.getElementById('recDetailAsignadoALabel');
@@ -45,11 +42,16 @@ function _populateReclamoDetailSelectors(data) {
   }
 }
 
-function _renderReclamoHeader(data) {
-  var corrCal = _formatCorrelativoCalidad(data);
-  var titlePrefix = corrCal ? corrCal + ' — ' : (data.correlativo ? data.correlativo + ' — ' : '#' + data.id + ' — ');
-  document.getElementById('recDetailTitle').textContent = titlePrefix + data.titulo;
+function _populateReclamoDetailSelectors(data) {
+  document.getElementById('recDetailAplica').value = data.aplica || 'pendiente';
+  _recValorSiExiste('recDetailAnioCalidad', data.anio_calidad || '');
+  _recValorSiExiste('recDetailNumeroCalidad', data.numero_calidad || '');
+  _llenarProyectoDetalle(data);
+  _llenarAsignacionDetalle(data);
+}
 
+// Línea de datos bajo el título: correlativo, obra, quién lo creó y responsables.
+function _metaDeReclamo(data, corrCal) {
   var metaParts = [];
   if (data.correlativo && corrCal) metaParts.push(data.correlativo);
   if (data.nombre_proyecto) metaParts.push('Proyecto: ' + data.nombre_proyecto);
@@ -59,12 +61,30 @@ function _renderReclamoHeader(data) {
   if (data.detectado_por) metaParts.push('Detectado por: ' + data.detectado_por);
   if (data.asignado_a) metaParts.push('USC Responsable: ' + data.asignado_a);
   if (data.cubicador_asignado) metaParts.push('Cub. email: ' + data.cubicador_asignado);
-  document.getElementById('recDetailMeta').textContent = metaParts.join(' · ');
+  return metaParts.join(' · ');
+}
+
+function _renderReclamoHeader(data) {
+  var corrCal = _formatCorrelativoCalidad(data);
+  var titlePrefix = corrCal ? corrCal + ' — ' : (data.correlativo ? data.correlativo + ' — ' : '#' + data.id + ' — ');
+  document.getElementById('recDetailTitle').textContent = titlePrefix + data.titulo;
+  document.getElementById('recDetailMeta').textContent = _metaDeReclamo(data, corrCal);
 
   var estadoDisplay = document.getElementById('recDetailEstadoDisplay');
   var estadoLabel = _recEstadoLabels[data.estado] || data.estado;
   var estadoColor = _recEstadoColors[data.estado] || '#666';
   estadoDisplay.innerHTML = '<span style="background:' + estadoColor + '; color:#fff; padding:2px 8px; border-radius:12px; font-size:10px; font-weight:600;">' + estadoLabel + '</span>';
+}
+
+// Los datos que el reclamo trae o no (detectado por, responsable, kilos, fechas), como bloques del resumen.
+function _datosOpcionalesAntecedentes(data) {
+  var html = '';
+  if (data.detectado_por) html += '<div><strong>Detectado por:</strong> ' + data.detectado_por + '</div>';
+  if (data.responsable) html += '<div><strong>Responsable:</strong> ' + data.responsable + '</div>';
+  if (data.kilos_mal_fabricados != null) html += '<div><strong>Kilos mal fabricados:</strong> <span style="color:#b42318; font-weight:600;">' + formatKilos(data.kilos_mal_fabricados, 2, '0 kg') + '</span></div>';
+  if (data.fecha_deteccion) html += '<div><strong>F. Detección:</strong> ' + formatDateShort(data.fecha_deteccion, '') + '</div>';
+  if (data.fecha_cierre) html += '<div><strong>Cerrado:</strong> ' + formatDateTime(data.fecha_cierre, '') + '</div>';
+  return html;
 }
 
 function _renderReclamoAntecedentes(data) {
@@ -76,14 +96,50 @@ function _renderReclamoAntecedentes(data) {
   infoHtml += '<div><strong>Estado:</strong> <span style="color:' + (_recEstadoColors[data.estado] || '#666') + '; font-weight:600;">' + (_recEstadoLabels[data.estado] || data.estado) + '</span></div>';
   var aplColor = _recAplicaColors[data.aplica] || '#ff9800';
   infoHtml += '<div><strong>Aplica:</strong> <span style="color:' + aplColor + '; font-weight:600;">' + (_recAplicaLabels[data.aplica] || 'Pendiente') + '</span></div>';
-  if (data.detectado_por) infoHtml += '<div><strong>Detectado por:</strong> ' + data.detectado_por + '</div>';
-  if (data.responsable) infoHtml += '<div><strong>Responsable:</strong> ' + data.responsable + '</div>';
-  if (data.kilos_mal_fabricados != null) infoHtml += '<div><strong>Kilos mal fabricados:</strong> <span style="color:#b42318; font-weight:600;">' + formatKilos(data.kilos_mal_fabricados, 2, '0 kg') + '</span></div>';
-  if (data.fecha_deteccion) infoHtml += '<div><strong>F. Detección:</strong> ' + formatDateShort(data.fecha_deteccion, '') + '</div>';
-  if (data.fecha_cierre) infoHtml += '<div><strong>Cerrado:</strong> ' + formatDateTime(data.fecha_cierre, '') + '</div>';
+  infoHtml += _datosOpcionalesAntecedentes(data);
   infoHtml += '</div>';
   if (data.descripcion) infoHtml += '<div style="margin-top:6px; white-space:pre-wrap;">' + data.descripcion + '</div>';
   info.innerHTML = infoHtml;
+}
+
+// Datos del análisis: área, fechas, kilos y tiempo de respuesta.
+function _renderDatosAnalisis(data) {
+  // Área responsable: se muestra el área REAL inferida (area_nombre); si el
+  // reclamo aún no tiene área (sin responsable de área), cae al texto histórico.
+  document.getElementById('recDetailAreaAplica').value = data.area_nombre || data.area_aplica || '';
+  document.getElementById('recDetailFechaAnalisis').value = data.fecha_analisis_input || new Date().toISOString().substring(0, 10);
+  // Fecha fin: NO se auto-rellena con hoy (se completa cuando el análisis termina)
+  var _finEl = document.getElementById('recDetailFechaFinAnalisis');
+  if (_finEl) _finEl.value = formatDateInput(data.fecha_fin_analisis) || '';
+  document.getElementById('recDetailKilosMal').value = data.kilos_mal_fabricados != null ? data.kilos_mal_fabricados : '';
+  document.getElementById('recTiempoRespuestaAnalisis').value = data.tiempo_respuesta || '';
+  document.getElementById('recTiempoRespuestaUnidadAnalisis').value = data.tiempo_respuesta_unidad || 'horas';
+}
+
+// «Respondido por …» o «Sin respuesta aún».
+function _renderRespondidoPor(data) {
+  var respInfo = document.getElementById('recRespuestaInfo');
+  if (data.respuesta_por) {
+    respInfo.innerHTML = 'Respondido por: <strong>' + data.respuesta_por + '</strong>' +
+      (data.respuesta_fecha ? ' — ' + formatDateTime(data.respuesta_fecha, '') : '');
+  } else {
+    respInfo.textContent = 'Sin respuesta aún';
+  }
+  document.getElementById('recRespMsg').textContent = '';
+}
+
+// Label del responsable: en internos es el Jefe de Servicio del área destino
+// ("Responsable área"); en externos es cualquier usuario/miembro ("Responsable").
+// NO se usa "Cubicador": ese rol-con-oficio ya no existe (hoy son miembros por área).
+function _renderResponsableDetalle(data) {
+  var cubNombreEl = document.getElementById('recDetailCubicadorNombre');
+  var cubLabelEl = document.getElementById('recDetailCubicadorLabel');
+  if (!cubNombreEl) return;
+  var esInterno = data.tipo_origen === 'interno';
+  if (cubLabelEl) cubLabelEl.textContent = esInterno ? 'Responsable área' : 'Responsable';
+  var cubName = data.responsable || 'Sin asignar';
+  cubNombreEl.textContent = cubName;
+  cubNombreEl.style.color = data.responsable ? '#1565C0' : '#999';
 }
 
 function _renderReclamoRespuesta(data) {
@@ -98,38 +154,9 @@ function _renderReclamoRespuesta(data) {
   if (typeof _initRcaMetodoParaReclamo === 'function') {
     _initRcaMetodoParaReclamo(data);
   }
-  // Área responsable: se muestra el área REAL inferida (area_nombre); si el
-  // reclamo aún no tiene área (sin responsable de área), cae al texto histórico.
-  document.getElementById('recDetailAreaAplica').value = data.area_nombre || data.area_aplica || '';
-  document.getElementById('recDetailFechaAnalisis').value = data.fecha_analisis_input || new Date().toISOString().substring(0, 10);
-  // Fecha fin: NO se auto-rellena con hoy (se completa cuando el análisis termina)
-  var _finEl = document.getElementById('recDetailFechaFinAnalisis');
-  if (_finEl) _finEl.value = formatDateInput(data.fecha_fin_analisis) || '';
-  document.getElementById('recDetailKilosMal').value = data.kilos_mal_fabricados != null ? data.kilos_mal_fabricados : '';
-  document.getElementById('recTiempoRespuestaAnalisis').value = data.tiempo_respuesta || '';
-  document.getElementById('recTiempoRespuestaUnidadAnalisis').value = data.tiempo_respuesta_unidad || 'horas';
-
-  var respInfo = document.getElementById('recRespuestaInfo');
-  if (data.respuesta_por) {
-    respInfo.innerHTML = 'Respondido por: <strong>' + data.respuesta_por + '</strong>' +
-      (data.respuesta_fecha ? ' — ' + formatDateTime(data.respuesta_fecha, '') : '');
-  } else {
-    respInfo.textContent = 'Sin respuesta aún';
-  }
-  document.getElementById('recRespMsg').textContent = '';
-
-  // Label del responsable: en internos es el Jefe de Servicio del área destino
-  // ("Responsable área"); en externos es cualquier usuario/miembro ("Responsable").
-  // NO se usa "Cubicador": ese rol-con-oficio ya no existe (hoy son miembros por área).
-  var cubNombreEl = document.getElementById('recDetailCubicadorNombre');
-  var cubLabelEl = document.getElementById('recDetailCubicadorLabel');
-  if (cubNombreEl) {
-    var esInterno = data.tipo_origen === 'interno';
-    if (cubLabelEl) cubLabelEl.textContent = esInterno ? 'Responsable área' : 'Responsable';
-    var cubName = data.responsable || 'Sin asignar';
-    cubNombreEl.textContent = cubName;
-    cubNombreEl.style.color = data.responsable ? '#1565C0' : '#999';
-  }
+  _renderDatosAnalisis(data);
+  _renderRespondidoPor(data);
+  _renderResponsableDetalle(data);
   _updateAplicaBadge();
 }
 
