@@ -9,15 +9,7 @@ function switchAdminSubTab(tabId) {
   });
   var btns = document.querySelectorAll('.admin-subtab');
   btns.forEach(function(btn) {
-    if (btn.getAttribute('data-subtab') === tabId) {
-      btn.classList.add('active');
-      btn.style.borderBottomColor = '#1565C0';
-      btn.style.color = '#1565C0';
-    } else {
-      btn.classList.remove('active');
-      btn.style.borderBottomColor = 'transparent';
-      btn.style.color = '#999';
-    }
+    btn.classList.toggle('activa', btn.getAttribute('data-subtab') === tabId);
   });
   if (tabId === 'adminOrganizacion' && typeof loadAreas === 'function') {
     loadAreas();

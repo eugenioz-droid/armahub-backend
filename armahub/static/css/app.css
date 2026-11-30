@@ -108,6 +108,25 @@ body {
   border-bottom-color: var(--arm-green);
 }
 
+/* Sub-tabs (nivel 2, SPECS §2.4). Una sola apariencia en toda la app: raya verde y texto
+   verde oscuro en la activa (manual 02). El switch de cada módulo sólo pone o quita .activa.
+   Excepción decidida por el usuario: las de Auditorías siguen en azul de marca. */
+.subtab {
+  padding: 5px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--arm-text-muted);
+  cursor: pointer;
+}
+/* :hover gana a button:hover (que pinta verde): la sub-tab nunca toma fondo. */
+.subtab:hover { color: var(--arm-text); background: none; }
+.subtab.activa { color: var(--arm-green-ink); border-bottom-color: var(--arm-green); }
+.subtab:focus-visible { outline: 2px solid var(--arm-green); outline-offset: -2px; }
+
 /* Tab content */
 .tab-content { display: none; padding: 20px; max-width: 1600px; margin: 0 auto; }
 .tab-content.active { display: block; }

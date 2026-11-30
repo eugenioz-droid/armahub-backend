@@ -21,11 +21,11 @@
     <!-- Sub-tabs. «Semana» es el flujo aprobado el 30-sep (maqueta); USC es el modelo
          anterior por frentes, que queda hasta decidir qué se hace con él. -->
     <div style="display:flex; gap:2px; border-bottom:1px solid #e0e0e0; margin-bottom:12px;">
-      <button id="prgSubSemana" onclick="prgSubTab('semana')" style="padding:6px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid #7EBA27; background:none; color:#33691e; cursor:pointer;">Semana</button>
-      <button id="prgSubUsc" onclick="prgSubTab('usc')" style="padding:6px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">USC</button>
-      <button id="prgSubObras" onclick="prgSubTab('obras')" style="padding:6px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Obras</button>
-      <button id="prgSubEquipo" onclick="prgSubTab('equipo')" style="padding:6px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Equipo</button>
-      <button id="prgSubCub" onclick="prgSubTab('cub')" style="padding:6px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Cubicador</button>
+      <button class="subtab activa" id="prgSubSemana" onclick="prgSubTab('semana')">Semana</button>
+      <button class="subtab" id="prgSubUsc" onclick="prgSubTab('usc')">USC</button>
+      <button class="subtab" id="prgSubObras" onclick="prgSubTab('obras')">Obras</button>
+      <button class="subtab" id="prgSubEquipo" onclick="prgSubTab('equipo')">Equipo</button>
+      <button class="subtab" id="prgSubCub" onclick="prgSubTab('cub')">Cubicador</button>
     </div>
 
     <!-- ══════════ SEMANA — el flujo aprobado (30-sep), como MAQUETA ══════════

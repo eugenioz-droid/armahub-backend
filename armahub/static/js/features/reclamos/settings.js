@@ -13,10 +13,7 @@ function switchRecSettingsTab(sub) {
     var p = document.getElementById(panels[key]);
     if (p) p.style.display = (key === sub) ? '' : 'none';
     var b = document.getElementById(btns[key]);
-    if (b) {
-      b.style.borderBottomColor = (key === sub) ? '#607D8B' : 'transparent';
-      b.style.color = (key === sub) ? '#607D8B' : '#999';
-    }
+    if (b) b.classList.toggle('activa', key === sub);
   });
   if (sub === 'cierre') initRecCierre();
 }

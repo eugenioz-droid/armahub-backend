@@ -21,17 +21,17 @@ var _recSubTabActual = 'clientes';
 // (Acciones se auto-restringe en backend: cada uno ve las suyas salvo Calidad).
 // Matriz RCA / Presentaciones / Validaciones: restringidos. Único flujo para todos.
 var REC_SUBTABS = {
-  clientes:      { panel: 'recSubClientes',       btn: 'recSubBtnClientes', color: '#e53935', roles: null },
-  internos:      { panel: 'recSubInternos',       btn: 'recSubBtnInternos', color: '#1565C0', roles: null },
-  acciones:      { panel: 'recSubAcciones',       btn: 'recSubBtnAcciones', color: '#00897b', roles: null },
-  rca:           { panel: 'recSubRCA',            btn: 'recSubBtnRCA',      color: '#e65100', roles: ['admin','admin_calidad'] },
-  presentaciones:{ panel: 'recSubPresentaciones', btn: 'recSubBtnPres',     color: '#7B1FA2', roles: ['admin','admin_calidad','miembro','externo'] },
-  validaciones:  { panel: 'recSubValidaciones',   btn: 'recSubBtnVal',      color: '#7B1FA2', roles: ['admin','admin_calidad'] },
+  clientes:      { panel: 'recSubClientes',       btn: 'recSubBtnClientes', roles: null },
+  internos:      { panel: 'recSubInternos',       btn: 'recSubBtnInternos', roles: null },
+  acciones:      { panel: 'recSubAcciones',       btn: 'recSubBtnAcciones', roles: null },
+  rca:           { panel: 'recSubRCA',            btn: 'recSubBtnRCA', roles: ['admin','admin_calidad'] },
+  presentaciones:{ panel: 'recSubPresentaciones', btn: 'recSubBtnPres', roles: ['admin','admin_calidad','miembro','externo'] },
+  validaciones:  { panel: 'recSubValidaciones',   btn: 'recSubBtnVal', roles: ['admin','admin_calidad'] },
   // Sólo administración, por decisión del usuario. Mientras los análisis no estén
   // hechos, estos 511 reclamos viejos se leen como un marcador de quién lo hizo peor,
   // con gente que ya no está y sin la causa que explica cada caso. El backend valida
   // lo mismo: esconder el botón no es un permiso.
-  analisis:      { panel: 'recSubAnalisis',       btn: 'recSubBtnAnalisis', color: '#5e35b1', roles: ['admin'] }
+  analisis:      { panel: 'recSubAnalisis',       btn: 'recSubBtnAnalisis', roles: ['admin'] }
 };
 
 // ¿El rol actual puede ver este sub-tab? roles=null → visible para todos.
@@ -64,10 +64,7 @@ function switchRecSubTab(sub) {
     var el = document.getElementById(cfg.panel);
     if (el) el.style.display = (key === sub) ? '' : 'none';
     var btn = document.getElementById(cfg.btn);
-    if (btn) {
-      btn.style.borderBottomColor = (key === sub) ? cfg.color : 'transparent';
-      btn.style.color = (key === sub) ? cfg.color : '#999';
-    }
+    if (btn) btn.classList.toggle('activa', key === sub);
   });
 
   if (sub === 'rca') { rcaRecIniciar(); }
@@ -361,11 +358,11 @@ async function loadRecLanding() {
 // pinta el botón. Los tableros de siempre viven en 'tableros' y no se tocaron;
 // 'kpis' es la sección nueva, que carga su data la primera vez que se abre.
 var DASH_SUBTABS = {
-  tableros:  { panel: 'dashSubTableros', btn: 'dashSubBtnTableros', color: '#1565C0' },
-  kpis:      { panel: 'dashSubKpis',     btn: 'dashSubBtnKpis',     color: '#00897b' },
-  historico: { panel: 'dashSubHist',     btn: 'dashSubBtnHist',     color: '#5e35b1' },
-  indicadores: { panel: 'dashSubInd',    btn: 'dashSubBtnInd',      color: '#00897b' },
-  control:     { panel: 'dashSubCtrl',   btn: 'dashSubBtnCtrl',     color: '#1565C0' }
+  tableros:  { panel: 'dashSubTableros', btn: 'dashSubBtnTableros' },
+  kpis:      { panel: 'dashSubKpis',     btn: 'dashSubBtnKpis' },
+  historico: { panel: 'dashSubHist',     btn: 'dashSubBtnHist' },
+  indicadores: { panel: 'dashSubInd',    btn: 'dashSubBtnInd' },
+  control:     { panel: 'dashSubCtrl',   btn: 'dashSubBtnCtrl' }
 };
 var _dashSubActual = 'tableros';
 var _dashKpisLoaded = false;
@@ -378,10 +375,7 @@ function switchDashSubTab(sub) {
     var el = document.getElementById(cfg.panel);
     if (el) el.style.display = (key === sub) ? '' : 'none';
     var btn = document.getElementById(cfg.btn);
-    if (btn) {
-      btn.style.borderBottomColor = (key === sub) ? cfg.color : 'transparent';
-      btn.style.color = (key === sub) ? cfg.color : '#999';
-    }
+    if (btn) btn.classList.toggle('activa', key === sub);
   });
   if (sub === 'tableros') loadRecAdminDashboards();
   if (sub === 'kpis') loadDashKpis();

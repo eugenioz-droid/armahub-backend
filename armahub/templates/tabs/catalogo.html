@@ -4,11 +4,11 @@
 
     <!-- Nivel 2: sub-tabs -->
     <div style="display:flex; gap:0; margin-bottom:16px; padding-top:4px; border-bottom:1px solid #f0f0f0; background:#fafafa;">
-      <button id="catSubBtnFiguras" onclick="switchCatSubTab('figuras')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid #5d4037; background:none; color:#5d4037; cursor:pointer;">Catálogo Armacero</button>
-      <button id="catSubBtnAsa" onclick="switchCatSubTab('asa')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Catálogo aSa</button>
-      <button id="catSubBtnTipologias" onclick="switchCatSubTab('tipologias')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Tipologías</button>
-      <button id="catSubBtnDisenador" onclick="switchCatSubTab('disenador')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">🎨 Diseñador</button>
-      <button id="catSubBtnTemplates" onclick="switchCatSubTab('templates')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;"><span class="b3d">3D</span> Template Editor</button>
+      <button class="subtab activa" id="catSubBtnFiguras" onclick="switchCatSubTab('figuras')">Catálogo Armacero</button>
+      <button class="subtab" id="catSubBtnAsa" onclick="switchCatSubTab('asa')">Catálogo aSa</button>
+      <button class="subtab" id="catSubBtnTipologias" onclick="switchCatSubTab('tipologias')">Tipologías</button>
+      <button class="subtab" id="catSubBtnDisenador" onclick="switchCatSubTab('disenador')">🎨 Diseñador</button>
+      <button class="subtab" id="catSubBtnTemplates" onclick="switchCatSubTab('templates')"><span class="b3d">3D</span> Template Editor</button>
     </div>
 
     <!-- ===== Sub-panel: FIGURAS ===== -->

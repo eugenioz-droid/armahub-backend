@@ -54,8 +54,6 @@
     switchCliSubTab(_cliSubActual);
   }
 
-  var _SUB_COLORS = { obras: '#00897b', empresas: '#00897b', calculistas: '#5e35b1' };
-
   function switchCliSubTab(sub) {
     _cliSubActual = sub;
     var panels = { obras: 'cliSubObras', empresas: 'cliSubEmpresas', calculistas: 'cliSubCalculistas' };
@@ -64,10 +62,7 @@
       var p = document.getElementById(panels[k]);
       if (p) p.style.display = (k === sub) ? '' : 'none';
       var b = document.getElementById(btns[k]);
-      if (b) {
-        b.style.borderBottomColor = (k === sub) ? (_SUB_COLORS[sub] || '#00897b') : 'transparent';
-        b.style.color = (k === sub) ? (_SUB_COLORS[sub] || '#00897b') : '#999';
-      }
+      if (b) b.classList.toggle('activa', k === sub);
     });
     if (sub === 'obras') renderObrasLista();
     else if (sub === 'empresas') renderEmpresasLista();

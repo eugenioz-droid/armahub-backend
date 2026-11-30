@@ -6,11 +6,11 @@
          registro DASH_SUBTABS en dashboards.js). "Tableros" es lo que había hasta hoy,
          intacto; "KPIs" es la sección nueva. -->
     <div style="display:flex; gap:4px; border-bottom:1px solid #e0e0e0; margin-bottom:12px;">
-      <button id="dashSubBtnTableros" onclick="switchDashSubTab('tableros')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid #1565C0; background:none; color:#1565C0; cursor:pointer;">Tableros</button>
-      <button id="dashSubBtnKpis" onclick="switchDashSubTab('kpis')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">RCA · Ishikawa</button>
-      <button id="dashSubBtnHist" onclick="switchDashSubTab('historico')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Por año</button>
-      <button id="dashSubBtnInd" onclick="switchDashSubTab('indicadores')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Indicadores</button>
-      <button id="dashSubBtnCtrl" onclick="switchDashSubTab('control')" style="padding:5px 16px; font-size:12px; font-weight:600; border:none; border-bottom:2px solid transparent; background:none; color:#aaa; cursor:pointer;">Control Auditorías</button>
+      <button class="subtab activa" id="dashSubBtnTableros" onclick="switchDashSubTab('tableros')">Tableros</button>
+      <button class="subtab" id="dashSubBtnKpis" onclick="switchDashSubTab('kpis')">RCA · Ishikawa</button>
+      <button class="subtab" id="dashSubBtnHist" onclick="switchDashSubTab('historico')">Por año</button>
+      <button class="subtab" id="dashSubBtnInd" onclick="switchDashSubTab('indicadores')">Indicadores</button>
+      <button class="subtab" id="dashSubBtnCtrl" onclick="switchDashSubTab('control')">Control Auditorías</button>
     </div>
 
     <!-- Sub-panel: INDICADORES. Los reclamos puestos contra lo que se cubicó, que es lo

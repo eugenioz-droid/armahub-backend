@@ -34,15 +34,11 @@
     _catSubActual = sub;
     var panels = { figuras: 'catSubFiguras', asa: 'catSubAsa', tipologias: 'catSubTipologias', disenador: 'catSubDisenador', templates: 'catSubTemplates' };
     var btns = { figuras: 'catSubBtnFiguras', asa: 'catSubBtnAsa', tipologias: 'catSubBtnTipologias', disenador: 'catSubBtnDisenador', templates: 'catSubBtnTemplates' };
-    var colors = { figuras: '#5d4037', asa: '#1565C0', tipologias: '#6d4c41', disenador: '#00695c', templates: '#558B2F' };
     Object.keys(panels).forEach(function(k) {
       var p = document.getElementById(panels[k]);
       if (p) p.style.display = (k === sub) ? '' : 'none';
       var b = document.getElementById(btns[k]);
-      if (b) {
-        b.style.borderBottomColor = (k === sub) ? colors[sub] : 'transparent';
-        b.style.color = (k === sub) ? colors[sub] : '#999';
-      }
+      if (b) b.classList.toggle('activa', k === sub);
     });
     if (sub === 'figuras') renderFigurasLista();
     else if (sub === 'asa' && typeof global.loadCatalogoAsa === 'function') global.loadCatalogoAsa();
