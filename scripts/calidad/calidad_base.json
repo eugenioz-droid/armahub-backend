@@ -293,16 +293,12 @@
   "armahub/static/js/shared/uploads.js::(anónima 1).bindDropZone": 12
  },
  "duplicados": [],
- "funciones_js": 6528,
- "funciones_py": 1573,
+ "funciones_js": 6527,
+ "funciones_py": 1570,
  "muerto": [
   "armahub/admin.py:137: local variable 'deleted' is assigned to but never used",
   "armahub/admin.py:16: '.auth.get_current_user' imported but unused",
   "armahub/asistente.py:1571: local variable 'r_mh' is assigned to but never used",
-  "armahub/auditorias.py:1489: f-string is missing placeholders",
-  "armahub/auditorias.py:2242: local variable 'cab' is assigned to but never used",
-  "armahub/auditorias.py:4372: dictionary key 'cc_nuevo' repeated with different values",
-  "armahub/auditorias.py:4387: dictionary key 'cc_nuevo' repeated with different values",
   "armahub/barras.py:12: '.auth.ROL_MAP' imported but unused",
   "armahub/barras.py:1441: local variable 'dest_id' is assigned to but never used",
   "armahub/barras.py:1973: 're as _re' imported but unused",
@@ -320,9 +316,6 @@
   "armahub/mailer.py:207: 'resend' imported but unused",
   "armahub/main.py:15: 'fastapi.Response' imported but unused",
   "armahub/obra_config.py:29: 'typing.Optional' imported but unused",
-  "armahub/pedidos.py:12: 'fastapi.Query' imported but unused",
-  "armahub/reclamos.py:1394: f-string is missing placeholders",
-  "armahub/reclamos.py:3173: local variable 'filename' is assigned to but never used",
-  "armahub/reclamos.py:3256: 'io' imported but unused"
+  "armahub/pedidos.py:12: 'fastapi.Query' imported but unused"
  ]
 }

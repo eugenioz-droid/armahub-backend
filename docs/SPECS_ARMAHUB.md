@@ -2056,6 +2056,21 @@ Visible para quien tiene licencia y para el administrador. Pantalla limpia (skil
 - Publicar una versión: pestaña Versiones o, desde el equipo de desarrollo,
   `ArmaScanner/empaquetar/publicar.py` (correo y clave del administrador; la clave no se guarda).
 
+## 13A. AUDITORÍAS DE CUBICACIÓN — SE VALIDA CONTRA aSa (regla, 30-nov)
+
+**Regla.** Una auditoría de cubicación SIEMPRE valida contra la fuente oficial, aSa: la obra
+es el job de aSa y el alcance son sus códigos de control. Usuario, 30-nov: «ahí queda lo que
+se fabricará»; auditar la cubicación de ArmaHub no se usa.
+
+- Crear con cualquier origen que no sea `asa` responde **410** (`POST /auditorias`). No hay
+  sorteo sobre las barras de ArmaHub ni vista previa (`/auditorias/muestra` se quitó el
+  30-nov), y el formulario no manda alcance por sector, piso o ciclo.
+- Las auditorías viejas con origen `armahub` se siguen leyendo tal cual (detalle, alcance,
+  cobertura): la regla es para crear, no borra historia.
+- Antecedente: el 15-oct se sacó la opción de ArmaHub de la pantalla («debe ser siempre aSa,
+  eliminemos la opción de ArmaHub para evitar enredos»); el 30-nov se borró el camino que
+  quedaba en el servidor.
+
 ## 14. AUDITORÍAS › CC CONFIRMADOS MODIFICADOS (24-nov)
 
 **Para qué.** La planta confirma un código de control (CC) con sus kilos y lo agenda. Si
