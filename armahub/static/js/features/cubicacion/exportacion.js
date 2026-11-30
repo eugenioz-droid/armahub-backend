@@ -56,6 +56,87 @@ async function previewExport() {
   buildExportReport(proy);
 }
 
+// Celda con datos de la matriz de exportación (estado: seleccionada / exportada / modificada).
+function _exportCeldaMatriz(tipo, piso, ciclo, d) {
+  const exportKey = tipo + '_' + piso + '_' + ciclo;
+  const e = _exportEstadoCelda(exportKey, d);
+  let html = '<td style="border:' + e.border + '; ' + e.borderLeft + ' padding:2px 4px; background:' + e.bg + '; text-align:center; cursor:pointer; position:relative; transition:all 0.12s; min-width:80px; white-space:nowrap;" ';
+  html += 'onclick="exportToggleCell(\'' + exportKey + '\')" ';
+  html += 'title="' + tipo + ' ' + piso + ' ' + ciclo + ': ' + d.barras + ' barras, ' + Math.round(d.kilos).toLocaleString() + ' kg' + e.doneTitle + '">';
+  // Checkbox
+  html += '<input type="checkbox" ' + (e.isSelected ? 'checked' : '') + ' style="position:absolute; top:1px; left:1px; width:11px; height:11px; pointer-events:none; accent-color:#4285f4;" />';
+  html += _exportMarcasCelda(e, d);
+  // Compact single-line: TIPO  kg  un
+  html += '<div style="display:flex; align-items:baseline; justify-content:center; gap:4px;">';
+  html += '<span style="font-weight:600; font-size:9px; color:#666;">' + tipo + '</span>';
+  html += '<span style="font-size:10px; font-weight:bold; color:#1a1a1a;">' + Math.round(d.kilos).toLocaleString() + 'kg</span>';
+  html += '<span style="font-size:9px; color:#888;">' + d.barras + 'un</span>';
+  html += '</div>';
+  html += '</td>';
+  return html;
+}
+
+function _exportEstadoCelda(exportKey, d) {
+  const hist = _exportHistory[exportKey];
+  const isDone = !!hist;
+  const isSelected = _exportSelected.has(exportKey);
+  // "Modificado" = hubo carga/reimport posterior a la última exportación.
+  // Cualquier reimport actualiza fecha_carga aunque el contenido parezca igual:
+  // pudo cambiar diámetro/largo/etc. → se marca rojo como advertencia.
+  let isModified = false;
+  if (isDone && hist.ultima_modificacion && hist.ultima_fecha) {
+    isModified = hist.ultima_modificacion > hist.ultima_fecha;
+  }
+  // 5M.6: ¿celda con barras editadas a mano en la plataforma?
+  const tieneEditadas = (d.editadas || 0) > 0;
+  return { hist: hist, isDone: isDone, isSelected: isSelected, isModified: isModified, tieneEditadas: tieneEditadas,
+           bg: _exportFondoCelda(isSelected, isDone, isModified),
+           border: isSelected ? '2px solid #4285f4' : '1px solid #ccc',
+           borderLeft: tieneEditadas ? 'border-left:3px solid #8d6e63;' : '',
+           doneTitle: _exportTituloCelda(hist, isDone, isModified, tieneEditadas, d) };
+}
+
+// Background: rosado if modified, green if exported and not modified, blue if selected, white otherwise
+function _exportFondoCelda(isSelected, isDone, isModified) {
+  let bg = '#fff';
+  if (isSelected) {
+    bg = '#e3f0ff';
+  } else if (isDone && isModified) {
+    bg = '#ffcdd2'; // rosado - modified after export
+  } else if (isDone) {
+    bg = '#e8f5e9'; // green - exported and unchanged
+  }
+  return bg;
+}
+
+function _exportTituloCelda(hist, isDone, isModified, tieneEditadas, d) {
+  let doneTitle = '';
+  if (isDone) {
+    doneTitle = ' | Exportado ' + hist.veces + 'x, \u00faltimo: ' + (hist.ultima_fecha || '').substring(0, 10);
+    if (isModified) doneTitle += ' | ⚠️ MODIFICADO - requiere re-exportar';
+  }
+  if (tieneEditadas) doneTitle += ' | editada(s) a mano en la plataforma: ' + d.editadas;
+  return doneTitle;
+}
+
+function _exportMarcasCelda(e, d) {
+  let html = '';
+  // Done badge - warning icon if modified, checkmark if not
+  if (e.isDone) {
+    if (e.isModified) {
+      html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#c62828;" title="Modificado después de exportar - requiere re-exportar">&#9888;</span>';
+    } else {
+      html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#4E7F16;" title="Exportado ' + e.hist.veces + ' vez(es)">&#10004;</span>';
+    }
+  }
+  // 5M.6: marca de edición-plataforma (abajo-derecha para no chocar con el
+  // badge de exportación arriba-derecha).
+  if (e.tieneEditadas) {
+    html += '<span style="position:absolute; bottom:0px; right:2px; font-size:9px;" title="' + d.editadas + ' barra(s) editada(s) a mano en la plataforma">&#9997;</span>';
+  }
+  return html;
+}
+
 function buildExportMatriz(items, proy) {
   const container = document.getElementById('exportMatrizContainer');
 
@@ -89,18 +170,18 @@ function buildExportMatriz(items, proy) {
   const TYPE_ORDER = ['FUND', 'LCIELO', 'VCIELO', 'ELEV'];
   const lowestPiso = pisos[pisos.length - 1];
 
+  // ¿Hay datos del tipo `t` en el piso, en algún ciclo?
+  const hayDatos = (t, piso) => ciclos.some(c => lookup[t + '|' + piso + '|' + c]);
   function getTypesForPiso(piso) {
     const types = [];
-    if (piso === lowestPiso) {
-      for (const c of ciclos) { if (lookup['FUND|' + piso + '|' + c]) { types.push('FUND'); break; } }
-    }
+    if (piso === lowestPiso && hayDatos('FUND', piso)) types.push('FUND');
     for (const t of TYPE_ORDER) {
       if (t === 'FUND') continue;
-      for (const c of ciclos) { if (lookup[t + '|' + piso + '|' + c]) { types.push(t); break; } }
+      if (hayDatos(t, piso)) types.push(t);
     }
     for (const s of sectoresSet) {
       if (TYPE_ORDER.includes(s)) continue;
-      for (const c of ciclos) { if (lookup[s + '|' + piso + '|' + c]) { types.push(s); break; } }
+      if (hayDatos(s, piso)) types.push(s);
     }
     return types.length > 0 ? types : ['ELEV'];
   }
@@ -179,64 +260,9 @@ function buildExportMatriz(items, proy) {
       }
       // Data cells for each ciclo
       ciclos.forEach(ciclo => {
-        const lookupKey = tipo + '|' + piso + '|' + ciclo;
-        const exportKey = tipo + '_' + piso + '_' + ciclo;
-        const d = lookup[lookupKey];
+        const d = lookup[tipo + '|' + piso + '|' + ciclo];
         if (d) {
-          const hist = _exportHistory[exportKey];
-          const isDone = !!hist;
-          const isSelected = _exportSelected.has(exportKey);
-          // "Modificado" = hubo carga/reimport posterior a la última exportación.
-          // Cualquier reimport actualiza fecha_carga aunque el contenido parezca igual:
-          // pudo cambiar diámetro/largo/etc. → se marca rojo como advertencia.
-          let isModified = false;
-          if (isDone && hist.ultima_modificacion && hist.ultima_fecha) {
-            isModified = hist.ultima_modificacion > hist.ultima_fecha;
-          }
-          // Background: rosado if modified, green if exported and not modified, blue if selected, white otherwise
-          let bg = '#fff';
-          if (isSelected) {
-            bg = '#e3f0ff';
-          } else if (isDone && isModified) {
-            bg = '#ffcdd2'; // rosado - modified after export
-          } else if (isDone) {
-            bg = '#e8f5e9'; // green - exported and unchanged
-          }
-          // 5M.6: ¿celda con barras editadas a mano en la plataforma?
-          const tieneEditadas = (d.editadas || 0) > 0;
-          const border = isSelected ? '2px solid #4285f4' : '1px solid #ccc';
-          const borderLeft = tieneEditadas ? 'border-left:3px solid #8d6e63;' : '';
-          let doneTitle = '';
-          if (isDone) {
-            doneTitle = ' | Exportado ' + hist.veces + 'x, \u00faltimo: ' + (hist.ultima_fecha || '').substring(0, 10);
-            if (isModified) doneTitle += ' | ⚠️ MODIFICADO - requiere re-exportar';
-          }
-          if (tieneEditadas) doneTitle += ' | editada(s) a mano en la plataforma: ' + d.editadas;
-          html += '<td style="border:' + border + '; ' + borderLeft + ' padding:2px 4px; background:' + bg + '; text-align:center; cursor:pointer; position:relative; transition:all 0.12s; min-width:80px; white-space:nowrap;" ';
-          html += 'onclick="exportToggleCell(\'' + exportKey + '\')" ';
-          html += 'title="' + tipo + ' ' + piso + ' ' + ciclo + ': ' + d.barras + ' barras, ' + Math.round(d.kilos).toLocaleString() + ' kg' + doneTitle + '">';
-          // Checkbox
-          html += '<input type="checkbox" ' + (isSelected ? 'checked' : '') + ' style="position:absolute; top:1px; left:1px; width:11px; height:11px; pointer-events:none; accent-color:#4285f4;" />';
-          // Done badge - warning icon if modified, checkmark if not
-          if (isDone) {
-            if (isModified) {
-              html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#c62828;" title="Modificado después de exportar - requiere re-exportar">&#9888;</span>';
-            } else {
-              html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#4E7F16;" title="Exportado ' + hist.veces + ' vez(es)">&#10004;</span>';
-            }
-          }
-          // 5M.6: marca de edición-plataforma (abajo-derecha para no chocar con el
-          // badge de exportación arriba-derecha).
-          if (tieneEditadas) {
-            html += '<span style="position:absolute; bottom:0px; right:2px; font-size:9px;" title="' + d.editadas + ' barra(s) editada(s) a mano en la plataforma">&#9997;</span>';
-          }
-          // Compact single-line: TIPO  kg  un
-          html += '<div style="display:flex; align-items:baseline; justify-content:center; gap:4px;">';
-          html += '<span style="font-weight:600; font-size:9px; color:#666;">' + tipo + '</span>';
-          html += '<span style="font-size:10px; font-weight:bold; color:#1a1a1a;">' + Math.round(d.kilos).toLocaleString() + 'kg</span>';
-          html += '<span style="font-size:9px; color:#888;">' + d.barras + 'un</span>';
-          html += '</div>';
-          html += '</td>';
+          html += _exportCeldaMatriz(tipo, piso, ciclo, d);
         } else {
           html += '<td style="border:1px solid #eee; padding:2px; background:#fafafa;"></td>';
         }

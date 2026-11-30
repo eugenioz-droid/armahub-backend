@@ -290,9 +290,7 @@ async function bmCargarObras(force) {
   // ¿Hay obra elegida? Se considera elegida SOLO si el input visible tiene texto (el select
   // oculto puede quedar con un value fantasma de una obra anterior → antes ocultaba la lista
   // aunque el usuario ya no tuviera obra seleccionada = "desaparecen las obras").
-  var input = document.getElementById('bmProyectoSearchInput');
-  var hayObra = !!(input && (input.value || '').trim());
-  if (hayObra) { card.style.display = 'none'; return; }
+  if (_bmHayObraElegida()) { card.style.display = 'none'; return; }
   // Sin obra → SIEMPRE mostrar el card.
   card.style.display = '';
   // Si ya tenemos el HTML y el body está poblado, no re-pedimos (salvo force). Pero si el body
@@ -300,12 +298,23 @@ async function bmCargarObras(force) {
   if (!force && _bmObrasHTML && body.innerHTML.trim()) return;
   if (!force && _bmObrasHTML) { body.innerHTML = _bmObrasHTML; return; }
   var data = await apiGet('/proyectos');
+  _bmObrasHTML = _bmHtmlObras(data);
+  body.innerHTML = _bmObrasHTML;
+}
+
+function _bmHayObraElegida() {
+  var input = document.getElementById('bmProyectoSearchInput');
+  return !!(input && (input.value || '').trim());
+}
+
+// Filas de la lista de obras con barras (de la respuesta de /proyectos), las más pesadas primero.
+function _bmHtmlObras(data) {
   var obras = (data && data.proyectos) || [];
   obras = obras.filter(function(o){ return (o.total_barras || 0) > 0; })
                .sort(function(a,b){ return (b.total_kilos||0) - (a.total_kilos||0); });
   var _fmt = function(v){ return Math.round(v||0).toLocaleString('es-CL'); };
   var _esc = function(s){ var d=document.createElement('div'); d.textContent=(s==null?'':String(s)); return d.innerHTML; };
-  _bmObrasHTML = obras.map(function(o){
+  return obras.map(function(o){
     var id = o.id_proyecto || o.id;
     var nom = o.nombre_proyecto || o.nombre || id;
     return '<tr style="border-top:1px solid #f0f0f0; cursor:pointer;" onmouseover="this.style.background=\'#f5faf5\'" onmouseout="this.style.background=\'\'"' +
@@ -314,7 +323,6 @@ async function bmCargarObras(force) {
            '<td style="padding:6px 8px; text-align:right;">' + _fmt(o.total_barras) + '</td>' +
            '<td style="padding:6px 8px; text-align:right;">' + _fmt(o.total_kilos) + ' kg</td></tr>';
   }).join('') || '<tr><td colspan="3" style="padding:10px; color:#b0bec5; font-style:italic;">No hay obras con barras.</td></tr>';
-  body.innerHTML = _bmObrasHTML;
 }
 
 // Selecciona una obra desde la lista: pone el valor en el buscador y dispara el cambio.
@@ -394,28 +402,28 @@ async function loadFacetasDropdown(idProyecto) {
   var selTip = document.getElementById('filtroTipologia');
   var selDia = document.getElementById('filtroDiametro');
   // Placeholder sin repetir el nombre del filtro (el label ya lo dice).
-  if (selFig) selFig.innerHTML = '<option value="">Todas</option>';
-  if (selTip) selTip.innerHTML = '<option value="">Todas</option>';
-  if (selDia) selDia.innerHTML = '<option value="">Todos</option>';
+  _bmOpcionVacia(selFig, 'Todas');
+  _bmOpcionVacia(selTip, 'Todas');
+  _bmOpcionVacia(selDia, 'Todos');
   if (!idProyecto) return;
   var data = await apiGet('/barras/facetas?proyecto=' + encodeURIComponent(idProyecto));
   if (!data) return;
-  if (selFig && data.figuras) {
-    data.figuras.forEach(function(f) {
-      var o = document.createElement('option'); o.value = f; o.textContent = f; selFig.appendChild(o);
-    });
-  }
-  if (selTip && data.tipologias) {
-    data.tipologias.forEach(function(t) {
-      var o = document.createElement('option'); o.value = t; o.textContent = t; selTip.appendChild(o);
-    });
-  }
+  _bmAgregarOpciones(selFig, data.figuras, function(f) { return f; });
+  _bmAgregarOpciones(selTip, data.tipologias, function(t) { return t; });
   // 5M.9: diámetros presentes en la obra (φ8, φ10…).
-  if (selDia && data.diametros) {
-    data.diametros.forEach(function(d) {
-      var o = document.createElement('option'); o.value = d; o.textContent = 'φ' + d; selDia.appendChild(o);
-    });
-  }
+  _bmAgregarOpciones(selDia, data.diametros, function(d) { return 'φ' + d; });
+}
+
+function _bmOpcionVacia(sel, txt) {
+  if (sel) sel.innerHTML = '<option value="">' + txt + '</option>';
+}
+
+// Agrega una <option> por valor (si el select existe y vinieron valores); `rotulo` da el texto.
+function _bmAgregarOpciones(sel, valores, rotulo) {
+  if (!(sel && valores)) return;
+  valores.forEach(function(v) {
+    var o = document.createElement('option'); o.value = v; o.textContent = rotulo(v); sel.appendChild(o);
+  });
 }
 
 async function loadCargasDropdown(idProyecto) {

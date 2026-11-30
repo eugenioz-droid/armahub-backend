@@ -60,6 +60,11 @@ async function openPedido(id) {
   const data = await apiGet('/pedidos/' + id);
   if (!data) { card.style.display = 'none'; return; }
 
+  _pintarCabeceraPedido(data);
+  _pintarItemsPedido(data, id);
+}
+
+function _pintarCabeceraPedido(data) {
   document.getElementById('pedidoDetailTitle').textContent = data.titulo || 'Sin título';
   var tipoLabel = data.tipo === 'especifico' ? 'Específico' : 'Genérico';
   document.getElementById('pedidoDetailMeta').textContent =
@@ -67,12 +72,19 @@ async function openPedido(id) {
     ' · ' + (data.fecha_creacion || '').substring(0, 10);
   document.getElementById('pedidoDetailEstado').value = data.estado;
 
-  // Show/hide procesar button
+  _mostrarBotonProcesarPedido(data);
+  _camposSegunTipoPedido(data);
+}
+
+// Show/hide procesar button
+function _mostrarBotonProcesarPedido(data) {
   var btnProc = document.getElementById('btnProcesarPedido');
   if (btnProc) {
     btnProc.style.display = (!data.procesado && (data.estado === 'enviado' || data.estado === 'en_proceso') && data.items && data.items.length > 0) ? '' : 'none';
   }
+}
 
+function _camposSegunTipoPedido(data) {
   // Show/hide sector/piso/ciclo fields based on tipo
   var isEspecifico = data.tipo === 'especifico';
   var sg = document.getElementById('itemSectorGroup');
@@ -85,7 +97,9 @@ async function openPedido(id) {
   // Store tipo on the detail card for use by agregarItemPedido
   document.getElementById('pedidoDetailCard').dataset.tipo = data.tipo || 'generico';
   document.getElementById('pedidoDetailCard').dataset.procesado = data.procesado ? '1' : '0';
+}
 
+function _pintarItemsPedido(data, id) {
   const tbody = document.getElementById('pedidoItemsBody');
   if (!data.items || data.items.length === 0) {
     tbody.innerHTML = '<tr><td colspan="10" class="muted">Sin items — agrega barras arriba</td></tr>';
@@ -143,40 +157,57 @@ async function eliminarPedido() {
 
 async function agregarItemPedido() {
   if (!_pedidoActual) return;
-  var eje = (document.getElementById('itemEje').value || '').trim() || null;
-  const diam = parseFloat(document.getElementById('itemDiam').value);
-  const largo = parseFloat(document.getElementById('itemLargo').value) || null;
-  const cantidad = parseInt(document.getElementById('itemCant').value) || 1;
-  const sector = document.getElementById('itemSector').value || null;
-  var piso = (document.getElementById('itemPiso').value || '').trim().toUpperCase() || null;
-  var ciclo = (document.getElementById('itemCiclo').value || '').trim().toUpperCase() || null;
-  const nota = document.getElementById('itemNota').value.trim() || null;
+  const it = _leerItemPedido();
   const msg = document.getElementById('pedidoDetailMsg');
 
-  if (!diam || isNaN(diam)) { msg.innerHTML = '<span class="status-err">Ingresa diámetro</span>'; return; }
+  if (!it.diam || isNaN(it.diam)) { msg.innerHTML = '<span class="status-err">Ingresa diámetro</span>'; return; }
 
-  var body = { diam: diam, largo: largo, cantidad: cantidad, nota: nota };
-  if (eje) body.eje = eje;
-  if (sector) body.sector = sector;
-  if (piso) body.piso = piso;
-  if (ciclo) body.ciclo = ciclo;
-
-  const res = await apiPostJson('/pedidos/' + _pedidoActual + '/items', body);
+  const res = await apiPostJson('/pedidos/' + _pedidoActual + '/items', _cuerpoItemPedido(it));
   if (res && res.ok) {
-    document.getElementById('itemEje').value = '';
-    document.getElementById('itemDiam').value = '';
-    document.getElementById('itemLargo').value = '';
-    document.getElementById('itemCant').value = '1';
-    document.getElementById('itemSector').value = '';
-    document.getElementById('itemPiso').value = '';
-    document.getElementById('itemCiclo').value = '';
-    document.getElementById('itemNota').value = '';
+    _limpiarFormItemPedido();
     msg.innerHTML = '<span class="status-ok">Item agregado</span>';
     await openPedido(_pedidoActual);
     await loadPedidos();
   } else {
     msg.innerHTML = '<span class="status-err">Error: ' + (res?.detail || 'desconocido') + '</span>';
   }
+}
+
+// Lo escrito en el formulario de item de pedido (texto vacío → null; piso y ciclo en mayúsculas).
+function _leerItemPedido() {
+  var eje = (document.getElementById('itemEje').value || '').trim() || null;
+  const diam = parseFloat(document.getElementById('itemDiam').value);
+  const largo = parseFloat(document.getElementById('itemLargo').value) || null;
+  const cantidad = parseInt(document.getElementById('itemCant').value) || 1;
+  const sector = document.getElementById('itemSector').value || null;
+  var piso = _textoMayusONull('itemPiso');
+  var ciclo = _textoMayusONull('itemCiclo');
+  const nota = document.getElementById('itemNota').value.trim() || null;
+  return { eje: eje, diam: diam, largo: largo, cantidad: cantidad, sector: sector, piso: piso, ciclo: ciclo, nota: nota };
+}
+
+function _textoMayusONull(id) {
+  return (document.getElementById(id).value || '').trim().toUpperCase() || null;
+}
+
+function _cuerpoItemPedido(it) {
+  var body = { diam: it.diam, largo: it.largo, cantidad: it.cantidad, nota: it.nota };
+  if (it.eje) body.eje = it.eje;
+  if (it.sector) body.sector = it.sector;
+  if (it.piso) body.piso = it.piso;
+  if (it.ciclo) body.ciclo = it.ciclo;
+  return body;
+}
+
+function _limpiarFormItemPedido() {
+  document.getElementById('itemEje').value = '';
+  document.getElementById('itemDiam').value = '';
+  document.getElementById('itemLargo').value = '';
+  document.getElementById('itemCant').value = '1';
+  document.getElementById('itemSector').value = '';
+  document.getElementById('itemPiso').value = '';
+  document.getElementById('itemCiclo').value = '';
+  document.getElementById('itemNota').value = '';
 }
 
 async function eliminarItemPedido(pedidoId, itemId) {

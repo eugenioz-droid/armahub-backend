@@ -41,49 +41,15 @@ async function loadProyectos() {
   _applyProyectoFilters();
 
   // Populate export project filter
-  const epf = document.getElementById('exportProyecto');
-  if (epf) {
-    const prevE = epf.value;
-    epf.innerHTML = '<option value="">-- Selecciona proyecto --</option>' +
-      data.proyectos.map(p => `<option value="${p.id_proyecto}">${p.nombre_proyecto}</option>`).join('');
-    if (prevE) epf.value = prevE;
-  }
-
+  _poblarSelectProyectos('exportProyecto', '<option value="">-- Selecciona proyecto --</option>', data.proyectos);
   // Populate sector constructivo project filter
-  const spf = document.getElementById('sectorProyectoFilter');
-  if (spf) {
-    const prev = spf.value;
-    spf.innerHTML = '<option value="">Todos los proyectos</option>' +
-      data.proyectos.map(p => `<option value="${p.id_proyecto}">${p.nombre_proyecto}</option>`).join('');
-    if (prev) spf.value = prev;
-  }
-
+  _poblarSelectProyectos('sectorProyectoFilter', '<option value="">Todos los proyectos</option>', data.proyectos);
   // Populate matriz constructiva project filter
-  const mpf = document.getElementById('matrizProyectoFilter');
-  if (mpf) {
-    const prevM = mpf.value;
-    mpf.innerHTML = '<option value="">— Selecciona un proyecto —</option>' +
-      data.proyectos.map(p => `<option value="${p.id_proyecto}">${p.nombre_proyecto}</option>`).join('');
-    if (prevM) mpf.value = prevM;
-  }
-
+  _poblarSelectProyectos('matrizProyectoFilter', '<option value="">— Selecciona un proyecto —</option>', data.proyectos);
   // Populate navegador sectores project filter
-  const npf = document.getElementById('navProyectoFilter');
-  if (npf) {
-    const prevN = npf.value;
-    npf.innerHTML = '<option value="">— Selecciona proyecto —</option>' +
-      data.proyectos.map(p => `<option value="${p.id_proyecto}">${p.nombre_proyecto}</option>`).join('');
-    if (prevN) npf.value = prevN;
-  }
-
+  _poblarSelectProyectos('navProyectoFilter', '<option value="">— Selecciona proyecto —</option>', data.proyectos);
   // Populate pedidos project filter
-  const ppf = document.getElementById('pedidoProyecto');
-  if (ppf) {
-    const prevP = ppf.value;
-    ppf.innerHTML = '<option value="">— Selecciona proyecto —</option>' +
-      data.proyectos.map(p => `<option value="${p.id_proyecto}">${p.nombre_proyecto}</option>`).join('');
-    if (prevP) ppf.value = prevP;
-  }
+  _poblarSelectProyectos('pedidoProyecto', '<option value="">— Selecciona proyecto —</option>', data.proyectos);
 
   // El selector de obra de RECLAMOS ya no sale de acá: se llena del espejo de aSa
   // (cualquier obra, adoptada o no). Ver loadObrasReclamo en reclamos/form.js.
@@ -91,6 +57,16 @@ async function loadProyectos() {
   // Populate obra destino selector (import flow)
   if (typeof populateObraDestino === 'function') populateObraDestino();
 
+}
+
+// Rellena un <select> de obras (si existe en la página) conservando lo que tenía elegido.
+function _poblarSelectProyectos(id, primera, proyectos) {
+  const sel = document.getElementById(id);
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = primera +
+    proyectos.map(p => `<option value="${p.id_proyecto}">${p.nombre_proyecto}</option>`).join('');
+  if (prev) sel.value = prev;
 }
 
 function filterProyectos() {
@@ -184,34 +160,40 @@ async function toggleProyectoTree(safeId) {
   if (treeRow.style.display === 'none') {
     treeRow.style.display = '';
     arrow.textContent = '▾';
-    
+
     // Find the proyecto
-    var idProyecto = null;
-    var rows = document.querySelectorAll('.proyecto-row');
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].dataset.id && rows[i].dataset.id.replace(/[^a-zA-Z0-9_-]/g, '_') === safeId) {
-        idProyecto = rows[i].dataset.id;
-        break;
-      }
-    }
-    
-    if (idProyecto && content.innerHTML.includes('Cargando')) {
-      content.innerHTML = '<div style="padding:10px;"><span class="muted">⏳ Cargando estructura...</span></div>';
-      try {
-        var data = await apiGet('/proyectos/' + encodeURIComponent(idProyecto) + '/sectores-nav');
-        if (data && data.pisos && data.pisos.length > 0) {
-          renderProyectoTree(content, data.pisos, idProyecto);
-        } else {
-          content.innerHTML = '<div style="padding:10px;"><span class="muted">Sin datos cargados</span></div>';
-        }
-      } catch (e) {
-        console.error('Error loading tree:', e);
-        content.innerHTML = '<div style="padding:10px;"><span style="color:#b42318;">Error cargando estructura</span></div>';
-      }
-    }
+    var idProyecto = _idProyectoDeFilaSegura(safeId);
+
+    if (idProyecto && content.innerHTML.includes('Cargando')) await _cargarArbolProyecto(content, idProyecto);
   } else {
     treeRow.style.display = 'none';
     arrow.textContent = '▸';
+  }
+}
+
+// id_proyecto de la fila de la tabla cuyo id "seguro" (sin caracteres raros) es safeId.
+function _idProyectoDeFilaSegura(safeId) {
+  var rows = document.querySelectorAll('.proyecto-row');
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].dataset.id && rows[i].dataset.id.replace(/[^a-zA-Z0-9_-]/g, '_') === safeId) {
+      return rows[i].dataset.id;
+    }
+  }
+  return null;
+}
+
+async function _cargarArbolProyecto(content, idProyecto) {
+  content.innerHTML = '<div style="padding:10px;"><span class="muted">⏳ Cargando estructura...</span></div>';
+  try {
+    var data = await apiGet('/proyectos/' + encodeURIComponent(idProyecto) + '/sectores-nav');
+    if (data && data.pisos && data.pisos.length > 0) {
+      renderProyectoTree(content, data.pisos, idProyecto);
+    } else {
+      content.innerHTML = '<div style="padding:10px;"><span class="muted">Sin datos cargados</span></div>';
+    }
+  } catch (e) {
+    console.error('Error loading tree:', e);
+    content.innerHTML = '<div style="padding:10px;"><span style="color:#b42318;">Error cargando estructura</span></div>';
   }
 }
 
@@ -385,30 +367,8 @@ async function openObraDetailModal(idProyecto) {
   document.getElementById('obraDetailTitle').textContent = '🏗️ ' + (p.nombre_proyecto || idProyecto);
   document.getElementById('obraDetailEditBtn').onclick = function() { closeObraDetailModal(); openEditObraModal(idProyecto); };
 
-  // Delete button: visible for admin/admin_calidad, o miembro (de Cubicaciones) con 0 barras
-  // (antes 'cubicador', rol migrado a miembro). El backend valida el permiso real.
-  var delBtn = document.getElementById('obraDetailDeleteBtn');
-  var _nItems = (p.total_items != null ? p.total_items : p.total_barras) || 0;   // entradas/filas
-  var canDelete = currentRole === 'admin' || currentRole === 'admin_calidad' || (currentRole === 'miembro' && _nItems === 0);
-  delBtn.style.display = canDelete ? '' : 'none';
-  delBtn.onclick = function() { eliminarObra(idProyecto, p.nombre_proyecto, _nItems); };
-
-  // Reset sections
-  document.getElementById('obraDetailSidebar').innerHTML = '<div class="muted">Cargando...</div>';
-  document.getElementById('obraDetailMatriz').innerHTML = '<div class="muted">Cargando matriz...</div>';
-  document.getElementById('obraDetailTree').innerHTML = '<div class="muted">Cargando...</div>';
-  document.getElementById('obraDetailTree').style.display = 'none';
-  document.getElementById('obraDetailTreeArrow').textContent = '▸';
-  document.getElementById('obraDetailCargas').innerHTML = '<div class="muted">Cargando...</div>';
-
-  // Reset cobertura state
-  _obraCoberturaCargada = false;
-  var _coberturaSec = document.getElementById('obraCoberturaSection');
-  if (_coberturaSec) {
-    _coberturaSec.style.display = 'none';
-    document.getElementById('obraCoberturaArrow').textContent = '▸';
-    document.getElementById('obraCoberturaMatrix').innerHTML = '<div class="muted" style="font-size:12px;">Cargando...</div>';
-  }
+  _odmBotonEliminar(p, idProyecto);
+  _odmReiniciarSecciones();
 
   // Store current id for sub-actions
   window._obraDetailCurrentId = idProyecto;
@@ -432,23 +392,60 @@ async function openObraDetailModal(idProyecto) {
   renderObraDetailSidebar(p, authData);
 
   // Render matrix
+  await _odmPintarMatriz(matrizData, idProyecto);
+
+  // Prepare tree data (render on expand)
+  window._obraDetailTreeData = treeData;
+  _odmPintarArbol(treeData, idProyecto);
+
+  // Render cargas
+  renderObraDetailCargas(cargasData, idProyecto);
+}
+
+// Delete button: visible for admin/admin_calidad, o miembro (de Cubicaciones) con 0 barras
+// (antes 'cubicador', rol migrado a miembro). El backend valida el permiso real.
+function _odmBotonEliminar(p, idProyecto) {
+  var delBtn = document.getElementById('obraDetailDeleteBtn');
+  var _nItems = (p.total_items != null ? p.total_items : p.total_barras) || 0;   // entradas/filas
+  var canDelete = currentRole === 'admin' || currentRole === 'admin_calidad' || (currentRole === 'miembro' && _nItems === 0);
+  delBtn.style.display = canDelete ? '' : 'none';
+  delBtn.onclick = function() { eliminarObra(idProyecto, p.nombre_proyecto, _nItems); };
+}
+
+function _odmReiniciarSecciones() {
+  // Reset sections
+  document.getElementById('obraDetailSidebar').innerHTML = '<div class="muted">Cargando...</div>';
+  document.getElementById('obraDetailMatriz').innerHTML = '<div class="muted">Cargando matriz...</div>';
+  document.getElementById('obraDetailTree').innerHTML = '<div class="muted">Cargando...</div>';
+  document.getElementById('obraDetailTree').style.display = 'none';
+  document.getElementById('obraDetailTreeArrow').textContent = '▸';
+  document.getElementById('obraDetailCargas').innerHTML = '<div class="muted">Cargando...</div>';
+
+  // Reset cobertura state
+  _obraCoberturaCargada = false;
+  var _coberturaSec = document.getElementById('obraCoberturaSection');
+  if (_coberturaSec) {
+    _coberturaSec.style.display = 'none';
+    document.getElementById('obraCoberturaArrow').textContent = '▸';
+    document.getElementById('obraCoberturaMatrix').innerHTML = '<div class="muted" style="font-size:12px;">Cargando...</div>';
+  }
+}
+
+async function _odmPintarMatriz(matrizData, idProyecto) {
   if (matrizData && matrizData.items && matrizData.items.length > 0) {
     await buildObraDetailMatriz(matrizData.items, idProyecto);
   } else {
     document.getElementById('obraDetailMatriz').innerHTML = '<div class="muted">Sin datos para generar matriz</div>';
   }
+}
 
-  // Prepare tree data (render on expand)
-  window._obraDetailTreeData = treeData;
+function _odmPintarArbol(treeData, idProyecto) {
   if (treeData && treeData.pisos && treeData.pisos.length > 0) {
     document.getElementById('obraDetailTree').innerHTML = '';
     renderObraDetailTree(document.getElementById('obraDetailTree'), treeData.pisos, idProyecto);
   } else {
     document.getElementById('obraDetailTree').innerHTML = '<div class="muted">Sin estructura cargada</div>';
   }
-
-  // Render cargas
-  renderObraDetailCargas(cargasData, idProyecto);
 }
 
 function closeObraDetailModal() {
@@ -457,6 +454,18 @@ function closeObraDetailModal() {
 }
 
 function renderObraDetailSidebar(p, authData) {
+  var html = _odmKpisHtml(p) + _odmMetadatosHtml(p) + _odmAutorizadosHtml(authData);
+
+  // Aliases
+  if (p.aliases && p.aliases.length > 0) {
+    html += '<div style="margin-top:12px; font-size:12px;"><strong>📎 Aliases</strong></div>';
+    html += '<div style="margin-top:2px;">' + p.aliases.map(function(a) { return '<span style="font-size:10px; background:#e8f5e9; padding:1px 6px; border-radius:3px; margin:1px;">' + a + '</span>'; }).join(' ') + '</div>';
+  }
+
+  document.getElementById('obraDetailSidebar').innerHTML = html;
+}
+
+function _odmKpisHtml(p) {
   var html = '';
   // KPIs grid
   html += '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:14px;">';
@@ -473,7 +482,11 @@ function renderObraDetailSidebar(p, authData) {
   html += '<div style="font-size:14px; font-weight:bold; color:#666;">' + (p.ppi ? formatDecimal(p.ppi, 1, '-') : '-') + '</div>';
   html += '<div style="font-size:10px; color:#666;">PPI</div></div>';
   html += '</div>';
+  return html;
+}
 
+function _odmMetadatosHtml(p) {
+  var html = '';
   // Metadata
   html += '<div style="font-size:12px; line-height:1.8; color:#444;">';
   // EL CÓDIGO ES EL JOB DE aSa. El id interno se muestra chico y sólo si es distinto: es
@@ -489,7 +502,11 @@ function renderObraDetailSidebar(p, authData) {
   html += '<div><strong>Calculista:</strong> ' + (p.calculista_nombre || '-') + '</div>';
   html += '<div><strong>Constructora:</strong> ' + (p.constructora_nombre || '-') + '</div>';
   html += '</div>';
+  return html;
+}
 
+function _odmAutorizadosHtml(authData) {
+  var html = '';
   // Autorizados
   if (authData && authData.autorizados) {
     html += '<div style="margin-top:12px; font-size:12px;"><strong>👥 Autorizados</strong></div>';
@@ -506,14 +523,7 @@ function renderObraDetailSidebar(p, authData) {
       html += '</div>';
     }
   }
-
-  // Aliases
-  if (p.aliases && p.aliases.length > 0) {
-    html += '<div style="margin-top:12px; font-size:12px;"><strong>📎 Aliases</strong></div>';
-    html += '<div style="margin-top:2px;">' + p.aliases.map(function(a) { return '<span style="font-size:10px; background:#e8f5e9; padding:1px 6px; border-radius:3px; margin:1px;">' + a + '</span>'; }).join(' ') + '</div>';
-  }
-
-  document.getElementById('obraDetailSidebar').innerHTML = html;
+  return html;
 }
 
 async function buildObraDetailMatriz(items, idProyecto) {
@@ -615,53 +625,9 @@ async function buildObraDetailMatriz(items, idProyecto) {
         html += '</td>';
       }
       ciclos.forEach(function(ciclo) {
-        var lookupKey = tipo + '|' + piso + '|' + ciclo;
-        var exportKey = tipo + '_' + piso + '_' + ciclo;
-        var d = lookup[lookupKey];
+        var d = lookup[tipo + '|' + piso + '|' + ciclo];
         if (d) {
-          // Export state colors (same as export matrix)
-          var hist = exportHistory[exportKey];
-          var isDone = !!hist;
-          // "Modificado" = hubo reimport/cambio posterior a la última exportación.
-          var isModified = false;
-          if (isDone && hist.ultima_modificacion && hist.ultima_fecha) {
-            isModified = hist.ultima_modificacion > hist.ultima_fecha;
-          }
-          var cellBg = '#fff';
-          if (isDone && isModified) {
-            cellBg = '#ffcdd2'; // rosado — modified after export
-          } else if (isDone) {
-            cellBg = '#e8f5e9'; // verde — exported, unchanged
-          }
-          var doneTitle = '';
-          if (isDone) {
-            doneTitle = ' | Exportado ' + hist.veces + 'x, último: ' + (hist.ultima_fecha || '').substring(0, 10);
-            if (isModified) doneTitle += ' | ⚠️ MODIFICADO';
-          }
-          // 5M.6: distinción edición-plataforma vs re-import (igual que la matriz
-          // de exportación): borde marrón izquierdo + badge ✏️, ortogonal al rosado.
-          var tieneEditadas = (d.editadas || 0) > 0;
-          var borderLeft = tieneEditadas ? 'border-left:3px solid #8d6e63;' : '';
-          if (tieneEditadas) doneTitle += ' | editada(s) a mano en la plataforma: ' + d.editadas;
-          html += '<td style="border:1px solid #ccc; ' + borderLeft + ' padding:2px 4px; background:' + cellBg + '; text-align:center; cursor:pointer; position:relative; min-width:80px; white-space:nowrap;" ';
-          html += 'onclick="closeObraDetailModal(); goToBarManager(\'' + idProyecto.replace(/'/g, "\\'") + '\', \'' + tipo.replace(/'/g, "\\'") + '\', \'' + (piso || '').replace(/'/g, "\\'") + '\', \'' + (ciclo || '').replace(/'/g, "\\'") + '\')" ';
-          html += 'title="' + tipo + ' ' + piso + ' ' + ciclo + ': ' + d.barras + ' barras, ' + Math.round(d.kilos).toLocaleString() + ' kg' + doneTitle + ' — click para ver barras">';
-          if (isDone) {
-            if (isModified) {
-              html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#c62828;" title="Modificado después de exportar">&#9888;</span>';
-            } else {
-              html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#4E7F16;" title="Exportado ' + hist.veces + ' vez(es)">&#10004;</span>';
-            }
-          }
-          if (tieneEditadas) {
-            html += '<span style="position:absolute; bottom:0px; right:2px; font-size:9px;" title="' + d.editadas + ' barra(s) editada(s) a mano en la plataforma">&#9997;</span>';
-          }
-          html += '<div style="display:flex; align-items:baseline; justify-content:center; gap:4px;">';
-          html += '<span style="font-weight:600; font-size:9px; color:#666;">' + tipo + '</span>';
-          html += '<span style="font-size:10px; font-weight:bold; color:#1a1a1a;">' + Math.round(d.kilos).toLocaleString() + 'kg</span>';
-          html += '<span style="font-size:9px; color:#888;">' + d.barras + 'un</span>';
-          html += '</div>';
-          html += '</td>';
+          html += _odmCeldaMatriz(tipo, piso, ciclo, d, exportHistory[tipo + '_' + piso + '_' + ciclo], idProyecto);
         } else {
           html += '<td style="border:1px solid #eee; padding:2px; background:#fafafa;"></td>';
         }
@@ -681,6 +647,69 @@ async function buildObraDetailMatriz(items, idProyecto) {
   html += '</div>';
 
   container.innerHTML = html;
+}
+
+// Celda con datos de la matriz del detalle de obra. hist = historial de exportación de la celda.
+function _odmCeldaMatriz(tipo, piso, ciclo, d, hist, idProyecto) {
+  var e = _odmEstadoCelda(hist, d);
+  var html = '<td style="border:1px solid #ccc; ' + e.borderLeft + ' padding:2px 4px; background:' + e.cellBg + '; text-align:center; cursor:pointer; position:relative; min-width:80px; white-space:nowrap;" ';
+  html += 'onclick="closeObraDetailModal(); goToBarManager(\'' + idProyecto.replace(/'/g, "\\'") + '\', \'' + tipo.replace(/'/g, "\\'") + '\', \'' + (piso || '').replace(/'/g, "\\'") + '\', \'' + (ciclo || '').replace(/'/g, "\\'") + '\')" ';
+  html += 'title="' + tipo + ' ' + piso + ' ' + ciclo + ': ' + d.barras + ' barras, ' + Math.round(d.kilos).toLocaleString() + ' kg' + e.doneTitle + ' — click para ver barras">';
+  html += _odmMarcasCelda(e, hist, d);
+  html += '<div style="display:flex; align-items:baseline; justify-content:center; gap:4px;">';
+  html += '<span style="font-weight:600; font-size:9px; color:#666;">' + tipo + '</span>';
+  html += '<span style="font-size:10px; font-weight:bold; color:#1a1a1a;">' + Math.round(d.kilos).toLocaleString() + 'kg</span>';
+  html += '<span style="font-size:9px; color:#888;">' + d.barras + 'un</span>';
+  html += '</div>';
+  html += '</td>';
+  return html;
+}
+
+// Export state colors (same as export matrix)
+function _odmEstadoCelda(hist, d) {
+  var isDone = !!hist;
+  // "Modificado" = hubo reimport/cambio posterior a la última exportación.
+  var isModified = false;
+  if (isDone && hist.ultima_modificacion && hist.ultima_fecha) {
+    isModified = hist.ultima_modificacion > hist.ultima_fecha;
+  }
+  var cellBg = '#fff';
+  if (isDone && isModified) {
+    cellBg = '#ffcdd2'; // rosado — modified after export
+  } else if (isDone) {
+    cellBg = '#e8f5e9'; // verde — exported, unchanged
+  }
+  // 5M.6: distinción edición-plataforma vs re-import (igual que la matriz
+  // de exportación): borde marrón izquierdo + badge ✏️, ortogonal al rosado.
+  var tieneEditadas = (d.editadas || 0) > 0;
+  return { isDone: isDone, isModified: isModified, cellBg: cellBg, tieneEditadas: tieneEditadas,
+           borderLeft: tieneEditadas ? 'border-left:3px solid #8d6e63;' : '',
+           doneTitle: _odmTituloCelda(isDone, isModified, tieneEditadas, hist, d) };
+}
+
+function _odmTituloCelda(isDone, isModified, tieneEditadas, hist, d) {
+  var doneTitle = '';
+  if (isDone) {
+    doneTitle = ' | Exportado ' + hist.veces + 'x, último: ' + (hist.ultima_fecha || '').substring(0, 10);
+    if (isModified) doneTitle += ' | ⚠️ MODIFICADO';
+  }
+  if (tieneEditadas) doneTitle += ' | editada(s) a mano en la plataforma: ' + d.editadas;
+  return doneTitle;
+}
+
+function _odmMarcasCelda(e, hist, d) {
+  var html = '';
+  if (e.isDone) {
+    if (e.isModified) {
+      html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#c62828;" title="Modificado después de exportar">&#9888;</span>';
+    } else {
+      html += '<span style="position:absolute; top:0px; right:2px; font-size:9px; color:#4E7F16;" title="Exportado ' + hist.veces + ' vez(es)">&#10004;</span>';
+    }
+  }
+  if (e.tieneEditadas) {
+    html += '<span style="position:absolute; bottom:0px; right:2px; font-size:9px;" title="' + d.editadas + ' barra(s) editada(s) a mano en la plataforma">&#9997;</span>';
+  }
+  return html;
 }
 
 function toggleObraDetailTree() {
@@ -766,20 +795,10 @@ function renderObraDetailCargas(data, idProyecto) {
   html += '<th style="padding:4px;">Archivo</th><th style="padding:4px;">Plano</th><th style="padding:4px; text-align:right;">Barras</th><th style="padding:4px; text-align:right;">Kilos</th><th style="padding:4px;">Versión</th><th style="padding:4px;">Usuario</th><th style="padding:4px;">Fecha</th><th style="width:34px; padding:4px;"></th>';
   html += '</tr></thead><tbody>';
   data.cargas.forEach(function(c) {
-    var fecha = '';
-    if (c.fecha) {
-      var d = new Date(c.fecha);
-      fecha = d.toLocaleDateString('es-CL') + ' ' + d.toLocaleTimeString('es-CL', {hour:'2-digit', minute:'2-digit'});
-    }
-    var estadoBadge = '';
-    var rowBg = '';
-    if (c.estado === 'parcial') {
-      estadoBadge = '<span style="background:#fff3cd; color:#856404; padding:1px 5px; border-radius:3px; font-size:9px; font-weight:600;" title="' + (c.errores || '').replace(/"/g, '&quot;') + '">⚠ PARCIAL</span> ';
-      rowBg = ' style="background:#fffde7;"';
-    } else if (c.estado === 'error') {
-      estadoBadge = '<span style="background:#ffcdd2; color:#b42318; padding:1px 5px; border-radius:3px; font-size:9px; font-weight:600;">✕ ERROR</span> ';
-      rowBg = ' style="background:#fff5f5;"';
-    }
+    var fecha = _fechaCargaCL(c);
+    var est = _odmEstadoCarga(c);
+    var estadoBadge = est.badge;
+    var rowBg = est.rowBg;
     var archivoSafe = (c.archivo || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
     html += '<tr' + rowBg + '>';
     html += '<td style="padding:3px;"><input type="checkbox" class="carga-cb-' + safeId + '" data-id="' + c.id + '" onchange="updateCargasSelectionProyecto(\'' + safeId + '\')"></td>';
@@ -798,6 +817,29 @@ function renderObraDetailCargas(data, idProyecto) {
   container.innerHTML = html;
 }
 
+// Fecha y hora de una carga en formato chileno ('' si no trae fecha).
+function _fechaCargaCL(c) {
+  var fecha = '';
+  if (c.fecha) {
+    var d = new Date(c.fecha);
+    fecha = d.toLocaleDateString('es-CL') + ' ' + d.toLocaleTimeString('es-CL', {hour:'2-digit', minute:'2-digit'});
+  }
+  return fecha;
+}
+
+// Insignia y fondo de fila de una carga parcial o con error (modal de la obra).
+function _odmEstadoCarga(c) {
+  if (c.estado === 'parcial') {
+    return { badge: '<span style="background:#fff3cd; color:#856404; padding:1px 5px; border-radius:3px; font-size:9px; font-weight:600;" title="' + (c.errores || '').replace(/"/g, '&quot;') + '">⚠ PARCIAL</span> ',
+             rowBg: ' style="background:#fffde7;"' };
+  }
+  if (c.estado === 'error') {
+    return { badge: '<span style="background:#ffcdd2; color:#b42318; padding:1px 5px; border-radius:3px; font-size:9px; font-weight:600;">✕ ERROR</span> ',
+             rowBg: ' style="background:#fff5f5;"' };
+  }
+  return { badge: '', rowBg: '' };
+}
+
 async function eliminarCargasSeleccionadasModal(idProyecto) {
   var safeId = 'odm_' + idProyecto.replace(/[^a-zA-Z0-9_-]/g, '_');
   var checkboxes = document.querySelectorAll('.carga-cb-' + safeId + ':checked');
@@ -806,22 +848,26 @@ async function eliminarCargasSeleccionadasModal(idProyecto) {
   if (!confirm('¿Eliminar ' + ids.length + ' carga(s) seleccionada(s)?\n\nEsta acción no se puede deshacer.')) return;
   var res = await apiPostJson('/cargas/bulk-delete', { ids: ids });
   if (res && res.ok) {
-    if (res.cargas_eliminadas > 0) {
-      showToast('Eliminadas ' + res.cargas_eliminadas + ' carga(s) con ' + res.barras_eliminadas + ' barras', 'success');
-    }
-    // Avisar si hubo cargas que no se pudieron borrar por permiso (las subió otro).
-    if (res.sin_permiso > 0) {
-      showToast('⚠️ ' + res.sin_permiso + ' carga(s) no se eliminaron: solo puedes borrar las que tú subiste.', 'error');
-    }
-    if (res.cargas_eliminadas === 0 && res.sin_permiso === 0) {
-      showToast('No se eliminó ninguna carga.', 'error');
-    }
+    _avisarCargasEliminadas(res);
     closeObraDetailModal();
     await loadProyectos();
     await loadInicio();
     await loadMiActividad();
   } else {
     showToast('Error: ' + (res?.detail || 'desconocido'), 'error');
+  }
+}
+
+function _avisarCargasEliminadas(res) {
+  if (res.cargas_eliminadas > 0) {
+    showToast('Eliminadas ' + res.cargas_eliminadas + ' carga(s) con ' + res.barras_eliminadas + ' barras', 'success');
+  }
+  // Avisar si hubo cargas que no se pudieron borrar por permiso (las subió otro).
+  if (res.sin_permiso > 0) {
+    showToast('⚠️ ' + res.sin_permiso + ' carga(s) no se eliminaron: solo puedes borrar las que tú subiste.', 'error');
+  }
+  if (res.cargas_eliminadas === 0 && res.sin_permiso === 0) {
+    showToast('No se eliminó ninguna carga.', 'error');
   }
 }
 
@@ -857,19 +903,11 @@ async function verCargaDesdeModal(importId, idProyecto, archivo) {
 var _editObraCurrentId = null;
 
 async function crearObra() {
-  const name = document.getElementById('newObraName').value.trim();
-  const calcSel = document.getElementById('newObraCalculista');
-  const calcId = calcSel ? calcSel.value : '';
-  const clienteSel = document.getElementById('newObraCliente');
-  const clienteId = clienteSel ? clienteSel.value : '';
-  const descEl = document.getElementById('newObraDescripcion');
+  const f = _leerFormNuevaObra();
   const msg = document.getElementById('crearObraMsg');
-  if (!name) { msg.innerHTML = '<span class="status-err">Ingresa un nombre para la obra</span>'; return; }
+  if (!f.name) { msg.innerHTML = '<span class="status-err">Ingresa un nombre para la obra</span>'; return; }
   msg.innerHTML = '<span class="muted">Creando...</span>';
-  const body = { nombre_proyecto: name };
-  if (calcId) body.calculista_id = parseInt(calcId);
-  if (clienteId) body.constructora_id = parseInt(clienteId);
-  if (descEl && descEl.value.trim()) body.descripcion = descEl.value.trim();
+  const body = _cuerpoNuevaObra(f);
   let res, data;
   try {
     res = await fetch(apiUrl('/proyectos'), {
@@ -886,19 +924,45 @@ async function crearObra() {
   // el modal colgado en "Creando..."; mostrar el detalle del error.
   try { data = await res.json(); } catch (e) { data = null; }
   if (res.ok && data && data.ok) {
-    closeCrearObraModal();
-    await setGlobalStatus('✅ Obra creada: ' + data.nombre_proyecto, 'ok');
-    await loadProyectos();
-    // Auto-seleccionar la obra recién creada en el selector destino
-    var obraSel = document.getElementById('obraDestinoSelect');
-    if (obraSel && data.id_proyecto) { obraSel.value = data.id_proyecto; onObraDestinoChange(); }
-    await loadFilters();
-    await loadInicio();
-    await loadMiActividad();
+    await _trasCrearObra(data);
   } else {
-    var detalle = (data && (data.detail || data.error)) || ('Error ' + res.status);
-    msg.innerHTML = '<span class="status-err">Error: ' + detalle + '</span>';
+    msg.innerHTML = '<span class="status-err">Error: ' + _detalleErrorObra(data, res) + '</span>';
   }
+}
+
+// Lo escrito en el formulario de obra nueva (los selects de calculista/cliente pueden no estar).
+function _leerFormNuevaObra() {
+  const name = document.getElementById('newObraName').value.trim();
+  const calcSel = document.getElementById('newObraCalculista');
+  const calcId = calcSel ? calcSel.value : '';
+  const clienteSel = document.getElementById('newObraCliente');
+  const clienteId = clienteSel ? clienteSel.value : '';
+  const descEl = document.getElementById('newObraDescripcion');
+  return { name: name, calcId: calcId, clienteId: clienteId, descEl: descEl };
+}
+
+function _cuerpoNuevaObra(f) {
+  const body = { nombre_proyecto: f.name };
+  if (f.calcId) body.calculista_id = parseInt(f.calcId);
+  if (f.clienteId) body.constructora_id = parseInt(f.clienteId);
+  if (f.descEl && f.descEl.value.trim()) body.descripcion = f.descEl.value.trim();
+  return body;
+}
+
+async function _trasCrearObra(data) {
+  closeCrearObraModal();
+  await setGlobalStatus('✅ Obra creada: ' + data.nombre_proyecto, 'ok');
+  await loadProyectos();
+  // Auto-seleccionar la obra recién creada en el selector destino
+  var obraSel = document.getElementById('obraDestinoSelect');
+  if (obraSel && data.id_proyecto) { obraSel.value = data.id_proyecto; onObraDestinoChange(); }
+  await loadFilters();
+  await loadInicio();
+  await loadMiActividad();
+}
+
+function _detalleErrorObra(data, res) {
+  return (data && (data.detail || data.error)) || ('Error ' + res.status);
 }
 
 function toggleObraNewCalc() {
@@ -958,6 +1022,19 @@ async function crearConstDesdeObraForm() {
 }
 
 // ========================= CARGAS POR PROYECTO =========================
+// Insignia y fondo de fila de una carga parcial o con error (lista de cargas por proyecto).
+function _estadoCargaLista(c) {
+  if (c.estado === 'parcial') {
+    return { badge: '<span style="background:#fff3cd; color:#856404; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600;" title="' + (c.errores || 'Algunas filas fueron rechazadas durante la importación').replace(/"/g, '&quot;') + '">&#9888; PARCIAL</span> ',
+             rowBg: ' style="background:#fffde7;"' };
+  }
+  if (c.estado === 'error') {
+    return { badge: '<span style="background:#ffcdd2; color:#b42318; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600;" title="' + (c.errores || 'Todas las filas fueron rechazadas').replace(/"/g, '&quot;') + '">&#10060; ERROR</span> ',
+             rowBg: ' style="background:#fff5f5;"' };
+  }
+  return { badge: '', rowBg: '' };
+}
+
 async function toggleCargasProyecto(idProyecto) {
   var safeId = idProyecto.replace(/[^a-zA-Z0-9_-]/g, '_');
   // Try new table layout first
@@ -998,20 +1075,10 @@ async function loadCargasProyecto(idProyecto) {
         <th>Archivo</th><th>Plano</th><th>Barras</th><th>Kilos</th><th>Versión</th><th>Usuario</th><th>Fecha</th><th></th>
       </tr></thead>
       <tbody>${data.cargas.map(c => {
-        let fecha = '';
-        if (c.fecha) {
-          const d = new Date(c.fecha);
-          fecha = d.toLocaleDateString('es-CL') + ' ' + d.toLocaleTimeString('es-CL', {hour:'2-digit', minute:'2-digit'});
-        }
-        let estadoBadge = '';
-        let rowBg = '';
-        if (c.estado === 'parcial') {
-          estadoBadge = '<span style="background:#fff3cd; color:#856404; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600;" title="' + (c.errores || 'Algunas filas fueron rechazadas durante la importación').replace(/"/g, '&quot;') + '">&#9888; PARCIAL</span> ';
-          rowBg = ' style="background:#fffde7;"';
-        } else if (c.estado === 'error') {
-          estadoBadge = '<span style="background:#ffcdd2; color:#b42318; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600;" title="' + (c.errores || 'Todas las filas fueron rechazadas').replace(/"/g, '&quot;') + '">&#10060; ERROR</span> ';
-          rowBg = ' style="background:#fff5f5;"';
-        }
+        const fecha = _fechaCargaCL(c);
+        const est = _estadoCargaLista(c);
+        const estadoBadge = est.badge;
+        const rowBg = est.rowBg;
         return '<tr' + rowBg + '>' +
           '<td><input type="checkbox" class="carga-cb-' + safeId + '" data-id="' + c.id + '" onchange="updateCargasSelectionProyecto(\'' + safeId + '\')"></td>' +
           '<td>' + estadoBadge + (c.archivo || '-') + '</td>' +
@@ -1196,6 +1263,20 @@ async function openEditObraModal(idProyecto) {
   var data = await apiGet('/proyectos');
   var p = data && data.proyectos ? data.proyectos.find(function(x) { return x.id_proyecto === idProyecto; }) : null;
 
+  _editObraPintarDatos(p);
+
+  document.getElementById('editObraAutorizadosList').textContent = 'Cargando...';
+  var userSel = document.getElementById('editObraUserSel');
+  userSel.innerHTML = '<option>Cargando...</option>';
+  var usersData = await apiGet('/users/list');
+  _editObraPintarUsuarios(userSel, usersData);
+
+  await loadAutorizadosEditObra(idProyecto);
+  showModal('editObraModal');
+}
+
+// Nombre, descripción, calculista y constructora de la obra en el modal de edición.
+function _editObraPintarDatos(p) {
   document.getElementById('editObraNombre').value = p ? (p.nombre_proyecto || '') : '';
   document.getElementById('editObraDescripcion').value = p ? (p.descripcion || '') : '';
 
@@ -1212,20 +1293,15 @@ async function openEditObraModal(idProyecto) {
       return '<option value="' + c.id + '"' + (p && c.id === p.constructora_id ? ' selected' : '') + '>' + c.nombre + '</option>';
     }).join('');
   if (p && p.constructora_id) constSel.value = p.constructora_id;
+}
 
-  document.getElementById('editObraAutorizadosList').textContent = 'Cargando...';
-  var userSel = document.getElementById('editObraUserSel');
-  userSel.innerHTML = '<option>Cargando...</option>';
-  var usersData = await apiGet('/users/list');
+function _editObraPintarUsuarios(userSel, usersData) {
   if (usersData && usersData.users) {
     userSel.innerHTML = usersData.users.map(function(u) {
       var label = [u.nombre, u.apellido].filter(Boolean).join(' ');
       return '<option value="' + u.id + '">' + (label ? label + ' (' + u.email + ')' : u.email) + '</option>';
     }).join('');
   }
-
-  await loadAutorizadosEditObra(idProyecto);
-  showModal('editObraModal');
 }
 
 function closeEditObraModal() {
@@ -1382,17 +1458,7 @@ async function eliminarObra(id, nombre, barrasCount) {
     showToast('No puedes eliminar una obra con ' + barrasCount + ' barras cargadas. Contacta al administrador.', 'error');
     return;
   }
-  var msg;
-  if (barrasCount > 0) {
-    msg = '⚠️ ATENCIÓN: Se eliminarán ' + barrasCount + ' barras asociadas a "' + nombre + '".\n\nEsta acción es IRREVERSIBLE y eliminará toda la data del proyecto.';
-  } else {
-    msg = 'Se eliminará la obra "' + nombre + '" (sin barras). Esta acción no se puede deshacer.';
-  }
-  if (!confirm(msg)) return;
-  if (barrasCount > 0) {
-    var confirmText = prompt('Esta obra tiene ' + barrasCount + ' barras. Escribe ELIMINAR para confirmar:');
-    if (confirmText !== 'ELIMINAR') { showToast('Eliminación cancelada', 'warning'); return; }
-  }
+  if (!_confirmarEliminarObra(nombre, barrasCount)) return;
   closeObraDetailModal();
   var res = await fetch(apiUrl('/proyectos/' + encodeURIComponent(id)), {
     method: 'DELETE',
@@ -1411,6 +1477,22 @@ async function eliminarObra(id, nombre, barrasCount) {
   } else {
     showToast('Error: ' + (data.detail || 'desconocido'), 'error');
   }
+}
+
+// Confirmación de borrado de obra (con barras pide escribir ELIMINAR). true = seguir.
+function _confirmarEliminarObra(nombre, barrasCount) {
+  var msg;
+  if (barrasCount > 0) {
+    msg = '⚠️ ATENCIÓN: Se eliminarán ' + barrasCount + ' barras asociadas a "' + nombre + '".\n\nEsta acción es IRREVERSIBLE y eliminará toda la data del proyecto.';
+  } else {
+    msg = 'Se eliminará la obra "' + nombre + '" (sin barras). Esta acción no se puede deshacer.';
+  }
+  if (!confirm(msg)) return false;
+  if (barrasCount > 0) {
+    var confirmText = prompt('Esta obra tiene ' + barrasCount + ' barras. Escribe ELIMINAR para confirmar:');
+    if (confirmText !== 'ELIMINAR') { showToast('Eliminación cancelada', 'warning'); return false; }
+  }
+  return true;
 }
 
 async function moverBarras() {

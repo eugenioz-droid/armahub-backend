@@ -92,15 +92,24 @@ window.murosVer3D = async function(instanciaId){
   // Fila del listado: trae sector/ciclo/eje ya resueltos contra el lote. La instancia
   // manda cuando los tiene; la fila cubre a las que nacieron sin traza.
   var fila = _murosLista.filter(function(e){ return e.id===d.id; })[0] || {};
-  var ctx = { loteId:d.lote_id, id_proyecto:d.id_proyecto||_murosProyecto||null,
-              sector:d.sector||fila.sector||null, ciclo:d.ciclo||fila.ciclo||null,
-              eje:d.eje||fila.eje||null, nombre_plano:null, estructura:null };
-  window.templateEditorAbrirEnObra(ctx, {
+  window.templateEditorAbrirEnObra(_murosCtxInstancia(d, fila), _murosOpcionesInstancia(d));
+};
+
+// Contexto de obra para el editor: lo de la instancia, o lo de su fila del listado.
+function _murosCtxInstancia(d, fila){
+  return { loteId:d.lote_id, id_proyecto:d.id_proyecto||_murosProyecto||null,
+           sector:d.sector||fila.sector||null, ciclo:d.ciclo||fila.ciclo||null,
+           eje:d.eje||fila.eje||null, nombre_plano:null, estructura:null };
+}
+
+// Opciones del editor para VER la instancia (solo visualización).
+function _murosOpcionesInstancia(d){
+  return {
     receta:d.params, piso:d.piso||'', nombre:d.nombre||'', instanciaId:d.id,
     elemento:(d.elemento||'').toUpperCase()||null, tplOrigen:d.template_id,
     soloVista:true
-  });
-};
+  };
+}
 
 // Monta el buscador de obra (una vez). Al elegir obra se recarga la lista.
 function _murosInitCombobox(){
