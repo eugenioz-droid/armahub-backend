@@ -247,22 +247,22 @@ def _mezclar(guardado: dict) -> dict:
     """
     cfg = defaults()
     g = guardado if isinstance(guardado, dict) else {}
-
-    for k, valores in (g.get("tipologias") or {}).items():
-        if k not in cfg["tipologias"] or not isinstance(valores, dict):
-            continue   # tipología que ya no existe en el catálogo: se ignora, no se resucita
-        cfg["tipologias"][k].update(valores)
-
-    for elem, valores in (g.get("recubrimientos") or {}).items():
-        if elem not in cfg["recubrimientos"] or not isinstance(valores, dict):
-            continue
-        cfg["recubrimientos"][elem].update(valores)
-
+    _pisar_por_clave(cfg["tipologias"], g.get("tipologias"))
+    _pisar_por_clave(cfg["recubrimientos"], g.get("recubrimientos"))
     if isinstance(g.get("largos"), dict):
         cfg["largos"].update(g["largos"])
         if isinstance(g["largos"].get("custom"), dict):
             cfg["largos"]["custom"] = dict(GANCHO_FABRICACION, **g["largos"]["custom"])
     return cfg
+
+
+def _pisar_por_clave(destino, guardado):
+    """Lo guardado ENCIMA del default, clave por clave. Una clave que el default ya no
+    tiene (tipología que ya no existe en el catálogo) se ignora, no se resucita."""
+    for k, valores in (guardado or {}).items():
+        if k not in destino or not isinstance(valores, dict):
+            continue
+        destino[k].update(valores)
 
 
 # ---------------------------------------------------------------------------
@@ -326,33 +326,47 @@ def _validar_tipologias(cur, tipologias, base) -> list:
     for k, v in tipologias.items():
         if k not in base["tipologias"]:
             errores.append(f"«{k}» no es una tipología del catálogo.")
-            continue
-        if not isinstance(v, dict):
+        elif not isinstance(v, dict):
             errores.append(f"«{k}» no trae valores.")
-            continue
-        fig = v.get("figura")
-        if fig not in (None, "") and str(fig).strip().upper() not in catalogo:
-            errores.append(f"{k}: la figura «{fig}» no existe en el catálogo.")
-        d = v.get("diam")
-        if d not in (None, ""):
-            dn = _num(d)
-            if dn is None or dn not in diams:
-                errores.append(f"{k}: φ {d} no es un diámetro estándar.")
-        if "sep" in v:
-            s = _num(v.get("sep"))
-            if s is None or s <= 0:
-                errores.append(f"{k}: la separación tiene que ser un número mayor que 0.")
-        if "modo" in v and str(v.get("modo")) not in MODOS_VALIDOS:
-            errores.append(f"{k}: «{v.get('modo')}» no es un modo de colocación.")
-        if "figuras" in v:
-            lista = v.get("figuras")
-            if not isinstance(lista, list):
-                errores.append(f"{k}: las figuras sugeridas tienen que ser una lista.")
-            else:
-                for f in lista:
-                    if str(f).strip().upper() not in catalogo:
-                        errores.append(f"{k}: la figura sugerida «{f}» no existe en el catálogo.")
+        else:
+            errores += _errores_figura_diam(k, v, catalogo, diams)
+            errores += _errores_sep_modo(k, v)
+            errores += _errores_sugeridas(k, v, catalogo)
     return errores
+
+
+def _errores_figura_diam(k, v, catalogo, diams) -> list:
+    errores = []
+    fig = v.get("figura")
+    if fig not in (None, "") and str(fig).strip().upper() not in catalogo:
+        errores.append(f"{k}: la figura «{fig}» no existe en el catálogo.")
+    d = v.get("diam")
+    if d not in (None, ""):
+        dn = _num(d)
+        if dn is None or dn not in diams:
+            errores.append(f"{k}: φ {d} no es un diámetro estándar.")
+    return errores
+
+
+def _errores_sep_modo(k, v) -> list:
+    errores = []
+    if "sep" in v:
+        s = _num(v.get("sep"))
+        if s is None or s <= 0:
+            errores.append(f"{k}: la separación tiene que ser un número mayor que 0.")
+    if "modo" in v and str(v.get("modo")) not in MODOS_VALIDOS:
+        errores.append(f"{k}: «{v.get('modo')}» no es un modo de colocación.")
+    return errores
+
+
+def _errores_sugeridas(k, v, catalogo) -> list:
+    if "figuras" not in v:
+        return []
+    lista = v.get("figuras")
+    if not isinstance(lista, list):
+        return [f"{k}: las figuras sugeridas tienen que ser una lista."]
+    return [f"{k}: la figura sugerida «{f}» no existe en el catálogo."
+            for f in lista if str(f).strip().upper() not in catalogo]
 
 
 def _validar_recubrimientos(recubs, base) -> list:
@@ -385,24 +399,32 @@ def _validar_largos(largos) -> list:
         return ["El bloque de largos no es un objeto."]
     modo = largos.get("modo")
     if modo is not None:
-        if str(modo) not in MODOS_LARGOS:
-            errores.append(f"«{modo}» no es un modo de regla de largos.")
-        elif str(modo) == "nch211" and GANCHO_NCH211 is None:
-            errores.append(
-                "El modo «NCh 211» todavía no tiene tabla cargada: nadie escribió sus "
-                "valores por rango de diámetro y no se van a inventar. Usa «Fabricación» "
-                "o «Custom» mientras tanto.")
+        errores += _errores_modo_largos(modo)
     if "custom" in largos:
-        c = largos.get("custom")
-        if not isinstance(c, dict):
-            errores.append("La tabla «Custom» no es un objeto.")
-        else:
-            f = _num(c.get("factor"))
-            if f is None or f <= 0:
-                errores.append("Custom: la pata del gancho (× φ) tiene que ser mayor que 0.")
-            m = _num(c.get("min"))
-            if m is None or m < 0:
-                errores.append("Custom: el mínimo absoluto tiene que ser un número ≥ 0.")
+        errores += _errores_custom(largos.get("custom"))
+    return errores
+
+
+def _errores_modo_largos(modo) -> list:
+    if str(modo) not in MODOS_LARGOS:
+        return [f"«{modo}» no es un modo de regla de largos."]
+    if str(modo) == "nch211" and GANCHO_NCH211 is None:
+        return ["El modo «NCh 211» todavía no tiene tabla cargada: nadie escribió sus "
+                "valores por rango de diámetro y no se van a inventar. Usa «Fabricación» "
+                "o «Custom» mientras tanto."]
+    return []
+
+
+def _errores_custom(c) -> list:
+    if not isinstance(c, dict):
+        return ["La tabla «Custom» no es un objeto."]
+    errores = []
+    f = _num(c.get("factor"))
+    if f is None or f <= 0:
+        errores.append("Custom: la pata del gancho (× φ) tiene que ser mayor que 0.")
+    m = _num(c.get("min"))
+    if m is None or m < 0:
+        errores.append("Custom: el mínimo absoluto tiene que ser un número ≥ 0.")
     return errores
 
 
@@ -471,6 +493,29 @@ def get_modelador_config(user=Depends(get_current_user)):
     }
 
 
+def _errores_config(cur, body, enviados, base) -> list:
+    errores = []
+    if "tipologias" in enviados:
+        errores += _validar_tipologias(cur, body.tipologias, base)
+    if "recubrimientos" in enviados:
+        errores += _validar_recubrimientos(body.recubrimientos, base)
+    if "largos" in enviados:
+        errores += _validar_largos(body.largos)
+    return errores
+
+
+def _mezclar_seccion(previo, entrante) -> dict:
+    """Mezcla por CLAVE dentro de la sección: guardar una tipología no puede
+    borrar las otras (cada fila de la tabla se guarda con el resto)."""
+    previo = dict(previo) if isinstance(previo, dict) else {}
+    for k, v in entrante.items():
+        if isinstance(v, dict) and isinstance(previo.get(k), dict):
+            previo[k].update(v)
+        else:
+            previo[k] = v
+    return previo
+
+
 @router.put("/modelador/config")
 def put_modelador_config(body: ConfigUpdate, user=Depends(get_current_user)):
     """Guarda las secciones que vengan. UPSERT de la fila única (id = 1).
@@ -488,13 +533,7 @@ def put_modelador_config(body: ConfigUpdate, user=Depends(get_current_user)):
         with conn.cursor() as cur:
             _check_permiso_escribir(cur, user)
 
-            errores = []
-            if "tipologias" in enviados:
-                errores += _validar_tipologias(cur, body.tipologias, base)
-            if "recubrimientos" in enviados:
-                errores += _validar_recubrimientos(body.recubrimientos, base)
-            if "largos" in enviados:
-                errores += _validar_largos(body.largos)
+            errores = _errores_config(cur, body, enviados, base)
             if errores:
                 _raise_invalida(errores)
 
@@ -502,20 +541,10 @@ def put_modelador_config(body: ConfigUpdate, user=Depends(get_current_user)):
             guardado = dict(fila["config"]) if fila else {}
             secciones = []
             for seccion in ("tipologias", "recubrimientos", "largos"):
-                if seccion not in enviados:
-                    continue
-                entrante = getattr(body, seccion) or {}
-                previo = guardado.get(seccion)
-                previo = dict(previo) if isinstance(previo, dict) else {}
-                # Mezcla por CLAVE dentro de la sección: guardar una tipología no puede
-                # borrar las otras (cada fila de la tabla se guarda con el resto).
-                for k, v in entrante.items():
-                    if isinstance(v, dict) and isinstance(previo.get(k), dict):
-                        previo[k].update(v)
-                    else:
-                        previo[k] = v
-                guardado[seccion] = previo
-                secciones.append(seccion)
+                if seccion in enviados:
+                    guardado[seccion] = _mezclar_seccion(guardado.get(seccion),
+                                                         getattr(body, seccion) or {})
+                    secciones.append(seccion)
             guardado["version"] = base["version"]
 
             cur.execute(

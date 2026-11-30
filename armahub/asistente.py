@@ -247,28 +247,35 @@ def _modular_trabas(sep_mv, sep_mh, por_m2=6.0):
     for kx in range(1, 9):
         for ky in range(1, 9):
             sx, sy = a * kx, b * ky
-            if sx > 120 or sy > 120:     # mas alla no es una grilla, es nada
+            puntaje = _puntaje_grilla(sx, sy, objetivo)
+            if puntaje is None:
                 continue
-            # EL MODULO NO PUEDE SER UNA TIRA. Sin este tope, con malla @15 ganaba
-            # 15×105 -- densidad correcta (6,35/m²) y un dibujo absurdo: una traba
-            # cada 15 cm en un eje y cada 105 en el otro. El 2 sale de que el propio
-            # usuario propuso 45 y 30 (razon 1,5) como el caso feo aceptable.
-            if max(sx, sy) > 2.0 * min(sx, sy):
-                continue
-            dens = 1.0 / (sx * sy)
-            # POR ARRIBA, NUNCA POR ABAJO. No se busca la densidad MAS CERCANA a 6:
-            # se busca la menor que llegue a 6. Quedarse corto de trabas es un defecto
-            # de obra; pasarse es fierro de mas. El usuario lo dijo asi: «si consideras
-            # cada 45 te quedas corto con los 6 por m2, por lo que bien podria ser cada
-            # 45 y cada 30». Con @15 eso descarta 45×45 (4,9/m²) y elige 45×30 (7,4),
-            # que es exactamente lo que el nombro.
-            if dens < objetivo * 0.999:
-                continue
-            desnivel = abs(sx - sy) / max(sx, sy)
-            puntaje = (round(dens, 9), round(desnivel, 6))   # menor exceso primero
             if mejor_p is None or puntaje < mejor_p:
                 mejor, mejor_p = (sx, sy), puntaje
     return (_r1(mejor[0]), _r1(mejor[1])) if mejor else (40.0, 40.0)
+
+
+def _puntaje_grilla(sx, sy, objetivo):
+    """(densidad, desnivel) de una grilla de trabas, o None si no sirve."""
+    if sx > 120 or sy > 120:     # mas alla no es una grilla, es nada
+        return None
+    # EL MODULO NO PUEDE SER UNA TIRA. Sin este tope, con malla @15 ganaba
+    # 15×105 -- densidad correcta (6,35/m²) y un dibujo absurdo: una traba
+    # cada 15 cm en un eje y cada 105 en el otro. El 2 sale de que el propio
+    # usuario propuso 45 y 30 (razon 1,5) como el caso feo aceptable.
+    if max(sx, sy) > 2.0 * min(sx, sy):
+        return None
+    dens = 1.0 / (sx * sy)
+    # POR ARRIBA, NUNCA POR ABAJO. No se busca la densidad MAS CERCANA a 6:
+    # se busca la menor que llegue a 6. Quedarse corto de trabas es un defecto
+    # de obra; pasarse es fierro de mas. El usuario lo dijo asi: «si consideras
+    # cada 45 te quedas corto con los 6 por m2, por lo que bien podria ser cada
+    # 45 y cada 30». Con @15 eso descarta 45×45 (4,9/m²) y elige 45×30 (7,4),
+    # que es exactamente lo que el nombro.
+    if dens < objetivo * 0.999:
+        return None
+    desnivel = abs(sx - sy) / max(sx, sy)
+    return (round(dens, 9), round(desnivel, 6))   # menor exceso primero
 
 # Figura y jerarquia SON PARTE DE LA FICHA (feedback del usuario 31-ago: le pidio
 # al asistente "malla horizontal 104B, jerarquia 1" y este contesto que no estaban
@@ -629,6 +636,157 @@ def _geo_del_editor(receta_actual) -> dict:
                                   else g.get("recubrimiento"))}
 
 
+def _geometria_ficha(spec, receta_actual) -> dict:
+    """El hormigon de la ficha, completado con el del editor (ver _normalizar_ficha)."""
+    g = spec.get("geometria") if isinstance(spec.get("geometria"), dict) else {}
+    geo = {k: _num(g.get(k)) for k in ("largo", "alto", "espesor", "recubrimiento")}
+    del_editor = _geo_del_editor(receta_actual)
+    for k in ("largo", "alto", "espesor", "recubrimiento"):
+        if geo[k] <= 0 and del_editor.get(k, 0) > 0:
+            geo[k] = del_editor[k]
+    faltan = [n for n, k in (("largo", "largo"), ("alto", "alto"),
+                             ("espesor", "espesor")) if geo[k] <= 0]
+    if faltan:
+        raise ValueError("me falta " + " y ".join(faltan) + " del muro, y tampoco "
+                         "estan en el formulario de arriba")
+    if geo["recubrimiento"] <= 0:
+        geo["recubrimiento"] = 2.5          # default declarado de la plataforma
+    return geo
+
+
+def _anidar_ficha(v):
+    # El booleano tambien vale: el schema lo pide como entero (-1/0/1) pero
+    # un true/false del modelo significa lo mismo y no se va a descartar.
+    if v is True:
+        return 1
+    if v is False:
+        return 0
+    return int(_num(v, -1))
+
+
+def _armadura_ficha(d, con_sep=True):
+    d = d if isinstance(d, dict) else {}
+    out = {
+        "diam": _num(d.get("diam")),
+        "figura": str(d.get("figura") or "").strip().upper(),
+        "jerarquia": int(_num(d.get("jerarquia"))),
+        "empalme": _num(d.get("empalme")),
+        "pata": _num(d.get("pata")),
+        "holgura": _num(d.get("holgura")),
+        "color": str(d.get("color") or "").strip(),
+        "lado_dominante": str(d.get("lado_dominante") or "").strip(),
+        "giro_patas": int(_num(d.get("giro_patas"), -1)),
+        "tramos": [{"long": _num(t.get("long")), "sep": _num(t.get("sep"))}
+                   for t in (d.get("tramos") or []) if isinstance(t, dict)],
+        "anidar": _anidar_ficha(d.get("anidar")),
+    }
+    if con_sep:
+        out["sep"] = _num(d.get("sep"))
+    return out
+
+
+# LAS MALLAS SON OPCIONALES (31-ago). Antes eran obligatorias, asi que un
+# «hazme SOLO los cabezales» no cabia en la ficha: el asistente se veia forzado a
+# pedir diametro y separacion de unas mallas que el usuario no queria, y la
+# conversacion se trababa ahi. Un elemento con solo cabezales es perfectamente
+# valido — el cubicador arma su template por partes.
+def _malla_ficha(spec, clave):
+    m = _armadura_ficha(spec.get(clave))
+    return m if (m["diam"] > 0 and m["sep"] > 0) else None
+
+
+def _la_invento(orig, clave):
+    # NO BASTA CON DESCARTAR 'asumido' (1-sep). Ese gate se puso el 31-ago y el
+    # usuario volvio a ver trabas que no pidio: el modelo las marcaba 'config' -y
+    # 'config' pasaba-, asi que la puerta tenia un hueco del tamano de una etiqueta.
+    #
+    # LA RAIZ es que `origenes` mezclaba dos preguntas distintas: de donde salieron
+    # los NUMEROS de esa armadura, y quien decidio que esa armadura EXISTA. Para lo
+    # segundo solo hay una respuesta valida: la pidio el usuario.
+    # Por eso ahora una armadura solo se crea si su origen es 'leido'. Si el usuario
+    # la pide sin dar el diametro, sigue siendo 'leido' -el la pidio- aunque el
+    # numero venga de la config; eso lo dice el prompt.
+    return str((orig or {}).get(clave) or "").strip().lower() != "leido"
+
+
+def _trabas_ficha(tr, mv, mh):
+    """La traba de la ficha ya normalizada, o None si queda sin diametro."""
+    t = _armadura_ficha(tr, con_sep=False)
+    # EL DIAMETRO DE LA TRABA SALE DE LA MALLA (usuario 1-sep): «el φ de la traba
+    # si no se indica debe ser el mismo φ de MH y/o MV; en caso de ser distintos,
+    # tomamos el menor». Antes se exigia que el modelo lo trajera, asi que pedir
+    # «ponle trabas» a secas no producia nada — o el modelo inventaba un numero.
+    if t["diam"] <= 0:
+        dm = [m["diam"] for m in (mv, mh) if m and m["diam"] > 0]
+        t["diam"] = min(dm) if dm else 0
+    # LA GRILLA SE MODULA CONTRA LA MALLA, no se asume 40×40: las trabas tienen
+    # que caer en los CRUCES de MV y MH y dar ~6 por m². Ver _modular_trabas.
+    t["sx"], t["sy"] = _grilla_trabas(tr, mv, mh)
+    # LOS GANCHOS: NCh 211 tabla 7 si el usuario no dio medida propia.
+    if _num(tr.get("pata")) <= 0:
+        t["pata"] = _gancho_sismico(t["diam"])
+    return t if t["diam"] > 0 else None
+
+
+def _grilla_trabas(tr, mv, mh):
+    sx, sy = _num(tr.get("sx")), _num(tr.get("sy"))
+    if sx <= 0 or sy <= 0:
+        mx, my = _modular_trabas(mv["sep"] if mv else 0, mh["sep"] if mh else 0)
+        if sx <= 0:
+            sx = mx
+        if sy <= 0:
+            sy = my
+    return sx, sy
+
+
+def _capas_estribo(est):
+    return [[int(_num(x)) for x in par[:2]]
+            for par in (est.get("capas") or [])
+            if isinstance(par, (list, tuple)) and len(par) >= 2]
+
+
+def _estribo_ficha(est, mv, mh):
+    if not isinstance(est, dict):
+        return None
+    # EL DIAMETRO DEL CONFINAMIENTO SALE DE LA MH (usuario 6-sep), asi
+    # que un estribo pedido SIN diametro ya no se descarta: se hereda.
+    # `null` sigue significando «no lleva» -- eso es lo que distingue
+    # «no lo pidio» de «lo pidio y no dio el numero».
+    estribo = _armadura_ficha(est)
+    estribo["capas"] = _capas_estribo(est)
+    if estribo["diam"] <= 0:
+        estribo["diam"] = (mh or {}).get("diam") or (mv or {}).get("diam") or 0
+    if estribo["sep"] <= 0:
+        estribo["sep"] = (mh or {}).get("sep") or 10.0
+    return estribo
+
+
+def _bordes_ficha(bo, mv, mh):
+    """Los cabezales de la ficha ya normalizados, o None si no hay con diametro."""
+    if not (isinstance(bo, dict) and isinstance(bo.get("barras"), dict)):
+        return None
+    bb = bo["barras"]
+    if _num(bb.get("diam")) <= 0:
+        return None
+    barras = _armadura_ficha(bb, con_sep=False)
+    barras["barras_capa"] = max(1, int(_num(bb.get("barras_capa"), 2)))
+    barras["n_capas"] = max(1, int(_num(bb.get("n_capas"), 1)))
+    barras["sep_capas"] = _num(bb.get("sep_capas")) or _SEP_CAPAS_DEF
+    barras["empalmes"] = [_num(e) for e in (bb.get("empalmes") or [])
+                          if _num(e) > 0]
+    estribo = _estribo_ficha(bo.get("estribo"), mv, mh)
+    donde = [d for d in (bo.get("donde") or [])
+             if str(d).strip().lower() in _PILA_CB]
+    return {"barras": barras, "estribo": estribo,
+            "donde": [str(d).strip().lower() for d in donde]
+                     or ["laterales"],
+            # 0 = no lo dicto: el largo confinado se DERIVA del
+            # paquete de cabezales (ver _confinamiento_de_punta).
+            # Un default fijo de 40 dejaba el estribo mas corto que
+            # lo que tiene que abrazar en cuanto hay 4 capas.
+            "largo": _num(bo.get("largo"))}
+
+
 def _normalizar_ficha(spec: dict, receta_actual=None) -> dict:
     """La ficha que llega del modelo, con los tipos y vacios en su lugar.
 
@@ -645,62 +803,9 @@ def _normalizar_ficha(spec: dict, receta_actual=None) -> dict:
     que de verdad nadie sabe cuanto mide el muro."""
     if not isinstance(spec, dict):
         raise ValueError("no entendi la propuesta")
-    g = spec.get("geometria") if isinstance(spec.get("geometria"), dict) else {}
-    geo = {k: _num(g.get(k)) for k in ("largo", "alto", "espesor", "recubrimiento")}
-    del_editor = _geo_del_editor(receta_actual)
-    for k in ("largo", "alto", "espesor", "recubrimiento"):
-        if geo[k] <= 0 and del_editor.get(k, 0) > 0:
-            geo[k] = del_editor[k]
-    faltan = [n for n, k in (("largo", "largo"), ("alto", "alto"),
-                             ("espesor", "espesor")) if geo[k] <= 0]
-    if faltan:
-        raise ValueError("me falta " + " y ".join(faltan) + " del muro, y tampoco "
-                         "estan en el formulario de arriba")
-    if geo["recubrimiento"] <= 0:
-        geo["recubrimiento"] = 2.5          # default declarado de la plataforma
-
-    def _armadura(d, con_sep=True):
-        d = d if isinstance(d, dict) else {}
-        out = {
-            "diam": _num(d.get("diam")),
-            "figura": str(d.get("figura") or "").strip().upper(),
-            "jerarquia": int(_num(d.get("jerarquia"))),
-            "empalme": _num(d.get("empalme")),
-            "pata": _num(d.get("pata")),
-            "holgura": _num(d.get("holgura")),
-            "color": str(d.get("color") or "").strip(),
-            "lado_dominante": str(d.get("lado_dominante") or "").strip(),
-            "giro_patas": int(_num(d.get("giro_patas"), -1)),
-            "tramos": [{"long": _num(t.get("long")), "sep": _num(t.get("sep"))}
-                       for t in (d.get("tramos") or []) if isinstance(t, dict)],
-            # El booleano tambien vale: el schema lo pide como entero (-1/0/1) pero
-            # un true/false del modelo significa lo mismo y no se va a descartar.
-            "anidar": (1 if d.get("anidar") is True
-                       else 0 if d.get("anidar") is False
-                       else int(_num(d.get("anidar"), -1))),
-        }
-        if con_sep:
-            out["sep"] = _num(d.get("sep"))
-        return out
-
-    # LAS MALLAS SON OPCIONALES (31-ago). Antes eran obligatorias, asi que un
-    # «hazme SOLO los cabezales» no cabia en la ficha: el asistente se veia forzado a
-    # pedir diametro y separacion de unas mallas que el usuario no queria, y la
-    # conversacion se trababa ahi. Un elemento con solo cabezales es perfectamente
-    # valido — el cubicador arma su template por partes.
-    def _malla(clave):
-        m = _armadura(spec.get(clave))
-        return m if (m["diam"] > 0 and m["sep"] > 0) else None
-
-    mv, mh = _malla("malla_vertical"), _malla("malla_horizontal")
-
-    cond = str(spec.get("condicion") or "").strip().lower()
-    out = {"geometria": geo, "malla_vertical": mv, "malla_horizontal": mh,
-           "doble_malla": bool(spec.get("doble_malla", True)),
-           "condicion": cond if cond in _COND else "",
-           "mv_asimetrica": bool(spec.get("mv_asimetrica")),
-           "trabas": None, "bordes": None,
-           "origenes": spec.get("origenes") if isinstance(spec.get("origenes"), dict) else {}}
+    geo = _geometria_ficha(spec, receta_actual)
+    mv, mh = _malla_ficha(spec, "malla_vertical"), _malla_ficha(spec, "malla_horizontal")
+    out = _ficha_base(spec, geo, mv, mh)
 
     # UNA ARMADURA COMPLETA QUE EL MODELO MARCA 'asumido' NO SE CREA (31-ago: el
     # usuario pidio mallas y cabezales, y aparecieron trabas que nadie pidio). El
@@ -708,93 +813,33 @@ def _normalizar_ficha(spec: dict, receta_actual=None) -> dict:
     # significa «la agregue yo», y agregar barras no pedidas es justamente lo
     # prohibido. Asumir VALORES sigue permitido; inventar barras, no.
     orig = out["origenes"]
-
-    def _la_invento(clave):
-        # NO BASTA CON DESCARTAR 'asumido' (1-sep). Ese gate se puso el 31-ago y el
-        # usuario volvio a ver trabas que no pidio: el modelo las marcaba 'config' -y
-        # 'config' pasaba-, asi que la puerta tenia un hueco del tamano de una etiqueta.
-        #
-        # LA RAIZ es que `origenes` mezclaba dos preguntas distintas: de donde salieron
-        # los NUMEROS de esa armadura, y quien decidio que esa armadura EXISTA. Para lo
-        # segundo solo hay una respuesta valida: la pidio el usuario.
-        # Por eso ahora una armadura solo se crea si su origen es 'leido'. Si el usuario
-        # la pide sin dar el diametro, sigue siendo 'leido' -el la pidio- aunque el
-        # numero venga de la config; eso lo dice el prompt.
-        return str((orig or {}).get(clave) or "").strip().lower() != "leido"
-
-    tr = spec.get("trabas")
-    if _la_invento("trabas"):
-        tr = None
+    tr = None if _la_invento(orig, "trabas") else spec.get("trabas")
     if isinstance(tr, dict):
-        t = _armadura(tr, con_sep=False)
-        # EL DIAMETRO DE LA TRABA SALE DE LA MALLA (usuario 1-sep): «el φ de la traba
-        # si no se indica debe ser el mismo φ de MH y/o MV; en caso de ser distintos,
-        # tomamos el menor». Antes se exigia que el modelo lo trajera, asi que pedir
-        # «ponle trabas» a secas no producia nada — o el modelo inventaba un numero.
-        if t["diam"] <= 0:
-            dm = [m["diam"] for m in (mv, mh) if m and m["diam"] > 0]
-            t["diam"] = min(dm) if dm else 0
-        # LA GRILLA SE MODULA CONTRA LA MALLA, no se asume 40×40: las trabas tienen
-        # que caer en los CRUCES de MV y MH y dar ~6 por m². Ver _modular_trabas.
-        sx, sy = _num(tr.get("sx")), _num(tr.get("sy"))
-        if sx <= 0 or sy <= 0:
-            mx, my = _modular_trabas(mv["sep"] if mv else 0, mh["sep"] if mh else 0)
-            if sx <= 0:
-                sx = mx
-            if sy <= 0:
-                sy = my
-        t["sx"], t["sy"] = sx, sy
-        # LOS GANCHOS: NCh 211 tabla 7 si el usuario no dio medida propia.
-        if _num(tr.get("pata")) <= 0:
-            t["pata"] = _gancho_sismico(t["diam"])
-        if t["diam"] > 0:
-            out["trabas"] = t
+        out["trabas"] = _trabas_ficha(tr, mv, mh)
+    bo = None if _la_invento(orig, "bordes") else spec.get("bordes")
+    out["bordes"] = _bordes_ficha(bo, mv, mh)
 
-    bo = spec.get("bordes")
-    if _la_invento("bordes"):
-        bo = None
-    if isinstance(bo, dict) and isinstance(bo.get("barras"), dict):
-        bb = bo["barras"]
-        if _num(bb.get("diam")) > 0:
-            barras = _armadura(bb, con_sep=False)
-            barras["barras_capa"] = max(1, int(_num(bb.get("barras_capa"), 2)))
-            barras["n_capas"] = max(1, int(_num(bb.get("n_capas"), 1)))
-            barras["sep_capas"] = _num(bb.get("sep_capas")) or _SEP_CAPAS_DEF
-            barras["empalmes"] = [_num(e) for e in (bb.get("empalmes") or [])
-                                  if _num(e) > 0]
-            est = bo.get("estribo")
-            estribo = None
-            if isinstance(est, dict):
-                # EL DIAMETRO DEL CONFINAMIENTO SALE DE LA MH (usuario 6-sep), asi
-                # que un estribo pedido SIN diametro ya no se descarta: se hereda.
-                # `null` sigue significando «no lleva» -- eso es lo que distingue
-                # «no lo pidio» de «lo pidio y no dio el numero».
-                estribo = _armadura(est)
-                estribo["capas"] = [[int(_num(x)) for x in par[:2]]
-                                    for par in (est.get("capas") or [])
-                                    if isinstance(par, (list, tuple)) and len(par) >= 2]
-                if estribo["diam"] <= 0:
-                    estribo["diam"] = (mh or {}).get("diam") or (mv or {}).get("diam") or 0
-                if estribo["sep"] <= 0:
-                    estribo["sep"] = (mh or {}).get("sep") or 10.0
-            donde = [d for d in (bo.get("donde") or [])
-                     if str(d).strip().lower() in _PILA_CB]
-            out["bordes"] = {"barras": barras, "estribo": estribo,
-                             "donde": [str(d).strip().lower() for d in donde]
-                                      or ["laterales"],
-                             # 0 = no lo dicto: el largo confinado se DERIVA del
-                             # paquete de cabezales (ver _confinamiento_de_punta).
-                             # Un default fijo de 40 dejaba el estribo mas corto que
-                             # lo que tiene que abrazar en cuanto hay 4 capas.
-                             "largo": _num(bo.get("largo"))}
+    _exigir_alguna_armadura(out)
+    return out
 
+
+def _ficha_base(spec, geo, mv, mh):
+    cond = str(spec.get("condicion") or "").strip().lower()
+    return {"geometria": geo, "malla_vertical": mv, "malla_horizontal": mh,
+            "doble_malla": bool(spec.get("doble_malla", True)),
+            "condicion": cond if cond in _COND else "",
+            "mv_asimetrica": bool(spec.get("mv_asimetrica")),
+            "trabas": None, "bordes": None,
+            "origenes": spec.get("origenes") if isinstance(spec.get("origenes"), dict) else {}}
+
+
+def _exigir_alguna_armadura(out):
     # Una ficha sin NINGUNA armadura no es un muro a medias: es un muro vacio, y de
     # eso no sale ninguna barra. Ahi si corresponde volver a preguntar.
     if not (out["malla_vertical"] or out["malla_horizontal"]
             or out["trabas"] or out["bordes"]):
         raise ValueError("no me quedó ninguna armadura con diámetro y separación "
                          "válidos")
-    return out
 
 
 
@@ -968,186 +1013,224 @@ def _ancho_confinado(geo) -> float:
     return max(1.0, _num(geo.get("esp")) - 2.0 * _num(geo.get("rec"), 2.5))
 
 
+def _fab_malla_vertical(clase, p, geo, figuras, lados, rx, ry):
+    fig = _pedido(p, "figura", "101A")
+    par, ang = _spec_figura(figuras, fig, ["A"], [])
+    corre = _MV_LADO_CORRE.get(fig)   # None = manda la convencion del catalogo
+    comps = []
+    for lado in lados:
+        c = _mk_extras(_mk_base(
+            "MV", fig, p["diam"], ang, "lineal", "lateral", lado, "y",
+            "de_pie", False,
+            _mk_dims(par, p.get("empalme"), p.get("pata"), p["diam"],
+                     corre=corre, extremo=("ini" if corre else "fin")),
+            int(_pedido(p, "jerarquia", 1)),
+            _mk_lin(p["sep"], "x", -rx, rx, p.get("tramos"))), p)
+        _marcar_jer(c, p)
+        if corre:
+            # El motor no elegiria este lado solo (ver _MV_LADO_CORRE): se lo
+            # dice el componente, que es quien sabe COMO se usa la figura.
+            c["lado_dominante"] = corre
+        if _num(p.get("holgura")) > 0:
+            c["_holgura"] = _num(p.get("holgura"))   # lo lee la regla del borde
+        _espejo_mv(c, p, lado, par)
+        comps.append(c)
+    return comps
+
+
+def _espejo_mv(c, p, lado, par):
+    # EL ESPEJO DE LA MV NO ES POR CORTINA (3-sep). Medido: en una MV el
+    # espejo da vuelta la barra de CABEZA -- los quiebres pasan de abajo a
+    # arriba. La regla "la cortina opuesta va en espejo" es de la MH, donde
+    # cruza los ganchos en el testero y es correcta; aca dejaria una cortina
+    # con la pata abajo y la otra con la pata arriba, en el mismo muro.
+    # La simetria de la MV entre cortinas la da el `lado` (+-1, el espesor).
+    # Asi que el espejo lo manda la CONDICION: un muro que corona lleva los
+    # quiebres arriba, y eso es la misma figura volteada.
+    if p.get("volteada"):
+        # ESPEJO = los quiebres ABAJO (medido con la geometria real). Con el
+        # Δ al INICIO del lado que corre, el espejo deja la pata y el gancho
+        # en el borde inferior y el empalme asomando por arriba, que es el
+        # muro naciente. Sin espejo quedan arriba, que es el que corona.
+        c["pose"]["espejo"] = True
+        c["espejo"] = True
+    elif lado == -1 and len(par) >= 4:
+        # SOLO EL MARCO DE 4 (la 104B del muro de un piso): esa figura sigue
+        # la logica de la MH -- cada lado corto cruza el espesor y los ganchos
+        # quedan simetricos opuestos -- y para eso la cortina opuesta va
+        # rotada. Una 102C/103C NO: ahi el espejo la voltearia de cabeza y
+        # dejaria una cortina con la pata abajo y la otra con la pata arriba.
+        c["pose"]["espejo"] = True
+        c["espejo"] = True
+
+
+def _fab_malla_horizontal(clase, p, geo, figuras, lados, rx, ry):
+    # EL DEFAULT DE LA MH ES LA 104B, NO LA RECTA (usuario 2-sep: pidio «crea
+    # malla horizontal fi8@20» y salio 101A). La regla estaba escrita en el
+    # conocimiento desde el 1-sep pero el codigo seguia en 101A, y manda el
+    # codigo. La 104B trae ganchos en las dos puntas, que es lo que hace que la
+    # cortina opuesta se cruce con esta en el testero.
+    fig = _pedido(p, "figura", "104B")
+    par, ang = _spec_figura(figuras, fig, ["A", "B", "C", "D"], [45, 45])
+    comps = []
+    for lado in lados:
+        c = _mk_extras(_mk_base(
+            "MH", fig, p["diam"], ang, "lineal", "lateral", lado, "x",
+            "acostada", False,
+            _mk_dims(par, p.get("empalme"), p.get("pata"), p["diam"]),
+            int(_pedido(p, "jerarquia", 1)),
+            _mk_lin(p["sep"], "y", -ry, ry, p.get("tramos"))), p)
+        _marcar_jer(c, p)
+        if lado == -1 and len(par) > 1:
+            c["pose"]["espejo"] = True
+            c["espejo"] = True
+        comps.append(c)
+    return comps
+
+
+def _fab_trabas(clase, p, geo, figuras, lados, rx, ry):
+    # TR = traba de MURO (cose las dos cortinas de la malla corriente).
+    # TC = traba de CONFINAMIENTO (va dentro del borde, con la separacion
+    # apretada del estribo). Son barras distintas y la plataforma las pinta
+    # distinto: confundirlas fue un error del generador (usuario 31-ago).
+    tip = "TR" if clase == "trabas" else "TC"
+    fig = _pedido(p, "figura", "103B")
+    par, ang = _spec_figura(figuras, fig, ["A", "B", "C"], [45, 45])
+    dist = _mk_lin(p.get("sx", 40), "x", -rx, rx, p.get("tramos"))
+    dist["modo"] = "arreglo"
+    m_gancho = 6.0 * float(p["diam"]) / 10.0 + 5.0
+    dist["rango2"] = {"eje": "y", "from": _r1(-(ry - m_gancho)), "to": _r1(ry),
+                      "sep": _r1(p.get("sy", 40))}
+    # LA TRABA ENGANCHA LAS DOS BARRAS: su cuerpo mide el espesor util MAS un
+    # sobrelargo, porque tiene que pasar por fuera del eje de cada cortina para
+    # agarrarlas (regla de la casa, usuario 31-ago: «2 cm mas en su lado B»).
+    dims_tr = {L: {"modo": "auto"} for L in par}
+    cuerpo = _lado_que_corre(par)
+    if tip == "TC":
+        # LA TC NO MIDE LO MISMO QUE LA TR (usuario 6-sep). La traba de MURO
+        # engancha la malla, asi que su cuerpo pasa por FUERA del eje de las dos
+        # cortinas y por eso lleva sobrelargo. La de CONFINAMIENTO engancha el
+        # CABEZAL, que vive por dentro de la malla, asi que es mas corta: su
+        # ancho es el del estribo de confinamiento, ESPESOR MENOS DOS
+        # RECUBRIMIENTOS, y nada de sobrelargo.
+        # Hasta hoy las dos se fabricaban IDENTICAS y solo cambiaba el nombre.
+        # (Puede coincidir que TR y TC midan igual, pero es lo inusual.)
+        if cuerpo:
+            dims_tr[cuerpo] = {"modo": "fija",
+                               "valor": _r1(_ancho_confinado(geo))}
+    else:
+        sobre = _num(p.get("sobrelargo"), 2) if p.get("sobrelargo") is not None else 2
+        if cuerpo and sobre:
+            dims_tr[cuerpo]["delta"] = _r1(sobre)
+            dims_tr[cuerpo]["extremo"] = "centro"   # crece por las dos puntas
+    return [_marcar_jer(_mk_extras(_mk_base(
+        tip, fig, p["diam"], ang, "arreglo", "sup", 1, "z", "volteada",
+        True, dims_tr,
+        int(_pedido(p, "jerarquia", 2)), dist), p), p)]
+
+
+def _pose_cabezal(donde):
+    """(cara, rumbo, orientacion) del cabezal segun donde vive."""
+    if donde == "inferior":
+        return "inf", "x", "acostada"
+    if donde == "superior":
+        return "sup", "x", "acostada"
+    return "extremo", "y", "de_pie"
+
+
+def _dist_cabezal(p):
+    dist = {"modo": "layered",
+            "n_capas": max(1, int(_num(p.get("n_capas"), 1))),
+            "barras_capa": max(1, int(_num(p.get("barras_capa"), 2))),
+            "gap": _r1(p.get("sep_capas") or _SEP_CAPAS_DEF),
+            "sentido": "nucleo", "justify": "repartir"}
+    if p.get("anidar_capas"):
+        # 103A = muro de un piso: las capas van ANIDADAS. Para una figura
+        # ABIERTA con patas el motor pide opt-in explicito (anidar === true),
+        # justamente para no cambiarle las dims a recetas que ya existen.
+        dist["anidar"] = True
+    return dist
+
+
+def _arranque_cabezal(c, p, donde, lado):
+    arr = _num(p.get("arranque"))
+    if arr > 0:
+        # ARRANQUE = recorte del hormigon por la cara en la que se apoya.
+        # Asi el componente escalonado nace k·s mas adentro sin tocar el
+        # ancla ni la pila (ver _componentes_cabezal).
+        eje = _PILA_CB.get(donde, "x")
+        ref = "max" if (lado >= 0 if eje == "x" else donde == "superior")                     else "min"
+        c["off_caras"] = {eje: {ref: _r1(arr)}}
+
+
+def _fab_cabezales(clase, p, geo, figuras, lados, rx, ry):
+    # DONDE VIVE: los dos costados (default) o el borde inferior / de coronacion.
+    # SON LA MISMA PIEZA GIRADA 90° DENTRO DEL PLANO DEL MURO, no otra tipologia:
+    # el lateral corre en la altura (rumbo y, de pie) apoyado en el testero; el
+    # inferior corre a lo largo (rumbo x, acostada) apoyado en el borde de abajo,
+    # con el lado dominante paralelo a ese borde y las patas A y C paralelas a
+    # los costados -- de frente en elevacion se ve una C (usuario 2-sep).
+    # El resto -- capas hacia el nucleo, 2 barras por capa a lo ancho del
+    # espesor -- es identico, porque `_marcoCara` reparte por el espesor tanto
+    # en la cara 'extremo' como en la 'inf'/'sup'.
+    donde = str(p.get("donde") or "laterales").strip().lower()
+    cara, rumbo, orient = _pose_cabezal(donde)
+    fig = _pedido(p, "figura", "101A")
+    par, ang = _spec_figura(figuras, fig, ["A"], [])
+    comps = []
+    for lado in lados:
+        dist = _dist_cabezal(p)
+        c = _mk_extras(_mk_base(
+            "CB", fig, p["diam"], ang, "puntual", cara, lado, rumbo,
+            orient, False,
+            _mk_dims(par, p.get("empalme"), p.get("pata"), p["diam"],
+                     patas_fijas=True), int(_pedido(p, "jerarquia", 2)),
+            dist), p)
+        if p.get("pata_hacia") in _SPIN_PATA:
+            c["orient"] = {"spin": _SPIN_PATA[p["pata_hacia"]]}
+        _arranque_cabezal(c, p, donde, lado)
+        comps.append(c)
+    return comps
+
+
+def _fab_estribo(clase, p, geo, figuras, lados, rx, ry):
+    fig = _pedido(p, "figura", "106A")
+    par, ang = _spec_figura(figuras, fig,
+                            ["A", "B", "C", "D", "E", "F"], [45, 45])
+    lconf = _num(p.get("largo"), 40) or 40
+    comps = []
+    for lado in lados:
+        dims = {L: {"modo": "auto"} for L in par}
+        if "B" in dims:
+            dims["B"] = {"modo": "fija", "valor": _r1(lconf),
+                         "extremo": "centro"}
+        ec = _mk_base("EC", fig, p["diam"], ang, "lineal", "lateral", 1,
+                      "y", "de_pie", False, dims,
+                      int(_pedido(p, "jerarquia", 1)),
+                      _mk_lin(p.get("sep", 10), "y", -ry, ry,
+                              p.get("tramos")))
+        ec["pos_hint"] = {"x": _r1(lado * (geo["largo"] / 2.0 - geo["rec"]
+                                           - lconf / 2.0))}
+        comps.append(_mk_extras(ec, p))
+    return comps
+
+
+_FABRICAS = {"malla_vertical": _fab_malla_vertical,
+             "malla_horizontal": _fab_malla_horizontal,
+             "trabas": _fab_trabas, "trabas_confinamiento": _fab_trabas,
+             "cabezales": _fab_cabezales, "estribo": _fab_estribo}
+
+
 def _fabricar(clase, p, geo, figuras, lados):
     """Los componentes de UNA armadura: clase en malla_vertical / malla_horizontal /
     trabas / cabezales / estribo. `p` ya viene normalizado; `lados` dice en que
     cortina(s) o punta(s)."""
     rx = geo["largo"] / 2.0 - geo["rec"]
     ry = geo["alto"] / 2.0 - geo["rec"]
-    comps = []
-
-    if clase == "malla_vertical":
-        fig = _pedido(p, "figura", "101A")
-        par, ang = _spec_figura(figuras, fig, ["A"], [])
-        corre = _MV_LADO_CORRE.get(fig)   # None = manda la convencion del catalogo
-        for lado in lados:
-            c = _mk_extras(_mk_base(
-                "MV", fig, p["diam"], ang, "lineal", "lateral", lado, "y",
-                "de_pie", False,
-                _mk_dims(par, p.get("empalme"), p.get("pata"), p["diam"],
-                         corre=corre, extremo=("ini" if corre else "fin")),
-                int(_pedido(p, "jerarquia", 1)),
-                _mk_lin(p["sep"], "x", -rx, rx, p.get("tramos"))), p)
-            _marcar_jer(c, p)
-            if corre:
-                # El motor no elegiria este lado solo (ver _MV_LADO_CORRE): se lo
-                # dice el componente, que es quien sabe COMO se usa la figura.
-                c["lado_dominante"] = corre
-            if _num(p.get("holgura")) > 0:
-                c["_holgura"] = _num(p.get("holgura"))   # lo lee la regla del borde
-            # EL ESPEJO DE LA MV NO ES POR CORTINA (3-sep). Medido: en una MV el
-            # espejo da vuelta la barra de CABEZA -- los quiebres pasan de abajo a
-            # arriba. La regla "la cortina opuesta va en espejo" es de la MH, donde
-            # cruza los ganchos en el testero y es correcta; aca dejaria una cortina
-            # con la pata abajo y la otra con la pata arriba, en el mismo muro.
-            # La simetria de la MV entre cortinas la da el `lado` (+-1, el espesor).
-            # Asi que el espejo lo manda la CONDICION: un muro que corona lleva los
-            # quiebres arriba, y eso es la misma figura volteada.
-            if p.get("volteada"):
-                # ESPEJO = los quiebres ABAJO (medido con la geometria real). Con el
-                # Δ al INICIO del lado que corre, el espejo deja la pata y el gancho
-                # en el borde inferior y el empalme asomando por arriba, que es el
-                # muro naciente. Sin espejo quedan arriba, que es el que corona.
-                c["pose"]["espejo"] = True
-                c["espejo"] = True
-            elif lado == -1 and len(par) >= 4:
-                # SOLO EL MARCO DE 4 (la 104B del muro de un piso): esa figura sigue
-                # la logica de la MH -- cada lado corto cruza el espesor y los ganchos
-                # quedan simetricos opuestos -- y para eso la cortina opuesta va
-                # rotada. Una 102C/103C NO: ahi el espejo la voltearia de cabeza y
-                # dejaria una cortina con la pata abajo y la otra con la pata arriba.
-                c["pose"]["espejo"] = True
-                c["espejo"] = True
-            comps.append(c)
-
-    elif clase == "malla_horizontal":
-        # EL DEFAULT DE LA MH ES LA 104B, NO LA RECTA (usuario 2-sep: pidio «crea
-        # malla horizontal fi8@20» y salio 101A). La regla estaba escrita en el
-        # conocimiento desde el 1-sep pero el codigo seguia en 101A, y manda el
-        # codigo. La 104B trae ganchos en las dos puntas, que es lo que hace que la
-        # cortina opuesta se cruce con esta en el testero.
-        fig = _pedido(p, "figura", "104B")
-        par, ang = _spec_figura(figuras, fig, ["A", "B", "C", "D"], [45, 45])
-        for lado in lados:
-            c = _mk_extras(_mk_base(
-                "MH", fig, p["diam"], ang, "lineal", "lateral", lado, "x",
-                "acostada", False,
-                _mk_dims(par, p.get("empalme"), p.get("pata"), p["diam"]),
-                int(_pedido(p, "jerarquia", 1)),
-                _mk_lin(p["sep"], "y", -ry, ry, p.get("tramos"))), p)
-            _marcar_jer(c, p)
-            if lado == -1 and len(par) > 1:
-                c["pose"]["espejo"] = True
-                c["espejo"] = True
-            comps.append(c)
-
-    elif clase in ("trabas", "trabas_confinamiento"):
-        # TR = traba de MURO (cose las dos cortinas de la malla corriente).
-        # TC = traba de CONFINAMIENTO (va dentro del borde, con la separacion
-        # apretada del estribo). Son barras distintas y la plataforma las pinta
-        # distinto: confundirlas fue un error del generador (usuario 31-ago).
-        tip = "TR" if clase == "trabas" else "TC"
-        fig = _pedido(p, "figura", "103B")
-        par, ang = _spec_figura(figuras, fig, ["A", "B", "C"], [45, 45])
-        dist = _mk_lin(p.get("sx", 40), "x", -rx, rx, p.get("tramos"))
-        dist["modo"] = "arreglo"
-        m_gancho = 6.0 * float(p["diam"]) / 10.0 + 5.0
-        dist["rango2"] = {"eje": "y", "from": _r1(-(ry - m_gancho)), "to": _r1(ry),
-                          "sep": _r1(p.get("sy", 40))}
-        # LA TRABA ENGANCHA LAS DOS BARRAS: su cuerpo mide el espesor util MAS un
-        # sobrelargo, porque tiene que pasar por fuera del eje de cada cortina para
-        # agarrarlas (regla de la casa, usuario 31-ago: «2 cm mas en su lado B»).
-        dims_tr = {L: {"modo": "auto"} for L in par}
-        cuerpo = _lado_que_corre(par)
-        if tip == "TC":
-            # LA TC NO MIDE LO MISMO QUE LA TR (usuario 6-sep). La traba de MURO
-            # engancha la malla, asi que su cuerpo pasa por FUERA del eje de las dos
-            # cortinas y por eso lleva sobrelargo. La de CONFINAMIENTO engancha el
-            # CABEZAL, que vive por dentro de la malla, asi que es mas corta: su
-            # ancho es el del estribo de confinamiento, ESPESOR MENOS DOS
-            # RECUBRIMIENTOS, y nada de sobrelargo.
-            # Hasta hoy las dos se fabricaban IDENTICAS y solo cambiaba el nombre.
-            # (Puede coincidir que TR y TC midan igual, pero es lo inusual.)
-            if cuerpo:
-                dims_tr[cuerpo] = {"modo": "fija",
-                                   "valor": _r1(_ancho_confinado(geo))}
-        else:
-            sobre = _num(p.get("sobrelargo"), 2) if p.get("sobrelargo") is not None else 2
-            if cuerpo and sobre:
-                dims_tr[cuerpo]["delta"] = _r1(sobre)
-                dims_tr[cuerpo]["extremo"] = "centro"   # crece por las dos puntas
-        comps.append(_marcar_jer(_mk_extras(_mk_base(
-            tip, fig, p["diam"], ang, "arreglo", "sup", 1, "z", "volteada",
-            True, dims_tr,
-            int(_pedido(p, "jerarquia", 2)), dist), p), p))
-
-    elif clase == "cabezales":
-        # DONDE VIVE: los dos costados (default) o el borde inferior / de coronacion.
-        # SON LA MISMA PIEZA GIRADA 90° DENTRO DEL PLANO DEL MURO, no otra tipologia:
-        # el lateral corre en la altura (rumbo y, de pie) apoyado en el testero; el
-        # inferior corre a lo largo (rumbo x, acostada) apoyado en el borde de abajo,
-        # con el lado dominante paralelo a ese borde y las patas A y C paralelas a
-        # los costados -- de frente en elevacion se ve una C (usuario 2-sep).
-        # El resto -- capas hacia el nucleo, 2 barras por capa a lo ancho del
-        # espesor -- es identico, porque `_marcoCara` reparte por el espesor tanto
-        # en la cara 'extremo' como en la 'inf'/'sup'.
-        donde = str(p.get("donde") or "laterales").strip().lower()
-        if donde == "inferior":
-            cara, rumbo, orient = "inf", "x", "acostada"
-        elif donde == "superior":
-            cara, rumbo, orient = "sup", "x", "acostada"
-        else:
-            cara, rumbo, orient = "extremo", "y", "de_pie"
-        fig = _pedido(p, "figura", "101A")
-        par, ang = _spec_figura(figuras, fig, ["A"], [])
-        for lado in lados:
-            dist = {"modo": "layered",
-                    "n_capas": max(1, int(_num(p.get("n_capas"), 1))),
-                    "barras_capa": max(1, int(_num(p.get("barras_capa"), 2))),
-                    "gap": _r1(p.get("sep_capas") or _SEP_CAPAS_DEF),
-                    "sentido": "nucleo", "justify": "repartir"}
-            if p.get("anidar_capas"):
-                # 103A = muro de un piso: las capas van ANIDADAS. Para una figura
-                # ABIERTA con patas el motor pide opt-in explicito (anidar === true),
-                # justamente para no cambiarle las dims a recetas que ya existen.
-                dist["anidar"] = True
-            c = _mk_extras(_mk_base(
-                "CB", fig, p["diam"], ang, "puntual", cara, lado, rumbo,
-                orient, False,
-                _mk_dims(par, p.get("empalme"), p.get("pata"), p["diam"],
-                         patas_fijas=True), int(_pedido(p, "jerarquia", 2)),
-                dist), p)
-            if p.get("pata_hacia") in _SPIN_PATA:
-                c["orient"] = {"spin": _SPIN_PATA[p["pata_hacia"]]}
-            arr = _num(p.get("arranque"))
-            if arr > 0:
-                # ARRANQUE = recorte del hormigon por la cara en la que se apoya.
-                # Asi el componente escalonado nace k·s mas adentro sin tocar el
-                # ancla ni la pila (ver _componentes_cabezal).
-                eje = _PILA_CB.get(donde, "x")
-                ref = "max" if (lado >= 0 if eje == "x" else donde == "superior")                     else "min"
-                c["off_caras"] = {eje: {ref: _r1(arr)}}
-            comps.append(c)
-
-    elif clase == "estribo":
-        fig = _pedido(p, "figura", "106A")
-        par, ang = _spec_figura(figuras, fig,
-                                ["A", "B", "C", "D", "E", "F"], [45, 45])
-        lconf = _num(p.get("largo"), 40) or 40
-        for lado in lados:
-            dims = {L: {"modo": "auto"} for L in par}
-            if "B" in dims:
-                dims["B"] = {"modo": "fija", "valor": _r1(lconf),
-                             "extremo": "centro"}
-            ec = _mk_base("EC", fig, p["diam"], ang, "lineal", "lateral", 1,
-                          "y", "de_pie", False, dims,
-                          int(_pedido(p, "jerarquia", 1)),
-                          _mk_lin(p.get("sep", 10), "y", -ry, ry,
-                                  p.get("tramos")))
-            ec["pos_hint"] = {"x": _r1(lado * (geo["largo"] / 2.0 - geo["rec"]
-                                               - lconf / 2.0))}
-            comps.append(_mk_extras(ec, p))
-    return comps
+    fabrica = _FABRICAS.get(clase)
+    if fabrica is None:
+        return []
+    return fabrica(clase, p, geo, figuras, lados, rx, ry)
 
 
 def _paso_real(lo, hi, sep):
@@ -1183,6 +1266,13 @@ def _rangos_estribo(pedidos, capas):
     return out or [(1, capas)]
 
 
+def _diam_sep_confinamiento(est, bb, diam_mh, sep_mh):
+    # El diametro del confinamiento es el de la MH, salvo que se dicte (usuario 6-sep).
+    diam = _num(est.get("diam")) or _num(diam_mh) or _num(bb.get("diam"))
+    sep = _num(est.get("sep")) or _num(sep_mh) or 20.0
+    return diam, sep
+
+
 def _confinamiento_de_punta(bo, geo, figuras, sep_mh, diam_mh, lado):
     """EC + TC de UNA punta del muro (usuario 6-sep).
 
@@ -1210,9 +1300,7 @@ def _confinamiento_de_punta(bo, geo, figuras, sep_mh, diam_mh, lado):
     est = bo.get("estribo") or {}
     capas = max(1, int(_num(bb.get("n_capas"), 1)))
     gap = _num(bb.get("sep_capas")) or _SEP_CAPAS_DEF
-    # El diametro del confinamiento es el de la MH, salvo que se dicte (usuario 6-sep).
-    diam = _num(est.get("diam")) or _num(diam_mh) or _num(bb.get("diam"))
-    sep = _num(est.get("sep")) or _num(sep_mh) or 20.0
+    diam, sep = _diam_sep_confinamiento(est, bb, diam_mh, sep_mh)
     ry = geo["alto"] / 2.0 - geo["rec"]
     rx = geo["largo"] / 2.0 - geo["rec"]
     cbs_jer = bo.get("_jer_cabezal") or 2
@@ -1511,16 +1599,7 @@ def _regla_mv_esquiva_cabezales(comps, geo):
             "sobre los cabezales" % recorte) if recorte else None
 
 
-def _regla_traba_entre_cabezales(comps, geo):
-    """La traba de MURO solo cose la malla corriente: el borde tiene su propio
-    confinamiento, asi que la traba no se mete sobre los cabezales (usuario
-    31-ago). Su abanico se acota al mismo tramo libre que la malla vertical.
-
-    NO TOCA si no hay cabezales."""
-    trs = _por_tip(comps, "TR")
-    mvs = _por_tip(comps, "MV")
-    if not (trs and _zona_de_borde(comps)):
-        return None
+def _tramo_libre(comps, mvs, geo):
     # el tramo libre ya calculado para la MV manda; si no hay MV, se calcula igual
     lim = None
     for c in mvs:
@@ -1531,6 +1610,20 @@ def _regla_traba_entre_cabezales(comps, geo):
     if lim is None:
         m = _margen_borde(comps, geo, 0.0)
         lim = _r1(m) if m else None
+    return lim
+
+
+def _regla_traba_entre_cabezales(comps, geo):
+    """La traba de MURO solo cose la malla corriente: el borde tiene su propio
+    confinamiento, asi que la traba no se mete sobre los cabezales (usuario
+    31-ago). Su abanico se acota al mismo tramo libre que la malla vertical.
+
+    NO TOCA si no hay cabezales."""
+    trs = _por_tip(comps, "TR")
+    mvs = _por_tip(comps, "MV")
+    if not (trs and _zona_de_borde(comps)):
+        return None
+    lim = _tramo_libre(comps, mvs, geo)
     if not lim:
         return None
     tocada = False
@@ -1565,27 +1658,39 @@ def _regla_trabas_en_los_cruces(comps):
     mv, mh = _por_tip(comps, "MV"), _por_tip(comps, "MH")
     if not tcs or not (mv or mh):
         return None
-    sep_mv = _num(((mv[0].get("distribucion") or {}).get("rango") or {}).get("sep")) if mv else 0
-    sep_mh = _num(((mh[0].get("distribucion") or {}).get("rango") or {}).get("sep")) if mh else 0
-    r_mv = ((mv[0].get("distribucion") or {}).get("rango") or {}) if mv else {}
-    r_mh = ((mh[0].get("distribucion") or {}).get("rango") or {}) if mh else {}
+    sep_mv = _num(_rango_del_primero(mv).get("sep")) if mv else 0
+    sep_mh = _num(_rango_del_primero(mh).get("sep")) if mh else 0
+    r_mv = _rango_del_primero(mv)
     ajustada = False
     for c in tcs:
-        d = c.get("distribucion") or {}
-        r1, r2 = d.get("rango"), d.get("rango2")
-        if isinstance(r1, dict) and sep_mv:
-            nuevo = _multiplo_cercano(_num(r1.get("sep"), 40), sep_mv, sep_mv)
-            if nuevo != _num(r1.get("sep")):
-                r1["sep"] = nuevo
-                ajustada = True
-            if r_mv.get("from") is not None:      # arrancar donde arranca la MV
-                r1["from"], r1["to"] = r_mv["from"], r_mv["to"]
-        if isinstance(r2, dict) and sep_mh:
-            nuevo = _multiplo_cercano(_num(r2.get("sep"), 40), sep_mh, sep_mh)
-            if nuevo != _num(r2.get("sep")):
-                r2["sep"] = nuevo
-                ajustada = True
+        ajustada = _alinear_traba(c, sep_mv, sep_mh, r_mv) or ajustada
     return "las trabas se alinearon con los cruces de la malla" if ajustada else None
+
+
+def _rango_del_primero(comps):
+    return ((comps[0].get("distribucion") or {}).get("rango") or {}) if comps else {}
+
+
+def _al_multiplo(r, sep_malla):
+    """Lleva el paso del rango al multiplo de la malla. True si lo cambio."""
+    nuevo = _multiplo_cercano(_num(r.get("sep"), 40), sep_malla, sep_malla)
+    if nuevo != _num(r.get("sep")):
+        r["sep"] = nuevo
+        return True
+    return False
+
+
+def _alinear_traba(c, sep_mv, sep_mh, r_mv):
+    ajustada = False
+    d = c.get("distribucion") or {}
+    r1, r2 = d.get("rango"), d.get("rango2")
+    if isinstance(r1, dict) and sep_mv:
+        ajustada = _al_multiplo(r1, sep_mv)
+        if r_mv.get("from") is not None:      # arrancar donde arranca la MV
+            r1["from"], r1["to"] = r_mv["from"], r_mv["to"]
+    if isinstance(r2, dict) and sep_mh:
+        ajustada = _al_multiplo(r2, sep_mh) or ajustada
+    return ajustada
 
 
 def _aplicar_reglas(receta):
@@ -1615,6 +1720,131 @@ def _aplicar_reglas(receta):
     return avisos
 
 
+def _cortinas_mv(spec, mv, inicia, termina):
+    """(cortina 1, cortina 2) de la malla vertical.
+
+    LA MV DEPENDE DE DONDE VIVE EL MURO, y las dos cortinas pueden ser DISTINTAS."""
+    f1, f2 = _figura_mv(inicia, termina, bool(spec.get("mv_asimetrica")))
+    mv1, mv2 = dict(mv), dict(mv)
+    if not _dictado(mv, "figura"):
+        mv1["figura"], mv2["figura"] = f1, f2
+    if not _dictado(mv, "empalme") and _lleva_empalme(inicia, termina):
+        mv1["empalme"] = mv2["empalme"] = _empalme_auto(mv.get("diam"))
+    # LOS QUIEBRES VAN ABAJO POR DEFECTO, y solo el muro que CORONA los sube
+    # (usuario 7-sep: «debiera priorizar que vayan abajo, salvo que el usuario le
+    # diga que es muro de termino»). Antes se lo exigia al naciente EXPLICITO, asi
+    # que una MV con la figura dictada y sin condicion salia como si coronara.
+    # Es la MISMA condicion que decide el empalme -- el que no corona, empalma y
+    # lleva los quiebres abajo -- y por eso se escribe igual.
+    # En el muro de un piso da False, que es lo que corresponde: ahi la figura es
+    # la 104B y manda la regla de la MH (la cortina opuesta rotada).
+    mv1["volteada"] = mv2["volteada"] = not termina
+    return mv1, mv2
+
+
+def _mallas_y_trabas(spec, geo, figuras, inicia, termina):
+    doble = bool(spec.get("doble_malla", True))
+    comps = []
+    mv, mh = spec["malla_vertical"], spec["malla_horizontal"]
+    mv1 = mv2 = mv
+    if mv:
+        mv1, mv2 = _cortinas_mv(spec, mv, inicia, termina)
+    for lado in ([1, -1] if doble else [1]):
+        if mv:
+            comps += _fabricar("malla_vertical", mv1 if lado == 1 else mv2,
+                               geo, figuras, [lado])
+        if mh:
+            comps += _fabricar("malla_horizontal", mh, geo, figuras, [lado])
+    return comps + _trabas_receta(spec, geo, figuras, doble)
+
+
+def _trabas_receta(spec, geo, figuras, doble):
+    mv, mh = spec["malla_vertical"], spec["malla_horizontal"]
+    tr = spec.get("trabas")
+    if doble and tr and (mv or mh):
+        return _fabricar("trabas", tr, geo, figuras, [1])
+    return []
+
+
+def _partes_cabezal(bo, inicia, termina):
+    # LA FIGURA Y LA PATA SALEN DE DONDE VIVE EL MURO, no de un default suelto:
+    # 103A si arranca y corona (y ahi las capas anidan), 102A con la pata abajo
+    # si solo arranca, 102A con la pata arriba si solo corona, 101A recta si es
+    # intermedio. Lo que el usuario dicte manda sobre todo esto.
+    fig_cb, pata_hacia, anida = _figura_cabezal(inicia, termina)
+    partes = []
+    for parte in _componentes_cabezal(bo["barras"]):
+        if not _dictado(parte, "figura"):
+            parte["figura"] = fig_cb
+            parte["pata_hacia"] = pata_hacia
+            parte["anidar_capas"] = anida
+        if not _dictado(parte, "empalme") and _lleva_empalme(inicia, termina):
+            parte["empalme"] = _empalme_auto(parte.get("diam"))
+        partes.append(parte)
+    return partes
+
+
+def _cabezal_de_borde(bo, parte, donde):
+    """El cabezal de coronacion o de borde inferior NO es el lateral girado y
+    ya: corre ACOSTADO a lo largo del muro, asi que la logica del arranque no
+    le aplica. Dos diferencias, las dos dictadas por el usuario (3-sep):
+      . SIN EMPALME. El empalme es el arranque del piso de arriba y lo lleva
+        el que sigue subiendo; este corre horizontal y no sube a ninguna
+        parte -- igual que la MH.
+      . FIGURA 103A por default, que es la que CIERRA el muro por ese borde.
+    La jerarquia no se toca aca: la fija _regla_cabezal_borde_en_la_mv, que
+    necesita ver en que nivel quedo la malla vertical."""
+    p2 = dict(parte, donde=donde)
+    p2.pop("empalme", None)
+    p2.pop("pata_hacia", None)
+    if not _dictado(bo["barras"], "figura"):
+        p2["figura"] = "103A"
+        p2["anidar_capas"] = False
+    return p2
+
+
+def _cabezales_laterales(bo, partes, geo, figuras, mh):
+    # laterales = los dos testeros, y el estribo de borde va con ELLOS (el orden
+    # CB/EC por punta es el que ve el usuario en el listado). inferior y
+    # superior son un solo borde cada uno y no llevan estribo.
+    est = bo.get("estribo")
+    comps = []
+    for lado in (1, -1):
+        for parte in partes:
+            comps += _fabricar("cabezales", dict(parte, donde="laterales"),
+                               geo, figuras, [lado])
+        if est:
+            comps += _confinamiento_de_punta(
+                bo, geo, figuras,
+                (mh or {}).get("sep"), (mh or {}).get("diam"), lado)
+    return comps
+
+
+def _cabezales_de_borde(bo, partes, dondes, geo, figuras):
+    comps = []
+    for donde in dondes:
+        if donde == "laterales":
+            continue
+        lado = -1 if donde == "inferior" else 1
+        for parte in partes:
+            c0 = len(comps)
+            comps += _fabricar("cabezales", _cabezal_de_borde(bo, parte, donde),
+                               geo, figuras, [lado])
+            for c in comps[c0:]:
+                c["_cb_borde"] = True
+    return comps
+
+
+def _cabezales_receta(bo, geo, figuras, mh, inicia, termina):
+    partes = _partes_cabezal(bo, inicia, termina)
+    dondes = bo.get("donde") or ["laterales"]
+    comps = []
+    if "laterales" in dondes:
+        comps += _cabezales_laterales(bo, partes, geo, figuras, mh)
+    comps += _cabezales_de_borde(bo, partes, dondes, geo, figuras)
+    return comps
+
+
 def _construir_receta_muro(spec: dict, figuras=None, receta_actual=None) -> dict:
     """Ficha normalizada -> receta, delegando cada armadura a _fabricar.
 
@@ -1622,95 +1852,12 @@ def _construir_receta_muro(spec: dict, figuras=None, receta_actual=None) -> dict
     cuando la ficha no lo trae (ver _normalizar_ficha)."""
     spec = _normalizar_ficha(spec, receta_actual)
     geo = _geo_de({"geometria": spec["geometria"]})
-    doble = bool(spec.get("doble_malla", True))
-    comps = []
-    mv, mh = spec["malla_vertical"], spec["malla_horizontal"]
     inicia, termina = _condicion(spec)
-    # LA MV DEPENDE DE DONDE VIVE EL MURO, y las dos cortinas pueden ser DISTINTAS.
-    mv1 = mv2 = mv
-    if mv:
-        f1, f2 = _figura_mv(inicia, termina, bool(spec.get("mv_asimetrica")))
-        mv1, mv2 = dict(mv), dict(mv)
-        if not _dictado(mv, "figura"):
-            mv1["figura"], mv2["figura"] = f1, f2
-        if not _dictado(mv, "empalme") and _lleva_empalme(inicia, termina):
-            mv1["empalme"] = mv2["empalme"] = _empalme_auto(mv.get("diam"))
-        # LOS QUIEBRES VAN ABAJO POR DEFECTO, y solo el muro que CORONA los sube
-        # (usuario 7-sep: «debiera priorizar que vayan abajo, salvo que el usuario le
-        # diga que es muro de termino»). Antes se lo exigia al naciente EXPLICITO, asi
-        # que una MV con la figura dictada y sin condicion salia como si coronara.
-        # Es la MISMA condicion que decide el empalme -- el que no corona, empalma y
-        # lleva los quiebres abajo -- y por eso se escribe igual.
-        # En el muro de un piso da False, que es lo que corresponde: ahi la figura es
-        # la 104B y manda la regla de la MH (la cortina opuesta rotada).
-        mv1["volteada"] = mv2["volteada"] = not termina
-    for lado in ([1, -1] if doble else [1]):
-        if mv:
-            comps += _fabricar("malla_vertical", mv1 if lado == 1 else mv2,
-                               geo, figuras, [lado])
-        if mh:
-            comps += _fabricar("malla_horizontal", mh, geo, figuras, [lado])
-    tr = spec.get("trabas")
-    if doble and tr and (mv or mh):
-        comps += _fabricar("trabas", tr, geo, figuras, [1])
+    comps = _mallas_y_trabas(spec, geo, figuras, inicia, termina)
     bo = spec.get("bordes")
     if bo:
-        est = bo.get("estribo")
-        fig_cb, pata_hacia, anida = _figura_cabezal(inicia, termina)
-        # LA FIGURA Y LA PATA SALEN DE DONDE VIVE EL MURO, no de un default suelto:
-        # 103A si arranca y corona (y ahi las capas anidan), 102A con la pata abajo
-        # si solo arranca, 102A con la pata arriba si solo corona, 101A recta si es
-        # intermedio. Lo que el usuario dicte manda sobre todo esto.
-        partes = []
-        for parte in _componentes_cabezal(bo["barras"]):
-            if not _dictado(parte, "figura"):
-                parte["figura"] = fig_cb
-                parte["pata_hacia"] = pata_hacia
-                parte["anidar_capas"] = anida
-            if not _dictado(parte, "empalme") and _lleva_empalme(inicia, termina):
-                parte["empalme"] = _empalme_auto(parte.get("diam"))
-            partes.append(parte)
-
-        def _de_borde(parte, donde):
-            """El cabezal de coronacion o de borde inferior NO es el lateral girado y
-            ya: corre ACOSTADO a lo largo del muro, asi que la logica del arranque no
-            le aplica. Dos diferencias, las dos dictadas por el usuario (3-sep):
-              . SIN EMPALME. El empalme es el arranque del piso de arriba y lo lleva
-                el que sigue subiendo; este corre horizontal y no sube a ninguna
-                parte -- igual que la MH.
-              . FIGURA 103A por default, que es la que CIERRA el muro por ese borde.
-            La jerarquia no se toca aca: la fija _regla_cabezal_borde_en_la_mv, que
-            necesita ver en que nivel quedo la malla vertical."""
-            p2 = dict(parte, donde=donde)
-            p2.pop("empalme", None)
-            p2.pop("pata_hacia", None)
-            if not _dictado(bo["barras"], "figura"):
-                p2["figura"] = "103A"
-                p2["anidar_capas"] = False
-            return p2
-        # laterales = los dos testeros, y el estribo de borde va con ELLOS (el orden
-        # CB/EC por punta es el que ve el usuario en el listado). inferior y
-        # superior son un solo borde cada uno y no llevan estribo.
-        dondes = bo.get("donde") or ["laterales"]
-        if "laterales" in dondes:
-            for lado in (1, -1):
-                for parte in partes:
-                    comps += _fabricar("cabezales", dict(parte, donde="laterales"),
-                                       geo, figuras, [lado])
-                if est:
-                    comps += _confinamiento_de_punta(
-                        bo, geo, figuras,
-                        (mh or {}).get("sep"), (mh or {}).get("diam"), lado)
-        for donde in dondes:
-            if donde == "laterales":
-                continue
-            lado = -1 if donde == "inferior" else 1
-            for parte in partes:
-                c0 = len(comps)
-                comps += _fabricar("cabezales", _de_borde(parte, donde),
-                                   geo, figuras, [lado])
-                for c in comps[c0:]:
-                    c["_cb_borde"] = True
+        comps += _cabezales_receta(bo, geo, figuras, spec["malla_horizontal"],
+                                   inicia, termina)
     receta = {
         "tipo": "muro",
         "geometria": {"largo": _r1(geo["largo"]), "alto": _r1(geo["alto"]),
@@ -1807,30 +1954,27 @@ _CLASE_DE_TIP = {"MV": "malla_vertical", "MH": "malla_horizontal",
                  "CB": "cabezales", "EC": "estribo"}
 
 
-def _editar_comp(c, cb, geo, figuras):
-    """Aplica al componente los campos no-vacios del cambio, escribiendo lo MISMO
-    que escribiria el panel (dims/distribucion/orient), no campos inventados."""
-    d = c.setdefault("distribucion", {})
-    dims = c.setdefault("dims", {})
-    corre = _corre_de(c.get("figura"), list(dims.keys()))
+def _cambiar_figura(c, fig, figuras, dims, corre):
+    """La figura nueva con sus dims en auto; el empalme del lado que corre viaja.
+    Devuelve (dims, corre) de la figura nueva."""
+    par, ang = _spec_figura(figuras, fig, list(dims.keys()) or ["A"], [])
+    c["figura"], c["angulos"] = fig, ang
+    viejo = dims.get(corre, {}) if corre else {}
+    dims = c["dims"] = {L: {"modo": "auto"} for L in par}
+    corre = _corre_de(fig, par)
+    if corre and viejo.get("delta"):
+        dims[corre]["delta"] = viejo["delta"]
+        dims[corre]["extremo"] = viejo.get("extremo", "fin")
+    # Y EL DOMINANTE VIAJA CON LA FIGURA. Sin esto el motor vuelve a su cascada
+    # -- que en la 103C elige B, la pata -- y la estira a lo largo de la altura.
+    if _MV_LADO_CORRE.get(fig):
+        c["lado_dominante"] = _MV_LADO_CORRE[fig]
+    elif c.get("lado_dominante"):
+        del c["lado_dominante"]
+    return dims, corre
 
-    fig = str(cb.get("figura") or "").strip().upper()
-    if fig:
-        par, ang = _spec_figura(figuras, fig, list(dims.keys()) or ["A"], [])
-        c["figura"], c["angulos"] = fig, ang
-        viejo = dims.get(corre, {}) if corre else {}
-        dims = c["dims"] = {L: {"modo": "auto"} for L in par}
-        corre = _corre_de(fig, par)
-        if corre and viejo.get("delta"):
-            dims[corre]["delta"] = viejo["delta"]
-            dims[corre]["extremo"] = viejo.get("extremo", "fin")
-        # Y EL DOMINANTE VIAJA CON LA FIGURA. Sin esto el motor vuelve a su cascada
-        # -- que en la 103C elige B, la pata -- y la estira a lo largo de la altura.
-        if _MV_LADO_CORRE.get(fig):
-            c["lado_dominante"] = _MV_LADO_CORRE[fig]
-        elif c.get("lado_dominante"):
-            del c["lado_dominante"]
 
+def _editar_reparto(c, d, cb):
     if _num(cb.get("diam")) > 0:
         c["diam"] = _num(cb.get("diam"))
     if _num(cb.get("sep")) > 0:
@@ -1846,6 +1990,8 @@ def _editar_comp(c, cb, geo, figuras):
         c["jerarquia"] = int(_num(cb.get("jerarquia")))
         c["_jer_dictada"] = True
 
+
+def _editar_empalme(dims, cb, corre):
     emp = _num(cb.get("empalme"))
     if emp > 0 and corre:
         dims.setdefault(corre, {"modo": "auto"})
@@ -1855,6 +2001,8 @@ def _editar_comp(c, cb, geo, figuras):
         dims[corre].pop("delta", None)
         dims[corre].pop("extremo", None)
 
+
+def _editar_patas(dims, cb, corre):
     pata = _num(cb.get("pata"))
     if pata > 0:
         for L in dims:
@@ -1865,6 +2013,8 @@ def _editar_comp(c, cb, geo, figuras):
             if L != corre:
                 dims[L] = {"modo": "auto"}
 
+
+def _editar_aspecto(c, cb):
     esp = int(_num(cb.get("espejo"), -1))
     if esp in (0, 1):
         # «Rotar en torno a Z» / «ganchos en espejo» = el bit espejo de la POSE,
@@ -1883,29 +2033,89 @@ def _editar_comp(c, cb, geo, figuras):
     elif rec == -1:
         c["recub_override"] = None
 
-    _mk_extras(c, {"lado_dominante": cb.get("lado_dominante"),
-                   "giro_patas": int(_num(cb.get("giro_patas"), -1)),
-                   "anidar": (int(_num(cb.get("anidar"), -1))
-                              if int(_num(cb.get("anidar"), -1)) in (0, 1) else None),
-                   "color": ""})
 
+def _anidar_del_cambio(cb):
+    return (int(_num(cb.get("anidar"), -1))
+            if int(_num(cb.get("anidar"), -1)) in (0, 1) else None)
+
+
+def _editar_capas(d, cb):
     if int(_num(cb.get("barras_capa"))) > 0:
         d["barras_capa"] = int(_num(cb.get("barras_capa")))
     if int(_num(cb.get("n_capas"))) > 0:
         d["n_capas"] = int(_num(cb.get("n_capas")))
     if _num(cb.get("sep_capas")) > 0:
         d["gap"] = _r1(cb.get("sep_capas"))
+
+
+def _editar_largo_ec(c, cb, dims, geo):
     if _num(cb.get("largo")) > 0 and c.get("tipologia") == "EC":
         lconf = _num(cb.get("largo"))
         if "B" in dims:
             dims["B"] = {"modo": "fija", "valor": _r1(lconf), "extremo": "centro"}
         signo = 1 if _num((c.get("pos_hint") or {}).get("x"), c.get("lado", 1)) >= 0 else -1
         c["pos_hint"] = {"x": _r1(signo * (geo["largo"] / 2.0 - geo["rec"] - lconf / 2.0))}
+
+
+def _editar_tramos(d, cb):
     tramos = [t for t in (cb.get("tramos") or []) if isinstance(t, dict)]
     if tramos and isinstance(d.get("rango"), dict):
         d["rango"]["tramos"] = [{"long": _r1(t.get("long")), "sep": _r1(t.get("sep"))}
                                 for t in tramos if _num(t.get("long")) and _num(t.get("sep"))]
+
+
+def _editar_comp(c, cb, geo, figuras):
+    """Aplica al componente los campos no-vacios del cambio, escribiendo lo MISMO
+    que escribiria el panel (dims/distribucion/orient), no campos inventados."""
+    d = c.setdefault("distribucion", {})
+    dims = c.setdefault("dims", {})
+    corre = _corre_de(c.get("figura"), list(dims.keys()))
+
+    fig = str(cb.get("figura") or "").strip().upper()
+    if fig:
+        dims, corre = _cambiar_figura(c, fig, figuras, dims, corre)
+
+    _editar_reparto(c, d, cb)
+    _editar_empalme(dims, cb, corre)
+    _editar_patas(dims, cb, corre)
+    _editar_aspecto(c, cb)
+
+    _mk_extras(c, {"lado_dominante": cb.get("lado_dominante"),
+                   "giro_patas": int(_num(cb.get("giro_patas"), -1)),
+                   "anidar": _anidar_del_cambio(cb),
+                   "color": ""})
+
+    _editar_capas(d, cb)
+    _editar_largo_ec(c, cb, dims, geo)
+    _editar_tramos(d, cb)
     return c
+
+
+def _rangos_de_estribos(comps):
+    # SI YA HAY ESTRIBOS EN EL EDITOR, sus rangos mandan: las trabas EMH son las capas
+    # que ELLOS no cubren. Asi pedir «agregale las trabas» despues de haber puesto los
+    # estribos da el complemento correcto en vez de suponer el default.
+    return [tuple(c["_capas"]) for c in _por_tip(comps, "EC")
+            if isinstance(c.get("_capas"), (list, tuple)) and len(c["_capas"]) == 2]
+
+
+def _mh_del_editor(comps):
+    mhs = _por_tip(comps, "MH")
+    return (mhs[0] if mhs else {}) or {}
+
+
+def _bordes_del_editor(cb0, d0, cb, rangos_ya):
+    return {
+        "barras": {"diam": _num(cb0.get("diam")),
+                   "n_capas": max(1, int(_num(d0.get("n_capas"), 1))),
+                   "sep_capas": _num(d0.get("gap")) or _SEP_CAPAS_DEF},
+        # Lo que el usuario dicte en el cambio manda; lo que no, se deriva.
+        "estribo": {"diam": _num(cb.get("diam")), "sep": _num(cb.get("sep")),
+                    "figura": str(cb.get("figura") or "").strip().upper(),
+                    "tramos": cb.get("tramos") or [],
+                    "capas": [list(r) for r in dict.fromkeys(rangos_ya)] or None},
+        "largo": _num(cb.get("largo")),
+    }
 
 
 def _confinamiento_sobre_receta(comps, geo, figuras, cb, solo=None):
@@ -1930,25 +2140,10 @@ def _confinamiento_sobre_receta(comps, geo, figuras, cb, solo=None):
     if not cbs:
         return []
     d0 = cbs[0].get("distribucion") or {}
-    # SI YA HAY ESTRIBOS EN EL EDITOR, sus rangos mandan: las trabas EMH son las capas
-    # que ELLOS no cubren. Asi pedir «agregale las trabas» despues de haber puesto los
-    # estribos da el complemento correcto en vez de suponer el default.
-    rangos_ya = [tuple(c["_capas"]) for c in _por_tip(comps, "EC")
-                 if isinstance(c.get("_capas"), (list, tuple)) and len(c["_capas"]) == 2]
-    mhs = _por_tip(comps, "MH")
-    mh = (mhs[0] if mhs else {}) or {}
+    rangos_ya = _rangos_de_estribos(comps)
+    mh = _mh_del_editor(comps)
     sep_mh = ((mh.get("distribucion") or {}).get("rango") or {}).get("sep")
-    bo = {
-        "barras": {"diam": _num(cbs[0].get("diam")),
-                   "n_capas": max(1, int(_num(d0.get("n_capas"), 1))),
-                   "sep_capas": _num(d0.get("gap")) or _SEP_CAPAS_DEF},
-        # Lo que el usuario dicte en el cambio manda; lo que no, se deriva.
-        "estribo": {"diam": _num(cb.get("diam")), "sep": _num(cb.get("sep")),
-                    "figura": str(cb.get("figura") or "").strip().upper(),
-                    "tramos": cb.get("tramos") or [],
-                    "capas": [list(r) for r in dict.fromkeys(rangos_ya)] or None},
-        "largo": _num(cb.get("largo")),
-    }
+    bo = _bordes_del_editor(cbs[0], d0, cb, rangos_ya)
     out = []
     for lado in (1, -1):
         out += _confinamiento_de_punta(bo, geo, figuras, sep_mh,
@@ -1971,6 +2166,165 @@ def _firma_cb(comps):
     return sorted(out)
 
 
+_CLASES_AGREGAR = ("malla_vertical", "malla_horizontal", "trabas",
+                   "trabas_confinamiento", "cabezales", "estribo")
+
+
+def _defaults_agregar(comps, clase):
+    """(diam, sep) por defecto de una armadura que se agrega."""
+    defaults = {"malla_vertical": (8, 20), "malla_horizontal": (8, 20),
+                "trabas": (8, 40), "trabas_confinamiento": (8, 10),
+                "cabezales": (16, 0), "estribo": (8, 10)}
+    ddiam, dsep = defaults[clase]
+    # EL CONFINAMIENTO SIGUE A LA MALLA HORIZONTAL, no a un numero fijo: su
+    # diametro y su separacion son los de ella (usuario 6-sep). El @10 de la
+    # tabla dejaba el estribo al doble de densidad que la malla, y ahi las dos
+    # zonas -junto a la MH y entre medio- dejan de existir: uno de cada dos
+    # estribos cae sobre una barra de malla por pura aritmetica.
+    if clase in ("estribo", "trabas_confinamiento"):
+        _mh0 = _por_tip(comps, "MH")
+        if _mh0:
+            _r0 = (_mh0[0].get("distribucion") or {}).get("rango") or {}
+            ddiam = _num(_mh0[0].get("diam")) or ddiam
+            dsep = _num(_r0.get("sep")) or dsep
+    return ddiam, dsep
+
+
+def _params_agregar(cb, ddiam, dsep):
+    return {"diam": _num(cb.get("diam")) or ddiam,
+            "sep": _num(cb.get("sep")) or dsep,
+            "sx": _num(cb.get("sep")) or 40, "sy": _num(cb.get("sep2")) or 40,
+            "figura": str(cb.get("figura") or "").strip().upper(),
+            "jerarquia": int(_num(cb.get("jerarquia"))),
+            "empalme": _num(cb.get("empalme")),
+            "pata": _num(cb.get("pata")),
+            "color": cb.get("color"), "tramos": cb.get("tramos") or [],
+            "lado_dominante": cb.get("lado_dominante"),
+            "giro_patas": int(_num(cb.get("giro_patas"), -1)),
+            "anidar": _anidar_del_cambio(cb),
+            "barras_capa": int(_num(cb.get("barras_capa"))),
+            "n_capas": int(_num(cb.get("n_capas"))),
+            "sep_capas": _num(cb.get("sep_capas")),
+            "largo": _num(cb.get("largo"))}
+
+
+def _lados_agregar(cb, clase):
+    lados_txt = str(cb.get("lados") or "").strip()
+    if clase in ("trabas", "trabas_confinamiento"):
+        return [1]
+    if lados_txt == "1":
+        return [1]
+    if lados_txt == "-1":
+        return [-1]
+    return [1, -1]
+
+
+def _agregar_confinamiento(comps, cb, clase, p, lados, geo, figuras):
+    # CONFINAMIENTO = las dos zonas, no una pieza suelta. Se arma con lo
+    # que YA hay en el editor (capas del cabezal, @ de la malla).
+    #
+    # LA TRABA DE CONFINAMIENTO TENIA LA MISMA PUERTA ABIERTA QUE EL
+    # ESTRIBO (usuario 7-sep): pedida suelta salia por `_fabricar` con la
+    # geometria de la traba de MURO -- arreglo sobre el paño entero-- y
+    # solo se le cambiaba el nombre a TC. En la captura eran 364 unidades
+    # sembradas por todo el muro, y el aviso de «452 barras» venia de ahi.
+    # Ahora las dos clases entran por la misma puerta y se sientan en su
+    # capa. Si no hay cabezales que confinar, cae a la fabrica de siempre.
+    # «Ponle confinamiento» (armadura `estribo`) trae el conjunto
+    # COMPLETO -- estribos y trabas -- porque eso es lo que la palabra
+    # significa en obra. Pedir `trabas_confinamiento` es un pedido
+    # especifico y trae solo las trabas.
+    nuevos = _confinamiento_sobre_receta(
+        comps, geo, figuras, cb,
+        solo=(None if clase == "estribo" else "TC"))
+    if nuevos:
+        # LAS PIEZAS AUTO ANTERIORES SE RETIRAN: pedir confinamiento de
+        # nuevo lo REHACE, no lo duplica. En el JSON del usuario (8-sep)
+        # habia 6 TC repetidas byte a byte porque el modelo llamo
+        # "trabas" y despues "estribo", y nadie borro las de antes.
+        quita = ("EC", "TC") if clase == "estribo" else ("TC",)
+        comps[:] = [c for c in comps
+                    if not (c.get("tipologia") in quita and c.get("_zona"))]
+        comps.extend(nuevos)
+    else:
+        comps.extend(_fabricar(clase, p, geo, figuras, lados))
+
+
+def _agregar_armadura(comps, cb, geo, figuras, avisos):
+    clase = str(cb.get("armadura") or "").strip().lower()
+    if clase not in _CLASES_AGREGAR:
+        avisos.append("No entendi que armadura agregar (%r)." % clase)
+        return
+    ddiam, dsep = _defaults_agregar(comps, clase)
+    p = _params_agregar(cb, ddiam, dsep)
+    lados = _lados_agregar(cb, clase)
+    if clase in ("estribo", "trabas_confinamiento"):
+        _agregar_confinamiento(comps, cb, clase, p, lados, geo, figuras)
+    else:
+        comps.extend(_fabricar(clase, p, geo, figuras, lados))
+
+
+def _aplicar_un_cambio(comps, cb, geo, figuras, avisos):
+    accion = str(cb.get("accion") or "").strip().lower()
+    idx = int(_num(cb.get("barra")))
+    if accion == "agregar":
+        _agregar_armadura(comps, cb, geo, figuras, avisos)
+    elif accion in ("quitar", "editar"):
+        if not 1 <= idx <= len(comps):
+            avisos.append("No existe la barra %s del listado." % idx)
+        elif accion == "quitar":
+            comps.pop(idx - 1)
+        else:
+            _editar_comp(comps[idx - 1], cb, geo, figuras)
+
+
+def _reacomodar_confinamiento(comps, firma_cb0, geo, figuras, avisos):
+    # EL CONFINAMIENTO SIGUE A LOS CABEZALES (la "revision organica" que pidio el
+    # usuario, 8-sep): si un cambio les movio las capas, el gap, el diametro o una
+    # punta entera, las piezas de confinamiento AUTO (las marcadas con _zona) se
+    # rearman contra el cabezal nuevo -- una traba JMH por capa nueva, el estribo
+    # estirado, las EMH recalculadas -- conservando el diametro y el @ que ya tenian.
+    # Lo que el cubicador haya agregado a mano (sin marca) no se toca. Y si los
+    # cabezales desaparecen, el confinamiento se va con ellos: no queda nada que
+    # confinar.
+    firma_cb1 = _firma_cb(comps)
+    if firma_cb1 == firma_cb0:
+        return
+    autos = [c for c in comps if c.get("_zona")]
+    # PERO SOLO HACIA ARRIBA (usuario 8-sep, flujo de la capa PASANTE). En los
+    # muros con empalmes desfasados el asistente dibuja TODAS las capas para que
+    # el estribo salga del tamaño real, y la que viene pasando del piso de abajo
+    # se borra despues -- la borra el o la borra el usuario. Si ese borrado
+    # regenerara el confinamiento, lo encogeria a las capas que quedan y
+    # desharia justo lo que se buscaba. Asi que QUITAR capas CONSERVA el
+    # confinamiento (con aviso de como reajustarlo si el retiro era genuino);
+    # agregar capas, cambiar diametro o gap, o quedarse sin cabezales, si
+    # regeneran como siempre.
+    quedan_cb = any(c.get("tipologia") == "CB" and not c.get("_cb_borde")
+                    for c in comps)
+    if (autos and quedan_cb
+            and sum(f[2] for f in firma_cb1) < sum(f[2] for f in firma_cb0)):
+        avisos.append("dejé el confinamiento tal como estaba (así se retira una "
+                      "capa pasante sin achicar el estribo); si el retiro era de "
+                      "verdad, pídeme el confinamiento de nuevo y lo reajusto")
+    elif autos:
+        _rearmar_confinamiento(comps, autos, geo, figuras, avisos)
+
+
+def _rearmar_confinamiento(comps, autos, geo, figuras, avisos):
+    ec0 = next((c for c in autos if c.get("tipologia") == "EC"), None)
+    prm = {"diam": _num((ec0 or autos[0]).get("diam"))}
+    if ec0:
+        prm["sep"] = _num(((ec0.get("distribucion") or {})
+                           .get("rango") or {}).get("sep"))
+    comps[:] = [c for c in comps if not c.get("_zona")]
+    nuevos = _confinamiento_sobre_receta(comps, geo, figuras, prm)
+    comps.extend(nuevos)
+    avisos.append("reacomodé el confinamiento a los cabezales que quedaron"
+                  if nuevos else
+                  "quité el confinamiento: no quedaron cabezales que confinar")
+
+
 def _aplicar_cambios(receta_actual, cambios, figuras):
     """Los cambios de operar_barras sobre la receta del editor. Devuelve
     (receta_nueva, avisos). Un indice invalido AVISA en vez de reventar: el resto
@@ -1981,136 +2335,9 @@ def _aplicar_cambios(receta_actual, cambios, figuras):
     avisos = []
     firma_cb0 = _firma_cb(comps)
     for cb in cambios or []:
-        if not isinstance(cb, dict):
-            continue
-        accion = str(cb.get("accion") or "").strip().lower()
-        idx = int(_num(cb.get("barra")))
-        if accion == "quitar":
-            if 1 <= idx <= len(comps):
-                comps.pop(idx - 1)
-            else:
-                avisos.append("No existe la barra %s del listado." % idx)
-        elif accion == "editar":
-            if 1 <= idx <= len(comps):
-                _editar_comp(comps[idx - 1], cb, geo, figuras)
-            else:
-                avisos.append("No existe la barra %s del listado." % idx)
-        elif accion == "agregar":
-            clase = str(cb.get("armadura") or "").strip().lower()
-            if clase not in ("malla_vertical", "malla_horizontal", "trabas",
-                             "trabas_confinamiento", "cabezales", "estribo"):
-                avisos.append("No entendi que armadura agregar (%r)." % clase)
-                continue
-            defaults = {"malla_vertical": (8, 20), "malla_horizontal": (8, 20),
-                        "trabas": (8, 40), "trabas_confinamiento": (8, 10),
-                        "cabezales": (16, 0), "estribo": (8, 10)}
-            ddiam, dsep = defaults[clase]
-            # EL CONFINAMIENTO SIGUE A LA MALLA HORIZONTAL, no a un numero fijo: su
-            # diametro y su separacion son los de ella (usuario 6-sep). El @10 de la
-            # tabla dejaba el estribo al doble de densidad que la malla, y ahi las dos
-            # zonas -junto a la MH y entre medio- dejan de existir: uno de cada dos
-            # estribos cae sobre una barra de malla por pura aritmetica.
-            if clase in ("estribo", "trabas_confinamiento"):
-                _mh0 = _por_tip(comps, "MH")
-                if _mh0:
-                    _r0 = (_mh0[0].get("distribucion") or {}).get("rango") or {}
-                    ddiam = _num(_mh0[0].get("diam")) or ddiam
-                    dsep = _num(_r0.get("sep")) or dsep
-            p = {"diam": _num(cb.get("diam")) or ddiam,
-                 "sep": _num(cb.get("sep")) or dsep,
-                 "sx": _num(cb.get("sep")) or 40, "sy": _num(cb.get("sep2")) or 40,
-                 "figura": str(cb.get("figura") or "").strip().upper(),
-                 "jerarquia": int(_num(cb.get("jerarquia"))),
-                 "empalme": _num(cb.get("empalme")),
-                 "pata": _num(cb.get("pata")),
-                 "color": cb.get("color"), "tramos": cb.get("tramos") or [],
-                 "lado_dominante": cb.get("lado_dominante"),
-                 "giro_patas": int(_num(cb.get("giro_patas"), -1)),
-                 "anidar": (int(_num(cb.get("anidar"), -1))
-                            if int(_num(cb.get("anidar"), -1)) in (0, 1) else None),
-                 "barras_capa": int(_num(cb.get("barras_capa"))),
-                 "n_capas": int(_num(cb.get("n_capas"))),
-                 "sep_capas": _num(cb.get("sep_capas")),
-                 "largo": _num(cb.get("largo"))}
-            lados_txt = str(cb.get("lados") or "").strip()
-            if clase in ("trabas", "trabas_confinamiento"):
-                lados = [1]
-            elif lados_txt == "1":
-                lados = [1]
-            elif lados_txt == "-1":
-                lados = [-1]
-            else:
-                lados = [1, -1]
-            if clase in ("estribo", "trabas_confinamiento"):
-                # CONFINAMIENTO = las dos zonas, no una pieza suelta. Se arma con lo
-                # que YA hay en el editor (capas del cabezal, @ de la malla).
-                #
-                # LA TRABA DE CONFINAMIENTO TENIA LA MISMA PUERTA ABIERTA QUE EL
-                # ESTRIBO (usuario 7-sep): pedida suelta salia por `_fabricar` con la
-                # geometria de la traba de MURO -- arreglo sobre el paño entero-- y
-                # solo se le cambiaba el nombre a TC. En la captura eran 364 unidades
-                # sembradas por todo el muro, y el aviso de «452 barras» venia de ahi.
-                # Ahora las dos clases entran por la misma puerta y se sientan en su
-                # capa. Si no hay cabezales que confinar, cae a la fabrica de siempre.
-                # «Ponle confinamiento» (armadura `estribo`) trae el conjunto
-                # COMPLETO -- estribos y trabas -- porque eso es lo que la palabra
-                # significa en obra. Pedir `trabas_confinamiento` es un pedido
-                # especifico y trae solo las trabas.
-                nuevos = _confinamiento_sobre_receta(
-                    comps, geo, figuras, cb,
-                    solo=(None if clase == "estribo" else "TC"))
-                if nuevos:
-                    # LAS PIEZAS AUTO ANTERIORES SE RETIRAN: pedir confinamiento de
-                    # nuevo lo REHACE, no lo duplica. En el JSON del usuario (8-sep)
-                    # habia 6 TC repetidas byte a byte porque el modelo llamo
-                    # "trabas" y despues "estribo", y nadie borro las de antes.
-                    quita = ("EC", "TC") if clase == "estribo" else ("TC",)
-                    comps[:] = [c for c in comps
-                                if not (c.get("tipologia") in quita and c.get("_zona"))]
-                    comps.extend(nuevos)
-                else:
-                    comps.extend(_fabricar(clase, p, geo, figuras, lados))
-            else:
-                comps.extend(_fabricar(clase, p, geo, figuras, lados))
-    # EL CONFINAMIENTO SIGUE A LOS CABEZALES (la "revision organica" que pidio el
-    # usuario, 8-sep): si un cambio les movio las capas, el gap, el diametro o una
-    # punta entera, las piezas de confinamiento AUTO (las marcadas con _zona) se
-    # rearman contra el cabezal nuevo -- una traba JMH por capa nueva, el estribo
-    # estirado, las EMH recalculadas -- conservando el diametro y el @ que ya tenian.
-    # Lo que el cubicador haya agregado a mano (sin marca) no se toca. Y si los
-    # cabezales desaparecen, el confinamiento se va con ellos: no queda nada que
-    # confinar.
-    firma_cb1 = _firma_cb(comps)
-    if firma_cb1 != firma_cb0:
-        autos = [c for c in comps if c.get("_zona")]
-        # PERO SOLO HACIA ARRIBA (usuario 8-sep, flujo de la capa PASANTE). En los
-        # muros con empalmes desfasados el asistente dibuja TODAS las capas para que
-        # el estribo salga del tamaño real, y la que viene pasando del piso de abajo
-        # se borra despues -- la borra el o la borra el usuario. Si ese borrado
-        # regenerara el confinamiento, lo encogeria a las capas que quedan y
-        # desharia justo lo que se buscaba. Asi que QUITAR capas CONSERVA el
-        # confinamiento (con aviso de como reajustarlo si el retiro era genuino);
-        # agregar capas, cambiar diametro o gap, o quedarse sin cabezales, si
-        # regeneran como siempre.
-        quedan_cb = any(c.get("tipologia") == "CB" and not c.get("_cb_borde")
-                        for c in comps)
-        if (autos and quedan_cb
-                and sum(f[2] for f in firma_cb1) < sum(f[2] for f in firma_cb0)):
-            avisos.append("dejé el confinamiento tal como estaba (así se retira una "
-                          "capa pasante sin achicar el estribo); si el retiro era de "
-                          "verdad, pídeme el confinamiento de nuevo y lo reajusto")
-        elif autos:
-            ec0 = next((c for c in autos if c.get("tipologia") == "EC"), None)
-            prm = {"diam": _num((ec0 or autos[0]).get("diam"))}
-            if ec0:
-                prm["sep"] = _num(((ec0.get("distribucion") or {})
-                                   .get("rango") or {}).get("sep"))
-            comps[:] = [c for c in comps if not c.get("_zona")]
-            nuevos = _confinamiento_sobre_receta(comps, geo, figuras, prm)
-            comps.extend(nuevos)
-            avisos.append("reacomodé el confinamiento a los cabezales que quedaron"
-                          if nuevos else
-                          "quité el confinamiento: no quedaron cabezales que confinar")
+        if isinstance(cb, dict):
+            _aplicar_un_cambio(comps, cb, geo, figuras, avisos)
+    _reacomodar_confinamiento(comps, firma_cb0, geo, figuras, avisos)
     if not comps:
         raise ValueError("El muro quedaria sin ninguna barra; no aplique los cambios.")
     avisos.extend(_aplicar_reglas(receta))
@@ -2139,12 +2366,16 @@ def _linea_comp(c) -> str:
     lado = c.get("lado")
     if lado in (1, -1):
         partes.append("lado%+d" % lado)
-    dims = c.get("dims") or {}
+    partes += _empalme_de_dims(c.get("dims") or {})
+    return " ".join(partes)
+
+
+def _empalme_de_dims(dims):
+    """["emp+X"] con el primer lado que lleva empalme, o [] si ninguno."""
     for L, v in dims.items():
         if isinstance(v, dict) and v.get("delta"):
-            partes.append("emp+%g" % _num(v["delta"]))
-            break
-    return " ".join(partes)
+            return ["emp+%g" % _num(v["delta"])]
+    return []
 
 
 def _estado_corto(receta) -> str:
@@ -2210,6 +2441,14 @@ def _inventario(spec: dict) -> str:
     pescado» que vio en el 3D. El formulario mostraba el dato, pero perdido entre las
     filas. Una línea que diga «2 cabezales + 2 estribos» hace evidente lo que sobra
     ANTES de que se instale."""
+    partes = _inventario_mallas(spec)
+    bo = spec.get("bordes")
+    if bo:
+        partes += _inventario_bordes(bo)
+    return " + ".join(partes)
+
+
+def _inventario_mallas(spec):
     n = 2 if spec.get("doble_malla", True) else 1
     partes = []
     if spec.get("malla_vertical"):
@@ -2217,23 +2456,30 @@ def _inventario(spec: dict) -> str:
                                                  "es" if n > 1 else ""))
     if spec.get("malla_horizontal"):
         partes.append("%d horizontal%s" % (n, "es" if n > 1 else ""))
-    if spec.get("doble_malla", True) and spec.get("trabas") \
-            and (spec.get("malla_vertical") or spec.get("malla_horizontal")):
+    if _lleva_traba(spec):
         partes.append("1 traba")
-    bo = spec.get("bordes")
-    if bo:
-        # YA NO SON SIEMPRE 2. Pueden ir en el borde inferior o de coronacion, y un
-        # pedido con empalmes escalonados se parte en varios componentes: el
-        # inventario tiene que decir cuantas barras van a aparecer DE VERDAD, que
-        # para eso existe.
-        n_bordes = sum(2 if d == "laterales" else 1
-                       for d in (bo.get("donde") or ["laterales"]))
-        n_comp = max(1, len(bo["barras"].get("empalmes") or []))
-        total = n_bordes * n_comp
-        partes.append("%d cabezal%s" % (total, "es" if total > 1 else ""))
-        if bo.get("estribo"):
-            partes.append("2 estribos de borde")
-    return " + ".join(partes)
+    return partes
+
+
+def _lleva_traba(spec):
+    return (spec.get("doble_malla", True) and spec.get("trabas")
+            and (spec.get("malla_vertical") or spec.get("malla_horizontal")))
+
+
+def _inventario_bordes(bo):
+    # YA NO SON SIEMPRE 2. Pueden ir en el borde inferior o de coronacion, y un
+    # pedido con empalmes escalonados se parte en varios componentes: el
+    # inventario tiene que decir cuantas barras van a aparecer DE VERDAD, que
+    # para eso existe.
+    partes = []
+    n_bordes = sum(2 if d == "laterales" else 1
+                   for d in (bo.get("donde") or ["laterales"]))
+    n_comp = max(1, len(bo["barras"].get("empalmes") or []))
+    total = n_bordes * n_comp
+    partes.append("%d cabezal%s" % (total, "es" if total > 1 else ""))
+    if bo.get("estribo"):
+        partes.append("2 estribos de borde")
+    return partes
 
 
 def _resumen_de_spec(spec: dict) -> list:
@@ -2254,18 +2500,29 @@ def _resumen_de_spec(spec: dict) -> list:
          "origen": org("recubrimiento")},
         {"seccion": "Barras"},
         {"label": "Malla vertical",
-         "valor": (f"φ{spec['malla_vertical']['diam']:g} @ {spec['malla_vertical']['sep']:g}"
-                   + _detalle_fig(spec["malla_vertical"])) if spec.get("malla_vertical")
-                  else "no lleva",
+         "valor": _valor_malla(spec, "malla_vertical"),
          "origen": org("malla_vertical")},
         {"label": "Malla horizontal",
-         "valor": (f"φ{spec['malla_horizontal']['diam']:g} @ {spec['malla_horizontal']['sep']:g}"
-                   + _detalle_fig(spec["malla_horizontal"])) if spec.get("malla_horizontal")
-                  else "no lleva",
+         "valor": _valor_malla(spec, "malla_horizontal"),
          "origen": org("malla_horizontal")},
         {"label": "Mallas", "valor": "doble" if spec.get("doble_malla", True) else "simple",
          "origen": org("doble_malla")},
     ]
+    filas += _filas_condicion_y_trabas(spec, org)
+    filas += _filas_empalme(spec, org)
+    filas += _filas_bordes(spec.get("bordes"), org)
+    return filas
+
+
+def _valor_malla(spec, clave):
+    m = spec.get(clave)
+    if not m:
+        return "no lleva"
+    return f"φ{spec[clave]['diam']:g} @ {spec[clave]['sep']:g}" + _detalle_fig(spec[clave])
+
+
+def _filas_condicion_y_trabas(spec, org):
+    filas = []
     if spec.get("condicion"):
         filas.append({"label": "Muro",
                       "valor": {"inicia": "arranca en este piso",
@@ -2278,45 +2535,62 @@ def _resumen_de_spec(spec: dict) -> list:
                   "valor": ((f"φ{tr['diam']:g} · {tr['sx']:g} × {tr['sy']:g}"
                              + _detalle_fig(tr)) if tr else "sin trabas"),
                   "origen": org("trabas")})
+    return filas
+
+
+def _filas_empalme(spec, org):
     emp = ((spec.get("malla_vertical") or {}).get("empalme")
            or (spec.get("malla_horizontal") or {}).get("empalme"))
-    if emp:
-        filas.append({"label": "Empalme",
-                      "valor": ("MV +%g cm" % spec["malla_vertical"]["empalme"]
-                                if (spec.get("malla_vertical") or {}).get("empalme")
-                                else "MH +%g cm" % spec["malla_horizontal"]["empalme"]),
-                      "origen": org("malla_vertical")})
-    bo = spec.get("bordes")
-    filas.append({"seccion": "Confinamiento de borde"})
-    if bo:
-        bb, est = bo["barras"], bo.get("estribo")
-        det = ""
-        if bb.get("sep_capas"):
-            det += " @%g" % bb["sep_capas"]
-        if bb.get("pata"):
-            det += " · pata %g" % bb["pata"]
-        if bb.get("empalmes"):
-            # LOS EMPALMES ESCALONADOS SE MUESTRAN, y se dice en cuantos componentes
-            # se parte el pedido: es lo que el usuario va a ver aparecer en el
-            # listado, y no tiene por que deducirlo.
-            det += " · empalmes %s (%d componentes)" % (
-                "/".join("%g" % e for e in bb["empalmes"]), len(bb["empalmes"]))
-        elif bb.get("empalme"):
-            det += " · emp %g" % bb["empalme"]
-        donde = bo.get("donde") or ["laterales"]
-        ubic = "por punta" if donde == ["laterales"] else "en " + ", ".join(donde)
-        filas.append({"label": "Cabezales",
-                      "valor": f"{bb['barras_capa']}φ{bb['diam']:g} × {bb['n_capas']} capas "
-                               + ubic + det + _detalle_fig(bb),
-                      "origen": org("bordes")})
-        filas.append({"label": "Estribo borde",
-                      "valor": ((f"φ{est['diam']:g} @ {est['sep']:g}"
-                                 + (f" · largo {bo['largo']:g}" if bo.get("largo") else "")) if est
-                                else "sin estribo"),
-                      "origen": org("bordes")})
-    else:
+    if not emp:
+        return []
+    return [{"label": "Empalme",
+             "valor": ("MV +%g cm" % spec["malla_vertical"]["empalme"]
+                       if (spec.get("malla_vertical") or {}).get("empalme")
+                       else "MH +%g cm" % spec["malla_horizontal"]["empalme"]),
+             "origen": org("malla_vertical")}]
+
+
+def _detalle_cabezal(bb):
+    det = ""
+    if bb.get("sep_capas"):
+        det += " @%g" % bb["sep_capas"]
+    if bb.get("pata"):
+        det += " · pata %g" % bb["pata"]
+    if bb.get("empalmes"):
+        # LOS EMPALMES ESCALONADOS SE MUESTRAN, y se dice en cuantos componentes
+        # se parte el pedido: es lo que el usuario va a ver aparecer en el
+        # listado, y no tiene por que deducirlo.
+        det += " · empalmes %s (%d componentes)" % (
+            "/".join("%g" % e for e in bb["empalmes"]), len(bb["empalmes"]))
+    elif bb.get("empalme"):
+        det += " · emp %g" % bb["empalme"]
+    return det
+
+
+def _valor_estribo_borde(bo, est):
+    if not est:
+        return "sin estribo"
+    return (f"φ{est['diam']:g} @ {est['sep']:g}"
+            + (f" · largo {bo['largo']:g}" if bo.get("largo") else ""))
+
+
+def _filas_bordes(bo, org):
+    filas = [{"seccion": "Confinamiento de borde"}]
+    if not bo:
         filas.append({"label": "Bordes", "valor": "sin confinamiento",
                       "origen": org("bordes")})
+        return filas
+    bb, est = bo["barras"], bo.get("estribo")
+    det = _detalle_cabezal(bb)
+    donde = bo.get("donde") or ["laterales"]
+    ubic = "por punta" if donde == ["laterales"] else "en " + ", ".join(donde)
+    filas.append({"label": "Cabezales",
+                  "valor": f"{bb['barras_capa']}φ{bb['diam']:g} × {bb['n_capas']} capas "
+                           + ubic + det + _detalle_fig(bb),
+                  "origen": org("bordes")})
+    filas.append({"label": "Estribo borde",
+                  "valor": _valor_estribo_borde(bo, est),
+                  "origen": org("bordes")})
     return filas
 
 
@@ -2524,30 +2798,39 @@ def _anexar_texto(msg, texto):
         msg["content"] = c + texto
 
 
+def _sumar_turno(msgs, h):
+    """Un turno del historial a la lista de la API, respetando la alternancia."""
+    rol = "user" if (h.get("rol") == "user") else "assistant"
+    texto = str(h.get("texto") or "").strip()
+    bimg = _bloque_imagen(h.get("imagen")) if rol == "user" else None
+    if not texto and bimg is None:
+        return
+    if bimg is not None:
+        _sumar_imagen(msgs, rol, bimg, texto)
+    elif msgs and msgs[-1]["role"] == rol:        # la API exige alternancia
+        _anexar_texto(msgs[-1], "\n" + texto)
+    else:
+        msgs.append({"role": rol, "content": texto})
+
+
+def _sumar_imagen(msgs, rol, bimg, texto):
+    bloques = [bimg] + ([{"type": "text", "text": texto}] if texto else [])
+    if msgs and msgs[-1]["role"] == rol:
+        c = msgs[-1]["content"]
+        if not isinstance(c, list):
+            c = [{"type": "text", "text": c}] if c else []
+        msgs[-1]["content"] = c + bloques
+    else:
+        msgs.append({"role": rol, "content": bloques})
+
+
 def _mensajes_api(body: ChatBody) -> list:
     """historial [{rol,texto,imagen?}] → messages de la API. El último debe ser del
     usuario; la receta actual del editor viaja pegada a ese último turno
     (§12.2.6: el asistente siempre ve lo que hay en pantalla AHORA)."""
     msgs = []
     for h in body.historial:
-        rol = "user" if (h.get("rol") == "user") else "assistant"
-        texto = str(h.get("texto") or "").strip()
-        bimg = _bloque_imagen(h.get("imagen")) if rol == "user" else None
-        if not texto and bimg is None:
-            continue
-        if bimg is not None:
-            bloques = [bimg] + ([{"type": "text", "text": texto}] if texto else [])
-            if msgs and msgs[-1]["role"] == rol:
-                c = msgs[-1]["content"]
-                if not isinstance(c, list):
-                    c = [{"type": "text", "text": c}] if c else []
-                msgs[-1]["content"] = c + bloques
-            else:
-                msgs.append({"role": rol, "content": bloques})
-        elif msgs and msgs[-1]["role"] == rol:        # la API exige alternancia
-            _anexar_texto(msgs[-1], "\n" + texto)
-        else:
-            msgs.append({"role": rol, "content": texto})
+        _sumar_turno(msgs, h)
     if not msgs or msgs[-1]["role"] != "user":
         raise HTTPException(status_code=400,
                             detail="El historial debe terminar con un mensaje del usuario.")
@@ -2713,21 +2996,22 @@ def _figuras_para(cur, spec, cambios):
         return figs
     try:
         from .catalogo import cargar_figuras
-        codigos = {"101A", "103B", "106A"} | extras
-        for k in ("malla_vertical", "malla_horizontal", "trabas"):
-            d = base.get(k)
-            if isinstance(d, dict) and d.get("figura"):
-                codigos.add(str(d["figura"]).strip().upper())
-        return cargar_figuras(cur, codigos)
+        return cargar_figuras(cur, _codigos_con_extras(base, extras))
     except Exception:
         return figs
 
 
-@router.post("/asistente/chat")
-def asistente_chat(body: ChatBody, user=Depends(get_current_user)):
-    from .modelador import _check_permiso_templates, _validar_receta
+def _codigos_con_extras(base, extras):
+    codigos = {"101A", "103B", "106A"} | extras
+    for k in ("malla_vertical", "malla_horizontal", "trabas"):
+        d = base.get(k)
+        if isinstance(d, dict) and d.get("figura"):
+            codigos.add(str(d["figura"]).strip().upper())
+    return codigos
 
-    email = user.get("email", "?")
+
+def _sdk_anthropic():
+    """El SDK de la API, o 503 con el motivo si falta la key o la libreria."""
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise HTTPException(status_code=503,
                             detail="El asistente no está configurado (falta la API key). Avisa al administrador.")
@@ -2736,6 +3020,251 @@ def asistente_chat(body: ChatBody, user=Depends(get_current_user)):
     except ImportError:
         raise HTTPException(status_code=503,
                             detail="El asistente no está instalado en el servidor (falta la librería). Avisa al administrador.")
+    return anthropic
+
+
+def _llamar_modelo(client, elemento, catalogo, msgs):
+    return client.messages.create(
+        model=ASISTENTE_MODEL,
+        # 8000: la ficha completa mas el texto caben con holgura. Con
+        # 2048 una respuesta larga podia cortarse a la mitad y llegar
+        # como tool_use incompleto (= «me falta algo» sin motivo).
+        max_tokens=8000,
+        # Velocidad (feedback usuario 31-ago: "muy lento"): esfuerzo
+        # medio — la ficha es extraccion simple, no necesita pensar
+        # largo. Si la calidad baja, subir a "high".
+        output_config={"effort": "medium"},
+        system=_system_prompt(elemento, catalogo),
+        tools=[TOOL_MURO, TOOL_OPERAR],
+        tool_choice={"type": "auto"},
+        messages=msgs,
+    )
+
+
+def _armar_desde_ficha(body, spec_x, figuras, avisos, email):
+    """(receta|None, ficha|None) a partir de la ficha que mando el modelo."""
+    try:
+        # El hormigon sale del FORMULARIO del editor cuando la
+        # ficha no lo trae (1-sep): el usuario ya lo escribio
+        # arriba y no tiene por que repetirlo en el chat.
+        nf = _normalizar_ficha(spec_x, body.receta_actual)
+        return _construir_receta_muro(nf, figuras), nf
+    except ValueError as exc:
+        log.info("asistente: ficha incompleta (%s): %s", email, exc)
+        avisos.append("No pude armarlo: %s." % exc)
+        return None, None
+
+
+def _operar_sobre(body, r, sp, cambios_x, figuras, avisos):
+    """Los cambios operan sobre lo recien construido o sobre lo que hay en el editor."""
+    base = r if r is not None else body.receta_actual
+    if not base:
+        avisos.append("No hay un muro abierto sobre el cual operar.")
+        return r, sp
+    try:
+        r, avs = _aplicar_cambios(base, cambios_x, figuras)
+        avisos.extend(avs)
+        sp = None      # el resumen sale de la receta operada
+    except ValueError as exc:
+        avisos.append(str(exc))
+        r = None
+    return r, sp
+
+
+def _armar_receta(body, spec_x, cambios_x, figuras, avisos, email):
+    """(receta|None, spec_ok|None) a partir de lo que llamo el
+    modelo: la ficha arma de cero, los cambios operan sobre lo
+    construido o sobre lo que hay en el editor."""
+    r, sp = None, None
+    if spec_x is not None:
+        r, sp = _armar_desde_ficha(body, spec_x, figuras, avisos, email)
+    if cambios_x:
+        r, sp = _operar_sobre(body, r, sp, cambios_x, figuras, avisos)
+    return r, sp
+
+
+# COMPUERTA ANTI-BORRADO (31-ago): el modelo uso proponer_muro para
+# «agrega una malla vertical» y la auto-carga PISO los cabezales y
+# las mallas ya armadas. Que no vuelva a depender del criterio del
+# modelo: con barras en el editor, rehacer el muro exige rehacer=1
+# (que solo debe poner si el usuario lo pidio expresamente); si no,
+# se le devuelve el tool_result con la instruccion de operar.
+def _bloqueado(body, sp):
+    return (sp is not None
+            and (body.receta_actual or {}).get("componentes")
+            and int(_num(sp.get("rehacer"))) != 1)
+
+
+def _reintento_sin_rehacer(cur, body, llamar, mensajes, resp, tu_ids, texto, rehacer_1a):
+    """El rechazo de la compuerta y la segunda llamada. Devuelve
+    (resp, texto, spec, cambios, tu_ids, figuras) de esa segunda llamada."""
+    n_barras = len(body.receta_actual["componentes"])
+    contenido = [{"type": "tool_result", "tool_use_id": t,
+                  "is_error": True,
+                  "content": "Hay %d barras en el editor. Reconstruir "
+                             "con proponer_muro las BORRARIA. Usa "
+                             "operar_barras con los numeros del "
+                             "listado y toca SOLO lo que el usuario "
+                             "pidio cambiar; el resto se queda como "
+                             "esta." % n_barras} for t in tu_ids]
+    resp = llamar(mensajes + [
+        {"role": "assistant", "content": resp.content},
+        {"role": "user", "content": contenido},
+    ])
+    texto2, spec, cambios, tu_ids = _extraer(resp)
+    texto = texto2 or texto
+    if isinstance(spec, dict) and rehacer_1a != 1:
+        spec["rehacer"] = 0     # la bandera no se gana reintentando
+    figuras = _figuras_para(cur, spec, cambios)
+    return resp, texto, spec, cambios, tu_ids, figuras
+
+
+def _validar_con_reintento(ctx, resp, tu_ids, receta, spec_ok, texto, avisos):
+    """La receta por modelador._validar_receta; si falla, UN reintento con el error
+    como feedback. Devuelve (receta|None, spec_ok, texto)."""
+    cur, body, email, llamar, mensajes, validar = ctx
+    errores = validar(cur, receta)
+    if errores and tu_ids:
+        # UN reintento con el error como feedback (decision 13).
+        # tool_result para CADA tool_use del turno: la API exige
+        # respuesta a todos.
+        contenido = [{"type": "tool_result", "tool_use_id": t,
+                      "is_error": True,
+                      "content": "La receta no pasó la validación: "
+                                 + " · ".join(errores)
+                                 + " Corrige y llama la herramienta de nuevo."}
+                     for t in tu_ids]
+        resp2 = llamar(mensajes + [
+            {"role": "assistant", "content": resp.content},
+            {"role": "user", "content": contenido},
+        ])
+        texto2, spec2, cambios2, _tu2 = _extraer(resp2)
+        texto = texto2 or texto
+        figuras = _figuras_para(cur, spec2, cambios2)
+        receta, spec_ok = _armar_receta(body, spec2, cambios2, figuras, avisos, email)
+        errores = validar(cur, receta) if receta is not None else errores
+    if errores:
+        log.warning("asistente: receta invalida tras reintento (%s): %s",
+                    email, errores)
+        receta = None
+        texto = (texto + "\n\n(No pude dejar la receta válida: "
+                 + " · ".join(errores) + ")").strip()
+    return receta, spec_ok, texto
+
+
+def _texto_por_defecto(receta, texto):
+    if receta is None and not texto:
+        texto = ("No alcancé a armarlo. Dime las dimensiones del muro "
+                 "(largo × alto × espesor) y qué armadura quieres.")
+    if receta is not None and not texto:
+        texto = ("Listo — apliqué los cambios y cargué el resultado "
+                 "al editor. Revísalo en el 3D; si algo no calza, dime.")
+    return texto
+
+
+def _respuesta_chat(receta, spec_ok, texto, avisos, resp):
+    resumen = None
+    if receta is not None:
+        avisos.extend(receta.pop("_avisos_reglas", []) or [])
+        resumen = (_resumen_de_spec(spec_ok) if spec_ok
+                   else _resumen_de_receta(receta))
+    if avisos:
+        texto = (texto + "\n\n" + " ".join(avisos)).strip()
+    if getattr(resp, "stop_reason", None) == "max_tokens":
+        avisos.append("Mi respuesta se cortó por largo; pídeme el resto "
+                      "en un mensaje aparte.")
+    texto = _texto_por_defecto(receta, texto)
+    if receta is not None:
+        # RASTRO DE ESTADO: el historial (que es lo unico que el modelo
+        # recuerda) lleva turno a turno lo que quedo en el editor.
+        texto = (texto + "\n\nQuedó en el editor: "
+                 + _estado_corto(receta)).strip()
+    return {"texto": texto, "receta": receta, "resumen": resumen}
+
+
+def _conversar(ctx):
+    """Una vuelta del chat: llamada al modelo, compuerta, armado, validacion."""
+    cur, body, email, llamar, mensajes, validar = ctx
+    resp = llamar(mensajes)
+    texto, spec, cambios, tu_ids = _extraer(resp)
+
+    avisos = []
+    figuras = _figuras_para(cur, spec, cambios)
+
+    # EL RECHAZO YA NO ENSEÑA COMO SALTARSE LA COMPUERTA (usuario 7-sep:
+    # «al hablarle al agente y tener ya barras creadas, tiende a
+    # redibujarlas todas»). El mensaje de vuelta terminaba diciendole que
+    # reintentara con la bandera puesta, o sea le entregaba la llave junto
+    # con la puerta: un modelo que ya decidio reconstruir simplemente
+    # reintenta con ella y la compuerta queda en baden. (Esa frase esta
+    # borrada a proposito y hay un test que vigila que no vuelva.)
+    # Ahora el rechazo solo dice QUE hacer -- operar_barras -- y la bandera
+    # se juzga por la PRIMERA intencion: si en la primera llamada no venia
+    # rehacer=1, no se acepta en el reintento. Es la unica forma de
+    # distinguir «el usuario pidio rehacerlo» de «el modelo lo intento y
+    # le dijeron que no».
+    rehacer_1a = int(_num((spec or {}).get("rehacer")))
+    if _bloqueado(body, spec) and tu_ids:
+        resp, texto, spec, cambios, tu_ids, figuras = _reintento_sin_rehacer(
+            cur, body, llamar, mensajes, resp, tu_ids, texto, rehacer_1a)
+    if _bloqueado(body, spec):
+        avisos.append("Descarté rehacer el muro entero: hay barras en "
+                      "el editor y no pediste rehacerlo.")
+        spec = None
+
+    receta, spec_ok = _armar_receta(body, spec, cambios, figuras, avisos, email)
+
+    if receta is not None:
+        receta, spec_ok, texto = _validar_con_reintento(
+            ctx, resp, tu_ids, receta, spec_ok, texto, avisos)
+    return _respuesta_chat(receta, spec_ok, texto, avisos, resp)
+
+
+def _http_de_error_api(anthropic, e, email):
+    """El error de la API como HTTPException con su explicacion en castellano."""
+    if isinstance(e, anthropic.AuthenticationError):
+        return HTTPException(status_code=503,
+                             detail=_detalle_error(401, str(e)))
+    if isinstance(e, anthropic.RateLimitError):
+        return HTTPException(status_code=503,
+                             detail=_detalle_error(429, str(e)))
+    if isinstance(e, anthropic.APIStatusError):
+        return _http_de_status(e, email)
+    if isinstance(e, anthropic.APIConnectionError):
+        return HTTPException(
+            status_code=502,
+            detail="No se pudo conectar con la API (problema de red del "
+                   "servidor). Reenvia en unos segundos.  ·  Detalle "
+                   "tecnico: " + str(e)[:200])
+    return HTTPException(
+        status_code=504,
+        detail="La API tardo demasiado en responder. Reenvia el mensaje; "
+               "si se repite, acorta el pedido.  ·  Detalle tecnico: "
+               + str(e)[:200])
+
+
+def _http_de_status(e, email):
+    if "credit" in str(e).lower() or "billing" in str(e).lower():
+        return HTTPException(status_code=402,
+                             detail=_detalle_error(402, str(e)))
+    # EL MOTIVO SE DICE, NO SE ESCONDE (31-ago). Un «tuvo un problema,
+    # intenta de nuevo» mandó al usuario a reintentar algo que no iba a
+    # funcionar: el error real era de la petición (schema, parámetro),
+    # no un tropiezo pasajero. Se muestra el mensaje de la API recortado
+    # — esta pantalla es interna y quien la usa necesita el dato.
+    log.error("asistente: error de API (%s): %s", email, e)
+    return HTTPException(
+        status_code=502,
+        detail=_detalle_error(getattr(e, "status_code", 0) or 0,
+                              str(getattr(e, "message", None) or e)))
+
+
+@router.post("/asistente/chat")
+def asistente_chat(body: ChatBody, user=Depends(get_current_user)):
+    from .modelador import _check_permiso_templates, _validar_receta
+
+    email = user.get("email", "?")
+    anthropic = _sdk_anthropic()
 
     _tope_diario(email)
     mensajes = _mensajes_api(body)
@@ -2753,191 +3282,11 @@ def asistente_chat(body: ChatBody, user=Depends(get_current_user)):
             client = anthropic.Anthropic(timeout=90.0, max_retries=3)
 
             def _llamar(msgs):
-                return client.messages.create(
-                    model=ASISTENTE_MODEL,
-                    # 8000: la ficha completa mas el texto caben con holgura. Con
-                    # 2048 una respuesta larga podia cortarse a la mitad y llegar
-                    # como tool_use incompleto (= «me falta algo» sin motivo).
-                    max_tokens=8000,
-                    # Velocidad (feedback usuario 31-ago: "muy lento"): esfuerzo
-                    # medio — la ficha es extraccion simple, no necesita pensar
-                    # largo. Si la calidad baja, subir a "high".
-                    output_config={"effort": "medium"},
-                    system=_system_prompt(elemento, catalogo),
-                    tools=[TOOL_MURO, TOOL_OPERAR],
-                    tool_choice={"type": "auto"},
-                    messages=msgs,
-                )
+                return _llamar_modelo(client, elemento, catalogo, msgs)
 
             try:
-                resp = _llamar(mensajes)
-                texto, spec, cambios, tu_ids = _extraer(resp)
-
-                receta = resumen = None
-                avisos = []
-                spec_ok = None
-                figuras = _figuras_para(cur, spec, cambios)
-
-                def _armar(spec_x, cambios_x):
-                    """(receta|None, spec_ok|None) a partir de lo que llamo el
-                    modelo: la ficha arma de cero, los cambios operan sobre lo
-                    construido o sobre lo que hay en el editor."""
-                    r, sp = None, None
-                    if spec_x is not None:
-                        try:
-                            # El hormigon sale del FORMULARIO del editor cuando la
-                            # ficha no lo trae (1-sep): el usuario ya lo escribio
-                            # arriba y no tiene por que repetirlo en el chat.
-                            nf = _normalizar_ficha(spec_x, body.receta_actual)
-                            r, sp = _construir_receta_muro(nf, figuras), nf
-                        except ValueError as exc:
-                            log.info("asistente: ficha incompleta (%s): %s", email, exc)
-                            avisos.append("No pude armarlo: %s." % exc)
-                    if cambios_x:
-                        base = r if r is not None else body.receta_actual
-                        if not base:
-                            avisos.append("No hay un muro abierto sobre el cual operar.")
-                        else:
-                            try:
-                                r, avs = _aplicar_cambios(base, cambios_x, figuras)
-                                avisos.extend(avs)
-                                sp = None      # el resumen sale de la receta operada
-                            except ValueError as exc:
-                                avisos.append(str(exc))
-                                r = None
-                    return r, sp
-
-                # COMPUERTA ANTI-BORRADO (31-ago): el modelo uso proponer_muro para
-                # «agrega una malla vertical» y la auto-carga PISO los cabezales y
-                # las mallas ya armadas. Que no vuelva a depender del criterio del
-                # modelo: con barras en el editor, rehacer el muro exige rehacer=1
-                # (que solo debe poner si el usuario lo pidio expresamente); si no,
-                # se le devuelve el tool_result con la instruccion de operar.
-                def _bloqueado(sp):
-                    return (sp is not None
-                            and (body.receta_actual or {}).get("componentes")
-                            and int(_num(sp.get("rehacer"))) != 1)
-
-                # EL RECHAZO YA NO ENSEÑA COMO SALTARSE LA COMPUERTA (usuario 7-sep:
-                # «al hablarle al agente y tener ya barras creadas, tiende a
-                # redibujarlas todas»). El mensaje de vuelta terminaba diciendole que
-                # reintentara con la bandera puesta, o sea le entregaba la llave junto
-                # con la puerta: un modelo que ya decidio reconstruir simplemente
-                # reintenta con ella y la compuerta queda en baden. (Esa frase esta
-                # borrada a proposito y hay un test que vigila que no vuelva.)
-                # Ahora el rechazo solo dice QUE hacer -- operar_barras -- y la bandera
-                # se juzga por la PRIMERA intencion: si en la primera llamada no venia
-                # rehacer=1, no se acepta en el reintento. Es la unica forma de
-                # distinguir «el usuario pidio rehacerlo» de «el modelo lo intento y
-                # le dijeron que no».
-                rehacer_1a = int(_num((spec or {}).get("rehacer")))
-                if _bloqueado(spec) and tu_ids:
-                    n_barras = len(body.receta_actual["componentes"])
-                    contenido = [{"type": "tool_result", "tool_use_id": t,
-                                  "is_error": True,
-                                  "content": "Hay %d barras en el editor. Reconstruir "
-                                             "con proponer_muro las BORRARIA. Usa "
-                                             "operar_barras con los numeros del "
-                                             "listado y toca SOLO lo que el usuario "
-                                             "pidio cambiar; el resto se queda como "
-                                             "esta." % n_barras} for t in tu_ids]
-                    resp = _llamar(mensajes + [
-                        {"role": "assistant", "content": resp.content},
-                        {"role": "user", "content": contenido},
-                    ])
-                    texto2, spec, cambios, tu_ids = _extraer(resp)
-                    texto = texto2 or texto
-                    if isinstance(spec, dict) and rehacer_1a != 1:
-                        spec["rehacer"] = 0     # la bandera no se gana reintentando
-                    figuras = _figuras_para(cur, spec, cambios)
-                if receta is None and isinstance(spec, dict):
-                    pass
-                if _bloqueado(spec):
-                    avisos.append("Descarté rehacer el muro entero: hay barras en "
-                                  "el editor y no pediste rehacerlo.")
-                    spec = None
-
-                receta, spec_ok = _armar(spec, cambios)
-
-                if receta is not None:
-                    errores = _validar_receta(cur, receta)
-                    if errores and tu_ids:
-                        # UN reintento con el error como feedback (decision 13).
-                        # tool_result para CADA tool_use del turno: la API exige
-                        # respuesta a todos.
-                        contenido = [{"type": "tool_result", "tool_use_id": t,
-                                      "is_error": True,
-                                      "content": "La receta no pasó la validación: "
-                                                 + " · ".join(errores)
-                                                 + " Corrige y llama la herramienta de nuevo."}
-                                     for t in tu_ids]
-                        resp2 = _llamar(mensajes + [
-                            {"role": "assistant", "content": resp.content},
-                            {"role": "user", "content": contenido},
-                        ])
-                        texto2, spec2, cambios2, _tu2 = _extraer(resp2)
-                        texto = texto2 or texto
-                        figuras = _figuras_para(cur, spec2, cambios2)
-                        receta, spec_ok = _armar(spec2, cambios2)
-                        errores = _validar_receta(cur, receta) if receta is not None else errores
-                    if errores:
-                        log.warning("asistente: receta invalida tras reintento (%s): %s",
-                                    email, errores)
-                        receta = None
-                        texto = (texto + "\n\n(No pude dejar la receta válida: "
-                                 + " · ".join(errores) + ")").strip()
-
-                if receta is not None:
-                    avisos.extend(receta.pop("_avisos_reglas", []) or [])
-                    resumen = (_resumen_de_spec(spec_ok) if spec_ok
-                               else _resumen_de_receta(receta))
-                if avisos:
-                    texto = (texto + "\n\n" + " ".join(avisos)).strip()
-                if getattr(resp, "stop_reason", None) == "max_tokens":
-                    avisos.append("Mi respuesta se cortó por largo; pídeme el resto "
-                                  "en un mensaje aparte.")
-                if receta is None and not texto:
-                    texto = ("No alcancé a armarlo. Dime las dimensiones del muro "
-                             "(largo × alto × espesor) y qué armadura quieres.")
-                if receta is not None and not texto:
-                    texto = ("Listo — apliqué los cambios y cargué el resultado "
-                             "al editor. Revísalo en el 3D; si algo no calza, dime.")
-                if receta is not None:
-                    # RASTRO DE ESTADO: el historial (que es lo unico que el modelo
-                    # recuerda) lleva turno a turno lo que quedo en el editor.
-                    texto = (texto + "\n\nQuedó en el editor: "
-                             + _estado_corto(receta)).strip()
-                return {"texto": texto, "receta": receta, "resumen": resumen}
-
-            except anthropic.AuthenticationError as e:
-                raise HTTPException(status_code=503,
-                                    detail=_detalle_error(401, str(e)))
-            except anthropic.RateLimitError as e:
-                raise HTTPException(status_code=503,
-                                    detail=_detalle_error(429, str(e)))
-            except anthropic.APIStatusError as e:
-                if "credit" in str(e).lower() or "billing" in str(e).lower():
-                    raise HTTPException(status_code=402,
-                                        detail=_detalle_error(402, str(e)))
-                # EL MOTIVO SE DICE, NO SE ESCONDE (31-ago). Un «tuvo un problema,
-                # intenta de nuevo» mandó al usuario a reintentar algo que no iba a
-                # funcionar: el error real era de la petición (schema, parámetro),
-                # no un tropiezo pasajero. Se muestra el mensaje de la API recortado
-                # — esta pantalla es interna y quien la usa necesita el dato.
-                log.error("asistente: error de API (%s): %s", email, e)
-                raise HTTPException(
-                    status_code=502,
-                    detail=_detalle_error(getattr(e, "status_code", 0) or 0,
-                                          str(getattr(e, "message", None) or e)))
-            except anthropic.APIConnectionError as e:
-                raise HTTPException(
-                    status_code=502,
-                    detail="No se pudo conectar con la API (problema de red del "
-                           "servidor). Reenvia en unos segundos.  ·  Detalle "
-                           "tecnico: " + str(e)[:200])
-            except anthropic.APITimeoutError as e:
-                raise HTTPException(
-                    status_code=504,
-                    detail="La API tardo demasiado en responder. Reenvia el mensaje; "
-                           "si se repite, acorta el pedido.  ·  Detalle tecnico: "
-                           + str(e)[:200])
+                return _conversar((cur, body, email, _llamar, mensajes, _validar_receta))
+            except (anthropic.AuthenticationError, anthropic.RateLimitError,
+                    anthropic.APIStatusError, anthropic.APIConnectionError,
+                    anthropic.APITimeoutError) as e:
+                raise _http_de_error_api(anthropic, e, email)

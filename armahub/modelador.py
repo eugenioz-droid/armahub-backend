@@ -245,96 +245,115 @@ def _validar_receta(cur, params) -> list:
     })
 
     for i, comp in enumerate(comps, start=1):
-        etq = _etiqueta_componente(i, comp)
-        if not isinstance(comp, dict):
-            errores.append(f"La {etq} no es un componente válido.")
-            continue
-
-        figura = str(comp.get("figura") or "").strip()
-        if not figura:
-            errores.append(f"La {etq} no tiene figura asignada.")
-            continue
-        fig = get_figura(figuras, figura)
-        if fig is None:
-            errores.append(f"La {etq} usa la figura «{figura}», que no existe en el catálogo de figuras.")
-            continue
-
-        diam = _num(comp.get("diam"))
-        if diam is None or diam <= 0:
-            errores.append(f"La {etq} no tiene diámetro.")
-
-        dims = comp.get("dims")
-        if not isinstance(dims, dict):
-            dims = {}
-        for letra in (fig.get("parciales") or []):
-            L = str(letra).strip().upper()
-            if L not in _LETRAS_DIM:
-                continue  # letra sucia en el catálogo: la reporta el catálogo, no el template
-            d = dims.get(L)
-            if d is None:
-                # UN PARCIAL NO DECLARADO NO ES UN ERROR: es 'auto'. Es el default
-                # DOCUMENTADO de una dim y lo que el normalizador del front ya hace
-                # (reglas.js _dimsCanon: los parciales del spec que la receta no trae
-                # se rellenan con {modo:'auto'} y el motor los resuelve contra el
-                # hormigón). Rechazarlos rompía el flujo REAL del Enfierrador MVP: al
-                # cambiar la figura de un componente desde el panel (panel_3d.js) las
-                # dims no se reconcilian, así que una 101A que pasa a 104D quedaba con
-                # sólo el lado A declarado — y eso se guarda y genera barras bien. Ese
-                # panel se retiró, pero sus recetas siguen guardadas y se reabren.
-                # Se valida SÓLO lo DECLARADO, que es donde el dato puede estar mal.
-                continue
-            if isinstance(d, dict):
-                # Shape Template Editor. 'auto' lo resuelve el motor con el hormigón;
-                # solo 'fija' obliga a traer la medida escrita por el usuario.
-                # El Δ (delta) se valida en los dos modos: declarado pero ilegible es
-                # un hueco, igual que una fija sin medida.
-                delta = None
-                if d.get("delta") not in (None, "", 0):
-                    delta = _num(d.get("delta"))
-                    if delta is None:
-                        errores.append(
-                            f"La {etq} tiene un Δ en el lado {L} que no es un número.")
-                if str(d.get("modo") or "").strip().lower() == "fija":
-                    v = _num(d.get("valor"))
-                    if v is None:
-                        errores.append(
-                            f"La {etq} tiene el lado {L} en modo «fija» pero sin medida: "
-                            f"escribe la medida o deja el lado en «auto».")
-                    elif v < 0:
-                        errores.append(f"La {etq} tiene el lado {L} en negativo ({v:g}).")
-                    elif v == 0:
-                        # (15-ago) El 0 se RECHAZA: este validador decía «0 = ese lado
-                        # no se usa» mientras el despiece (catalogo._tiene_valor_real)
-                        # trata 0 como SLOT FALTANTE — el template se guardaba con 200
-                        # y al cargarlo el lote ENTERO rebotaba con 400. Los dos
-                        # backends tienen que decir lo mismo, y la autoridad es el
-                        # despiece (es quien factura). «Ese lado no se usa» se dice
-                        # con la figura correcta, no con un 0.
-                        errores.append(
-                            f"La {etq} tiene el lado {L} en 0: el despiece trata el 0 "
-                            f"como lado faltante y rechazaría el lote completo. Si ese "
-                            f"lado no existe, usa la figura que corresponde.")
-                    elif delta is not None and (v + delta) < 0:
-                        # las DOS cifras son del usuario y están acá: si su suma es
-                        # negativa la barra es imposible y se sabe AL GUARDAR.
-                        errores.append(
-                            f"La {etq} queda con el lado {L} en {v + delta:g} "
-                            f"(medida {v:g} con Δ {delta:g}): una barra no puede "
-                            f"tener un lado negativo.")
-            else:
-                # Shape Enfierrador: número plano. El 0 en un parcial USADO se
-                # rechaza por lo mismo que en el shape del editor (ver arriba).
-                v = _num(d)
-                if v is None:
-                    errores.append(f"La {etq} tiene el lado {L} sin medida.")
-                elif v < 0:
-                    errores.append(f"La {etq} tiene el lado {L} en negativo ({v:g}).")
-                elif v == 0:
-                    errores.append(
-                        f"La {etq} tiene el lado {L} en 0: el despiece trata el 0 "
-                        f"como lado faltante y rechazaría el lote completo.")
+        errores += _errores_componente(i, comp, figuras, get_figura)
 
     return errores
+
+
+def _errores_componente(i, comp, figuras, get_figura) -> list:
+    """Los motivos por los que ESTE componente no podría generar barras."""
+    etq = _etiqueta_componente(i, comp)
+    if not isinstance(comp, dict):
+        return [f"La {etq} no es un componente válido."]
+
+    figura = str(comp.get("figura") or "").strip()
+    if not figura:
+        return [f"La {etq} no tiene figura asignada."]
+    fig = get_figura(figuras, figura)
+    if fig is None:
+        return [f"La {etq} usa la figura «{figura}», que no existe en el catálogo de figuras."]
+
+    errores = []
+    diam = _num(comp.get("diam"))
+    if diam is None or diam <= 0:
+        errores.append(f"La {etq} no tiene diámetro.")
+    return errores + _errores_dims(etq, fig, comp)
+
+
+def _errores_dims(etq, fig, comp) -> list:
+    errores = []
+    dims = comp.get("dims")
+    if not isinstance(dims, dict):
+        dims = {}
+    for letra in (fig.get("parciales") or []):
+        L = str(letra).strip().upper()
+        if L not in _LETRAS_DIM:
+            continue  # letra sucia en el catálogo: la reporta el catálogo, no el template
+        d = dims.get(L)
+        if d is None:
+            # UN PARCIAL NO DECLARADO NO ES UN ERROR: es 'auto'. Es el default
+            # DOCUMENTADO de una dim y lo que el normalizador del front ya hace
+            # (reglas.js _dimsCanon: los parciales del spec que la receta no trae
+            # se rellenan con {modo:'auto'} y el motor los resuelve contra el
+            # hormigón). Rechazarlos rompía el flujo REAL del Enfierrador MVP: al
+            # cambiar la figura de un componente desde el panel (panel_3d.js) las
+            # dims no se reconcilian, así que una 101A que pasa a 104D quedaba con
+            # sólo el lado A declarado — y eso se guarda y genera barras bien. Ese
+            # panel se retiró, pero sus recetas siguen guardadas y se reabren.
+            # Se valida SÓLO lo DECLARADO, que es donde el dato puede estar mal.
+            continue
+        if isinstance(d, dict):
+            errores += _errores_dim_editor(etq, L, d)
+        else:
+            errores += _errores_dim_plana(etq, L, d)
+    return errores
+
+
+def _errores_dim_editor(etq, L, d) -> list:
+    # Shape Template Editor. 'auto' lo resuelve el motor con el hormigón;
+    # solo 'fija' obliga a traer la medida escrita por el usuario.
+    # El Δ (delta) se valida en los dos modos: declarado pero ilegible es
+    # un hueco, igual que una fija sin medida.
+    errores = []
+    delta = None
+    if d.get("delta") not in (None, "", 0):
+        delta = _num(d.get("delta"))
+        if delta is None:
+            errores.append(
+                f"La {etq} tiene un Δ en el lado {L} que no es un número.")
+    if str(d.get("modo") or "").strip().lower() == "fija":
+        errores += _errores_fija(etq, L, _num(d.get("valor")), delta)
+    return errores
+
+
+def _errores_fija(etq, L, v, delta) -> list:
+    if v is None:
+        return [f"La {etq} tiene el lado {L} en modo «fija» pero sin medida: "
+                f"escribe la medida o deja el lado en «auto»."]
+    if v < 0:
+        return [f"La {etq} tiene el lado {L} en negativo ({v:g})."]
+    if v == 0:
+        # (15-ago) El 0 se RECHAZA: este validador decía «0 = ese lado
+        # no se usa» mientras el despiece (catalogo._tiene_valor_real)
+        # trata 0 como SLOT FALTANTE — el template se guardaba con 200
+        # y al cargarlo el lote ENTERO rebotaba con 400. Los dos
+        # backends tienen que decir lo mismo, y la autoridad es el
+        # despiece (es quien factura). «Ese lado no se usa» se dice
+        # con la figura correcta, no con un 0.
+        return [f"La {etq} tiene el lado {L} en 0: el despiece trata el 0 "
+                f"como lado faltante y rechazaría el lote completo. Si ese "
+                f"lado no existe, usa la figura que corresponde."]
+    if delta is not None and (v + delta) < 0:
+        # las DOS cifras son del usuario y están acá: si su suma es
+        # negativa la barra es imposible y se sabe AL GUARDAR.
+        return [f"La {etq} queda con el lado {L} en {v + delta:g} "
+                f"(medida {v:g} con Δ {delta:g}): una barra no puede "
+                f"tener un lado negativo."]
+    return []
+
+
+def _errores_dim_plana(etq, L, d) -> list:
+    # Shape Enfierrador: número plano. El 0 en un parcial USADO se
+    # rechaza por lo mismo que en el shape del editor (ver arriba).
+    v = _num(d)
+    if v is None:
+        return [f"La {etq} tiene el lado {L} sin medida."]
+    if v < 0:
+        return [f"La {etq} tiene el lado {L} en negativo ({v:g})."]
+    if v == 0:
+        return [f"La {etq} tiene el lado {L} en 0: el despiece trata el 0 "
+                f"como lado faltante y rechazaría el lote completo."]
+    return []
 
 
 def _raise_receta_invalida(errores):
@@ -504,28 +523,37 @@ def listar_templates(tipo: Optional[str] = None, obra: Optional[str] = None,
     _check_permiso_lectura(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            where = []
-            params = []
-            if tipo:
-                where.append("t.tipo = %s")
-                params.append(tipo.strip().lower())
-            if nombre and nombre.strip():
-                where.append("t.nombre ILIKE %s")
-                params.append("%" + nombre.strip() + "%")
-            # `t.params` VIAJA ENTERO (26-ago) y con él se fueron cuatro columnas
-            # derivadas: el conteo de componentes, la sonda de dims, la geometría y una
-            # subconsulta jsonb_agg de 17 campos por componente con la que este endpoint
-            # armaba un resumen para dibujar un ESQUEMA de la sección. Eso murió: el
-            # front dibuja el corte con el MOTOR REAL (ModeladorGenerar, que es JS y no
-            # existe acá) y para eso necesita la receta, no un resumen de ella.
-            #
-            # POR QUÉ SE PUEDE, si el docstring de este endpoint decía «cientos de KB»:
-            # porque estaba medido a ojo. Una receta real pesa ~2 KB, y NO crece con las
-            # barras —lo que se guarda es la RECETA, no el resultado: un muro de 760
-            # barras pesa 2,5 KB—. Mandarla entera es además MENOS trabajo para Postgres
-            # que la subconsulta que había, que abría el array de componentes fila por
-            # fila. Y sigue siendo UNA sola consulta para toda la lista.
-            sql = """
+            sql, params = _sql_listado_templates(tipo, obra, nombre)
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+    templates = [_fila_template(r, user) for r in rows]
+    return {"ok": True, "templates": templates}
+
+
+def _sql_listado_templates(tipo, obra, nombre):
+    """(sql, params) del listado de la biblioteca, con sus filtros y su orden."""
+    where = []
+    params = []
+    if tipo:
+        where.append("t.tipo = %s")
+        params.append(tipo.strip().lower())
+    if nombre and nombre.strip():
+        where.append("t.nombre ILIKE %s")
+        params.append("%" + nombre.strip() + "%")
+    # `t.params` VIAJA ENTERO (26-ago) y con él se fueron cuatro columnas
+    # derivadas: el conteo de componentes, la sonda de dims, la geometría y una
+    # subconsulta jsonb_agg de 17 campos por componente con la que este endpoint
+    # armaba un resumen para dibujar un ESQUEMA de la sección. Eso murió: el
+    # front dibuja el corte con el MOTOR REAL (ModeladorGenerar, que es JS y no
+    # existe acá) y para eso necesita la receta, no un resumen de ella.
+    #
+    # POR QUÉ SE PUEDE, si el docstring de este endpoint decía «cientos de KB»:
+    # porque estaba medido a ojo. Una receta real pesa ~2 KB, y NO crece con las
+    # barras —lo que se guarda es la RECETA, no el resultado: un muro de 760
+    # barras pesa 2,5 KB—. Mandarla entera es además MENOS trabajo para Postgres
+    # que la subconsulta que había, que abría el array de componentes fila por
+    # fila. Y sigue siendo UNA sola consulta para toda la lista.
+    sql = """
                 SELECT t.id, t.nombre, t.tipo, t.obra, t.creado_por, t.fecha,
                        t.schema_version, t.updated_at, t.editado_por,
                        t.params,
@@ -541,52 +569,51 @@ def listar_templates(tipo: Optional[str] = None, obra: Optional[str] = None,
                             WHERE e.template_id IS NOT NULL
                             GROUP BY e.template_id) u ON u.tid = t.id
             """
-            if where:
-                sql += " WHERE " + " AND ".join(where)
-            # Ordena: los de la obra pedida primero, luego el resto; recientes arriba.
-            # IS NOT DISTINCT FROM y no `=`: con `=` los templates GENERALES (obra
-            # NULL) daban NULL y, en un DESC, NULLS FIRST los ponía ARRIBA de los de
-            # la obra pedida — justo al revés de lo que dice hacer.
-            if obra:
-                sql += " ORDER BY (t.obra IS NOT DISTINCT FROM %s) DESC, t.id DESC"
-                params.append(obra)
-            else:
-                sql += " ORDER BY t.id DESC"
-            cur.execute(sql, tuple(params))
-            rows = cur.fetchall()
-    templates = []
-    for r in rows:
-        params = _params_dict(r[9])
-        comps = params.get("componentes")
-        templates.append({
-            "id": r[0], "nombre": r[1], "tipo": r[2], "obra": r[3],
-            "creado_por": r[4], "fecha": r[5],
-            # Filas anteriores a la migración 105: schema_version NULL → se DEDUCE de
-            # las dims del primer componente (no se reescribe la tabla).
-            "schema_version": r[6] if r[6] is not None else _schema_de_params(params),
-            "updated_at": r[7], "editado_por": r[8],
-            "n_componentes": len(comps) if isinstance(comps, list) else 0,
-            "obra_nombre": r[10],
-            # USO REAL. Sale del LEFT JOIN agregado de arriba — UNA consulta para toda
-            # la lista, no una por template: contar dentro del for era el N+1 clásico.
-            # n_usos cuenta estructuras VIVAS: al borrar una se borra su fila de
-            # elementos_template, así que el número baja solo. Una estructura
-            # 'retirada' (se le borraron las barras pero la fila sigue) SÍ cuenta:
-            # el template igual generó trabajo real ahí.
-            "n_usos": int(r[11] or 0),
-            # Obras DISTINTAS donde se usó. Una instancia sin lote ni traza de obra
-            # suma en n_usos y no en n_obras (COUNT DISTINCT ignora NULL): se cuenta
-            # lo que se sabe, no se inventa una obra.
-            "n_obras": int(r[12] or 0),
-            # Igual que en constructoras: el front muestra editar/eliminar con esto,
-            # sin recalcular el criterio de permiso por su cuenta.
-            "puede_modificar": _puede_modificar_template(r[4], user),
-            # LA RECETA. Con ella el front dibuja el CORTE de cada fila corriendo el
-            # motor (ver el comentario del SELECT): sin receta no hay corte, y con un
-            # resumen sólo había un esquema que había que rotular como tal.
-            "params": params,
-        })
-    return {"ok": True, "templates": templates}
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    # Ordena: los de la obra pedida primero, luego el resto; recientes arriba.
+    # IS NOT DISTINCT FROM y no `=`: con `=` los templates GENERALES (obra
+    # NULL) daban NULL y, en un DESC, NULLS FIRST los ponía ARRIBA de los de
+    # la obra pedida — justo al revés de lo que dice hacer.
+    if obra:
+        sql += " ORDER BY (t.obra IS NOT DISTINCT FROM %s) DESC, t.id DESC"
+        params.append(obra)
+    else:
+        sql += " ORDER BY t.id DESC"
+    return sql, params
+
+
+def _fila_template(r, user):
+    params = _params_dict(r[9])
+    comps = params.get("componentes")
+    return {
+        "id": r[0], "nombre": r[1], "tipo": r[2], "obra": r[3],
+        "creado_por": r[4], "fecha": r[5],
+        # Filas anteriores a la migración 105: schema_version NULL → se DEDUCE de
+        # las dims del primer componente (no se reescribe la tabla).
+        "schema_version": r[6] if r[6] is not None else _schema_de_params(params),
+        "updated_at": r[7], "editado_por": r[8],
+        "n_componentes": len(comps) if isinstance(comps, list) else 0,
+        "obra_nombre": r[10],
+        # USO REAL. Sale del LEFT JOIN agregado de arriba — UNA consulta para toda
+        # la lista, no una por template: contar dentro del for era el N+1 clásico.
+        # n_usos cuenta estructuras VIVAS: al borrar una se borra su fila de
+        # elementos_template, así que el número baja solo. Una estructura
+        # 'retirada' (se le borraron las barras pero la fila sigue) SÍ cuenta:
+        # el template igual generó trabajo real ahí.
+        "n_usos": int(r[11] or 0),
+        # Obras DISTINTAS donde se usó. Una instancia sin lote ni traza de obra
+        # suma en n_usos y no en n_obras (COUNT DISTINCT ignora NULL): se cuenta
+        # lo que se sabe, no se inventa una obra.
+        "n_obras": int(r[12] or 0),
+        # Igual que en constructoras: el front muestra editar/eliminar con esto,
+        # sin recalcular el criterio de permiso por su cuenta.
+        "puede_modificar": _puede_modificar_template(r[4], user),
+        # LA RECETA. Con ella el front dibuja el CORTE de cada fila corriendo el
+        # motor (ver el comentario del SELECT): sin receta no hay corte, y con un
+        # resumen sólo había un esquema que había que rotular como tal.
+        "params": params,
+    }
 
 
 @router.get("/templates/{template_id}")
@@ -613,6 +640,58 @@ def ver_template(template_id: int, user=Depends(get_current_user)):
             "puede_modificar": _puede_modificar_template(r[5], user)}
 
 
+def _template_editable(cur, template_id, user):
+    """La fila del template a editar: 404 si no existe, 403 si no es de quien edita."""
+    cur.execute(
+        "SELECT id, nombre, tipo, params, obra, creado_por, schema_version FROM templates_catalogo WHERE id = %s",
+        (template_id,))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(status_code=404, detail="Template no encontrado.")
+    creado_por = r[5]
+    if not _puede_modificar_template(creado_por, user):
+        raise HTTPException(
+            status_code=403,
+            detail=("Este template lo creó " + (str(creado_por) if creado_por else "otro usuario") +
+                    ". Solo su autor (o un administrador) puede editarlo."))
+    return r
+
+
+def _editar_nombre_tipo(body, enviados, r, sets, valores, cambios):
+    if "nombre" in enviados:
+        nombre = (body.nombre or "").strip()
+        if not nombre:
+            raise HTTPException(status_code=400, detail="El nombre del template es obligatorio.")
+        sets.append("nombre = %s"); valores.append(nombre)
+        if nombre != r[1]:
+            cambios.append(f"nombre: {r[1]}→{nombre}")
+
+    if "tipo" in enviados:
+        tipo = (body.tipo or "").strip().lower()
+        if not tipo:
+            raise HTTPException(status_code=400, detail="El tipo de elemento es obligatorio.")
+        sets.append("tipo = %s"); valores.append(tipo)
+        if tipo != r[2]:
+            cambios.append(f"tipo: {r[2]}→{tipo}")
+
+
+def _editar_receta_template(cur, body, enviados, r, sets, valores, cambios):
+    if "params" in enviados:
+        if not isinstance(body.params, dict) or not body.params:
+            raise HTTPException(status_code=400, detail="El template no tiene parámetros (receta) válidos.")
+        errores = _validar_receta(cur, body.params)
+        if errores:
+            _raise_receta_invalida(errores)
+        sets.append("params = %s"); valores.append(json.dumps(body.params))
+        # El shape se re-estampa desde lo que se acaba de escribir.
+        sets.append("schema_version = %s"); valores.append(_schema_de_params(body.params))
+        cambios.append("receta")
+    elif r[6] is None:
+        # Fila anterior a la migración 105: se aprovecha esta escritura para
+        # estampar el shape DEDUCIDO de su propia receta (no se toca la receta).
+        sets.append("schema_version = %s"); valores.append(_schema_de_params(_params_dict(r[3])))
+
+
 @router.put("/templates/{template_id}")
 def actualizar_template(template_id: int, body: TemplateActualizar, user=Depends(get_current_user)):
     """Edita un template EXISTENTE (antes solo se podía guardar copias: la biblioteca
@@ -627,57 +706,16 @@ def actualizar_template(template_id: int, body: TemplateActualizar, user=Depends
     with get_conn() as conn:
         with conn.cursor() as cur:
             _check_permiso_templates(cur, user)
-            cur.execute(
-                "SELECT id, nombre, tipo, params, obra, creado_por, schema_version FROM templates_catalogo WHERE id = %s",
-                (template_id,))
-            r = cur.fetchone()
-            if not r:
-                raise HTTPException(status_code=404, detail="Template no encontrado.")
-            creado_por = r[5]
-            if not _puede_modificar_template(creado_por, user):
-                raise HTTPException(
-                    status_code=403,
-                    detail=("Este template lo creó " + (str(creado_por) if creado_por else "otro usuario") +
-                            ". Solo su autor (o un administrador) puede editarlo."))
+            r = _template_editable(cur, template_id, user)
 
             sets, valores, cambios = [], [], []
-
-            if "nombre" in enviados:
-                nombre = (body.nombre or "").strip()
-                if not nombre:
-                    raise HTTPException(status_code=400, detail="El nombre del template es obligatorio.")
-                sets.append("nombre = %s"); valores.append(nombre)
-                if nombre != r[1]:
-                    cambios.append(f"nombre: {r[1]}→{nombre}")
-
-            if "tipo" in enviados:
-                tipo = (body.tipo or "").strip().lower()
-                if not tipo:
-                    raise HTTPException(status_code=400, detail="El tipo de elemento es obligatorio.")
-                sets.append("tipo = %s"); valores.append(tipo)
-                if tipo != r[2]:
-                    cambios.append(f"tipo: {r[2]}→{tipo}")
-
+            _editar_nombre_tipo(body, enviados, r, sets, valores, cambios)
             if "obra" in enviados:
                 obra = _normalizar_obra(cur, body.obra)
                 sets.append("obra = %s"); valores.append(obra)
                 if obra != r[4]:
                     cambios.append(f"obra: {r[4] or '(general)'}→{obra or '(general)'}")
-
-            if "params" in enviados:
-                if not isinstance(body.params, dict) or not body.params:
-                    raise HTTPException(status_code=400, detail="El template no tiene parámetros (receta) válidos.")
-                errores = _validar_receta(cur, body.params)
-                if errores:
-                    _raise_receta_invalida(errores)
-                sets.append("params = %s"); valores.append(json.dumps(body.params))
-                # El shape se re-estampa desde lo que se acaba de escribir.
-                sets.append("schema_version = %s"); valores.append(_schema_de_params(body.params))
-                cambios.append("receta")
-            elif r[6] is None:
-                # Fila anterior a la migración 105: se aprovecha esta escritura para
-                # estampar el shape DEDUCIDO de su propia receta (no se toca la receta).
-                sets.append("schema_version = %s"); valores.append(_schema_de_params(_params_dict(r[3])))
+            _editar_receta_template(cur, body, enviados, r, sets, valores, cambios)
 
             sets.append("updated_at = %s"); valores.append(_now_iso())
             sets.append("editado_por = %s"); valores.append(email)
@@ -782,15 +820,8 @@ def crear_instancia(body: InstanciaCrear, user=Depends(get_current_user)):
     return {"ok": True, "id": new_id}
 
 
-@router.put("/elementos/instancia/{instancia_id}")
-def actualizar_instancia(instancia_id: int, body: InstanciaActualizar, user=Depends(get_current_user)):
-    """Reabrir una estructura y volver a generarla la ACTUALIZA — no la reemplaza. La
-    fila conserva su id, y con él las barras que ya apuntan a ella
-    (barras.template_instancia_id): por eso el sync puede cruzar generaciones."""
-    campos = body.model_dump(exclude_unset=True)
-    if not campos:
-        return {"ok": True, "id": instancia_id, "cambios": []}
-    email = user.get("email", "?")
+def _sets_instancia(body, campos):
+    """(sets, params, cambios) del UPDATE de una estructura, con lo que VINO."""
     sets, params, cambios = [], [], []
     if "params" in campos:
         if not isinstance(body.params, dict) or not body.params:
@@ -806,6 +837,19 @@ def actualizar_instancia(instancia_id: int, body: InstanciaActualizar, user=Depe
         if est not in (ESTADO_ACTIVA, ESTADO_RETIRADA):
             raise HTTPException(status_code=400, detail="Estado de estructura desconocido.")
         sets.append("estado = %s"); params.append(est); cambios.append("estado")
+    return sets, params, cambios
+
+
+@router.put("/elementos/instancia/{instancia_id}")
+def actualizar_instancia(instancia_id: int, body: InstanciaActualizar, user=Depends(get_current_user)):
+    """Reabrir una estructura y volver a generarla la ACTUALIZA — no la reemplaza. La
+    fila conserva su id, y con él las barras que ya apuntan a ella
+    (barras.template_instancia_id): por eso el sync puede cruzar generaciones."""
+    campos = body.model_dump(exclude_unset=True)
+    if not campos:
+        return {"ok": True, "id": instancia_id, "cambios": []}
+    email = user.get("email", "?")
+    sets, params, cambios = _sets_instancia(body, campos)
     sets.append("updated_at = %s"); params.append(_now_iso())
     sets.append("editado_por = %s"); params.append(email)
     with get_conn() as conn:
@@ -912,7 +956,6 @@ def eliminar_instancia(instancia_id: int, user=Depends(get_current_user)):
         agregar/sincronizar/borrar barra: eso se corrige en el Bar Manager. Una
         estructura VACÍA se sigue pudiendo borrar en un lote terminado, igual que
         antes de este cambio, porque no mueve ni un kilo del despiece."""
-    from .barras import _SNAP_COLS_BARRA, _SNAP_COLS_DEST
     email = user.get("email", "?")
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -939,10 +982,7 @@ def eliminar_instancia(instancia_id: int, user=Depends(get_current_user)):
                 (instancia_id,),
             )
             filas = cur.fetchall()
-            ids = [f[0] for f in filas]
-            sectores = {(f[1], f[2], f[3]) for f in filas}
-            fisicas = float(sum(float(f[4] or 0) for f in filas))
-            kg = round(float(sum(float(f[5] or 0) for f in filas)), 1)
+            ids, sectores, fisicas, kg = _resumen_barras_instancia(filas)
             if ids and estado_lote == "terminada":
                 raise HTTPException(status_code=409, detail={
                     "msg": (f"«{nombre or instancia_id}» tiene barras en un despiece TERMINADO; "
@@ -951,30 +991,10 @@ def eliminar_instancia(instancia_id: int, user=Depends(get_current_user)):
                 })
             now = _now_iso()
             if ids:
-                cols_src = ", ".join(_SNAP_COLS_BARRA)
-                cols_dst = ", ".join(_SNAP_COLS_DEST)
-                cur.execute(
-                    f"""INSERT INTO barras_eliminadas (eliminada_por, eliminada_fecha, {cols_dst})
-                        SELECT %s, %s, {cols_src} FROM barras WHERE id = ANY(%s)""",
-                    (email, now, ids),
-                )
-                cur.execute("DELETE FROM barras WHERE id = ANY(%s)", (ids,))
+                _archivar_barras(cur, ids, email, now)
             cur.execute("DELETE FROM elementos_template WHERE id = %s", (instancia_id,))
             if ids:
-                # El contador del lote y el estado del sector son los MISMOS caminos que
-                # usa el borrado de una barra suelta (lotes.eliminar_barra_lote): si no
-                # se recorren, el despiece queda diciendo que tiene barras que ya no
-                # están y el sector no se entera de que cambió.
-                cur.execute(
-                    "UPDATE lotes SET n_barras = (SELECT COUNT(*) FROM barras WHERE lote_id = %s) WHERE id = %s",
-                    (lote_id, lote_id),
-                )
-                try:
-                    from .sector_estado import marcar_sector_modificado
-                    for sec, pis, cic in sectores:
-                        marcar_sector_modificado(cur, id_proyecto, sec, pis, cic, por=email)
-                except Exception:
-                    pass
+                _recontar_lote_y_sectores(cur, lote_id, id_proyecto, sectores, email)
     if ids:
         # Los kilos de la obra cambiaron: la landing y las stats no pueden seguir
         # sirviendo el total de antes desde caché.
@@ -985,6 +1005,45 @@ def eliminar_instancia(instancia_id: int, user=Depends(get_current_user)):
           "elemento_template", str(instancia_id))
     return {"ok": True, "id": instancia_id, "lote_id": lote_id,
             "barras_eliminadas": len(ids), "n_barras": fisicas, "kg": kg}
+
+
+def _resumen_barras_instancia(filas):
+    """(ids, sectores, barras físicas, kg) de las barras de una estructura."""
+    ids = [f[0] for f in filas]
+    sectores = {(f[1], f[2], f[3]) for f in filas}
+    fisicas = float(sum(float(f[4] or 0) for f in filas))
+    kg = round(float(sum(float(f[5] or 0) for f in filas)), 1)
+    return ids, sectores, fisicas, kg
+
+
+def _archivar_barras(cur, ids, email, now):
+    """Copia las barras a barras_eliminadas (quién y cuándo) y las borra."""
+    from .barras import _SNAP_COLS_BARRA, _SNAP_COLS_DEST
+    cols_src = ", ".join(_SNAP_COLS_BARRA)
+    cols_dst = ", ".join(_SNAP_COLS_DEST)
+    cur.execute(
+        f"""INSERT INTO barras_eliminadas (eliminada_por, eliminada_fecha, {cols_dst})
+            SELECT %s, %s, {cols_src} FROM barras WHERE id = ANY(%s)""",
+        (email, now, ids),
+    )
+    cur.execute("DELETE FROM barras WHERE id = ANY(%s)", (ids,))
+
+
+def _recontar_lote_y_sectores(cur, lote_id, id_proyecto, sectores, email):
+    # El contador del lote y el estado del sector son los MISMOS caminos que
+    # usa el borrado de una barra suelta (lotes.eliminar_barra_lote): si no
+    # se recorren, el despiece queda diciendo que tiene barras que ya no
+    # están y el sector no se entera de que cambió.
+    cur.execute(
+        "UPDATE lotes SET n_barras = (SELECT COUNT(*) FROM barras WHERE lote_id = %s) WHERE id = %s",
+        (lote_id, lote_id),
+    )
+    try:
+        from .sector_estado import marcar_sector_modificado
+        for sec, pis, cic in sectores:
+            marcar_sector_modificado(cur, id_proyecto, sec, pis, cic, por=email)
+    except Exception:
+        pass
 
 
 @router.get("/elementos/estructuras")
