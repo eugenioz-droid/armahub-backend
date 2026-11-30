@@ -105,6 +105,20 @@ def _diam_mm(texto) -> float:
     return float(m.group(1)) if m else 0.0
 
 
+def _es_gancho(lados, i: int, tope: float) -> bool:
+    """¿El lado `i` es un gancho? Lo declara aSa, o es un tramo terminal corto que da la
+    vuelta con su vecino."""
+    n = len(lados)
+    l = lados[i]
+    terminal = (i == 0 or i == n - 1)
+    # El ángulo que trae un lado es el giro CONTRA EL ANTERIOR; para el primero, el que
+    # cuenta es el del segundo.
+    giro = lados[1]["angulo"] if (i == 0 and n > 1) else l["angulo"]
+    return bool(l["declarado_gancho"] or
+                (terminal and giro is not None and abs(giro) >= GIRO_GANCHO
+                 and tope > 0 and l["largo"] <= tope))
+
+
 def _clasificar_lados(lados, diam_mm: float) -> None:
     """Marca cada lado como gancho o no. ESTO DECIDE LA REGLA DEL LADO CORTO, así que va
     acá y no dentro de ella.
@@ -114,16 +128,9 @@ def _clasificar_lados(lados, diam_mm: float) -> None:
     los ganchos de 90° de la familia 105A —que aSa manda como `STD`, sin marcar— entran
     como lados cortos siendo correctos; sin la tercera, los tres lados de 300 mm de la
     traba 305A salen de «ganchos» por doblar 90° en la punta."""
-    n = len(lados)
     tope = GANCHO_MAXIMO_PHI * diam_mm if diam_mm > 0 else 0.0
     for i, l in enumerate(lados):
-        terminal = (i == 0 or i == n - 1)
-        # El ángulo que trae un lado es el giro CONTRA EL ANTERIOR; para el primero, el que
-        # cuenta es el del segundo.
-        giro = lados[1]["angulo"] if (i == 0 and n > 1) else l["angulo"]
-        l["gancho"] = bool(l["declarado_gancho"] or
-                           (terminal and giro is not None and abs(giro) >= GIRO_GANCHO
-                            and tope > 0 and l["largo"] <= tope))
+        l["gancho"] = _es_gancho(lados, i, tope)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -322,6 +329,15 @@ def r_lado_corto(barra, hermanas) -> list:
 TOLERANCIA_OPUESTOS = 0.0
 
 
+def _giros_de_un_estribo(lados) -> bool:
+    """Los giros entre los lados del medio: cerca de 90° y todos para el mismo lado."""
+    giros = [_num(l["angulo"]) for l in lados]
+    if any(abs(abs(g) - 90.0) > 15.0 for g in giros):
+        return False
+    # Una Z gira para los dos lados y no es un marco, aunque sus tramos sean paralelos.
+    return all(g > 0 for g in giros) or all(g < 0 for g in giros)
+
+
 def _marco(barra) -> list:
     """Los cuatro lados del estribo rectangular, en orden, o lista vacía si la figura no
     es un estribo cerrado.
@@ -344,13 +360,7 @@ def _marco(barra) -> list:
         return []
     medio = [l for l in ls[1:-1]
              if not l["gancho"] and not l["arco"] and l["largo"] > 0]
-    if len(medio) != 4:
-        return []
-    giros = [_num(l["angulo"]) for l in medio[1:]]
-    if any(abs(abs(g) - 90.0) > 15.0 for g in giros):
-        return []
-    # Una Z gira para los dos lados y no es un marco, aunque sus tramos sean paralelos.
-    if not (all(g > 0 for g in giros) or all(g < 0 for g in giros)):
+    if len(medio) != 4 or not _giros_de_un_estribo(medio[1:]):
         return []
     return medio
 
@@ -503,6 +513,15 @@ TOLERANCIA_PATAS_SUPLE = 10.0
 FIGURAS_SUPLE = ("105A",)
 
 
+def _cruza_un_desnivel(por_nombre: dict) -> bool:
+    """EL 105A QUE CRUZA UN DESNIVEL (23-nov): C más corto que A y que E. No es un suple que
+    va dentro de una losa: es una barra que pasa de una losa a otra de distinto nivel, y
+    B y D miden distinto a propósito. Medido: 26 señales, todas de PL Opera, todas
+    dejadas sin efecto («la figura es así»); ningún suple corregido tenía esa forma."""
+    a, c, e = por_nombre.get("A"), por_nombre.get("C"), por_nombre.get("E")
+    return bool(a and c and e and 0 < c["largo"] < a["largo"] and c["largo"] < e["largo"])
+
+
 def r_patas_suple(barra, hermanas) -> list:
     """LAS DOS PATAS DEL SUPLE TIENEN QUE MEDIR LO MISMO. El suple (105A: pie A, pata B,
     lomo C, pata D, pie E) va dentro de una losa, y la losa tiene un solo espesor: B y D,
@@ -520,12 +539,7 @@ def r_patas_suple(barra, hermanas) -> list:
     b, d = por_nombre.get("B"), por_nombre.get("D")
     if not b or not d or b["largo"] <= 0 or d["largo"] <= 0:
         return []
-    # EL 105A QUE CRUZA UN DESNIVEL (23-nov): C más corto que A y que E. No es un suple que
-    # va dentro de una losa: es una barra que pasa de una losa a otra de distinto nivel, y
-    # B y D miden distinto a propósito. Medido: 26 señales, todas de PL Opera, todas
-    # dejadas sin efecto («la figura es así»); ningún suple corregido tenía esa forma.
-    a, c, e = por_nombre.get("A"), por_nombre.get("C"), por_nombre.get("E")
-    if a and c and e and 0 < c["largo"] < a["largo"] and c["largo"] < e["largo"]:
+    if _cruza_un_desnivel(por_nombre):
         return []
     dif = abs(b["largo"] - d["largo"])
     if dif <= TOLERANCIA_PATAS_SUPLE + 0.01:
@@ -1032,6 +1046,47 @@ def _firma(*partes) -> str:
     return hashlib.sha1("|".join(str(p) for p in partes).encode("utf-8")).hexdigest()
 
 
+def _un_hallazgo_por_barra(hs: list) -> list:
+    """UNA BARRA, UNA REGLA, UN HALLAZGO. Las reglas ya devuelven uno solo por barra, pero
+    esto lo garantiza para la que venga: una regla que devuelva varios se funde acá en vez
+    de llenar la lista con la misma barra repetida. Lo pidió el usuario y es la unidad con
+    la que se trabaja: quien corrige abre el código una vez y arregla la barra entera."""
+    if len(hs) <= 1:
+        return hs
+    return [{
+        "texto": " · ".join(x.get("texto") or "" for x in hs),
+        "lados": [L for x in hs for L in (x.get("lados") or [])],
+        "valor": hs[0].get("valor"), "esperado": hs[0].get("esperado"),
+        "clave": tuple(sorted(str(c) for x in hs for c in (x.get("clave") or ()))),
+    }]
+
+
+def _senal_de_la_regla(r: dict, b: dict, h: dict) -> dict:
+    """La señal que una regla levanta sobre una barra, con sus dos firmas."""
+    clave = h.get("clave") or ()
+    return {
+        "regla": r["codigo"], "ref": b["ref"], "cc": b.get("cc"),
+        "elemento": b.get("elemento"), "marca": b.get("marca"),
+        "figura": b.get("figura"), "diam": b.get("diam"),
+        "detalle": {"texto": h.get("texto"), "lados": h.get("lados") or [],
+                    "valor": h.get("valor"), "esperado": h.get("esperado"),
+                    # TODOS LOS LADOS, EN SU ORDEN (21-oct): [nombre, mm, ángulo
+                    # con el anterior]. Con esto la hoja arma un solo encabezado
+                    # por código —A B C… α1 α2…— sin tener que leer aSa; la
+                    # figura queda sólo para el dibujo. Va como lista y no como
+                    # dict porque jsonb no respeta el orden de las llaves.
+                    "lados_all": [[l["nombre"], l["largo"], l.get("angulo")]
+                                  for l in (b.get("lados") or [])],
+                    # Y LAS MEDIDAS DE REFERENCIA DE aSa (25-nov): [letra, mm].
+                    "referencias": b.get("referencias", [])},
+        # Esta barra de este código. Con ella, revisar dos veces no duplica.
+        "firma": _firma(r["codigo"], b.get("cc"), b.get("elemento"), b["ref"], *clave),
+        # La FORMA del problema, sin la barra ni el código: aceptar una apaga
+        # todas las iguales de la obra.
+        "firma_patron": _firma(r["codigo"], b.get("figura"), b.get("diam"), *clave),
+    }
+
+
 def correr(barras, reglas=None) -> list:
     """El motor. Corre cada regla sobre cada barra y devuelve las señales con sus dos firmas.
 
@@ -1049,40 +1104,6 @@ def correr(barras, reglas=None) -> list:
         for r in reglas:
             if not _tiene(b, r["necesita"]):
                 continue
-            # UNA BARRA, UNA REGLA, UN HALLAZGO. Las reglas ya devuelven uno solo por
-            # barra, pero esto lo garantiza para la que venga: una regla que devuelva
-            # varios se funde acá en vez de llenar la lista con la misma barra repetida.
-            # Lo pidió el usuario y es la unidad con la que se trabaja: quien corrige abre
-            # el código una vez y arregla la barra entera.
-            _hs = r["fn"](b, hermanas) or []
-            if len(_hs) > 1:
-                _hs = [{
-                    "texto": " · ".join(x.get("texto") or "" for x in _hs),
-                    "lados": [L for x in _hs for L in (x.get("lados") or [])],
-                    "valor": _hs[0].get("valor"), "esperado": _hs[0].get("esperado"),
-                    "clave": tuple(sorted(str(c) for x in _hs for c in (x.get("clave") or ()))),
-                }]
-            for h in _hs:
-                clave = h.get("clave") or ()
-                salida.append({
-                    "regla": r["codigo"], "ref": b["ref"], "cc": b.get("cc"),
-                    "elemento": b.get("elemento"), "marca": b.get("marca"),
-                    "figura": b.get("figura"), "diam": b.get("diam"),
-                    "detalle": {"texto": h.get("texto"), "lados": h.get("lados") or [],
-                                "valor": h.get("valor"), "esperado": h.get("esperado"),
-                                # TODOS LOS LADOS, EN SU ORDEN (21-oct): [nombre, mm, ángulo
-                                # con el anterior]. Con esto la hoja arma un solo encabezado
-                                # por código —A B C… α1 α2…— sin tener que leer aSa; la
-                                # figura queda sólo para el dibujo. Va como lista y no como
-                                # dict porque jsonb no respeta el orden de las llaves.
-                                "lados_all": [[l["nombre"], l["largo"], l.get("angulo")]
-                                              for l in (b.get("lados") or [])],
-                                # Y LAS MEDIDAS DE REFERENCIA DE aSa (25-nov): [letra, mm].
-                                "referencias": b.get("referencias", [])},
-                    # Esta barra de este código. Con ella, revisar dos veces no duplica.
-                    "firma": _firma(r["codigo"], b.get("cc"), b.get("elemento"), b["ref"], *clave),
-                    # La FORMA del problema, sin la barra ni el código: aceptar una apaga
-                    # todas las iguales de la obra.
-                    "firma_patron": _firma(r["codigo"], b.get("figura"), b.get("diam"), *clave),
-                })
+            for h in _un_hallazgo_por_barra(r["fn"](b, hermanas) or []):
+                salida.append(_senal_de_la_regla(r, b, h))
     return salida

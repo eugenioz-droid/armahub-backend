@@ -42,6 +42,22 @@ SECTOR_NOMBRE = {"ELEV": "elevaciones", "LC": "losas", "VC": "vigas de cielo", "
 PISO_TIPO_DESDE = 3        # el usuario: «usualmente el piso tipo parte del 3 hacia arriba»
 
 
+def _piso_del_nombre(u: str) -> Optional[int]:
+    """El piso (positivo) o el subterráneo (negativo) que dice el nombre; None si no dice."""
+    mp = re.search(r"(\d+)\s*°\s*P", u) or re.search(r"\bPISO\s*(\d+)", u) or re.search(r"\bP\s*(\d+)\b", u)
+    sub = re.search(r"(\d+)\s*S\b", u) or re.search(r"\bS\s*(\d+)\b", u)
+    if mp:
+        return int(mp.group(1))
+    if sub:
+        return -int(sub.group(1))
+    return None
+
+
+def _ciclo_del_nombre(u: str) -> Optional[int]:
+    mc = re.search(r"CICLO\s*(\d+)", u) or re.search(r"\bC\s*(\d+)\b", u)
+    return int(mc.group(1)) if mc else None
+
+
 def parsear_descr(descr: Optional[str]) -> Optional[dict]:
     """«ELEV P3 C7», «ELEV. 3°P (CICLO 7) FRENTE 1», «LOSAS C-2S (CICLO 6)» → sector, piso,
     ciclo, frente. None si no es un código de edificación nombrado así. `rango` marca los
@@ -51,16 +67,7 @@ def parsear_descr(descr: Optional[str]) -> Optional[dict]:
     m = re.match(r"^(ELEVACIONES|ELEVACION|ELEV|LOSAS|LOSA|LC|VIGAS|VIGA|VC|FUND)\b", u)
     if not m:
         return None
-    piso = ciclo = None
-    mp = re.search(r"(\d+)\s*°\s*P", u) or re.search(r"\bPISO\s*(\d+)", u) or re.search(r"\bP\s*(\d+)\b", u)
-    sub = re.search(r"(\d+)\s*S\b", u) or re.search(r"\bS\s*(\d+)\b", u)
-    mc = re.search(r"CICLO\s*(\d+)", u) or re.search(r"\bC\s*(\d+)\b", u)
-    if mp:
-        piso = int(mp.group(1))
-    elif sub:
-        piso = -int(sub.group(1))
-    if mc:
-        ciclo = int(mc.group(1))
+    piso, ciclo = _piso_del_nombre(u), _ciclo_del_nombre(u)
     if piso is None or ciclo is None:
         return None
     fr = re.search(r"FRENTE\s*(\d+)", u)
@@ -224,35 +231,49 @@ REGLAS_ELEMENTO = [
      "contra": "anterior", "fn": r_faltan_elementos},
 ]
 # ── El emparejador: con quién se compara cada código ──────────────────────────────────
-def pares_de_obra(pedidos: list) -> dict:
-    """`pedidos`: filas (cc, descr, kg) de UNA obra. Devuelve, por código, contra quién se
-    compara: {"anterior": (cc, descr, kg) | None, "duplicados": [(cc, descr, kg)...],
-    "p": lo parseado, "ultimo": True si es el piso más alto que se conoce}."""
+def _codigos_de_edificacion(pedidos: list) -> dict:
+    """Los pedidos cuyo nombre se lee como edificación, por código."""
     cod = {}
     for cc, descr, kg in pedidos:
         p = parsear_descr(descr)
         if p:
             cod[cc] = {"cc": cc, "descr": descr, "kg": float(kg or 0), "p": p}
+    return cod
+
+
+def _pisos_por_sector_ciclo_frente(cod: dict) -> dict:
+    """{(sector, ciclo, frente): {piso: [códigos]}}, sin los que cubren varios pisos."""
     grupos = {}
     for x in cod.values():
         if x["p"]["rango"]:
             continue
         k = (x["p"]["sector"], x["p"]["ciclo"], x["p"]["frente"])
         grupos.setdefault(k, {}).setdefault(x["p"]["piso"], []).append(x)
-    out = {}
-    for x in cod.values():
-        p = x["p"]
-        r = {"p": p, "anterior": None, "duplicados": [], "ultimo": False}
-        out[x["cc"]] = r
-        if p["rango"]:
-            continue
-        pisos = grupos.get((p["sector"], p["ciclo"], p["frente"]), {})
-        r["duplicados"] = [(y["cc"], y["descr"], y["kg"]) for y in pisos.get(p["piso"], []) if y["cc"] != x["cc"]]
-        r["ultimo"] = bool(pisos) and p["piso"] == max(pisos)
-        if p["piso"] >= PISO_TIPO_DESDE and (p["piso"] - 1) in pisos:
-            a = max(pisos[p["piso"] - 1], key=lambda y: y["kg"])
-            r["anterior"] = (a["cc"], a["descr"], a["kg"])
-    return out
+    return grupos
+
+
+def _par_de_codigo(x: dict, grupos: dict) -> dict:
+    """Contra quién se compara un código: su piso anterior y los que repiten su piso."""
+    p = x["p"]
+    r = {"p": p, "anterior": None, "duplicados": [], "ultimo": False}
+    if p["rango"]:
+        return r
+    pisos = grupos.get((p["sector"], p["ciclo"], p["frente"]), {})
+    r["duplicados"] = [(y["cc"], y["descr"], y["kg"]) for y in pisos.get(p["piso"], []) if y["cc"] != x["cc"]]
+    r["ultimo"] = bool(pisos) and p["piso"] == max(pisos)
+    if p["piso"] >= PISO_TIPO_DESDE and (p["piso"] - 1) in pisos:
+        a = max(pisos[p["piso"] - 1], key=lambda y: y["kg"])
+        r["anterior"] = (a["cc"], a["descr"], a["kg"])
+    return r
+
+
+def pares_de_obra(pedidos: list) -> dict:
+    """`pedidos`: filas (cc, descr, kg) de UNA obra. Devuelve, por código, contra quién se
+    compara: {"anterior": (cc, descr, kg) | None, "duplicados": [(cc, descr, kg)...],
+    "p": lo parseado, "ultimo": True si es el piso más alto que se conoce}."""
+    cod = _codigos_de_edificacion(pedidos)
+    grupos = _pisos_por_sector_ciclo_frente(cod)
+    return {x["cc"]: _par_de_codigo(x, grupos) for x in cod.values()}
 
 
 def _descr_norm(d) -> str:
@@ -277,6 +298,18 @@ def _otro_piso_de_lo_mismo(a_descr, b_descr) -> bool:
                 and a["piso"] != b["piso"])
 
 
+def _fecha_de_pedido(row):
+    """La fecha del pedido (cuarta columna) o vacío si no viene."""
+    return row[3] if len(row) > 3 and row[3] is not None else ""
+
+
+def _es_candidato_a_gemelo(r, cc: str, kg: float, nombre: str, mio) -> bool:
+    """El código `r` tiene los mismos kilos que `cc` con otro nombre que no sea sólo otro piso."""
+    if r[0] == cc or float(r[2] or 0) <= 0 or _descr_norm(r[1]) == nombre:
+        return False
+    return abs(float(r[2]) - kg) < 0.01 and not _otro_piso_de_lo_mismo(mio[1], r[1])
+
+
 def gemelos_de(pedidos: list, cc: str) -> list:
     """Los códigos de la obra con los MISMOS KILOS que `cc` (al centavo: el mismo pedido pesa
     lo mismo) y OTRO NOMBRE que no sea sólo otro piso de lo mismo: candidatos a ser el mismo
@@ -284,21 +317,13 @@ def gemelos_de(pedidos: list, cc: str) -> list:
     código más nuevo —por fecha, y a igual fecha por código— para que el par salga una vez
     y no una en cada lado. Devuelve [(cc, descr, kg)...], los más viejos que `cc`.
     Medido sobre 6.006 códigos de 2026: 514 pares candidatos; sin estas exclusiones, 4.866."""
-    def _f(row):
-        return row[3] if len(row) > 3 and row[3] is not None else ""
     mio = next((r for r in pedidos if r[0] == cc), None)
     if not mio or float(mio[2] or 0) <= 0:
         return []
-    kg, nombre, clave = float(mio[2]), _descr_norm(mio[1]), (str(_f(mio)), str(cc))
-    out = []
-    for r in pedidos:
-        if r[0] == cc or float(r[2] or 0) <= 0 or _descr_norm(r[1]) == nombre:
-            continue
-        if abs(float(r[2]) - kg) >= 0.01 or _otro_piso_de_lo_mismo(mio[1], r[1]):
-            continue
-        if (str(_f(r)), str(r[0])) < clave:
-            out.append((r[0], r[1], float(r[2])))
-    return out
+    kg, nombre, clave = float(mio[2]), _descr_norm(mio[1]), (str(_fecha_de_pedido(mio)), str(cc))
+    return [(r[0], r[1], float(r[2])) for r in pedidos
+            if _es_candidato_a_gemelo(r, cc, kg, nombre, mio)
+            and (str(_fecha_de_pedido(r)), str(r[0])) < clave]
 
 
 def firma_elemento(regla: str, job: str, cc: str, contra: str) -> str:
