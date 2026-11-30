@@ -190,8 +190,10 @@ Reglas de prolijidad gráfica que aplican a TODA caluga, para mantener consisten
   2. **Nivel 2** = sub-tabs DENTRO del tab. La **barra de sub-tabs va PRIMERO**,
      inmediatamente bajo los tabs de nivel 1. Estilo estándar: contenedor
      `display:flex; padding-top:4px; border-bottom:1px solid #f0f0f0; background:#fafafa;`
-     y botones `padding:5px 16px; font-size:12px; font-weight:600; border-bottom:2px`
-     (color de marca si activo, `transparent`/gris si no).
+     y botones con la clase **`.subtab`** de `app.css` (desde 30-nov; sin estilos a mano):
+     la activa lleva `.activa` (raya verde `--arm-green`, texto `--arm-green-ink`) y el
+     switch del módulo sólo pone o quita `.activa`. Prueba: `tests/test_homologacion_subtabs.py`.
+     Excepción: las sub-tabs de Auditorías siguen en azul de marca.
   3. **El título de cada sección va DENTRO de su panel**, como `<h3>`/`<h4>` de una
      `card` (con `border-top`/`border-left` de color). **NUNCA** un rectángulo de
      título suelto entre los tabs de nivel 1 y la barra de nivel 2 — rompe la línea.
