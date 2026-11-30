@@ -92,9 +92,8 @@
     return function (p) { return { u: p[def.u], v: p[def.v] }; };
   }
 
-  // Eje del mundo con MAYOR extensión de una polilínea = "por dónde corre" la barra.
-  function ejeMayorSpan(pts) {
-    if (!pts || pts.length < 2) return null;
+  // Caja de una polilínea en los tres ejes del mundo: {lo, hi} con x, y, z.
+  function _cajaXYZ(pts) {
     var lo = { x: Infinity, y: Infinity, z: Infinity };
     var hi = { x: -Infinity, y: -Infinity, z: -Infinity };
     for (var i = 0; i < pts.length; i++) {
@@ -103,6 +102,13 @@
       if (p.y < lo.y) lo.y = p.y; if (p.y > hi.y) hi.y = p.y;
       if (p.z < lo.z) lo.z = p.z; if (p.z > hi.z) hi.z = p.z;
     }
+    return { lo: lo, hi: hi };
+  }
+
+  // Eje del mundo con MAYOR extensión de una polilínea = "por dónde corre" la barra.
+  function ejeMayorSpan(pts) {
+    if (!pts || pts.length < 2) return null;
+    var caja = _cajaXYZ(pts), lo = caja.lo, hi = caja.hi;
     var mejor = 'x', span = hi.x - lo.x;
     if (hi.y - lo.y > span) { mejor = 'y'; span = hi.y - lo.y; }
     if (hi.z - lo.z > span) { mejor = 'z'; span = hi.z - lo.z; }
@@ -137,12 +143,17 @@
   // en _dibujarVista2D). `clave(pl, ci)` devuelve el discriminante FINO; devolver
   // null descarta. `oculto(ci)` es el filtro de la ampolleta del editor.
   // ---------------------------------------------------------------------------
+  // El ci del placement (meta.ci) o −1 si no lo trae.
+  function _ciDePl(pl) {
+    return (pl.meta && pl.meta.ci != null) ? pl.meta.ci : -1;
+  }
+
   function agrupar(placements, clave, oculto) {
     var grupos = [], indice = {};
     for (var i = 0; i < (placements || []).length; i++) {
       var pl = placements[i];
       if (!pl) continue;
-      var ci = (pl.meta && pl.meta.ci != null) ? pl.meta.ci : -1;
+      var ci = _ciDePl(pl);
       if (oculto && oculto(ci)) continue;
       var k = clave ? clave(pl, ci) : '';
       if (k == null) continue;
@@ -157,6 +168,17 @@
   // ---------------------------------------------------------------------------
   // ENCUADRE
   // ---------------------------------------------------------------------------
+  // Pasa por `acc(u, v)` cada punto proyectado (y finito) de los placements.
+  function _acumularProyectados(placements, proj, acc) {
+    for (var i = 0; i < (placements || []).length; i++) {
+      var pts = (placements[i] && placements[i].puntos) || [];
+      for (var k = 0; k < pts.length; k++) {
+        var q = proj(pts[k]);
+        if (isFinite(q.u) && isFinite(q.v)) acc(q.u, q.v);
+      }
+    }
+  }
+
   // Caja envolvente de lo proyectado (+ el rectángulo de hormigón si lo hay).
   function bbox(placements, proj, rect) {
     var u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -167,13 +189,7 @@
     if (rect && rect.W > 0 && rect.H > 0) {
       acc(-rect.W / 2, -rect.H / 2); acc(rect.W / 2, rect.H / 2);
     }
-    for (var i = 0; i < (placements || []).length; i++) {
-      var pts = (placements[i] && placements[i].puntos) || [];
-      for (var k = 0; k < pts.length; k++) {
-        var q = proj(pts[k]);
-        if (isFinite(q.u) && isFinite(q.v)) acc(q.u, q.v);
-      }
-    }
+    _acumularProyectados(placements, proj, acc);
     if (!isFinite(u0) || !isFinite(v0)) return null;
     return { u0: u0, u1: u1, v0: v0, v1: v1 };
   }
@@ -225,49 +241,75 @@
   // que viven casi en un solo valor de la profundidad, como un estribo o una traba—.
   // Una pieza que CORRE por la profundidad (una malla vertical en un corte horizontal)
   // atraviesa cualquier banda, así que no aporta candidatas ni discrimina.
-  function rebanada(placements, def, opts) {
-    opts = opts || {};
-    var dep = def.depth;
-    var piezas = [], gLo = Infinity, gHi = -Infinity, i;
-    for (i = 0; i < (placements || []).length; i++) {
+  // Las piezas (el tramo de cada barra en la profundidad, con su clave de pieza) y el
+  // rango total que ocupan en ese eje.
+  function _piezasEnProfundidad(placements, dep) {
+    var piezas = [], gLo = Infinity, gHi = -Infinity;
+    for (var i = 0; i < (placements || []).length; i++) {
       var tr = tramo(placements[i], dep);
       if (!tr) continue;
       tr.k = clavePieza(placements[i]);
       piezas.push(tr);
       if (tr.lo < gLo) gLo = tr.lo; if (tr.hi > gHi) gHi = tr.hi;
     }
-    if (!piezas.length) return null;
-    var total = gHi - gLo;
+    return { piezas: piezas, gLo: gLo, gHi: gHi };
+  }
+
+  // Los centros de las piezas que el plano cruza DE CANTO (extensión en profundidad
+  // ≤ umbral), ordenados y sin repetidos (a menos de 0,5 cm es el mismo centro).
+  function _centrosDeCanto(piezas, umbral) {
+    var cand = [], uniq = [], i;
+    for (i = 0; i < piezas.length; i++) if (piezas[i].span <= umbral) cand.push(piezas[i].c);
+    cand.sort(function (a, b) { return a - b; });
+    for (i = 0; i < cand.length; i++) {
+      if (!uniq.length || Math.abs(cand[i] - uniq[uniq.length - 1]) > 0.5) uniq.push(cand[i]);
+    }
+    return uniq;
+  }
+
+  // La banda de espesor `esp` centrada en `c`, acotada al rango [gLo, gHi].
+  function _acotarBanda(c, gLo, gHi, esp) {
+    var lo = Math.max(gLo, Math.min(gHi - esp, c - esp / 2));
+    return { lo: lo, hi: lo + esp, c: lo + esp / 2, esp: esp };
+  }
+
+  // Cuántas piezas DISTINTAS deja ver la banda b.
+  function _piezasDistintasEnBanda(piezas, b) {
+    var vistas = {}, n = 0;
+    for (var j = 0; j < piezas.length; j++) {
+      if (piezas[j].hi < b.lo || piezas[j].lo > b.hi) continue;
+      if (!vistas[piezas[j].k]) { vistas[piezas[j].k] = 1; n++; }
+    }
+    return n;
+  }
+
+  // Entre las bandas candidatas gana la que muestra MÁS PIEZAS DISTINTAS y, a igualdad,
+  // la más cercana al centro del elemento.
+  function _bandaQueMasMuestra(uniq, P, esp, centro) {
+    var mejor = null;
+    for (var i = 0; i < uniq.length; i++) {
+      var b = _acotarBanda(uniq[i], P.gLo, P.gHi, esp), n = _piezasDistintasEnBanda(P.piezas, b);
+      var d = Math.abs(b.c - centro);
+      if (!mejor || n > mejor.n || (n === mejor.n && d < mejor.d)) mejor = { b: b, n: n, d: d };
+    }
+    return mejor.b;
+  }
+
+  function rebanada(placements, def, opts) {
+    opts = opts || {};
+    var P = _piezasEnProfundidad(placements, def.depth);
+    if (!P.piezas.length) return null;
+    var total = P.gHi - P.gLo;
     var esp = Math.min((opts.espesor != null) ? Number(opts.espesor) : REBANADA_CM, total);
     if (!(esp > 0) || esp >= total) return null;   // más delgado que la rebanada: entero
 
     // «Cruza de canto» = su extensión en profundidad es pequeña. Mismo umbral que el
     // editor: el 15% del espesor, con piso 8 cm y techo 40.
     var umbral = Math.min(Math.max(total * 0.15, 8), 40);
-    var cand = [];
-    for (i = 0; i < piezas.length; i++) if (piezas[i].span <= umbral) cand.push(piezas[i].c);
-    cand.sort(function (a, b) { return a - b; });
-    var uniq = [];
-    for (i = 0; i < cand.length; i++) {
-      if (!uniq.length || Math.abs(cand[i] - uniq[uniq.length - 1]) > 0.5) uniq.push(cand[i]);
-    }
-    var centro = (gLo + gHi) / 2;
-    function acotar(c) {
-      var lo = Math.max(gLo, Math.min(gHi - esp, c - esp / 2));
-      return { lo: lo, hi: lo + esp, c: lo + esp / 2, esp: esp };
-    }
-    if (!uniq.length) return acotar(centro);
-    var mejor = null;
-    for (i = 0; i < uniq.length; i++) {
-      var b = acotar(uniq[i]), vistas = {}, n = 0;
-      for (var j = 0; j < piezas.length; j++) {
-        if (piezas[j].hi < b.lo || piezas[j].lo > b.hi) continue;
-        if (!vistas[piezas[j].k]) { vistas[piezas[j].k] = 1; n++; }
-      }
-      var d = Math.abs(b.c - centro);
-      if (!mejor || n > mejor.n || (n === mejor.n && d < mejor.d)) mejor = { b: b, n: n, d: d };
-    }
-    return mejor.b;
+    var uniq = _centrosDeCanto(P.piezas, umbral);
+    var centro = (P.gLo + P.gHi) / 2;
+    if (!uniq.length) return _acotarBanda(centro, P.gLo, P.gHi, esp);
+    return _bandaQueMasMuestra(uniq, P, esp, centro);
   }
 
   // Las barras que la banda deja pasar. Devuelve un arreglo NUEVO: los placements no
@@ -328,20 +370,36 @@
   // engordan por EL MISMO FACTOR: los redondos salen más grandes de lo que son —y el
   // título lo dice cuando pasa— pero sus tamaños RELATIVOS vuelven a ser los reales.
   // Devuelve 1 cuando a esa escala ya se ven solos.
-  function engordeRedondos(placements, def, s, opts) {
-    opts = opts || {};
-    var rolDe = opts.rolDe;
-    var rMin = (opts.rMin != null) ? Number(opts.rMin) : R_MIN_PX;
-    if (!rolDe) return 1;
+  // El radio mínimo (px) de una barra vista de punta: el que piden las opciones o el piso.
+  function _rMinDe(opts) {
+    return (opts.rMin != null) ? Number(opts.rMin) : R_MIN_PX;
+  }
+
+  // ¿Es un cabezal que en esta vista se ve DE PUNTA? Son los únicos que el piso engorda.
+  function _cabezalDePunta(pl, def, rolDe) {
+    if (!pl || !pl.puntos) return false;
+    if (rolDe(pl) !== 'cabezal') return false;
+    return ejeMayorSpan(pl.puntos) === def.depth;   // si no, no se ve de punta en esta vista
+  }
+
+  // El diámetro más fino entre los cabezales vistos de punta (Infinity si no hay).
+  function _diamMinDePunta(placements, def, rolDe) {
     var dMin = Infinity;
     for (var i = 0; i < (placements || []).length; i++) {
       var pl = placements[i];
-      if (!pl || !pl.puntos) continue;
-      if (rolDe(pl) !== 'cabezal') continue;
-      if (ejeMayorSpan(pl.puntos) !== def.depth) continue;   // no se ve de punta en esta vista
+      if (!_cabezalDePunta(pl, def, rolDe)) continue;
       var d = Number(pl.diam);
       if (isFinite(d) && d > 0 && d < dMin) dMin = d;
     }
+    return dMin;
+  }
+
+  function engordeRedondos(placements, def, s, opts) {
+    opts = opts || {};
+    var rolDe = opts.rolDe;
+    var rMin = _rMinDe(opts);
+    if (!rolDe) return 1;
+    var dMin = _diamMinDePunta(placements, def, rolDe);
     if (!isFinite(dMin)) return 1;
     var rReal = (dMin / 2) * Math.abs(s || 1);
     return (rReal > 0 && rReal < rMin) ? (rMin / rReal) : 1;
@@ -363,6 +421,79 @@
   // gestor no tiene ni selección ni clic sobre la miniatura y construirlos sería
   // fabricar texto que nadie lee.
   //
+  // ¿La barra se ve DE PUNTA en esta vista? (su eje longitudinal es la profundidad
+  // del plano) → círculo, no polilínea. Criterio GEOMÉTRICO: sirve igual para
+  // piezas volteadas, cuyo eje longitudinal ya cambió de verdad.
+  function _sePuntaEnVista(rol, pts, def) {
+    return (rol === 'cabezal' && ejeMayorSpan(pts) === def.depth);
+  }
+
+  // Los puntos de una barra proyectados al plano, sin los que no salen finitos.
+  function _proyectarFinitos(raw, proj) {
+    var pts = [], q;
+    for (var r = 0; r < raw.length; r++) {
+      q = proj(raw[r]);
+      if (isFinite(q.u) && isFinite(q.v)) pts.push(q);
+    }
+    return pts;
+  }
+
+  // Punto representativo = el TRAMO RECTO que corre en profundidad (el cuerpo
+  // de la barra), NO pts[0] (que es la punta del gancho). Todos los puntos del
+  // tramo proyectan al mismo (u,v): se toma el extremo del segmento con mayor
+  // delta en la profundidad.
+  function _puntoDePunta(raw, pts, proj, dep) {
+    var q0 = pts[0], mejorDelta = -1;
+    for (var si = 1; si < raw.length; si++) {
+      var dd = Math.abs((raw[si][dep] || 0) - (raw[si - 1][dep] || 0));
+      if (dd > mejorDelta) { mejorDelta = dd; q0 = proj(raw[si]); }
+    }
+    return q0;
+  }
+
+  // Suma al acumulador del grupo los círculos de UNA barra vista de punta: el trazo,
+  // el halo y la zona de clic (estos dos, sólo si se piden).
+  function _sumarCirculosDePunta(acc, pl, raw, pts, cfg) {
+    var t = cfg.t;
+    var q0 = _puntoDePunta(raw, pts, cfg.proj, cfg.def.depth);
+    // Radio de la barra en px. pl.diam viene en CENTÍMETROS (reglas.js lo
+    // convierte una sola vez: φ16 → 1.6) y t.s es px/cm. El `engorde` es común a
+    // TODO el dibujo, así que un φ25 sigue saliendo más gordo que un φ8.
+    // Sin diámetro no hay radio que escalar: se dibuja al piso, para que una barra
+    // con el dato roto se VEA en vez de desaparecer del corte.
+    var dCm = Number(pl.diam);
+    var rPx = (dCm > 0) ? (dCm / 2) * Math.abs(t.s || 1) * cfg.engorde : cfg.rMin;
+    var cx = tX(t, q0.u), cy = tY(t, q0.v);
+    acc.d += dCirculo(cx, cy, rPx);
+    if (cfg.conHalo) acc.halo += dCirculo(cx, cy, rPx + 2.5);
+    if (cfg.conHit) acc.hit += dCirculo(cx, cy, Math.max(7.5, rPx + 3));
+  }
+
+  // Una barra que NO se ve de punta: su polilínea como subtrazo «M… L…».
+  function _segmentoPolilinea(pts, t) {
+    var seg = '';
+    for (var p = 0; p < pts.length; p++) {
+      seg += (p ? 'L' : 'M') + tX(t, pts[p].u).toFixed(1) + ',' + tY(t, pts[p].v).toFixed(1) +
+        (p < pts.length - 1 ? ' ' : '');
+    }
+    return seg;
+  }
+
+  // El trazo de UN grupo de dibujo: {d, halo, hit, diam} con todas sus barras.
+  function _trazoDeGrupo(gr, punta, cfg) {
+    var acc = { d: '', halo: '', hit: '', diam: 0 };
+    for (var k = 0; k < gr.pls.length; k++) {
+      var pl = gr.pls[k];
+      if (Number(pl.diam) > acc.diam) acc.diam = Number(pl.diam);
+      var raw = pl.puntos || [];
+      var pts = _proyectarFinitos(raw, cfg.proj);
+      if (!pts.length) continue;
+      if (punta) _sumarCirculosDePunta(acc, pl, raw, pts, cfg);
+      else acc.d += (acc.d ? ' ' : '') + _segmentoPolilinea(pts, cfg.t);
+    }
+    return acc;
+  }
+
   // opts: { colorDe(pl), rolDe(pl), oculto(ci), opacidadDe(pl,rol), halo, hit, rMin }
   function trazos(placements, def, t, opts) {
     opts = opts || {};
@@ -370,7 +501,7 @@
     if (!colorDe || !rolDe) return [];
     var opacidadDe = opts.opacidadDe || function () { return 1; };
     var conHalo = opts.halo !== false, conHit = opts.hit !== false;
-    var rMin = (opts.rMin != null) ? Number(opts.rMin) : R_MIN_PX;
+    var rMin = _rMinDe(opts);
     // Cuánto hay que engordar los redondos para que el más fino se vea (ver arriba).
     var engorde = engordeRedondos(placements, def, t && t.s, opts);
     var proj = proyector(def);
@@ -381,63 +512,22 @@
     // mismo color se fundirían en un solo trazo.
     var grupos = agrupar(placements, function (pl) {
       var rolK = rolDe(pl);
-      var puntaK = (rolK === 'cabezal' && ejeMayorSpan(pl.puntos) === def.depth);
+      var puntaK = _sePuntaEnVista(rolK, pl.puntos, def);
       return (puntaK ? 'o' : 'l') + colorDe(pl) + '|' + opacidadDe(pl, rolK) + '|' + clavePieza(pl);
     }, opts.oculto);
 
+    var cfg = { def: def, t: t, proj: proj, engorde: engorde, rMin: rMin, conHalo: conHalo, conHit: conHit };
     var out = [];
     for (var gi = 0; gi < grupos.length; gi++) {
       var gr = grupos[gi], pl0 = gr.pls[0];
       var rol = rolDe(pl0);
-      // ¿La barra se ve DE PUNTA en esta vista? (su eje longitudinal es la profundidad
-      // del plano) → círculo, no polilínea. Criterio GEOMÉTRICO: sirve igual para
-      // piezas volteadas, cuyo eje longitudinal ya cambió de verdad.
-      var punta = (rol === 'cabezal' && ejeMayorSpan(pl0.puntos) === def.depth);
-      var dTrazo = '', dHalo = '', dHit = '', diam = 0;
-      for (var k = 0; k < gr.pls.length; k++) {
-        var pl = gr.pls[k];
-        if (Number(pl.diam) > diam) diam = Number(pl.diam);
-        var raw = pl.puntos || [], pts = [], q;
-        for (var r = 0; r < raw.length; r++) {
-          q = proj(raw[r]);
-          if (isFinite(q.u) && isFinite(q.v)) pts.push(q);
-        }
-        if (!pts.length) continue;
-        if (punta) {
-          // Punto representativo = el TRAMO RECTO que corre en profundidad (el cuerpo
-          // de la barra), NO pts[0] (que es la punta del gancho). Todos los puntos del
-          // tramo proyectan al mismo (u,v): se toma el extremo del segmento con mayor
-          // delta en la profundidad.
-          var q0 = pts[0], mejorDelta = -1;
-          for (var si = 1; si < raw.length; si++) {
-            var dd = Math.abs((raw[si][def.depth] || 0) - (raw[si - 1][def.depth] || 0));
-            if (dd > mejorDelta) { mejorDelta = dd; q0 = proj(raw[si]); }
-          }
-          // Radio de la barra en px. pl.diam viene en CENTÍMETROS (reglas.js lo
-          // convierte una sola vez: φ16 → 1.6) y t.s es px/cm. El `engorde` es común a
-          // TODO el dibujo, así que un φ25 sigue saliendo más gordo que un φ8.
-          // Sin diámetro no hay radio que escalar: se dibuja al piso, para que una barra
-          // con el dato roto se VEA en vez de desaparecer del corte.
-          var dCm = Number(pl.diam);
-          var rPx = (dCm > 0) ? (dCm / 2) * Math.abs(t.s || 1) * engorde : rMin;
-          var cx = tX(t, q0.u), cy = tY(t, q0.v);
-          dTrazo += dCirculo(cx, cy, rPx);
-          if (conHalo) dHalo += dCirculo(cx, cy, rPx + 2.5);
-          if (conHit) dHit += dCirculo(cx, cy, Math.max(7.5, rPx + 3));
-        } else {
-          var seg = '';
-          for (var p = 0; p < pts.length; p++) {
-            seg += (p ? 'L' : 'M') + tX(t, pts[p].u).toFixed(1) + ',' + tY(t, pts[p].v).toFixed(1) +
-              (p < pts.length - 1 ? ' ' : '');
-          }
-          dTrazo += (dTrazo ? ' ' : '') + seg;
-        }
-      }
-      if (!dTrazo) continue;
+      var punta = _sePuntaEnVista(rol, pl0.puntos, def);
+      var acc = _trazoDeGrupo(gr, punta, cfg);
+      if (!acc.d) continue;
       out.push({
         ci: gr.ci, rol: rol, color: colorDe(pl0), punta: punta, engorde: engorde,
-        op: opacidadDe(pl0, rol), diam: diam,
-        d: dTrazo, dHalo: (conHalo ? dHalo : ''), dHit: (conHit ? dHit : '')
+        op: opacidadDe(pl0, rol), diam: acc.diam,
+        d: acc.d, dHalo: (conHalo ? acc.halo : ''), dHit: (conHit ? acc.hit : '')
       });
     }
     return out;
@@ -529,6 +619,150 @@
   var RELACION_RECORTE = 4;
   function recortable(corto, largo) { return (largo / corto) >= RELACION_RECORTE; }
 
+  // El hormigón contra el que se escala: sus medidas (o las del bbox si no hay
+  // hormigón) y si hay fierro FUERA de él. Ver la nota de `plan`.
+  function _hormigonDelPlan(rect, bb, w, h) {
+    var hayHorm = !!(rect && rect.W > 0 && rect.H > 0);
+    var hormW = hayHorm ? Number(rect.W) : w;
+    var hormH = hayHorm ? Number(rect.H) : h;
+    // El hormigón del motor vive CENTRADO en el origen: lo que el bbox tenga más allá
+    // de sus medias caras es fierro fuera. (Sin hormigón no hay contra qué medir, y
+    // entonces el bbox es la única verdad disponible.)
+    var fuera = hayHorm && (bb.v1 > hormH / 2 + 0.5 || bb.v0 < -hormH / 2 - 0.5 ||
+                            bb.u1 > hormW / 2 + 0.5 || bb.u0 < -hormW / 2 - 0.5);
+    return { W: hormW, H: hormH, fuera: fuera };
+  }
+
+  // LA VENTANA que hay que enseñar por extremo: hasta donde llega el confinamiento
+  // más un par de barras del reparto corrido, para que se vea DÓNDE TERMINA. La manda
+  // quien llama, porque sale de la receta; si no viaja, se mide el paso del reparto
+  // sobre lo que el motor produjo.
+  function _ventanaPedida(opts, largoDim, paso) {
+    return Math.min(largoDim, Math.max(Number(opts.ventana) || 0, PASOS_MIN_VENTANA * paso));
+  }
+
+  // Lo común a todo plan, antes de decidir cuántos cuadros lleva.
+  function _basePlan(banda, pls, bb, opts, paso, pedida, alto, fuera) {
+    return {
+      banda: banda, plsBanda: pls, bbox: bb, rect: opts.rect || null,
+      paso: paso, pedida: pedida, confin: Number(opts.confin) || 0, H: alto,
+      fuera: fuera
+    };
+  }
+
+  // --- RECORTE VERTICAL (un plano más alto que ancho) -----------------------
+  // Lo que llena el alto es la propia ventana, así que la escala sale de ella — y
+  // para que el ancho no se dispare, la ventana no puede ser MENOR que la que el
+  // hormigón necesita para caber en el cuadro. Se enseña un poco más de lo pedido,
+  // nunca más chico. (Hoy ningún muro entra por acá —su plano es largo × espesor,
+  // siempre más ancho que alto—, pero una rama sin acotar ya costó tres regresiones.)
+  // Devuelve null si los dos extremos se solaparían (entonces se ve entero).
+  function _planExtremosVertical(base, m) {
+    var cj = m.cj, lay = m.lay, hormW = m.hormW, hormH = m.hormH;
+    var ventMin = hormW * cj.util / (m.techo - 2 * cj.aire);
+    var ventV = Math.min(m.largoDim, Math.max(m.pedida, ventMin));
+    if (!(2 * ventV < m.largoDim)) return null;
+    var s = cj.util / ventV;
+    var aireCm = cj.aire / s;
+    var anchoV = hormW * s + 2 * cj.aire;
+    base.escala = s;
+    base.modo = 'extremos';
+    base.ventana = ventV;
+    base.ventanaCorta = (base.confin > 0 && ventV < base.confin - 0.5);
+    base.W = Math.max(ANCHO_MIN, Math.round(2 * anchoV + lay.hueco + 2 * lay.pad));
+    var x0v = (base.W - (2 * anchoV + lay.hueco)) / 2;
+    var b0 = -hormH / 2 - aireCm, b1 = hormH / 2 + aireCm;
+    var spanV = ventV + aireCm;
+    base.cuadros = [-1, 1].map(function (lado, idx) {
+      var lo = (lado < 0) ? b0 : (b1 - spanV), hi = (lado < 0) ? (b0 + spanV) : b1;
+      return {
+        caja: { x: x0v + idx * (anchoV + lay.hueco), y: cj.y, w: anchoV, h: cj.h },
+        vent: { u0: -hormW / 2 - aireCm, u1: hormW / 2 + aireCm, v0: lo, v1: hi },
+        extremo: lado, eje: m.def.v
+      };
+    });
+    base.engorde = engordeRedondos(m.pls, m.def, s, m.opts);
+    return base;
+  }
+
+  // --- UN SOLO CUADRO ------------------------------------------------------
+  // El ancho de salida va ACOTADO A LA CELDA (ANCHO_MAX): si saliera más ancho,
+  // el navegador encogería el SVG entero — y con él el alto, que es la regresión
+  // de siempre una capa más abajo. El hormigón nunca toca este tope (por forma,
+  // su ancho a esta escala es < RELACION_RECORTE × el alto útil): lo único que el
+  // recorte puede tocar es fierro asomado.
+  function _planEntero(base, m, s, aireCm, anchoEntero) {
+    var lay = m.lay, cj = m.cj, bb = m.bb;
+    var anchoE = Math.min(anchoEntero, ANCHO_MAX - 2 * lay.pad);
+    base.escala = s;
+    base.modo = 'entero';
+    base.ventana = m.hormW;
+    base.ventanaCorta = false;
+    base.W = Math.max(ANCHO_MIN, Math.round(anchoE + 2 * lay.pad));
+    base.cuadros = [{
+      caja: { x: (base.W - anchoE) / 2, y: cj.y, w: anchoE, h: cj.h },
+      vent: { u0: bb.u0 - aireCm, u1: bb.u1 + aireCm, v0: -m.hormH / 2, v1: m.hormH / 2 }, extremo: 0
+    }];
+    base.engorde = engordeRedondos(m.pls, m.def, s, m.opts);
+    return base;
+  }
+
+  // --- DOS CUADROS: un extremo cada uno, recorte a lo ancho -----------------
+  // El cuadro mide la ventana MÁS el aire de FUERA (la punta del hormigón tiene que
+  // verse terminar); por dentro el dibujo llega al borde, porque ahí el elemento
+  // SIGUE y lo que hay es un corte. Los extremos se anclan en las puntas del
+  // HORMIGÓN: un fierro que asome más allá de la punta se recorta en el marco.
+  function _planDosExtremos(base, m, s, aireCm, vent) {
+    var lay = m.lay, cj = m.cj, hormW = m.hormW;
+    var vv0 = -m.hormH / 2, vv1 = m.hormH / 2;
+    var anchoCuadro = vent * s + cj.aire;
+    base.escala = s;
+    base.modo = 'extremos';
+    base.ventana = vent;
+    // ¿CUPO EL CONFINAMIENTO? Ésa es la pregunta, no si cupo la ventana ideal: lo que
+    // no se puede callar es que quede fierro de extremo FUERA del cuadro, porque
+    // entonces el dibujo deja creer que el confinamiento termina donde termina el marco.
+    base.ventanaCorta = (base.confin > 0 && vent < base.confin - 0.5);
+    base.W = Math.max(ANCHO_MIN, Math.round(2 * anchoCuadro + lay.hueco + 2 * lay.pad));
+    var x0 = (base.W - (2 * anchoCuadro + lay.hueco)) / 2;
+    var a0 = -hormW / 2 - aireCm, a1 = hormW / 2 + aireCm;
+    var span = vent + aireCm;
+    base.cuadros = [-1, 1].map(function (lado, idx) {
+      var lo = (lado < 0) ? a0 : (a1 - span), hi = (lado < 0) ? (a0 + span) : a1;
+      return {
+        caja: { x: x0 + idx * (anchoCuadro + lay.hueco), y: cj.y, w: anchoCuadro, h: cj.h },
+        vent: { u0: lo, u1: hi, v0: vv0, v1: vv1 },
+        extremo: lado, eje: m.def.u
+      };
+    });
+    base.engorde = engordeRedondos(m.pls, m.def, s, m.opts);
+    return base;
+  }
+
+  // EL CORTE LLENA EL ALTO: la escala es espesor-del-hormigón contra alto útil, y
+  // nada más la toca. La franja vertical que se dibuja es LA DEL HORMIGÓN (centrado
+  // en el origen); el fierro que asome por arriba o por abajo se recorta en el marco.
+  // Con esa escala se decide la forma: extremos en vertical, un cuadro o dos.
+  function _planCuadros(base, m, parte, porU) {
+    var cj = m.cj, hormH = m.hormH;
+    var s = cj.util / hormH;
+    var aireCm = cj.aire / s;
+    var anchoEntero = m.w * s + 2 * cj.aire;       // lo que pediría TODO lo dibujado
+    var vent = Math.min(m.pedida, (m.techo - cj.aire) / s);
+    if (parte && !porU) {
+      var ext = _planExtremosVertical(base, m);
+      if (ext) return ext;
+      // los dos extremos se solaparían → se ve entero, con la escala del hormigón
+    }
+    // Se ve entero si no es alargado (a un rechoncho no se le corta nada), si cabe de
+    // verdad A ESTA ESCALA, o si los dos extremos se solaparían (dos cuadros dirían
+    // dos veces lo mismo). Ninguno de los tres casos negocia la escala.
+    if (!parte || !porU || anchoEntero <= m.techo || 2 * vent >= m.largoDim) {
+      return _planEntero(base, m, s, aireCm, anchoEntero);
+    }
+    return _planDosExtremos(base, m, s, aireCm, vent);
+  }
+
   // plan(placements, def, alto, opts) — `alto` en px; el ANCHO sale calculado (base.W).
   function plan(placements, def, alto, opts) {
     opts = opts || {};
@@ -555,127 +789,21 @@
     // lo recorta— y el tooltip dice que existe (`fuera`): no se esconde, porque
     // seguramente es un defecto de la receta que al usuario le conviene ver; pero
     // tampoco manda sobre el tamaño de lo que sí está bien.
-    var hayHorm = !!(opts.rect && opts.rect.W > 0 && opts.rect.H > 0);
-    var hormW = hayHorm ? Number(opts.rect.W) : w;
-    var hormH = hayHorm ? Number(opts.rect.H) : h;
-    // El hormigón del motor vive CENTRADO en el origen: lo que el bbox tenga más allá
-    // de sus medias caras es fierro fuera. (Sin hormigón no hay contra qué medir, y
-    // entonces el bbox es la única verdad disponible.)
-    var fuera = hayHorm && (bb.v1 > hormH / 2 + 0.5 || bb.v0 < -hormH / 2 - 0.5 ||
-                            bb.u1 > hormW / 2 + 0.5 || bb.u0 < -hormW / 2 - 0.5);
-    var porU = (hormW >= hormH);
-    var largoDim = porU ? hormW : hormH, cortoDim = porU ? hormH : hormW;
+    var hm = _hormigonDelPlan(opts.rect, bb, w, h);
+    var porU = (hm.W >= hm.H);
+    var largoDim = porU ? hm.W : hm.H, cortoDim = porU ? hm.H : hm.W;
     var parte = recortable(cortoDim, largoDim);
 
-    // LA VENTANA que hay que enseñar por extremo: hasta donde llega el confinamiento
-    // más un par de barras del reparto corrido, para que se vea DÓNDE TERMINA. La manda
-    // quien llama, porque sale de la receta; si no viaja, se mide el paso del reparto
-    // sobre lo que el motor produjo.
     var paso = pasoTipico(pls, porU ? def.u : def.v);
-    var pedida = Math.min(largoDim, Math.max(Number(opts.ventana) || 0, PASOS_MIN_VENTANA * paso));
+    var pedida = _ventanaPedida(opts, largoDim, paso);
 
-    var base = {
-      banda: banda, plsBanda: pls, bbox: bb, rect: opts.rect || null,
-      paso: paso, pedida: pedida, confin: Number(opts.confin) || 0, H: alto,
-      fuera: fuera
+    var base = _basePlan(banda, pls, bb, opts, paso, pedida, alto, hm.fuera);
+    var m = {
+      def: def, pls: pls, opts: opts, lay: lay, cj: cj, bb: bb, w: w,
+      hormW: hm.W, hormH: hm.H, largoDim: largoDim, pedida: pedida,
+      techo: (opts.anchoMax != null) ? Number(opts.anchoMax) : ANCHO_CUADRO_MAX
     };
-    var techo = (opts.anchoMax != null) ? Number(opts.anchoMax) : ANCHO_CUADRO_MAX;
-
-    // EL CORTE LLENA EL ALTO: la escala es espesor-del-hormigón contra alto útil, y
-    // nada más la toca. La franja vertical que se dibuja es LA DEL HORMIGÓN (centrado
-    // en el origen); el fierro que asome por arriba o por abajo se recorta en el marco.
-    var s = cj.util / hormH;
-    var aireCm = cj.aire / s;
-    var vv0 = -hormH / 2, vv1 = hormH / 2;
-    var anchoEntero = w * s + 2 * cj.aire;       // lo que pediría TODO lo dibujado
-    var vent = Math.min(pedida, (techo - cj.aire) / s);
-
-    // --- RECORTE VERTICAL (un plano más alto que ancho) -----------------------
-    // Lo que llena el alto es la propia ventana, así que la escala sale de ella — y
-    // para que el ancho no se dispare, la ventana no puede ser MENOR que la que el
-    // hormigón necesita para caber en el cuadro. Se enseña un poco más de lo pedido,
-    // nunca más chico. (Hoy ningún muro entra por acá —su plano es largo × espesor,
-    // siempre más ancho que alto—, pero una rama sin acotar ya costó tres regresiones.)
-    if (parte && !porU) {
-      var ventMin = hormW * cj.util / (techo - 2 * cj.aire);
-      var ventV = Math.min(largoDim, Math.max(pedida, ventMin));
-      if (2 * ventV < largoDim) {
-        s = cj.util / ventV;
-        aireCm = cj.aire / s;
-        var anchoV = hormW * s + 2 * cj.aire;
-        base.escala = s;
-        base.modo = 'extremos';
-        base.ventana = ventV;
-        base.ventanaCorta = (base.confin > 0 && ventV < base.confin - 0.5);
-        base.W = Math.max(ANCHO_MIN, Math.round(2 * anchoV + lay.hueco + 2 * lay.pad));
-        var x0v = (base.W - (2 * anchoV + lay.hueco)) / 2;
-        var b0 = -hormH / 2 - aireCm, b1 = hormH / 2 + aireCm;
-        var spanV = ventV + aireCm;
-        base.cuadros = [-1, 1].map(function (lado, idx) {
-          var lo = (lado < 0) ? b0 : (b1 - spanV), hi = (lado < 0) ? (b0 + spanV) : b1;
-          return {
-            caja: { x: x0v + idx * (anchoV + lay.hueco), y: cj.y, w: anchoV, h: cj.h },
-            vent: { u0: -hormW / 2 - aireCm, u1: hormW / 2 + aireCm, v0: lo, v1: hi },
-            extremo: lado, eje: def.v
-          };
-        });
-        base.engorde = engordeRedondos(pls, def, s, opts);
-        return base;
-      }
-      // los dos extremos se solaparían → se ve entero, con la escala del hormigón
-    }
-
-    // --- UN SOLO CUADRO ------------------------------------------------------
-    // Se ve entero si no es alargado (a un rechoncho no se le corta nada), si cabe de
-    // verdad A ESTA ESCALA, o si los dos extremos se solaparían (dos cuadros dirían
-    // dos veces lo mismo). Ninguno de los tres casos negocia la escala.
-    if (!parte || !porU || anchoEntero <= techo || 2 * vent >= largoDim) {
-      // El ancho de salida va ACOTADO A LA CELDA (ANCHO_MAX): si saliera más ancho,
-      // el navegador encogería el SVG entero — y con él el alto, que es la regresión
-      // de siempre una capa más abajo. El hormigón nunca toca este tope (por forma,
-      // su ancho a esta escala es < RELACION_RECORTE × el alto útil): lo único que el
-      // recorte puede tocar es fierro asomado.
-      var anchoE = Math.min(anchoEntero, ANCHO_MAX - 2 * lay.pad);
-      base.escala = s;
-      base.modo = 'entero';
-      base.ventana = hormW;
-      base.ventanaCorta = false;
-      base.W = Math.max(ANCHO_MIN, Math.round(anchoE + 2 * lay.pad));
-      base.cuadros = [{
-        caja: { x: (base.W - anchoE) / 2, y: cj.y, w: anchoE, h: cj.h },
-        vent: { u0: bb.u0 - aireCm, u1: bb.u1 + aireCm, v0: vv0, v1: vv1 }, extremo: 0
-      }];
-      base.engorde = engordeRedondos(pls, def, s, opts);
-      return base;
-    }
-
-    // --- DOS CUADROS: un extremo cada uno, recorte a lo ancho -----------------
-    // El cuadro mide la ventana MÁS el aire de FUERA (la punta del hormigón tiene que
-    // verse terminar); por dentro el dibujo llega al borde, porque ahí el elemento
-    // SIGUE y lo que hay es un corte. Los extremos se anclan en las puntas del
-    // HORMIGÓN: un fierro que asome más allá de la punta se recorta en el marco.
-    var anchoCuadro = vent * s + cj.aire;
-    base.escala = s;
-    base.modo = 'extremos';
-    base.ventana = vent;
-    // ¿CUPO EL CONFINAMIENTO? Ésa es la pregunta, no si cupo la ventana ideal: lo que
-    // no se puede callar es que quede fierro de extremo FUERA del cuadro, porque
-    // entonces el dibujo deja creer que el confinamiento termina donde termina el marco.
-    base.ventanaCorta = (base.confin > 0 && vent < base.confin - 0.5);
-    base.W = Math.max(ANCHO_MIN, Math.round(2 * anchoCuadro + lay.hueco + 2 * lay.pad));
-    var x0 = (base.W - (2 * anchoCuadro + lay.hueco)) / 2;
-    var a0 = -hormW / 2 - aireCm, a1 = hormW / 2 + aireCm;
-    var span = vent + aireCm;
-    base.cuadros = [-1, 1].map(function (lado, idx) {
-      var lo = (lado < 0) ? a0 : (a1 - span), hi = (lado < 0) ? (a0 + span) : a1;
-      return {
-        caja: { x: x0 + idx * (anchoCuadro + lay.hueco), y: cj.y, w: anchoCuadro, h: cj.h },
-        vent: { u0: lo, u1: hi, v0: vv0, v1: vv1 },
-        extremo: lado, eje: def.u
-      };
-    });
-    base.engorde = engordeRedondos(pls, def, s, opts);
-    return base;
+    return _planCuadros(base, m, parte, porU);
   }
 
   // ---------------------------------------------------------------------------
@@ -729,13 +857,8 @@
     return out;
   }
 
-  function _cuadro(cu, pls, def, s, opts) {
-    pls = _enVentana(pls, def, cu.vent);
-    var t = encuadreVentana(cu.vent, { x: 0, y: 0, w: cu.caja.w, h: cu.caja.h }, s);
-    var partes = ['<svg x="' + _num(cu.caja.x) + '" y="' + _num(cu.caja.y) + '" width="' +
-      _num(cu.caja.w) + '" height="' + _num(cu.caja.h) + '" viewBox="0 0 ' +
-      _num(cu.caja.w) + ' ' + _num(cu.caja.h) + '">'];
-    var rect = opts.rect;
+  // El hormigón del cuadro (y la línea punteada del recubrimiento, si viene) como <rect>.
+  function _rectsHormigonCuadro(partes, t, rect, opts) {
     if (rect && rect.W > 0 && rect.H > 0) {
       partes.push('<rect x="' + _num(Math.min(tX(t, -rect.W / 2), tX(t, rect.W / 2))) +
         '" y="' + _num(Math.min(tY(t, rect.H / 2), tY(t, -rect.H / 2))) +
@@ -750,24 +873,32 @@
           '" stroke-width=".6" stroke-dasharray="2.5 2"/>');
       }
     }
+  }
+
+  // El <path> de un grupo de trazos dentro de un cuadro a escala s (px/cm).
+  function _pathDeTrazo(z, s) {
+    if (z.punta) return '<path d="' + z.d + '" fill="' + z.color + '"/>';
+    // GROSOR REAL de la barra, con un piso legible: φ10 a 1,36 px/cm son 1,36 px.
+    // Es el mismo trato que ya recibía la barra vista de punta (radio real, piso
+    // de 1,5 px) — un grosor fijo diría que un φ8 y un φ25 son la misma barra.
+    var gr = Math.max(0.9, (z.diam || 1) * s);
+    return '<path d="' + z.d + '" fill="none" stroke="' + z.color +
+      '" stroke-width="' + _num(gr) + '" stroke-linecap="round" stroke-linejoin="round"' +
+      (z.op !== 1 ? ' opacity="' + z.op + '"' : '') + '/>';
+  }
+
+  function _cuadro(cu, pls, def, s, opts) {
+    pls = _enVentana(pls, def, cu.vent);
+    var t = encuadreVentana(cu.vent, { x: 0, y: 0, w: cu.caja.w, h: cu.caja.h }, s);
+    var partes = ['<svg x="' + _num(cu.caja.x) + '" y="' + _num(cu.caja.y) + '" width="' +
+      _num(cu.caja.w) + '" height="' + _num(cu.caja.h) + '" viewBox="0 0 ' +
+      _num(cu.caja.w) + ' ' + _num(cu.caja.h) + '">'];
+    _rectsHormigonCuadro(partes, t, opts.rect, opts);
     var tz = trazos(pls, def, t, {
       colorDe: opts.colorDe, rolDe: opts.rolDe, opacidadDe: opts.opacidadDe,
       halo: false, hit: false
     });
-    for (var i = 0; i < tz.length; i++) {
-      var z = tz[i];
-      if (z.punta) {
-        partes.push('<path d="' + z.d + '" fill="' + z.color + '"/>');
-      } else {
-        // GROSOR REAL de la barra, con un piso legible: φ10 a 1,36 px/cm son 1,36 px.
-        // Es el mismo trato que ya recibía la barra vista de punta (radio real, piso
-        // de 1,5 px) — un grosor fijo diría que un φ8 y un φ25 son la misma barra.
-        var gr = Math.max(0.9, (z.diam || 1) * s);
-        partes.push('<path d="' + z.d + '" fill="none" stroke="' + z.color +
-          '" stroke-width="' + _num(gr) + '" stroke-linecap="round" stroke-linejoin="round"' +
-          (z.op !== 1 ? ' opacity="' + z.op + '"' : '') + '/>');
-      }
-    }
+    for (var i = 0; i < tz.length; i++) partes.push(_pathDeTrazo(tz[i], s));
     partes.push('</svg>');
     return partes.join('');
   }
@@ -782,11 +913,31 @@
   // El ANCHO ya no entra: lo devuelve el plan (p.W), porque sale de cuánto elemento hay
   // que enseñar por la escala que fijó el alto. Varía de una fila a otra y eso es el
   // punto: la celda reserva el máximo y cada dibujo ocupa lo suyo.
+  // Por qué no se puede dibujar (el texto del hueco), o null si se puede.
+  function _motivoSinDibujo(placements, def) {
+    if (!def || !def.u || !def.v || !def.depth) return 'sin plano';
+    if (!placements || !placements.length) return 'sin barras';
+    return null;
+  }
+
+  // Cada cuadro del plan: su marco, su dibujo y su rótulo de pie.
+  function _sumarCuadrosSvg(partes, p, def, rot, opts) {
+    for (var i = 0; i < p.cuadros.length; i++) {
+      var cu = p.cuadros[i];
+      partes.push('<rect x="' + _num(cu.caja.x) + '" y="' + _num(cu.caja.y) + '" width="' +
+        _num(cu.caja.w) + '" height="' + _num(cu.caja.h) + '" fill="none" stroke="' +
+        (opts.marco || TINTA.marco) + '" stroke-width="1"/>');
+      partes.push(_cuadro(cu, p.plsBanda, def, p.escala, opts));
+      partes.push(_texto(cu.caja.x + cu.caja.w / 2, p.H - 3, rot.pies[i], 8,
+        opts.rotulo || TINTA.rotulo));
+    }
+  }
+
   function svg(placements, def, alto, opts) {
     opts = opts || {};
     alto = Number(alto) || 116;
-    if (!def || !def.u || !def.v || !def.depth) return hueco(ANCHO_MIN, alto, 'sin plano');
-    if (!placements || !placements.length) return hueco(ANCHO_MIN, alto, 'sin barras');
+    var motivo = _motivoSinDibujo(placements, def);
+    if (motivo) return hueco(ANCHO_MIN, alto, motivo);
     var p = opts.plan || plan(placements, def, alto, opts);
     if (!p) return hueco(ANCHO_MIN, alto, 'sin geometría');
     var lay = opts.layout || LAYOUT;
@@ -794,15 +945,7 @@
     var rot = rotulos(p, def, opts.letras);
     var partes = [_abre(W, H)];
     partes.push(_texto(W / 2, lay.cabecera - 3, rot.cabecera, 8, opts.rotulo || TINTA.rotulo));
-    for (var i = 0; i < p.cuadros.length; i++) {
-      var cu = p.cuadros[i];
-      partes.push('<rect x="' + _num(cu.caja.x) + '" y="' + _num(cu.caja.y) + '" width="' +
-        _num(cu.caja.w) + '" height="' + _num(cu.caja.h) + '" fill="none" stroke="' +
-        (opts.marco || TINTA.marco) + '" stroke-width="1"/>');
-      partes.push(_cuadro(cu, p.plsBanda, def, p.escala, opts));
-      partes.push(_texto(cu.caja.x + cu.caja.w / 2, H - 3, rot.pies[i], 8,
-        opts.rotulo || TINTA.rotulo));
-    }
+    _sumarCuadrosSvg(partes, p, def, rot, opts);
     partes.push('</svg>');
     return partes.join('');
   }
