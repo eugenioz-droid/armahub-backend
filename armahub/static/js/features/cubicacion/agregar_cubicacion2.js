@@ -146,22 +146,25 @@ function ac2AplicarDefaults(b, motivo){
   var dims=(f.parciales||[]).map(function(L){ return 'dim_'+String(L).toLowerCase(); });
   var nExtremo=dims.length-1;   // índice del último lado
   if (motivo==='figura'){
-    // LIMPIEZA: al cambiar de figura, borrar los slots que la NUEVA figura NO usa. Si no, quedan
-    // valores "pegados" de la figura anterior y ac2Validar los marca como inválidos ("sobran").
-    // Ej: de 3 lados (a,b,c) a 2 (a,b) → borra dim_c; de 2 ángulos a 0 → borra ang1/ang2.
-    var _nAng=(f.angulos||[]).length;
-    AC2_DIMKEYS.forEach(function(k){ if(dims.indexOf(k)===-1) b[k]=null; });   // dims que no usa
-    for (var _ia=0; _ia<4; _ia++){ if(_ia>=_nAng) b['ang'+(_ia+1)]=null; }     // ángulos sobrantes
-    if (!f.radio) b.radio=null;                                                // radio si no aplica
-    // Ángulos del catálogo (valores reales de la figura).
-    (f.angulos||[]).forEach(function(av,i){ var k='ang'+(i+1); if(i<4 && (b[k]==null||b[k]==='')) b[k]=Number(av); });
-    // Lados intermedios (ni el primero ni el último).
-    dims.forEach(function(k,idx){ if(idx>0 && idx<nExtremo && (b[k]==null||b[k]==='')) b[k]=AC2_LARGO_INTERMEDIO; });
-    // Si ya hay diámetro, aprovecha para llenar los extremos también.
-    if (b.diam!=null) ac2RellenarExtremos(b, dims, nExtremo);
+    _ac2DefaultsDeFigura(b, f, dims, nExtremo);
   } else if (motivo==='diam'){
     if (b.figura && b.diam!=null) ac2RellenarExtremos(b, dims, nExtremo);
   }
+}
+function _ac2DefaultsDeFigura(b, f, dims, nExtremo){
+  // LIMPIEZA: al cambiar de figura, borrar los slots que la NUEVA figura NO usa. Si no, quedan
+  // valores "pegados" de la figura anterior y ac2Validar los marca como inválidos ("sobran").
+  // Ej: de 3 lados (a,b,c) a 2 (a,b) → borra dim_c; de 2 ángulos a 0 → borra ang1/ang2.
+  var _nAng=(f.angulos||[]).length;
+  AC2_DIMKEYS.forEach(function(k){ if(dims.indexOf(k)===-1) b[k]=null; });   // dims que no usa
+  for (var _ia=0; _ia<4; _ia++){ if(_ia>=_nAng) b['ang'+(_ia+1)]=null; }     // ángulos sobrantes
+  if (!f.radio) b.radio=null;                                                // radio si no aplica
+  // Ángulos del catálogo (valores reales de la figura).
+  (f.angulos||[]).forEach(function(av,i){ var k='ang'+(i+1); if(i<4 && (b[k]==null||b[k]==='')) b[k]=Number(av); });
+  // Lados intermedios (ni el primero ni el último).
+  dims.forEach(function(k,idx){ if(idx>0 && idx<nExtremo && (b[k]==null||b[k]==='')) b[k]=AC2_LARGO_INTERMEDIO; });
+  // Si ya hay diámetro, aprovecha para llenar los extremos también.
+  if (b.diam!=null) ac2RellenarExtremos(b, dims, nExtremo);
 }
 function ac2RellenarExtremos(b, dims, nExtremo){
   // 10 × φ(mm) convertido a cm = φ(mm) × 10 / 10 = φ. (φ10mm→10cm, φ16mm→16cm.)
@@ -208,16 +211,18 @@ function ac2Validar(b){
   // Dims A-I: usa → debe tener; no usa → debe estar vacío.
   AC2_DIMKEYS.forEach(function(k){
     var usa=info.dims.indexOf(k)!==-1, tiene=ac2TieneVal(b[k]);
-    if ((usa&&!tiene)||(!usa&&tiene)) rojas[k]=1;
+    if (_ac2SlotMal(usa, tiene)) rojas[k]=1;
   });
   // Ángulos: los primeros N exigen valor; el resto vacío.
   for (var i=0;i<4;i++){ var ak='ang'+(i+1), usa=i<info.angs, tiene=ac2TieneVal(b[ak]);
-    if ((usa&&!tiene)||(!usa&&tiene)) rojas[ak]=1; }
+    if (_ac2SlotMal(usa, tiene)) rojas[ak]=1; }
   // Radio.
   var uR=info.radio, tR=ac2TieneVal(b.radio);
-  if ((uR&&!tR)||(!uR&&tR)) rojas['radio']=1;
+  if (_ac2SlotMal(uR, tR)) rojas['radio']=1;
   return { ok:Object.keys(rojas).length===0, rojas:rojas };
 }
+// Un slot está mal si la figura lo usa y está vacío, o no lo usa y trae valor.
+function _ac2SlotMal(usa, tiene){ return (usa&&!tiene)||(!usa&&tiene); }
 
 function ac2Esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function ac2Num(v,d){ if(v==null||v===''||isNaN(v)) return ''; return d? Number(v).toFixed(d): Math.round(Number(v)); }
@@ -228,85 +233,111 @@ function ac2FigSvg(b){
   var f = _ac2Figuras[b.figura];
   var geo = f && f.geometria;
   if (geo && window.disenadorMotor && window.disenadorMotor.dibujarFigura) {
-    var dims={};
-    AC2_LADOS.forEach(function(L){ var v=b['dim_'+L.toLowerCase()]; if(v!=null && !isNaN(v)) dims[L]=Number(v); });
-    // PARAMÉTRICO: el motor, si la geometría trae `puntos` dibujados, los usa tal cual e IGNORA
-    // las medidas. Para escalar con las dims reales, si la figura tiene `tramos` (y no usa radio
-    // ni etiquetas manuales) le pasamos una copia SIN `puntos` → el motor reconstruye desde
-    // tramos escalando a cada lado. En figuras con radio/etiquetas manuales dejamos el dibujo
-    // original (deuda 5N.27: los radios aún no tienen geometría real).
-    var geoUse=geo;
-    var tieneDims=Object.keys(dims).length>0;
-    // Escalable = tiene tramos Y puntos dibujados (para tomar la orientación real), sin radio y sin
-    // que las etiquetas SEAN los parámetros (etiquetas_manda). Antes se excluía escalable si había
-    // CUALQUIER etiqueta, aunque fuera decorativa → figuras simples (ej. 101A recreada con una
-    // etiqueta residual) mostraban la LETRA en vez del VALOR. Ahora solo las etiqueta-manda o con
-    // radio caen al dibujo original (deuda 5N.27).
-    var escalable=(tieneDims && geo.tramos && geo.tramos.length && geo.puntos && geo.puntos.length>=2
-                   && !f.radio && !geo.etiquetas_manda);
-    if (escalable){
-      // PARAMÉTRICO SIN ROTAR: reconstruyo los PUNTOS conservando la DIRECCIÓN de cada segmento
-      // original (de geo.puntos → mantiene la orientación de la figura dibujada) pero con la
-      // LONGITUD nueva (dims). Reconstruir desde `tramos` puros rotaba la figura (siempre
-      // arrancaba hacia la derecha). Así escala cada lado y no cambia la orientación.
-      // LÍMITE A LADOS CHICOS: si un lado es enorme y otro diminuto, el motor escala todo al
-      // viewport y el chico se pierde. Comprimimos el rango dando a cada lado un mínimo relativo
-      // al lado más grande (AC2_MIN_LADO_REL). Se pierde algo de proporción realista (aceptado),
-      // pero los lados chicos siguen siendo visibles.
-      // todoCm: ¿TODOS los lados traen medida real? `escalable` NO sirve como interruptor
-      // del grosor del trazo — se prende con UNA sola dim, y un lado sin medida conserva su
-      // largo de GRILLA, con lo que la escala deja de ser px/cm y el φ daría un grosor
-      // arbitrario (medido: dims vacías + φ32 daba 7.2 px donde tocaba el nominal 3.4).
-      var largos=[], todoCm=true;
-      for (var mi=0; mi<geo.tramos.length && mi+1<geo.puntos.length; mi++){
-        var dxm=geo.puntos[mi+1].x-geo.puntos[mi].x, dym=geo.puntos[mi+1].y-geo.puntos[mi].y;
-        var l0=Math.sqrt(dxm*dxm+dym*dym)||1;
-        var vm=dims[geo.tramos[mi].lado];
-        if (vm!=null && !isNaN(vm) && vm>0) { largos.push(Number(vm)); }
-        else { largos.push(l0); todoCm=false; }   // cayó a grilla → ya no es px/cm
-      }
-      var maxLado=Math.max.apply(null, largos.concat([1]));
-      var minLado=maxLado*AC2_MIN_LADO_REL;                          // piso visual por lado
-      var op=geo.puntos, np=[{x:op[0].x, y:op[0].y}];
-      for (var si=0; si<geo.tramos.length && si+1<op.length; si++){
-        var dx=op[si+1].x-op[si].x, dy=op[si+1].y-op[si].y;
-        var len0=Math.sqrt(dx*dx+dy*dy)||1;
-        var lnew=Math.max(largos[si], minLado);                      // longitud nueva, no menor al piso visual
-        var ux=dx/len0, uy=dy/len0;                                  // dirección unitaria original
-        var last=np[np.length-1];
-        np.push({ x:last.x+ux*lnew, y:last.y+uy*lnew });
-      }
-      geoUse={}; for(var kk in geo) geoUse[kk]=geo[kk];
-      geoUse.puntos=np;                                              // puntos re-escalados, misma orientación
-      geoUse.etiquetas=[];                                           // sin etiquetas decorativas sobre el valor
-      // MOSTRAR EL VALOR en vez de la letra en cada lado.
-      geoUse.tramos=geo.tramos.map(function(tr){
-        var vv=dims[tr.lado]; var nt={}; for(var k2 in tr) nt[k2]=tr[k2];
-        if (vv!=null) nt.lado=String(vv); return nt;
-      });
-    }
-    try { return '<span style="display:inline-block; vertical-align:middle;">' +
-      // Trazo = φ real solo si los puntos se reconstruyeron en cm (escalable); si no, el motor
-      // cae al nominal (`scale` no sería px/cm). φ en mm, como lo guarda la barra.
-      window.disenadorMotor.dibujarFigura(geoUse, dims, { width:t.w, height:t.h,
-        // Silueta MUDA en S y M: sin letras ni ángulos, y menos margen porque no hay rótulos
-        // que reservar sitio (el motor agranda el pad para que quepan; sin ellos, sobra).
-        pad:Math.round(Math.min(t.w,t.h)*(t.mudo?0.12:0.22)),
-        labels_auto:(t.mudo?false:undefined), angulos:(t.mudo?false:undefined),
-        diam_mm:b.diam, metrico:(escalable && todoCm),
-        // TINTA: la barra nacida del Enfierrador se DIBUJA azul, no sólo su fila. El criterio es
-        // el VÍNCULO a la instancia (ac2BarraDeEstructura), el mismo del candado y del fondo de
-        // fila — no el campo `origen`, que es una etiqueta y ya convive en dos versiones.
-        color:(ac2BarraDeEstructura(b) ? window.disenadorMotor.TINTA_3D : window.disenadorMotor.TINTA) }) + '</span>'; }
-    catch(e){}
+    var svg=_ac2FigSvgMotor(b, f, geo, t);
+    if (svg!=null) return svg;
   }
-  // Fallback: la figura NO tiene geometría dibujada en el catálogo (o el motor no cargó). Antes
-  // mostraba el código crudo (parecía "letras" = un error). Ahora muestra "sin dibujo" + el código
-  // en chico, con tooltip, para que se entienda que hay que dibujarla en el Diseñador (Catálogo).
-  // SIN FIGURA NO SE RESERVA LA CAJA ENTERA (25-sep). Una fila recién creada no tiene nada que
-  // dibujar, y el recuadro punteado de 70 px la hacía tan alta como una fila con dibujo: tres
-  // filas nuevas ocupaban media pantalla para mostrar tres rectángulos vacíos. Se deja una marca
-  // discreta; la caja aparece cuando hay figura, que es cuando hay algo que ver.
+  return _ac2FigSvgSinDibujo(b, t);
+}
+// Dibujo con el motor del Diseñador. null si el motor falló (se cae al "sin dibujo").
+function _ac2FigSvgMotor(b, f, geo, t){
+  var dims=_ac2DimsBarra(b);
+  // PARAMÉTRICO: el motor, si la geometría trae `puntos` dibujados, los usa tal cual e IGNORA
+  // las medidas. Para escalar con las dims reales, si la figura tiene `tramos` (y no usa radio
+  // ni etiquetas manuales) le pasamos una copia SIN `puntos` → el motor reconstruye desde
+  // tramos escalando a cada lado. En figuras con radio/etiquetas manuales dejamos el dibujo
+  // original (deuda 5N.27: los radios aún no tienen geometría real).
+  var tieneDims=Object.keys(dims).length>0;
+  // Escalable = tiene tramos Y puntos dibujados (para tomar la orientación real), sin radio y sin
+  // que las etiquetas SEAN los parámetros (etiquetas_manda). Antes se excluía escalable si había
+  // CUALQUIER etiqueta, aunque fuera decorativa → figuras simples (ej. 101A recreada con una
+  // etiqueta residual) mostraban la LETRA en vez del VALOR. Ahora solo las etiqueta-manda o con
+  // radio caen al dibujo original (deuda 5N.27).
+  var escalable=(tieneDims && geo.tramos && geo.tramos.length && geo.puntos && geo.puntos.length>=2
+                 && !f.radio && !geo.etiquetas_manda);
+  var esc=escalable ? _ac2GeoEscalada(geo, dims) : { geo:geo, todoCm:true };
+  try { return '<span style="display:inline-block; vertical-align:middle;">' +
+    // Trazo = φ real solo si los puntos se reconstruyeron en cm (escalable); si no, el motor
+    // cae al nominal (`scale` no sería px/cm). φ en mm, como lo guarda la barra.
+    window.disenadorMotor.dibujarFigura(esc.geo, dims, _ac2OpcionesDibujo(b, t, escalable, esc.todoCm)) + '</span>'; }
+  catch(e){}
+  return null;
+}
+// Medidas de la barra por letra de lado ({A:val,B:val,...}), sólo las numéricas.
+function _ac2DimsBarra(b){
+  var dims={};
+  AC2_LADOS.forEach(function(L){ var v=b['dim_'+L.toLowerCase()]; if(v!=null && !isNaN(v)) dims[L]=Number(v); });
+  return dims;
+}
+// PARAMÉTRICO SIN ROTAR: reconstruyo los PUNTOS conservando la DIRECCIÓN de cada segmento
+// original (de geo.puntos → mantiene la orientación de la figura dibujada) pero con la
+// LONGITUD nueva (dims). Reconstruir desde `tramos` puros rotaba la figura (siempre
+// arrancaba hacia la derecha). Así escala cada lado y no cambia la orientación.
+function _ac2GeoEscalada(geo, dims){
+  var lg=_ac2LargosEscala(geo, dims);
+  var geoUse={}; for(var kk in geo) geoUse[kk]=geo[kk];
+  geoUse.puntos=_ac2PuntosEscalados(geo, lg.largos);             // puntos re-escalados, misma orientación
+  geoUse.etiquetas=[];                                           // sin etiquetas decorativas sobre el valor
+  // MOSTRAR EL VALOR en vez de la letra en cada lado.
+  geoUse.tramos=geo.tramos.map(function(tr){
+    var vv=dims[tr.lado]; var nt={}; for(var k2 in tr) nt[k2]=tr[k2];
+    if (vv!=null) nt.lado=String(vv); return nt;
+  });
+  return { geo:geoUse, todoCm:lg.todoCm };
+}
+// Largo de cada lado: la medida real o, si no la tiene, el largo de grilla del dibujo.
+// todoCm: ¿TODOS los lados traen medida real? `escalable` NO sirve como interruptor
+// del grosor del trazo — se prende con UNA sola dim, y un lado sin medida conserva su
+// largo de GRILLA, con lo que la escala deja de ser px/cm y el φ daría un grosor
+// arbitrario (medido: dims vacías + φ32 daba 7.2 px donde tocaba el nominal 3.4).
+function _ac2LargosEscala(geo, dims){
+  var largos=[], todoCm=true;
+  for (var mi=0; mi<geo.tramos.length && mi+1<geo.puntos.length; mi++){
+    var dxm=geo.puntos[mi+1].x-geo.puntos[mi].x, dym=geo.puntos[mi+1].y-geo.puntos[mi].y;
+    var l0=Math.sqrt(dxm*dxm+dym*dym)||1;
+    var vm=dims[geo.tramos[mi].lado];
+    if (vm!=null && !isNaN(vm) && vm>0) { largos.push(Number(vm)); }
+    else { largos.push(l0); todoCm=false; }   // cayó a grilla → ya no es px/cm
+  }
+  return { largos:largos, todoCm:todoCm };
+}
+// LÍMITE A LADOS CHICOS: si un lado es enorme y otro diminuto, el motor escala todo al
+// viewport y el chico se pierde. Comprimimos el rango dando a cada lado un mínimo relativo
+// al lado más grande (AC2_MIN_LADO_REL). Se pierde algo de proporción realista (aceptado),
+// pero los lados chicos siguen siendo visibles.
+function _ac2PuntosEscalados(geo, largos){
+  var maxLado=Math.max.apply(null, largos.concat([1]));
+  var minLado=maxLado*AC2_MIN_LADO_REL;                          // piso visual por lado
+  var op=geo.puntos, np=[{x:op[0].x, y:op[0].y}];
+  for (var si=0; si<geo.tramos.length && si+1<op.length; si++){
+    var dx=op[si+1].x-op[si].x, dy=op[si+1].y-op[si].y;
+    var len0=Math.sqrt(dx*dx+dy*dy)||1;
+    var lnew=Math.max(largos[si], minLado);                      // longitud nueva, no menor al piso visual
+    var ux=dx/len0, uy=dy/len0;                                  // dirección unitaria original
+    var last=np[np.length-1];
+    np.push({ x:last.x+ux*lnew, y:last.y+uy*lnew });
+  }
+  return np;
+}
+function _ac2OpcionesDibujo(b, t, escalable, todoCm){
+  return { width:t.w, height:t.h,
+    // Silueta MUDA en S y M: sin letras ni ángulos, y menos margen porque no hay rótulos
+    // que reservar sitio (el motor agranda el pad para que quepan; sin ellos, sobra).
+    pad:Math.round(Math.min(t.w,t.h)*(t.mudo?0.12:0.22)),
+    labels_auto:(t.mudo?false:undefined), angulos:(t.mudo?false:undefined),
+    diam_mm:b.diam, metrico:(escalable && todoCm),
+    // TINTA: la barra nacida del Enfierrador se DIBUJA azul, no sólo su fila. El criterio es
+    // el VÍNCULO a la instancia (ac2BarraDeEstructura), el mismo del candado y del fondo de
+    // fila — no el campo `origen`, que es una etiqueta y ya convive en dos versiones.
+    color:(ac2BarraDeEstructura(b) ? window.disenadorMotor.TINTA_3D : window.disenadorMotor.TINTA) };
+}
+// Fallback: la figura NO tiene geometría dibujada en el catálogo (o el motor no cargó). Antes
+// mostraba el código crudo (parecía "letras" = un error). Ahora muestra "sin dibujo" + el código
+// en chico, con tooltip, para que se entienda que hay que dibujarla en el Diseñador (Catálogo).
+// SIN FIGURA NO SE RESERVA LA CAJA ENTERA (25-sep). Una fila recién creada no tiene nada que
+// dibujar, y el recuadro punteado de 70 px la hacía tan alta como una fila con dibujo: tres
+// filas nuevas ocupaban media pantalla para mostrar tres rectángulos vacíos. Se deja una marca
+// discreta; la caja aparece cuando hay figura, que es cuando hay algo que ver.
+function _ac2FigSvgSinDibujo(b, t){
   if (!b.figura){
     return '<span title="Elige la figura para ver su dibujo" style="display:inline-block; width:'+t.w+'px; height:16px; vertical-align:middle; text-align:center; line-height:16px; color:#cfd8dc; font-size:11px;">▱</span>';
   }
@@ -509,55 +540,66 @@ var _ac2NavPendiente=null;   // { row, col } o null
 
 window.ac2NavKey=function(ev, el){
   var k=ev.key;
-  var navKeys={'Tab':1,'ArrowRight':1,'ArrowLeft':1,'ArrowUp':1,'ArrowDown':1,'Enter':1};
-  // «+» DEL TECLADO NUMERICO = agregar una barra debajo de la fila actual, con su
-  // tipologia (mismo gesto que el «+» verde de la fila). Solo el numerico: el «+» de
-  // la fila superior (Shift+=) se deja pasar por si alguien lo escribe en un texto.
-  if (k==='+' && ev.location===3 && !ac2SoloLectura()){
-    var idMas=el.getAttribute('data-row');
-    if (idMas){ ev.preventDefault(); ac2CopiarTipologia(Number(idMas)); }
-    return;
-  }
-  if (!navKeys[k]) return;
-  // Datalist abierto (figura): ↑/↓ navegan la lista nativa; no interceptar.
-  if ((k==='ArrowUp'||k==='ArrowDown') && el.getAttribute('list')) return;
+  if (_ac2NavMasNumerico(ev, el, k)) return;
+  if (_ac2NavIgnorar(k, el)) return;
   var grid=document.getElementById('ac2_grid'); if(!grid) return;
-  var NAV='input.ac2nav, select.ac2nav';   // celdas navegables (inputs Y selects: piso/φ/marca)
-  var target=null;
-  if (k==='ArrowUp' || k==='ArrowDown'){
-    // ↑↓: ir a la MISMA columna (data-col) de la fila anterior/siguiente. Robusto aunque las
-    // filas tengan distinto nº de celdas (dims según figura).
-    var col=el.getAttribute('data-col');
-    var filas=[].slice.call(grid.querySelectorAll('tr[id^="ac2row_"]'));
-    var trAct=el.closest('tr'); var fi=filas.indexOf(trAct);
-    var dir=(k==='ArrowUp')?-1:1;
-    for (var r=fi+dir; r>=0 && r<filas.length; r+=dir){
-      var cand=filas[r].querySelector('input.ac2nav[data-col="'+col+'"], select.ac2nav[data-col="'+col+'"]');
-      if (cand){ target=cand; break; }   // salta filas donde esa columna está deshabilitada
-    }
-  } else {
-    // ←→/Tab/ENTER: celda anterior/siguiente en el orden visual del DOM (inputs y selects). Enter
-    // avanza a la DERECHA igual que Tab (pedido del usuario). Shift+Tab/← retroceden.
-    var inputs=[].slice.call(grid.querySelectorAll(NAV));
-    var i=inputs.indexOf(el); if(i<0) return;
-    var atras=(k==='ArrowLeft' || (k==='Tab'&&ev.shiftKey));
-    var ni=atras? i-1 : i+1;
-    if (ni>=0 && ni<inputs.length) target=inputs[ni];
-    // Enter/Tab en la última celda: prevenir el default (submit/blur) para no perder el foco.
-    if (!target && (k==='Enter'||k==='Tab')){ ev.preventDefault(); return; }
-  }
-  if (target){
-    ev.preventDefault();
-    // Si la celda que se abandona re-renderiza su fila al perder el foco (figura, φ),
-    // el destino se anota para que el re-render lo honre. Se guarda por fila+columna
-    // (no el elemento), porque el elemento destino puede ser reemplazado.
-    var colAct=el.getAttribute('data-col');
-    if (colAct==='figura' || colAct==='diam'){
-      _ac2NavPendiente={ row:target.getAttribute('data-row'), col:target.getAttribute('data-col') };
-    }
-    target.focus(); if(target.select) target.select();
-  }
+  var target=(k==='ArrowUp' || k==='ArrowDown') ? _ac2NavVertical(grid, el, k) : _ac2NavHorizontal(grid, el, ev, k);
+  if (target) _ac2NavIr(target, el, ev);
 };
+// «+» DEL TECLADO NUMERICO = agregar una barra debajo de la fila actual, con su
+// tipologia (mismo gesto que el «+» verde de la fila). Solo el numerico: el «+» de
+// la fila superior (Shift+=) se deja pasar por si alguien lo escribe en un texto.
+// Devuelve true si la tecla era ese «+» (ya atendida).
+function _ac2NavMasNumerico(ev, el, k){
+  if (!(k==='+' && ev.location===3 && !ac2SoloLectura())) return false;
+  var idMas=el.getAttribute('data-row');
+  if (idMas){ ev.preventDefault(); ac2CopiarTipologia(Number(idMas)); }
+  return true;
+}
+// ¿La tecla no es de navegación, o la maneja el navegador?
+function _ac2NavIgnorar(k, el){
+  var navKeys={'Tab':1,'ArrowRight':1,'ArrowLeft':1,'ArrowUp':1,'ArrowDown':1,'Enter':1};
+  if (!navKeys[k]) return true;
+  // Datalist abierto (figura): ↑/↓ navegan la lista nativa; no interceptar.
+  return !!((k==='ArrowUp'||k==='ArrowDown') && el.getAttribute('list'));
+}
+// ↑↓: ir a la MISMA columna (data-col) de la fila anterior/siguiente. Robusto aunque las
+// filas tengan distinto nº de celdas (dims según figura).
+function _ac2NavVertical(grid, el, k){
+  var col=el.getAttribute('data-col');
+  var filas=[].slice.call(grid.querySelectorAll('tr[id^="ac2row_"]'));
+  var trAct=el.closest('tr'); var fi=filas.indexOf(trAct);
+  var dir=(k==='ArrowUp')?-1:1;
+  for (var r=fi+dir; r>=0 && r<filas.length; r+=dir){
+    var cand=filas[r].querySelector('input.ac2nav[data-col="'+col+'"], select.ac2nav[data-col="'+col+'"]');
+    if (cand) return cand;   // salta filas donde esa columna está deshabilitada
+  }
+  return null;
+}
+// ←→/Tab/ENTER: celda anterior/siguiente en el orden visual del DOM (inputs y selects). Enter
+// avanza a la DERECHA igual que Tab (pedido del usuario). Shift+Tab/← retroceden.
+function _ac2NavHorizontal(grid, el, ev, k){
+  var NAV='input.ac2nav, select.ac2nav';   // celdas navegables (inputs Y selects: piso/φ/marca)
+  var inputs=[].slice.call(grid.querySelectorAll(NAV));
+  var i=inputs.indexOf(el); if(i<0) return null;
+  var atras=(k==='ArrowLeft' || (k==='Tab'&&ev.shiftKey));
+  var ni=atras? i-1 : i+1;
+  var target=(ni>=0 && ni<inputs.length) ? inputs[ni] : null;
+  // Enter/Tab en la última celda: prevenir el default (submit/blur) para no perder el foco.
+  if (!target && (k==='Enter'||k==='Tab')) ev.preventDefault();
+  return target;
+}
+function _ac2NavIr(target, el, ev){
+  ev.preventDefault();
+  // Si la celda que se abandona re-renderiza su fila al perder el foco (figura, φ),
+  // el destino se anota para que el re-render lo honre. Se guarda por fila+columna
+  // (no el elemento), porque el elemento destino puede ser reemplazado.
+  var colAct=el.getAttribute('data-col');
+  if (colAct==='figura' || colAct==='diam'){
+    _ac2NavPendiente={ row:target.getAttribute('data-row'), col:target.getAttribute('data-col') };
+  }
+  target.focus(); if(target.select) target.select();
+}
 
 // FONDO + TÍTULO de una fila de la grilla — UNA sola escala de prioridades, en un solo lugar.
 // La fila la pintan TRES caminos distintos (render completo ac2Fila, edición de una medida
@@ -614,33 +656,87 @@ function ac2EstiloFila(b, val){
 function ac2Fila(b){
   var info = b.figura ? ac2DimsDeFigura(b.figura) : {dims:[],angs:0,radio:false};
   var val = ac2Validar(b);                          // {ok, rojas:{campo:1}}
-  var td='<td style="'+AC2_TDS+'">';
-  var tdr='<td style="'+AC2_TDS+' text-align:right;">';
   // Celda de dato con input; el input se marca ROJO (clase) si el campo está inválido.
   var bloq = ac2BarraDeEstructura(b);   // barra nacida del Enfierrador: solo lectura
-  var dis = bloq ? ' disabled' : '';
-  var tdDato=function(campo,w,pl){ return '<td style="'+AC2_TDS+' text-align:right;'+(pl?' padding-left:'+pl+'px;':'')+'">'+ac2Inp(b._id,campo,b[campo],w,!!val.rojas[campo],bloq)+'</td>'; };
+  // LAS CELDAS SE ARMAN POR ID Y SE EMITEN EN EL ORDEN DEL LAYOUT (ac2Layout). La fila no
+  // decide ni el orden ni cuántas columnas hay: lo decide el mismo sitio que la cabecera y el
+  // colgroup, así no pueden descuadrarse. El aire de grupo (pl) también viene de ahí.
+  var lay=ac2Layout();
+  var PL={}; lay.cols.forEach(function(col){ PL[col.id]=col.pl||0; });
+  var f={ b:b, val:val, bloq:bloq, dis:(bloq ? ' disabled' : ''), PL:PL };
+  var c=_ac2CeldasFila(f);
+  var h=_ac2AperturaFila(b, val);
+  // EMISIÓN EN EL ORDEN DEL LAYOUT. Las de geometría se resuelven aquí: input si la figura de
+  // ESTA barra usa ese lado/ángulo/radio, celda apagada si no (dos barras con figuras distintas
+  // conviven en la misma tabla). `esp` es la columna elástica que empuja Rev y acciones a la
+  // derecha: siempre vacía.
+  lay.cols.forEach(function(col){ h+=_ac2CeldaEnLayout(col, c, info, f); });
+  return h+'</tr>';
+}
+// <tr> de apertura de una fila: fondo/título (ac2EstiloFila) y la clase de la fila activa.
+function _ac2AperturaFila(b, val){
   // Fondo/título de la fila: la escala completa vive en ac2EstiloFila (rosado inválida > celeste
   // seleccionada > azul Enfierrador > verde guardada > blanco). Se reusa la validación ya
-  // calculada arriba para no validar la misma barra dos veces por fila.
+  // calculada en ac2Fila para no validar la misma barra dos veces por fila.
   var est = ac2EstiloFila(b, val);
   var trStyle = est.bg ? ' style="background:'+est.bg+';"' : '';
   var trTitle = est.tit ? ' title="'+ac2Esc(est.tit)+'"' : '';
   // FILA ACTIVA (26-sep): la que tiene el foco lleva la clase; con ella se ven ⎘ y ✕ (＋ se ve
   // siempre) y una franja verde al borde. Sigue al FOCO, nunca al hover — ver _ac2Init.
-  var h='<tr id="ac2row_'+b._id+'"'+(b._id===_ac2FilaActiva?' class="ac2activa"':'')+trStyle+trTitle+'>';
-  // LAS CELDAS SE ARMAN POR ID Y SE EMITEN EN EL ORDEN DEL LAYOUT (ac2Layout). La fila no
-  // decide ni el orden ni cuántas columnas hay: lo decide el mismo sitio que la cabecera y el
-  // colgroup, así no pueden descuadrarse. El aire de grupo (pl) también viene de ahí.
-  var lay=ac2Layout(), c={};
-  var PL={}; lay.cols.forEach(function(col){ PL[col.id]=col.pl||0; });
-  var tdc=function(id, extra, inner){ return '<td style="'+AC2_TDS+(PL[id]?' padding-left:'+PL[id]+'px;':'')+(extra||'')+'">'+inner+'</td>'; };
+  return '<tr id="ac2row_'+b._id+'"'+(b._id===_ac2FilaActiva?' class="ac2activa"':'')+trStyle+trTitle+'>';
+}
+// Celda de la columna `col` del layout: la ya armada en `c` o, si es de geometría, la que pide la figura.
+function _ac2CeldaEnLayout(col, c, info, f){
+  var id=col.id;
+  if (c[id]!=null) return c[id];
+  if (id.indexOf('dim_')===0) return (info.dims.indexOf(id)!==-1) ? _ac2TdDato(f,id,54,col.pl) : ac2CeldaOff(col.pl);
+  if (id.indexOf('ang')===0){ var n=Number(id.slice(3)); return (n<=info.angs) ? _ac2TdDato(f,id,52,col.pl) : ac2CeldaOff(col.pl); }
+  if (id==='radio') return info.radio ? _ac2TdDato(f,'radio',52,col.pl) : ac2CeldaOff(col.pl);
+  return ac2CeldaOff(col.pl);
+}
+// Celda de dato numérico (lado, ángulo, radio) con su input; rojo si el campo está inválido.
+function _ac2TdDato(f, campo, w, pl){
+  var b=f.b;
+  return '<td style="'+AC2_TDS+' text-align:right;'+(pl?' padding-left:'+pl+'px;':'')+'">'+ac2Inp(b._id,campo,b[campo],w,!!f.val.rojas[campo],f.bloq)+'</td>';
+}
+// <td> con el aire de grupo (pl) que le asigna el layout a la columna `id`.
+function _ac2Tdc(f, id, extra, inner){ return '<td style="'+AC2_TDS+(f.PL[id]?' padding-left:'+f.PL[id]+'px;':'')+(extra||'')+'">'+inner+'</td>'; }
+// Las celdas de la fila que no dependen de la figura, por id de columna.
+function _ac2CeldasFila(f){
+  var b=f.b, c={};
   // data-grp = valor del campo por el que se agrupa (piso o marca), para que el maestro del
   // header de grupo encuentre a sus hijos. En "creación" (sin agrupar) no hay maestro, da igual.
-  if (AC2.masiva){ var gc=ac2AgrupaPor(); var grpVal=(gc==='piso')?(b.piso||''):b.marca;
-    c.sel='<td style="'+AC2_TDS+' text-align:center; border-right:1px solid #e0e0e0;"><input type="checkbox" class="ac2sel" data-grp="'+ac2Esc(grpVal)+'" data-id="'+b._id+'"'+(AC2.seleccion[b._id]?' checked':'')+' onclick="ac2SelFila(this)"/></td>'; }
-  // Piso: <select> con los pisos configurados de la obra. Si la barra trae un piso que no está
-  // en la lista (ej. retomado de un lote), se agrega como opción para no perderlo.
+  if (AC2.masiva) c.sel=_ac2CeldaSel(b);
+  c.piso=_ac2CeldaPiso(f);
+  c.marca=_ac2CeldaMarca(f);
+  // Sufijo de tipología: OPCIONAL. Se concatena a la tipología SOLO al exportar (aSa); NO
+  // altera b.marca. Estado en b.suf_tipo. Input directo (no re-render). El placeholder dice
+  // "opcional" en vez de un guión: como campo vacío en el recorrido del Tab se leía como
+  // obligatorio y hay barras guardadas con un "." puesto sólo para salir del paso.
+  c.suf=_ac2Tdc(f,'suf','',
+    '<input type="text"'+f.dis+' value="'+ac2Esc(b.suf_tipo||'')+'" maxlength="20" class="ac2cell ac2nav" data-col="suf_tipo" data-row="'+b._id+'" style="width:56px; font-size:11px; padding:1px 3px;" onchange="ac2SetBarra('+b._id+',\'suf_tipo\',this.value)" onkeydown="ac2NavKey(event,this)" placeholder="opcional" title="OPCIONAL: no hace falta para guardar. Se concatena a la tipología solo al exportar a aSa."/>');
+  c.diam=_ac2CeldaDiam(f);
+  _ac2CeldasCantidad(f, c);
+  // Figura (input+datalist del catálogo). Cambiarla re-renderiza SOLO la fila (cambian las dims).
+  c.figura=_ac2Tdc(f,'figura','',
+    '<input type="text"'+f.dis+' list="ac2_figDatalist" value="'+ac2Esc(b.figura)+'" class="ac2cell ac2nav" data-col="figura" data-row="'+b._id+'" style="width:54px; text-align:left;" onchange="ac2SetBarra('+b._id+',\'figura\',this.value)" onkeydown="ac2NavKey(event,this)" placeholder="fig"/>');
+  if (AC2.render) c.forma='<td id="ac2dib_'+b._id+'" style="'+AC2_TDS+' overflow:hidden;">'+ac2FigSvg(b)+'</td>';
+  // Largo y Peso (calculados en vivo) — solo lectura, con id para la actualización granular.
+  // Van DESPUÉS de figura y forma (orden pedido por el usuario 26-sep): son el resultado.
+  c.largo='<td id="ac2largo_'+b._id+'" style="'+AC2_TDS+' text-align:right; color:#1565c0; font-weight:600;">'+ac2Num(ac2Largo(b))+'</td>';
+  c.peso='<td id="ac2peso_'+b._id+'" style="'+AC2_TDS+' padding-right:10px; text-align:right; color:#4E7F16; font-weight:600;">'+ac2PesoTxt(b)+'</td>';
+  c.rev=_ac2CeldaRev(b);
+  c.acc=_ac2CeldaAcciones(b, f.bloq);
+  return c;
+}
+function _ac2CeldaSel(b){
+  var gc=ac2AgrupaPor(); var grpVal=(gc==='piso')?(b.piso||''):b.marca;
+  return '<td style="'+AC2_TDS+' text-align:center; border-right:1px solid #e0e0e0;"><input type="checkbox" class="ac2sel" data-grp="'+ac2Esc(grpVal)+'" data-id="'+b._id+'"'+(AC2.seleccion[b._id]?' checked':'')+' onclick="ac2SelFila(this)"/></td>';
+}
+// Piso: <select> con los pisos configurados de la obra. Si la barra trae un piso que no está
+// en la lista (ej. retomado de un lote), se agrega como opción para no perderlo.
+function _ac2CeldaPiso(f){
+  var b=f.b;
   var pisosOps=_ac2Pisos.slice();
   if (b.piso && pisosOps.indexOf(b.piso)<0) pisosOps.unshift(b.piso);
   var opPiso='<option value=""'+(b.piso?'':' selected')+'>—</option>'+
@@ -648,84 +744,69 @@ function ac2Fila(b){
   // Piso OBLIGATORIO: si la barra ya tiene figura pero le falta el piso, se resalta en rojo (igual
   // que las medidas faltantes) para que el cubicador vea que debe elegirlo antes de guardar/revisar.
   var _pisoFalta = (b.figura && !ac2TienePiso(b));
-  c.piso=tdc('piso', (AC2.masiva?' padding-left:12px;':''),
-    '<select'+dis+' class="ac2cell ac2nav'+(_pisoFalta?' rojo':'')+'" data-col="piso" data-row="'+b._id+'" style="width:56px; text-align:left;'+(_pisoFalta?' background:#ffebee;':'')+'" onchange="ac2SetBarra('+b._id+',\'piso\',this.value)" onkeydown="ac2NavKey(event,this)">'+opPiso+'</select>');
-  // Tipología (marca) — SIEMPRE visible y editable, también dentro de un subtab: una barra mal
-  // clasificada se corrige donde se está cubicando. Cambiarla en un subtab la saca de esta vista
-  // (se va a la suya) — eso lo resuelve el re-render de ac2SetBarra.
-  // La opción vacía "— tipo —" SOLO existe mientras la barra no tenga tipología: ofrecerla
-  // siempre permitía DEJAR una barra sin tipología, que es data mala (en toda la BD no hay
-  // ninguna así). Sin tipología la barra no cuenta como completa y no se guarda.
+  return _ac2Tdc(f,'piso', (AC2.masiva?' padding-left:12px;':''),
+    '<select'+f.dis+' class="ac2cell ac2nav'+(_pisoFalta?' rojo':'')+'" data-col="piso" data-row="'+b._id+'" style="width:56px; text-align:left;'+(_pisoFalta?' background:#ffebee;':'')+'" onchange="ac2SetBarra('+b._id+',\'piso\',this.value)" onkeydown="ac2NavKey(event,this)">'+opPiso+'</select>');
+}
+// Tipología (marca) — SIEMPRE visible y editable, también dentro de un subtab: una barra mal
+// clasificada se corrige donde se está cubicando. Cambiarla en un subtab la saca de esta vista
+// (se va a la suya) — eso lo resuelve el re-render de ac2SetBarra.
+// La opción vacía "— tipo —" SOLO existe mientras la barra no tenga tipología: ofrecerla
+// siempre permitía DEJAR una barra sin tipología, que es data mala (en toda la BD no hay
+// ninguna así). Sin tipología la barra no cuenta como completa y no se guarda.
+function _ac2CeldaMarca(f){
+  var b=f.b;
   var _tipoFalta = !(b.marca && String(b.marca).trim());
   var op=(_tipoFalta ? '<option value="" selected>— tipo —</option>' : '')+
     AC2_TIPOS.map(function(m){return '<option'+(m===b.marca?' selected':'')+'>'+m+'</option>';}).join('');
-  c.marca=tdc('marca','',
-    '<select'+dis+' class="ac2cell ac2nav'+(_tipoFalta?' rojo':'')+'" data-col="marca" data-row="'+b._id+'" onchange="ac2SetBarra('+b._id+',\'marca\',this.value)" onkeydown="ac2NavKey(event,this)" style="font-size:11px; padding:1px 2px;'+(_tipoFalta?' background:#ffebee;':'')+'">'+op+'</select>');
-  // Sufijo de tipología: OPCIONAL. Se concatena a la tipología SOLO al exportar (aSa); NO
-  // altera b.marca. Estado en b.suf_tipo. Input directo (no re-render). El placeholder dice
-  // "opcional" en vez de un guión: como campo vacío en el recorrido del Tab se leía como
-  // obligatorio y hay barras guardadas con un "." puesto sólo para salir del paso.
-  c.suf=tdc('suf','',
-    '<input type="text"'+dis+' value="'+ac2Esc(b.suf_tipo||'')+'" maxlength="20" class="ac2cell ac2nav" data-col="suf_tipo" data-row="'+b._id+'" style="width:56px; font-size:11px; padding:1px 3px;" onchange="ac2SetBarra('+b._id+',\'suf_tipo\',this.value)" onkeydown="ac2NavKey(event,this)" placeholder="opcional" title="OPCIONAL: no hace falta para guardar. Se concatena a la tipología solo al exportar a aSa."/>');
-  // φ (diámetro) — select de lista fija, navegable con teclado. Sin colores por valor (ver
-  // ac2CalcMarcasDiam): lo que se marca es el CAMBIO respecto de la fila de arriba.
+  return _ac2Tdc(f,'marca','',
+    '<select'+f.dis+' class="ac2cell ac2nav'+(_tipoFalta?' rojo':'')+'" data-col="marca" data-row="'+b._id+'" onchange="ac2SetBarra('+b._id+',\'marca\',this.value)" onkeydown="ac2NavKey(event,this)" style="font-size:11px; padding:1px 2px;'+(_tipoFalta?' background:#ffebee;':'')+'">'+op+'</select>');
+}
+// φ (diámetro) — select de lista fija, navegable con teclado. Sin colores por valor (ver
+// ac2CalcMarcasDiam): lo que se marca es el CAMBIO respecto de la fila de arriba.
+function _ac2CeldaDiam(f){
+  var b=f.b;
   var opd='<option value=""></option>'+
     AC2_DIAMS.map(function(d){ return '<option'+(Number(b.diam)===d?' selected':'')+'>'+d+'</option>'; }).join('');
   var _chg=!!_ac2MarcaDiam[b._id];
-  c.diam='<td style="'+AC2_TDS+' text-align:right;'+(PL.diam?' padding-left:'+PL.diam+'px;':'')+'"'+(_chg?' title="Diámetro distinto al de la fila de arriba"':'')+'>'+
-     '<select'+dis+' class="ac2cell ac2nav'+(_chg?' ac2chg':'')+'" data-col="diam" data-row="'+b._id+'" onchange="ac2SetBarra('+b._id+',\'diam\',this.value)" onkeydown="ac2NavKey(event,this)" style="font-size:11px; padding:1px 2px;">'+opd+'</select></td>';
-  // Cant (unitaria) · Mult (multiplicador) · Cant.T (= cant×mult, SOLO LECTURA — no re-multiplica
-  // el peso, que ya usa cant×mult; solo informa el total).
-  // 56px (= .ac2cell, como las dims): con 40 una cantidad de 3+ cifras se CORTABA.
-  c.cant=tdc('cant',' text-align:right;', ac2Inp(b._id,'cant',b.cant,56,false,bloq));
+  return '<td style="'+AC2_TDS+' text-align:right;'+(f.PL.diam?' padding-left:'+f.PL.diam+'px;':'')+'"'+(_chg?' title="Diámetro distinto al de la fila de arriba"':'')+'>'+
+     '<select'+f.dis+' class="ac2cell ac2nav'+(_chg?' ac2chg':'')+'" data-col="diam" data-row="'+b._id+'" onchange="ac2SetBarra('+b._id+',\'diam\',this.value)" onkeydown="ac2NavKey(event,this)" style="font-size:11px; padding:1px 2px;">'+opd+'</select></td>';
+}
+// Cant (unitaria) · Mult (multiplicador) · Cant.T (= cant×mult, SOLO LECTURA — no re-multiplica
+// el peso, que ya usa cant×mult; solo informa el total).
+// 56px (= .ac2cell, como las dims): con 40 una cantidad de 3+ cifras se CORTABA.
+function _ac2CeldasCantidad(f, c){
+  var b=f.b;
+  c.cant=_ac2Tdc(f,'cant',' text-align:right;', ac2Inp(b._id,'cant',b.cant,56,false,f.bloq));
   // Mult y Cant.T van JUNTOS: Cant.T sólo tiene sentido cuando el multiplicador está a la
   // vista (si no, repite Cant). ac2ActualizarLargoPeso ya tolera que la celda no exista.
   if (AC2.verMult){
-    c.mult=tdc('mult',' text-align:right;', ac2Inp(b._id,'mult',b.mult,56,false,bloq));
+    c.mult=_ac2Tdc(f,'mult',' text-align:right;', ac2Inp(b._id,'mult',b.mult,56,false,f.bloq));
     c.cantt='<td id="ac2cantt_'+b._id+'" style="'+AC2_TDS+' text-align:right; color:#607d8b; font-weight:600;">'+ac2CantTotal(b)+'</td>';
   }
-  // Figura (input+datalist del catálogo). Cambiarla re-renderiza SOLO la fila (cambian las dims).
-  c.figura=tdc('figura','',
-    '<input type="text"'+dis+' list="ac2_figDatalist" value="'+ac2Esc(b.figura)+'" class="ac2cell ac2nav" data-col="figura" data-row="'+b._id+'" style="width:54px; text-align:left;" onchange="ac2SetBarra('+b._id+',\'figura\',this.value)" onkeydown="ac2NavKey(event,this)" placeholder="fig"/>');
-  if (AC2.render) c.forma='<td id="ac2dib_'+b._id+'" style="'+AC2_TDS+' overflow:hidden;">'+ac2FigSvg(b)+'</td>';
-  // Largo y Peso (calculados en vivo) — solo lectura, con id para la actualización granular.
-  // Van DESPUÉS de figura y forma (orden pedido por el usuario 26-sep): son el resultado.
-  c.largo='<td id="ac2largo_'+b._id+'" style="'+AC2_TDS+' text-align:right; color:#1565c0; font-weight:600;">'+ac2Num(ac2Largo(b))+'</td>';
-  c.peso='<td id="ac2peso_'+b._id+'" style="'+AC2_TDS+' padding-right:10px; text-align:right; color:#4E7F16; font-weight:600;">'+ac2PesoTxt(b)+'</td>';
-  // Rev (revisada): solo marcable si la barra está COMPLETA y VÁLIDA (φ+figura+medidas ok).
+}
+// Rev (revisada): solo marcable si la barra está COMPLETA y VÁLIDA (φ+figura+medidas ok).
+function _ac2CeldaRev(b){
   var lista=ac2BarraLista(b);
-  c.rev='<td style="'+AC2_TDS+' text-align:center;"><input type="checkbox" class="ac2rev"'+(b.rev&&lista?' checked':'')+(lista?'':' disabled')+' onclick="ac2ToggleRev('+b._id+',this)" title="'+(lista?'Marcar/desmarcar revisada':'Completa la barra (φ, figura y sus medidas) para poder revisarla.')+'"/></td>';
-  // Acciones por fila. Una barra de estructura no se agrega, ni se duplica, ni se
-  // quita suelta: su única acción es REABRIR la estructura que la generó.
+  return '<td style="'+AC2_TDS+' text-align:center;"><input type="checkbox" class="ac2rev"'+(b.rev&&lista?' checked':'')+(lista?'':' disabled')+' onclick="ac2ToggleRev('+b._id+',this)" title="'+(lista?'Marcar/desmarcar revisada':'Completa la barra (φ, figura y sus medidas) para poder revisarla.')+'"/></td>';
+}
+// Acciones por fila. Una barra de estructura no se agrega, ni se duplica, ni se
+// quita suelta: su única acción es REABRIR la estructura que la generó.
+function _ac2CeldaAcciones(b, bloq){
   if (bloq){
-    c.acc='<td style="'+AC2_TDS+' white-space:nowrap;">'+
+    return '<td style="'+AC2_TDS+' white-space:nowrap;">'+
        // INSIGNIA DE TEXTO, NO EMOJI: un emoji lo dibuja la fuente del sistema, y uno que no
        // renderiza deja el control mudo (ya costó tres rondas). Dos letras en un recuadro
        // (.b3d, app.css) se leen en cualquier máquina.
        '<span class="b3d click" onclick="ac2AbrirEditor3D('+b._instanciaId+')" title="Abrir la estructura 3D que generó esta barra" style="margin-right:6px; color:#01579b;">3D</span>'+
        '<span title="Barra generada por el Enfierrador: se modifica reabriendo su estructura" style="color:#90a4ae;">🔒</span></td>';
-  } else {
-    c.acc='<td style="'+AC2_TDS+' white-space:nowrap;">'+
-       // ＋ SIEMPRE (es la acción que se usa todo el rato); ⎘ y ✕ sólo en la fila ACTIVA (clase
-       // ac2accx, ocultas por CSS fuera de ella). Cuesta un clic más para borrar una fila lejana
-       // —hay que entrar a ella—; ahorra unos sesenta glifos por pantalla. Maqueta aprobada 26-sep.
-       '<span onclick="ac2CopiarTipologia('+b._id+')" title="Agregar barra '+ac2Esc(b.marca)+' debajo" style="color:#4E7F16; cursor:pointer; font-weight:700; margin-right:6px;">＋</span>'+
-       '<span class="ac2accx" onclick="ac2Duplicar('+b._id+')" title="Duplicar" style="color:#1565c0; cursor:pointer; margin-right:6px;">⎘</span>'+
-       '<span class="ac2accx" onclick="ac2Quitar('+b._id+')" title="Quitar" style="color:#c62828; cursor:pointer;">✕</span></td>';
   }
-  // EMISIÓN EN EL ORDEN DEL LAYOUT. Las de geometría se resuelven aquí: input si la figura de
-  // ESTA barra usa ese lado/ángulo/radio, celda apagada si no (dos barras con figuras distintas
-  // conviven en la misma tabla). `esp` es la columna elástica que empuja Rev y acciones a la
-  // derecha: siempre vacía.
-  lay.cols.forEach(function(col){
-    var id=col.id;
-    if (c[id]!=null){ h+=c[id]; return; }
-    if (id.indexOf('dim_')===0){ h+= (info.dims.indexOf(id)!==-1) ? tdDato(id,54,col.pl) : ac2CeldaOff(col.pl); return; }
-    if (id.indexOf('ang')===0){ var n=Number(id.slice(3)); h+= (n<=info.angs) ? tdDato(id,52,col.pl) : ac2CeldaOff(col.pl); return; }
-    if (id==='radio'){ h+= info.radio ? tdDato('radio',52,col.pl) : ac2CeldaOff(col.pl); return; }
-    h+=ac2CeldaOff(col.pl);
-  });
-  return h+'</tr>';
+  return '<td style="'+AC2_TDS+' white-space:nowrap;">'+
+     // ＋ SIEMPRE (es la acción que se usa todo el rato); ⎘ y ✕ sólo en la fila ACTIVA (clase
+     // ac2accx, ocultas por CSS fuera de ella). Cuesta un clic más para borrar una fila lejana
+     // —hay que entrar a ella—; ahorra unos sesenta glifos por pantalla. Maqueta aprobada 26-sep.
+     '<span onclick="ac2CopiarTipologia('+b._id+')" title="Agregar barra '+ac2Esc(b.marca)+' debajo" style="color:#4E7F16; cursor:pointer; font-weight:700; margin-right:6px;">＋</span>'+
+     '<span class="ac2accx" onclick="ac2Duplicar('+b._id+')" title="Duplicar" style="color:#1565c0; cursor:pointer; margin-right:6px;">⎘</span>'+
+     '<span class="ac2accx" onclick="ac2Quitar('+b._id+')" title="Quitar" style="color:#c62828; cursor:pointer;">✕</span></td>';
 }
 
 // Header de grupo. porPiso=true muestra flechas para reordenar el grupo (subir/bajar). El check
@@ -761,7 +842,53 @@ window.ac2Render=function(){
   var renderEl=document.getElementById('ac2_render'); if(renderEl) AC2.render=renderEl.checked;
   var arr=ac2Visibles();
   // EMPTY STATE: sin barras aún, mostrar un mensaje según haya obra elegida o no.
-  if (!arr.length) {
+  if (!arr.length) { _ac2RenderVacio(cont); return; }
+  var grupoCampo=ac2AgrupaPor();   // 'piso' | 'marca' | null (creación = sin agrupar)
+  ac2CalcMarcasDiam();             // qué φ cambia respecto de la fila de arriba (las filas lo leen)
+  // tabular-nums: cifras del mismo ancho, así los números quedan alineados en columna aunque
+  // la fuente sea proporcional. Es lo que hace que una tabla se lea como de ingeniería.
+  // table-layout:fixed + colgroup (ac2Layout): cada columna mide lo que dice el layout, no lo
+  // que le dé la gana al contenido, así la grilla NO se acomoda ni se mueve al escribir
+  // (pedido del usuario 26-sep). Si no cabe, hay scroll horizontal (min-width), no apretón.
+  var lay0=ac2Layout();
+  var html='<table style="table-layout:fixed; width:100%; min-width:'+lay0.minW+'px; font-size:11px; border-collapse:collapse; white-space:nowrap; font-variant-numeric:tabular-nums;">'+ac2Colgroup(lay0)+'<thead>'+ac2Thead()+'</thead><tbody>';
+  html+=_ac2FilasGrilla(arr, grupoCampo, lay0);
+  html+='</tbody></table>';
+  cont.innerHTML=html;
+  // Lote ELIMINADO (histórico): grilla en gris y TODOS los controles bloqueados (solo consulta).
+  if (ac2SoloLectura()){
+    cont.style.opacity='0.75';
+    cont.querySelectorAll('input,select,button').forEach(function(el){ el.disabled=true; });
+  } else { cont.style.opacity=''; }
+  ac2ActualizarContadores();                        // rollup + revisadas + inválidas (una sola fuente)
+  if (AC2.masiva){ ac2SelSyncMaestros(); ac2SelResumen(); }   // refresca contador/maestros/macro desde el estado
+  // El elemento ac2_ctx fue removido del layout: solo actualizarlo si existe (antes esta línea
+  // hacía innerHTML sobre null → TypeError que ABORTABA ac2Render a la mitad y dejaba la UI y la
+  // validación inconsistentes: la X no limpiaba, botones colgados, barras no se revalidaban).
+  var cx=document.getElementById('ac2_ctx'); if(cx) cx.innerHTML=ac2CtxText();
+};
+// Las filas de la grilla: agrupadas (piso/tipología, con su encabezado de grupo) o en orden de creación.
+function _ac2FilasGrilla(arr, grupoCampo, lay0){
+  var html='';
+  if (grupoCampo) {
+    var porPiso=(grupoCampo==='piso'), actual=null;
+    arr.forEach(function(b){
+      var v=b[grupoCampo];
+      if(v!==actual){ actual=v; html+=ac2GrupoHdr(v, arr.filter(function(x){return x[grupoCampo]===v;}).length, porPiso); }
+      html+=ac2Fila(b);
+    });
+  } else {
+    // Sin agrupar (orden por creación): separador SUTIL entre filas de distinto piso.
+    var pisoAnt=null;
+    arr.forEach(function(b){
+      if (pisoAnt!==null && b.piso!==pisoAnt) html+='<tr class="ac2sep"><td colspan="'+lay0.cols.length+'" style="height:4px; background:#f5f7f5; border-top:2px solid #e3ebe0; padding:0;"></td></tr>';
+      pisoAnt=b.piso; html+=ac2Fila(b);
+    });
+  }
+  return html;
+}
+// Grilla sin barras visibles: mensaje según haya obra elegida o no.
+function _ac2RenderVacio(cont){
     // LOS BOTONES VAN DENTRO DEL MENSAJE (25-sep): decir "usa ＋ barra" y dejar que el
     // usuario los busque arriba es mandarlo de viaje justo la primera vez, que es cuando
     // menos sabe dónde están. Son los MISMOS botones (llaman a lo mismo); arriba siguen.
@@ -782,46 +909,7 @@ window.ac2Render=function(){
     var rc=document.getElementById('ac2_revcount'); if(rc) rc.textContent='';
     var ro=document.getElementById('ac2_rollup'); if(ro) ro.innerHTML='';
     var cx=document.getElementById('ac2_ctx'); if(cx) cx.innerHTML=ac2CtxText();
-    return;
-  }
-  var grupoCampo=ac2AgrupaPor();   // 'piso' | 'marca' | null (creación = sin agrupar)
-  ac2CalcMarcasDiam();             // qué φ cambia respecto de la fila de arriba (las filas lo leen)
-  // tabular-nums: cifras del mismo ancho, así los números quedan alineados en columna aunque
-  // la fuente sea proporcional. Es lo que hace que una tabla se lea como de ingeniería.
-  // table-layout:fixed + colgroup (ac2Layout): cada columna mide lo que dice el layout, no lo
-  // que le dé la gana al contenido, así la grilla NO se acomoda ni se mueve al escribir
-  // (pedido del usuario 26-sep). Si no cabe, hay scroll horizontal (min-width), no apretón.
-  var lay0=ac2Layout();
-  var html='<table style="table-layout:fixed; width:100%; min-width:'+lay0.minW+'px; font-size:11px; border-collapse:collapse; white-space:nowrap; font-variant-numeric:tabular-nums;">'+ac2Colgroup(lay0)+'<thead>'+ac2Thead()+'</thead><tbody>';
-  if (grupoCampo) {
-    var porPiso=(grupoCampo==='piso'), actual=null;
-    arr.forEach(function(b){
-      var v=b[grupoCampo];
-      if(v!==actual){ actual=v; html+=ac2GrupoHdr(v, arr.filter(function(x){return x[grupoCampo]===v;}).length, porPiso); }
-      html+=ac2Fila(b);
-    });
-  } else {
-    // Sin agrupar (orden por creación): separador SUTIL entre filas de distinto piso.
-    var pisoAnt=null;
-    arr.forEach(function(b){
-      if (pisoAnt!==null && b.piso!==pisoAnt) html+='<tr class="ac2sep"><td colspan="'+lay0.cols.length+'" style="height:4px; background:#f5f7f5; border-top:2px solid #e3ebe0; padding:0;"></td></tr>';
-      pisoAnt=b.piso; html+=ac2Fila(b);
-    });
-  }
-  html+='</tbody></table>';
-  cont.innerHTML=html;
-  // Lote ELIMINADO (histórico): grilla en gris y TODOS los controles bloqueados (solo consulta).
-  if (ac2SoloLectura()){
-    cont.style.opacity='0.75';
-    cont.querySelectorAll('input,select,button').forEach(function(el){ el.disabled=true; });
-  } else { cont.style.opacity=''; }
-  ac2ActualizarContadores();                        // rollup + revisadas + inválidas (una sola fuente)
-  if (AC2.masiva){ ac2SelSyncMaestros(); ac2SelResumen(); }   // refresca contador/maestros/macro desde el estado
-  // El elemento ac2_ctx fue removido del layout: solo actualizarlo si existe (antes esta línea
-  // hacía innerHTML sobre null → TypeError que ABORTABA ac2Render a la mitad y dejaba la UI y la
-  // validación inconsistentes: la X no limpiaba, botones colgados, barras no se revalidaban).
-  var cx=document.getElementById('ac2_ctx'); if(cx) cx.innerHTML=ac2CtxText();
-};
+}
 
 // Texto de contexto REAL (obra/ciclo/eje/tipología elegidos), sin datos hardcodeados.
 function ac2CtxText(){
@@ -902,8 +990,7 @@ window.ac2SetEstructura=function(e){
   if(!ac2EstructValida(e, AC2.sector)){ return; }   // defensa: no permitir una estructura inválida para el sector
   AC2.estructura=e;
   // Las tipologías (subtabs) dependen de la estructura (en su orden funcional del catálogo).
-  AC2_TIPOS=(AC2_TIPOS_MAP[e]||[]).map(function(t){return t.codigo;});
-  AC2_ORD_TIPO={}; AC2_TIPOS.forEach(function(t,i){ AC2_ORD_TIPO[t]=i; });
+  _ac2FijarTiposDeEstructura(e);
   ac2PintarSectorEstructura(); ac2PintarSubtabs();
   // El botón "3D Enfierrador" depende del elemento, así que se repinta al cambiarlo: si no,
   // quedaba encendido/apagado según la estructura ANTERIOR hasta la próxima recarga del lote.
@@ -1000,63 +1087,74 @@ function ac2ActualizarBotonesCrear(){
 // En lote TERMINADO/bloqueado, la única acción real es 🗑 Eliminar (el resto queda deshabilitado).
 function ac2ActualizarCabecera(){
   var hayLote=!!AC2.loteId, terminado=(AC2.loteEstado==='terminada'), eliminado=(AC2.loteEstado==='eliminado');
-  var show=function(id,on){ var el=document.getElementById(id); if(el) el.style.display=on?'':'none'; };
-  var dis=function(id,off){ var el=document.getElementById(id); if(!el) return; el.disabled=off; el.style.opacity=off?'0.45':'1'; el.style.cursor=off?'not-allowed':'pointer'; };
   // Botón Crear lote: visible solo sin lote; pintado vivo si la ubicación está completa.
   // Leemos las 3 fuentes DIRECTO del DOM/estado en el momento (no dependemos de que los eventos
   // onElegir/onInput hayan corrido antes): obra del BuscadorObra, ciclo/eje del texto visible.
   _ac2LeerContexto();
   if (_ac2CbObra){ var oid=_ac2CbObra.getId(); if(oid) AC2.proyecto=oid; }
+  _ac2PintarBotonCrearLote(hayLote);
+  _ac2Mostrar('ac2_bandera', hayLote && !eliminado); _ac2Mostrar('ac2_guardarBtn', hayLote && !eliminado);
+  _ac2Mostrar('ac2_descartarBtn', hayLote);   // la X (cerrar/volver) sigue disponible siempre
+  _ac2Mostrar('ac2_eliminarBtn', hayLote && !eliminado);   // ya eliminado → no se puede re-eliminar
+  // Botón "3D Enfierrador" (Modelador): visible en un despiece BORRADOR (donde se pueden agregar barras).
+  _ac2Mostrar('ac2_modelador3dBtn', hayLote && !eliminado && !terminado);
+  _ac2PintarBoton3D();
+  _ac2PintarCorregirContexto(hayLote);
+  // En terminado, guardar/terminar quedan inertes; Eliminar sigue vivo. En eliminado, todo inerte
+  // salvo la X (para salir y crear otro lote).
+  _ac2Inerte('ac2_guardarBtn', terminado); _ac2Inerte('ac2_bandera', terminado);
+  // Flujo por etapas: tras ajustar la cabecera, decidir qué BLOQUES se muestran según la etapa.
+  ac2AplicarEtapa();
+}
+// show(id, on, disp): al MOSTRAR usa el display correcto (por defecto '' = block; para los
+// contenedores flex hay que pasar 'flex', si no style.display='' los resetea a block y rompe el
+// layout en línea de la fila de contexto). Al ocultar, 'none'.
+function _ac2Mostrar(id, on, disp){ var el=document.getElementById(id); if(el) el.style.display=on?(disp||''):'none'; }
+// Botón visible pero inerte (deshabilitado y atenuado) cuando `off`.
+function _ac2Inerte(id, off){ var el=document.getElementById(id); if(!el) return; el.disabled=off; el.style.opacity=off?'0.45':'1'; el.style.cursor=off?'not-allowed':'pointer'; }
+function _ac2PintarBotonCrearLote(hayLote){
   var listo = AC2.proyecto && AC2.ciclo && AC2.eje;
   var crear=document.getElementById('ac2_crearLoteBtn');
-  if (crear){
-    crear.style.display=hayLote?'none':'';
-    crear.style.background=listo?'#7EBA27':'#eceff1';
-    crear.style.color=listo?'#fff':'#90a4ae';
-    crear.style.cursor=listo?'pointer':'not-allowed';
-    crear.title=listo?'Crear el despiece y empezar a cubicar':'Completa Obra, Ciclo y Eje/Losa.';
-  }
-  show('ac2_bandera', hayLote && !eliminado); show('ac2_guardarBtn', hayLote && !eliminado);
-  show('ac2_descartarBtn', hayLote);   // la X (cerrar/volver) sigue disponible siempre
-  show('ac2_eliminarBtn', hayLote && !eliminado);   // ya eliminado → no se puede re-eliminar
-  // Botón "3D Enfierrador" (Modelador): visible en un despiece BORRADOR (donde se pueden agregar barras).
-  show('ac2_modelador3dBtn', hayLote && !eliminado && !terminado);
-  // ...y APAGADO si el editor todavía no sabe modelar el elemento de este despiece (hoy: losa).
-  // No se decide con una lista de acá: se le pregunta al propio editor, que es quien sabe qué
-  // elementos tiene completos. Con el editor aún sin cargar no se opina (queda encendido): la
-  // puerta templateEditorAbrirEnObra lo frena igual y con el motivo escrito. Esto es la cortesía
-  // de no dejar clicar hacia un aviso, no la protección.
+  if (!crear) return;
+  crear.style.display=hayLote?'none':'';
+  crear.style.background=listo?'#7EBA27':'#eceff1';
+  crear.style.color=listo?'#fff':'#90a4ae';
+  crear.style.cursor=listo?'pointer':'not-allowed';
+  crear.title=listo?'Crear el despiece y empezar a cubicar':'Completa Obra, Ciclo y Eje/Losa.';
+}
+// ...y APAGADO si el editor todavía no sabe modelar el elemento de este despiece (hoy: losa).
+// No se decide con una lista de acá: se le pregunta al propio editor, que es quien sabe qué
+// elementos tiene completos. Con el editor aún sin cargar no se opina (queda encendido): la
+// puerta templateEditorAbrirEnObra lo frena igual y con el motivo escrito. Esto es la cortesía
+// de no dejar clicar hacia un aviso, no la protección.
+function _ac2PintarBoton3D(){
   var b3d=document.getElementById('ac2_modelador3dBtn');
-  if (b3d){
-    var puede3d = (typeof window.templateEditorPuedeModelar!=='function') || !AC2.estructura ||
-                  window.templateEditorPuedeModelar(AC2.estructura);
-    b3d.disabled=!puede3d;
-    b3d.style.opacity=puede3d?'1':'0.45';
-    b3d.style.cursor=puede3d?'pointer':'not-allowed';
-    b3d.title=puede3d ? 'Modelar la estructura y cargar sus barras al despiece'
-      : ('El editor 3D todavía no modela '+String(AC2.estructura||'').toLowerCase()+
-         ': las barras de este despiece se ingresan a mano en la grilla.');
-  }
-  // Editar ciclo/eje: en un despiece BORRADOR (con o sin barras) se puede corregir la ubicación. Con
-  // barras es más delicado (reasigna todas), pero también sin barras (recién creado). En
-  // terminado/eliminado no aplica.
+  if (!b3d) return;
+  var puede3d = (typeof window.templateEditorPuedeModelar!=='function') || !AC2.estructura ||
+                window.templateEditorPuedeModelar(AC2.estructura);
+  b3d.disabled=!puede3d;
+  b3d.style.opacity=puede3d?'1':'0.45';
+  b3d.style.cursor=puede3d?'pointer':'not-allowed';
+  b3d.title=puede3d ? 'Modelar la estructura y cargar sus barras al despiece'
+    : ('El editor 3D todavía no modela '+String(AC2.estructura||'').toLowerCase()+
+       ': las barras de este despiece se ingresan a mano en la grilla.');
+}
+// Editar ciclo/eje: en un despiece BORRADOR (con o sin barras) se puede corregir la ubicación. Con
+// barras es más delicado (reasigna todas), pero también sin barras (recién creado). En
+// terminado/eliminado no aplica.
+function _ac2PintarCorregirContexto(hayLote){
   var borradorEditable = hayLote && AC2.loteEstado==='borrador';
   if (borradorEditable && _ac2ModoCorregir){
     // En plena corrección: ocultar "Editar", mostrar Aplicar/Cancelar, mantener resalte.
-    show('ac2_reasignarBtn', false); show('ac2_reasignarAplicarBtn', true); show('ac2_reasignarCancelarBtn', true);
+    _ac2Mostrar('ac2_reasignarBtn', false); _ac2Mostrar('ac2_reasignarAplicarBtn', true); _ac2Mostrar('ac2_reasignarCancelarBtn', true);
     _ac2LockContexto(false);
-  } else {
-    // Fuera de corrección: borrador → candado en ciclo/eje + botón "Editar ciclo/eje".
-    if (_ac2ModoCorregir){ _ac2ModoCorregir=false; _ac2HighlightContexto(false); var _h=document.getElementById('ac2_corregirHint'); if(_h) _h.style.display='none'; }
-    show('ac2_reasignarBtn', borradorEditable); show('ac2_reasignarAplicarBtn', false); show('ac2_reasignarCancelarBtn', false);
-    var _rb=document.getElementById('ac2_reasignarBtn'); if(_rb) _rb.textContent='✎ Editar ciclo/eje';
-    _ac2LockContexto(borradorEditable);
+    return;
   }
-  // En terminado, guardar/terminar quedan inertes; Eliminar sigue vivo. En eliminado, todo inerte
-  // salvo la X (para salir y crear otro lote).
-  dis('ac2_guardarBtn', terminado); dis('ac2_bandera', terminado);
-  // Flujo por etapas: tras ajustar la cabecera, decidir qué BLOQUES se muestran según la etapa.
-  ac2AplicarEtapa();
+  // Fuera de corrección: borrador → candado en ciclo/eje + botón "Editar ciclo/eje".
+  if (_ac2ModoCorregir){ _ac2ModoCorregir=false; _ac2HighlightContexto(false); var _h=document.getElementById('ac2_corregirHint'); if(_h) _h.style.display='none'; }
+  _ac2Mostrar('ac2_reasignarBtn', borradorEditable); _ac2Mostrar('ac2_reasignarAplicarBtn', false); _ac2Mostrar('ac2_reasignarCancelarBtn', false);
+  var _rb=document.getElementById('ac2_reasignarBtn'); if(_rb) _rb.textContent='✎ Editar ciclo/eje';
+  _ac2LockContexto(borradorEditable);
 }
 
 // ── FLUJO POR ETAPAS (revelación progresiva) ──────────────────────────────────────────────────
@@ -1075,25 +1173,19 @@ function ac2Etapa(){
   if (!AC2.creando) return 1;
   // Etapa 3 (elegir Sector/Estructura) recién cuando ciclo+eje están listos Y FIJADOS (botón Fijar).
   // Así el usuario confirma las coordenadas antes de que aparezca el sector; hasta entonces, etapa 2.
-  var ctxListo = (AC2.ciclo && String(AC2.ciclo).trim() && AC2.eje && String(AC2.eje).trim());
-  return (ctxListo && AC2.ctxFijado) ? 3 : 2;
+  return (_ac2CtxListo() && AC2.ctxFijado) ? 3 : 2;
 }
+// ¿Ciclo y eje están escritos (no sólo espacios)?
+function _ac2CtxListo(){ return (AC2.ciclo && String(AC2.ciclo).trim() && AC2.eje && String(AC2.eje).trim()); }
 function ac2AplicarEtapa(){
   var e = ac2Etapa();
-  // show(id, on, disp): al MOSTRAR usa el display correcto (por defecto '' = block; para los
-  // contenedores flex hay que pasar 'flex', si no style.display='' los resetea a block y rompe el
-  // layout en línea de la fila de contexto). Al ocultar, 'none'.
-  var show=function(id,on,disp){ var el=document.getElementById(id); if(el) el.style.display=on?(disp||''):'none'; };
   // Gráfico: solo en la landing (etapa 0, todas las obras) y en la obra elegida (etapa 1, esa obra).
   // Al iniciar la creación de un despiece (etapa 2+) DESAPARECE → foco en crear. Lista de obras: etapa 0.
-  show('ac2_grafico', e<=1);
-  show('ac2_landingObras', e===0);
+  _ac2Mostrar('ac2_grafico', e<=1);
+  _ac2Mostrar('ac2_landingObras', e===0);
   // Botón "Crear despiece" (landing): solo etapa 1. Volver a obras: etapas 1-3 (en 4 la ✕ hace de volver).
-  show('ac2_crearDespieceWrap', e===1);
-  show('ac2_volverObras', e>=1 && e<=3);
-  // Fila de contexto (caja turquesa): SIEMPRE con su fondo. Es un contenedor FLEX (campos en línea);
-  // por eso se muestra con 'flex'. Los divs de campo (ac2_fld*) también son flex-column → 'flex'.
-  var _ctxDesde2 = (e>=2);
+  _ac2Mostrar('ac2_crearDespieceWrap', e===1);
+  _ac2Mostrar('ac2_volverObras', e>=1 && e<=3);
   // ── CONTEXTO COMPRIMIDO EN EL EDITOR (25-sep) ───────────────────────────────────────
   // Cubicando, lo YA DECIDIDO se muestra decidido: una línea con obra · despiece · ciclo ·
   // eje · sector · estructura · plano, en vez de tres filas de formulario abierto que
@@ -1102,39 +1194,54 @@ function ac2AplicarEtapa(){
   // Fuera del editor NO aplica: ahí esas filas SON el trabajo (elegir obra, escribir el eje).
   var enEditor = (e===4);
   var ctxAbierto = !enEditor || _ac2CtxAbierto;
-  show('ac2_resumenCtx', enEditor, 'flex');
+  _ac2EtapaContexto(e, enEditor, ctxAbierto);
+  _ac2EtapaFijar(e);
+  _ac2EtapaEditor(e, enEditor, ctxAbierto);
+  _ac2EtapaRotulos(e);
+}
+// Fila de contexto (caja turquesa): SIEMPRE con su fondo. Es un contenedor FLEX (campos en línea);
+// por eso se muestra con 'flex'. Los divs de campo (ac2_fld*) también son flex-column → 'flex'.
+function _ac2EtapaContexto(e, enEditor, ctxAbierto){
+  var _ctxDesde2 = (e>=2);
+  _ac2Mostrar('ac2_resumenCtx', enEditor, 'flex');
   if (enEditor) _ac2PintarResumen();
-  show('ac2_filaContexto', ctxAbierto, 'flex');
-  show('ac2_fldObra', e<=1, 'flex');
+  _ac2Mostrar('ac2_filaContexto', ctxAbierto, 'flex');
+  _ac2Mostrar('ac2_fldObra', e<=1, 'flex');
   // En la landing el campo obra es un BUSCADOR (elegir obra); el label lo refleja.
   var _lbl=document.getElementById('ac2_lblObra'); if(_lbl) _lbl.textContent = (e===0) ? 'Buscar obra' : 'Obra';
-  show('ac2_fldCiclo', _ctxDesde2, 'flex');
-  show('ac2_fldEje', _ctxDesde2, 'flex');
+  _ac2Mostrar('ac2_fldCiclo', _ctxDesde2, 'flex');
+  _ac2Mostrar('ac2_fldEje', _ctxDesde2, 'flex');
   // El botón "Crear despiece" de la fila de contexto YA NO se usa (el lote se crea al elegir
   // sector+estructura). Oculto siempre.
   var _crear=document.getElementById('ac2_crearLoteBtn'); if(_crear) _crear.style.display='none';
-  // Flujo de creación (sin lote): en etapa 2, si ciclo+eje están listos → botón "✓ Fijar" (confirma y
-  // habilita elegir sector); si falta ciclo/eje → hint. Al fijar → etapa 3 (sector visible), sin botón.
-  var _ctxListo = (AC2.ciclo && String(AC2.ciclo).trim() && AC2.eje && String(AC2.eje).trim());
+}
+// Flujo de creación (sin lote): en etapa 2, si ciclo+eje están listos → botón "✓ Fijar" (confirma y
+// habilita elegir sector); si falta ciclo/eje → hint. Al fijar → etapa 3 (sector visible), sin botón.
+function _ac2EtapaFijar(e){
+  var _ctxListo = _ac2CtxListo();
   var _fijar=document.getElementById('ac2_fijarBtn');
   var _hint=document.getElementById('ac2_ctxHint');
   if (_fijar) _fijar.style.display = (e===2 && _ctxListo) ? '' : 'none';
   if (_hint)  _hint.style.display  = (e===2 && !_ctxListo) ? '' : 'none';
+}
+function _ac2EtapaEditor(e, enEditor, ctxAbierto){
   // ⚙ Configuración: en el editor lo lleva la línea de resumen, así que el de esta fila se
   // apaga — si no, con el contexto abierto quedarían dos botones iguales a 20 cm.
-  var _cfg=document.getElementById('ac2_cfgBtn'); if(_cfg) _cfg.style.display=(_ctxDesde2 && !enEditor)?'':'none';
+  var _cfg=document.getElementById('ac2_cfgBtn'); if(_cfg) _cfg.style.display=((e>=2) && !enEditor)?'':'none';
   // Sector/Estructura: etapas 3-4. Tipologías, toolbar, grilla, rollup: solo editor (4). Todos son
   // contenedores FLEX en su HTML original → se muestran con 'flex' (el grid es block normal).
-  show('ac2_filaSector', (e>=3) && ctxAbierto, 'flex');
-  show('ac2_filaTipologia', e===4, 'flex');   // fila con subtabs de tipología + campo Plano
-  show('ac2_toolbar', e===4, 'flex');
-  show('ac2_grid', e===4);            // grid: div block normal
-  show('ac2_rollupWrap', e===4, 'flex');
+  _ac2Mostrar('ac2_filaSector', (e>=3) && ctxAbierto, 'flex');
+  _ac2Mostrar('ac2_filaTipologia', e===4, 'flex');   // fila con subtabs de tipología + campo Plano
+  _ac2Mostrar('ac2_toolbar', e===4, 'flex');
+  _ac2Mostrar('ac2_grid', e===4);            // grid: div block normal
+  _ac2Mostrar('ac2_rollupWrap', e===4, 'flex');
   // HISTÓRICO: SÓLO en etapa 1 (25-sep). Estaba también dentro del editor, donde era lo más
   // grande de la pantalla; su única razón era poder cambiarse de despiece a mitad de camino,
   // y lo sano es terminar el eje que se está cubicando antes de mirar otra cosa. Se vuelve a
   // ver al cerrar el despiece (✕) o al elegir obra.
-  show('ac2_historicoWrap', e===1);
+  _ac2Mostrar('ac2_historicoWrap', e===1);
+}
+function _ac2EtapaRotulos(e){
   // Título: nombre de la obra desde etapa 1; genérico en la landing.
   var tit = document.getElementById('ac2_tituloObra');
   if (tit) tit.textContent = (e>=1 && AC2._nombreObra) ? ('📋 ' + AC2._nombreObra) : '📋 Despiece de Cubicación';
@@ -1166,9 +1273,13 @@ function _ac2PintarResumen(){
   // Cada dato con su etiqueta implícita por posición, separados por puntos medios: es una
   // FRASE, no una tabla. El estado va como píldora al final porque es lo que cambia.
   var sep = '<span style="color:#80cbc4;">·</span>';
-  var dato = function(v, tit){
-    return '<b title="'+ac2Esc(tit)+'" style="font-weight:700;">'+ac2Esc(v)+'</b>';
-  };
+  el.innerHTML = _ac2PartesResumen().join(' '+sep+' ');
+}
+function _ac2DatoResumen(v, tit){
+  return '<b title="'+ac2Esc(tit)+'" style="font-weight:700;">'+ac2Esc(v)+'</b>';
+}
+function _ac2PartesResumen(){
+  var dato = _ac2DatoResumen;
   var partes = [];
   if (AC2._nombreObra) partes.push(dato(AC2._nombreObra, 'Obra'));
   if (AC2.loteId) partes.push(dato('Despiece #'+(AC2.loteNum||AC2.loteId), 'Número del despiece en esta obra'));
@@ -1183,7 +1294,7 @@ function _ac2PintarResumen(){
   partes.push(AC2.plano
     ? '<span title="Plano de este despiece" style="font-size:14px; font-weight:700; color:#004d40; background:#b2dfdb; padding:1px 9px; border-radius:10px;">📐 '+ac2Esc(AC2.plano)+'</span>'
     : '<span title="Este despiece aún no tiene plano: se escribe con ✎ Editar" style="font-size:13px; color:#80cbc4; font-style:italic;">📐 sin plano</span>');
-  el.innerHTML = partes.join(' '+sep+' ');
+  return partes;
 }
 // "Crear despiece" (etapa 1 → 2): abre el flujo de creación (aparecen Ciclo/Eje). Parte NO fijado.
 window.ac2IniciarCreacion=function(){ AC2.creando=true; AC2.ctxFijado=false; ac2ActualizarCabecera(); };
@@ -1223,15 +1334,7 @@ window.ac2CargarLandingObras=async function(){
 };
 // Click en una obra de la landing: setea la obra (mismo efecto que elegirla en el buscador) → etapa 1.
 window.ac2ElegirObraLanding=function(idProyecto, nombre){
-  // Sincronizar el buscador de obra (input visible + select oculto), para que getId() devuelva la obra
-  // y ac2ActualizarCabecera no pise AC2.proyecto con vacío. El select oculto ya tiene las opciones.
-  var io=document.getElementById('ac2_obra'); if(io) io.value=nombre||'';
-  var sel=document.getElementById('ac2_obraSel');
-  if (sel){
-    var found=false;
-    for (var i=0;i<sel.options.length;i++){ if(sel.options[i].value===idProyecto){ sel.selectedIndex=i; found=true; break; } }
-    if (!found){ var op=document.createElement('option'); op.value=idProyecto; op.text=nombre||idProyecto; sel.appendChild(op); sel.value=idProyecto; }
-  }
+  _ac2SincronizarBuscadorObra(idProyecto, nombre);
   // Efecto de "obra elegida" (mismo camino que el buscador).
   AC2.proyecto=idProyecto; AC2._nombreObra=nombre||''; AC2.creando=false;
   AC2.ciclo=''; AC2.eje=''; AC2.sector=''; AC2.estructura=''; AC2.loteId=null; AC2.loteEstado=''; AC2.barras=[]; AC2.plano='';
@@ -1249,6 +1352,18 @@ window.ac2ElegirObraLanding=function(idProyecto, nombre){
 // Aquí solo se CABLEA la data del editor: filtro por obra (AC2.proyecto) y el alcance del título
 // (nombre de la obra + resalte cuando se está dentro de una). Instancia perezosa (el div ac2_grafico
 // existe desde el mount; el panel se crea la primera vez que se pide recargar).
+// Sincronizar el buscador de obra (input visible + select oculto), para que getId() devuelva la obra
+// y ac2ActualizarCabecera no pise AC2.proyecto con vacío. El select oculto ya tiene las opciones.
+function _ac2SincronizarBuscadorObra(idProyecto, nombre){
+  var io=document.getElementById('ac2_obra'); if(io) io.value=nombre||'';
+  var sel=document.getElementById('ac2_obraSel');
+  if (sel){
+    var found=false;
+    for (var i=0;i<sel.options.length;i++){ if(sel.options[i].value===idProyecto){ sel.selectedIndex=i; found=true; break; } }
+    if (!found){ var op=document.createElement('option'); op.value=idProyecto; op.text=nombre||idProyecto; sel.appendChild(op); sel.value=idProyecto; }
+  }
+}
+
 var _ac2Panel=null;
 window.ac2CargarGrafico=function(){
   if (!_ac2Panel){
@@ -1275,12 +1390,7 @@ window.ac2CargarGrafico=function(){
 };
 // "← Volver a obras": regresa a la landing (etapa 0). Descarta lo no guardado y limpia la obra.
 window.ac2VolverObras=function(){
-  // Avisos al salir: (a) barras sin guardar se descartan; (b) un despiece creado SIN barras (en blanco)
-  // se BORRA de la BD al salir (los despieces sin barras no se conservan). El aviso lo deja claro.
-  var pend = AC2.barras && AC2.barras.filter(function(b){return !b._guardada;}).length;
-  var loteVacio = AC2.loteId && !(AC2.barras && AC2.barras.some(function(b){return b._guardada;}));
-  if (pend && !confirm('Tienes '+pend+' barra(s) sin guardar. Si vuelves a obras se descartarán.\n\n¿Continuar?')) return;
-  if (!pend && loteVacio && !confirm('Este despiece no tiene barras guardadas.\n\nSi vuelves a obras, el registro se BORRARÁ (no se conservan despieces en blanco).\n\n¿Continuar?')) return;
+  if (!_ac2ConfirmarVolverObras()) return;
   _ac2ResetTanda();              // limpia lote/barras/contexto (reusa lo existente); borra el lote vacío
   AC2.creando=false;
   AC2.proyecto=null; AC2._nombreObra='';
@@ -1290,6 +1400,16 @@ window.ac2VolverObras=function(){
   if (typeof ac2CargarLandingObras==='function') ac2CargarLandingObras();   // refrescar landing
   if (typeof ac2CargarGrafico==='function') ac2CargarGrafico();             // gráfico → todas las obras
 };
+
+// Avisos al salir: (a) barras sin guardar se descartan; (b) un despiece creado SIN barras (en blanco)
+// se BORRA de la BD al salir (los despieces sin barras no se conservan). El aviso lo deja claro.
+function _ac2ConfirmarVolverObras(){
+  var pend = AC2.barras && AC2.barras.filter(function(b){return !b._guardada;}).length;
+  var loteVacio = AC2.loteId && !(AC2.barras && AC2.barras.some(function(b){return b._guardada;}));
+  if (pend && !confirm('Tienes '+pend+' barra(s) sin guardar. Si vuelves a obras se descartarán.\n\n¿Continuar?')) return false;
+  if (!pend && loteVacio && !confirm('Este despiece no tiene barras guardadas.\n\nSi vuelves a obras, el registro se BORRARÁ (no se conservan despieces en blanco).\n\n¿Continuar?')) return false;
+  return true;
+}
 
 window.ac2SetTipo=function(t){
   AC2.tipo=t;
@@ -1417,14 +1537,23 @@ function ac2SetBarraDato(id, campo, valor){
   // El input ya va disabled, pero el bloqueo de verdad va ACÁ: la edición masiva en
   // tándem escribe sobre barras que el usuario no está tocando, y por ahí se colaba.
   if (ac2BarraDeEstructura(b)) return;
-  if (campo in AC2_CAMPOS_NUM){ var s=String(valor).trim(); b[campo]=(s===''?null:Number(s)); }
+  if (campo in AC2_CAMPOS_NUM){ b[campo]=_ac2ValorCampoNum(valor); }
   else if (campo==='figura') b[campo]=_ac2NormFigura(valor);   // normalizar para que matchee el catálogo
   else b[campo]=valor;
   // mult NUNCA queda vacío ni <1: si el usuario lo borra o pone 0, vuelve a 1 (cant_total = cant×mult).
   if (campo==='mult' && !(Number(b.mult)>=1)) b.mult=1;
+  _ac2DefaultsPorCampo(b, campo);
+}
+// Valor de un campo numérico tal como lo escribió el usuario: vacío → null; si no, Number().
+function _ac2ValorCampoNum(valor){ var s=String(valor).trim(); return (s===''?null:Number(s)); }
+// Valores por defecto (rellena solo celdas vacías): al elegir figura → ángulos+intermedios;
+// al elegir diámetro → lados extremos = 10×diam.
+function _ac2DefaultsPorCampo(b, campo){
   if (campo==='figura') ac2AplicarDefaults(b,'figura');
   else if (campo==='diam') ac2AplicarDefaults(b,'diam');
 }
+// ¿El campo es de geometría (lados, ángulos, radio)? Esos repintan dibujo/largo/peso/rojo.
+function _ac2EsCampoGeom(campo){ return campo.indexOf('dim_')===0 || campo.indexOf('ang')===0 || campo==='radio'; }
 // Normaliza el código de figura que teclea el usuario para que SIEMPRE matchee la clave del catálogo
 // (_ac2Figuras usa códigos como '101A', '102A'). Sin esto, si el cubicador escribe '102a' o '102A '
 // la figura no se encontraba → ac2AplicarDefaults salía sin limpiar los slots de la figura anterior
@@ -1432,95 +1561,114 @@ function ac2SetBarraDato(id, campo, valor){
 function _ac2NormFigura(v){ return String(v==null?'':v).trim().toUpperCase(); }
 window.ac2SetBarra=function(id,campo,valor){
   var b=ac2BarraPorId(id); if(!b) return;
-  // EDICIÓN MASIVA EN TÁNDEM (igual que Bar Manager): si el modo masivo está activo y la barra
-  // editada está MARCADA, aplicar este mismo cambio a TODAS las marcadas. Actualización GRANULAR
-  // por fila (NO re-render completo → antes destruía el input enfocado y al presionar Enter se
-  // perdía el cursor). La fila que el usuario está editando NO se re-renderiza (conserva el foco);
-  // el resto se actualiza según el campo (geometría re-pinta su fila, cant/mult solo largo/peso).
-  if (AC2.masiva && AC2.seleccion[id]){
-    var ids=ac2IdsSeleccionados();
-    if (ids.length>1){
-      var esGeom = (campo.indexOf('dim_')===0 || campo.indexOf('ang')===0 || campo==='radio');
-      var esFigDiam = (campo==='figura' || campo==='diam');
-      ids.forEach(function(oid){
-        ac2SetBarraDato(oid, campo, valor);   // muta el dato (con defaults de figura/diam)
-        if (oid===id) return;                 // la fila activa: no la tocamos (conserva el foco)
-        if (esFigDiam){ ac2ReRenderFila(oid); return; }   // figura/diam re-renderizan la fila entera
-        // dims/ángulos/radio/cant/mult NO re-renderizan → hay que reescribir a mano el VALUE del
-        // input de esas filas con el dato ya normalizado (si no, el input muestra el valor viejo
-        // aunque el dato y los cálculos sí cambien → parece que "no propaga"). Este era el bug: al
-        // pasar la masiva de re-render completo a granular, se perdió el refresco de los inputs.
-        var _bo=ac2BarraPorId(oid);
-        var _inp=document.querySelector('input.ac2nav[data-row="'+oid+'"][data-col="'+campo+'"]');
-        if (_inp && _bo){ _inp.value = (_bo[campo]==null ? '' : _bo[campo]); }
-        if (esGeom) ac2ActualizarGeom(oid);   // dims/áng/radio: dibujo/largo/peso/rojo
-        else ac2ActualizarLargoPeso(oid);     // cant/mult: largo/peso/cant.T
-      });
-      // La fila ACTIVA sí necesita reflejar el cambio de figura/diam (cambian sus celdas). En ese
-      // caso re-renderizamos SOLO esa fila y re-enfocamos la celda editada explícitamente.
-      if (esFigDiam) ac2ReRenderFila(id, { row:String(id), col:campo });
-      else if (esGeom) ac2ActualizarGeom(id);
-      else ac2ActualizarLargoPeso(id);
-      ac2ActualizarContadores();
-      return;
-    }
-  }
-  if (campo in AC2_CAMPOS_NUM){ var s=String(valor).trim(); b[campo]=(s===''?null:Number(s)); }
+  if (_ac2SetBarraMasiva(id, campo, valor)) return;
+  _ac2SetBarraValor(b, id, campo, valor);
+  if (campo==='figura' || campo==='diam'){
+    if (_ac2SetBarraFiguraDiam(id, campo)) return;
+  } else if (_ac2EsCampoGeom(campo)){
+    // Editar una MEDIDA: NO re-render (perdería el foco/cursor). Actualiza granularmente el
+    // dibujo, largo/peso y el marcado rojo de validación, sin recrear los inputs.
+    ac2ActualizarGeom(id);
+  } else if (_ac2SetBarraOtroCampo(b, id, campo)) return;
+  ac2ActualizarContadores();                              // rollup (items/barras/kg/revisadas)
+};
+// EDICIÓN MASIVA EN TÁNDEM (igual que Bar Manager): si el modo masivo está activo y la barra
+// editada está MARCADA, aplicar este mismo cambio a TODAS las marcadas. Actualización GRANULAR
+// por fila (NO re-render completo → antes destruía el input enfocado y al presionar Enter se
+// perdía el cursor). La fila que el usuario está editando NO se re-renderiza (conserva el foco);
+// el resto se actualiza según el campo (geometría re-pinta su fila, cant/mult solo largo/peso).
+// Devuelve true si la edición se aplicó en tándem (hay más de una barra marcada).
+function _ac2SetBarraMasiva(id, campo, valor){
+  if (!(AC2.masiva && AC2.seleccion[id])) return false;
+  var ids=ac2IdsSeleccionados();
+  if (ids.length<=1) return false;
+  var esGeom = _ac2EsCampoGeom(campo);
+  var esFigDiam = (campo==='figura' || campo==='diam');
+  ids.forEach(function(oid){ _ac2SetBarraEnTandem(oid, id, campo, valor, esFigDiam, esGeom); });
+  // La fila ACTIVA sí necesita reflejar el cambio de figura/diam (cambian sus celdas). En ese
+  // caso re-renderizamos SOLO esa fila y re-enfocamos la celda editada explícitamente.
+  if (esFigDiam) ac2ReRenderFila(id, { row:String(id), col:campo });
+  else if (esGeom) ac2ActualizarGeom(id);
+  else ac2ActualizarLargoPeso(id);
+  ac2ActualizarContadores();
+  return true;
+}
+// Una barra marcada de la edición en tándem: muta su dato y repinta lo que corresponda.
+function _ac2SetBarraEnTandem(oid, id, campo, valor, esFigDiam, esGeom){
+  ac2SetBarraDato(oid, campo, valor);   // muta el dato (con defaults de figura/diam)
+  if (oid===id) return;                 // la fila activa: no la tocamos (conserva el foco)
+  if (esFigDiam){ ac2ReRenderFila(oid); return; }   // figura/diam re-renderizan la fila entera
+  // dims/ángulos/radio/cant/mult NO re-renderizan → hay que reescribir a mano el VALUE del
+  // input de esas filas con el dato ya normalizado (si no, el input muestra el valor viejo
+  // aunque el dato y los cálculos sí cambien → parece que "no propaga"). Este era el bug: al
+  // pasar la masiva de re-render completo a granular, se perdió el refresco de los inputs.
+  var _bo=ac2BarraPorId(oid);
+  var _inp=document.querySelector('input.ac2nav[data-row="'+oid+'"][data-col="'+campo+'"]');
+  if (_inp && _bo){ _inp.value = (_bo[campo]==null ? '' : _bo[campo]); }
+  if (esGeom) ac2ActualizarGeom(oid);   // dims/áng/radio: dibujo/largo/peso/rojo
+  else ac2ActualizarLargoPeso(oid);     // cant/mult: largo/peso/cant.T
+}
+// Escribe el valor editado en la barra (y en su input cuando se normaliza) + defaults.
+function _ac2SetBarraValor(b, id, campo, valor){
+  if (campo in AC2_CAMPOS_NUM){ b[campo]=_ac2ValorCampoNum(valor); }
   else if (campo==='figura'){ b[campo]=_ac2NormFigura(valor);   // normalizar para que matchee el catálogo
     var fi=document.querySelector('input.ac2nav[data-row="'+id+'"][data-col="figura"]'); if(fi && fi.value!==b.figura) fi.value=b.figura; }
   else b[campo]=valor;
   // mult NUNCA vacío ni <1: si lo borran o ponen 0, vuelve a 1 (cant_total = cant×mult siempre).
   if (campo==='mult' && !(Number(b.mult)>=1)){ b.mult=1; var mi=document.querySelector('input.ac2nav[data-row="'+id+'"][data-col="mult"]'); if(mi) mi.value=1; }
-  // Valores por defecto (rellena solo celdas vacías): al elegir figura → ángulos+intermedios;
-  // al elegir diámetro → lados extremos = 10×diam.
-  if (campo==='figura') ac2AplicarDefaults(b,'figura');
-  else if (campo==='diam') ac2AplicarDefaults(b,'diam');
-  if (campo==='figura' || campo==='diam'){
-    // CAMBIAR LA FIGURA PUEDE CAMBIAR EL JUEGO DE COLUMNAS de toda la tabla (ac2ColsGeom):
-    // pasar de 103A a 105A agrega lados que antes no existían. Si sólo se re-renderizara esta
-    // fila, quedaría con más o menos celdas que la cabecera y la tabla se descuadra. Así que
-    // cuando el conjunto cambia se repinta ENTERA; cuando no, se sigue con el re-render
-    // granular de siempre, que es el que conserva el foco mientras se escribe.
-    if (campo==='figura' && _ac2SigCols && ac2ColsGeom().sig !== _ac2SigCols){ ac2Render(); return; }
-    // CAMBIAR EL φ mueve las marcas de cambio de esta fila Y de la de abajo (que ahora tiene
-    // otro vecino arriba). Se recalculan y se repintan SÓLO las filas cuya marca cambió —la
-    // editada se repinta igual más abajo—, sin re-render completo (que perdería el foco).
-    if (campo==='diam'){
-      var antes=_ac2MarcaDiam, ahora=ac2CalcMarcasDiam();
-      Object.keys(ahora).forEach(function(k){ if (String(k)!==String(id) && !!antes[k]!==!!ahora[k]) ac2ReRenderFila(Number(k)); });
-    }
-    // Cambian QUÉ celdas existen (dims/ángulos según figura) o los defaults → re-render de fila.
-    // Pasamos focoCol EXPLÍCITO (no lo deducimos de document.activeElement, que en un <input list>
-    // o <select> ya perdió el foco al disparar el change → antes el cursor desaparecía).
-    ac2ReRenderFila(id, { row:String(id), col:campo });
-  } else if (campo.indexOf('dim_')===0 || campo.indexOf('ang')===0 || campo==='radio'){
-    // Editar una MEDIDA: NO re-render (perdería el foco/cursor). Actualiza granularmente el
-    // dibujo, largo/peso y el marcado rojo de validación, sin recrear los inputs.
-    ac2ActualizarGeom(id);
-  } else {
-    if (campo==='cant' || campo==='mult') ac2ActualizarLargoPeso(id);   // solo largo/peso/cant.T
-    if (campo==='piso'){
-      // Piso obligatorio: al elegirlo/quitarlo, refrescar su resalte rojo y el check Rev (granular).
-      var _sp=document.querySelector('select.ac2nav[data-row="'+id+'"][data-col="piso"]');
-      if (_sp){ var _falta=(b.figura && !ac2TienePiso(b)); _sp.classList.toggle('rojo', !!_falta); _sp.style.background=_falta?'#ffebee':''; }
-      ac2ActualizarRevHabilitado(id, b);
-    }
-    // Si cambió el campo por el que se ORDENA/AGRUPA la vista (piso cuando ordenas por piso, marca
-    // cuando ordenas por tipo), hay que re-renderizar para REUBICAR la fila en su grupo. Antes solo
-    // se reordenaba al cambiar la marca → cambiar el PISO no movía la barra a su grupo de piso.
-    var campoOrden = ac2AgrupaPor();   // 'piso' | 'marca' | null
-    // CAMBIAR LA TIPOLOGÍA DENTRO DE UN SUBTAB saca la barra de esta vista: ya pertenece a otra
-    // tipología. Hay que re-renderizar para que se vaya de aquí — si no, la fila se queda a la
-    // vista rotulada con una tipología que no es la del subtab, y el siguiente re-render la
-    // hace desaparecer "sola". Esto se volvió alcanzable al dejar la tipología editable en
-    // todas las vistas (25-sep).
-    var saleDeLaVista = (campo==='marca' && AC2.tipo!=='TODOS' && b.marca!==AC2.tipo);
-    if ((campo===campoOrden) || (campo==='marca' && AC2.masiva) || saleDeLaVista){ ac2Render(); return; }
-    // Quitar/poner la tipología cambia si la barra está COMPLETA → refrescar su check Rev.
-    if (campo==='marca') ac2ActualizarRevHabilitado(id, b);
-  }
-  ac2ActualizarContadores();                              // rollup (items/barras/kg/revisadas)
-};
+  _ac2DefaultsPorCampo(b, campo);
+}
+// Repinta tras cambiar figura o φ. Devuelve true si repintó la tabla entera.
+function _ac2SetBarraFiguraDiam(id, campo){
+  // CAMBIAR LA FIGURA PUEDE CAMBIAR EL JUEGO DE COLUMNAS de toda la tabla (ac2ColsGeom):
+  // pasar de 103A a 105A agrega lados que antes no existían. Si sólo se re-renderizara esta
+  // fila, quedaría con más o menos celdas que la cabecera y la tabla se descuadra. Así que
+  // cuando el conjunto cambia se repinta ENTERA; cuando no, se sigue con el re-render
+  // granular de siempre, que es el que conserva el foco mientras se escribe.
+  if (campo==='figura' && _ac2SigCols && ac2ColsGeom().sig !== _ac2SigCols){ ac2Render(); return true; }
+  // CAMBIAR EL φ mueve las marcas de cambio de esta fila Y de la de abajo (que ahora tiene
+  // otro vecino arriba). Se recalculan y se repintan SÓLO las filas cuya marca cambió —la
+  // editada se repinta igual más abajo—, sin re-render completo (que perdería el foco).
+  if (campo==='diam') _ac2RepintarMarcasDiam(id);
+  // Cambian QUÉ celdas existen (dims/ángulos según figura) o los defaults → re-render de fila.
+  // Pasamos focoCol EXPLÍCITO (no lo deducimos de document.activeElement, que en un <input list>
+  // o <select> ya perdió el foco al disparar el change → antes el cursor desaparecía).
+  ac2ReRenderFila(id, { row:String(id), col:campo });
+  return false;
+}
+function _ac2RepintarMarcasDiam(id){
+  var antes=_ac2MarcaDiam, ahora=ac2CalcMarcasDiam();
+  Object.keys(ahora).forEach(function(k){ if (String(k)!==String(id) && !!antes[k]!==!!ahora[k]) ac2ReRenderFila(Number(k)); });
+}
+// Repinta tras cambiar piso, tipología, sufijo, cant o mult. Devuelve true si repintó la tabla entera.
+function _ac2SetBarraOtroCampo(b, id, campo){
+  if (campo==='cant' || campo==='mult') ac2ActualizarLargoPeso(id);   // solo largo/peso/cant.T
+  if (campo==='piso') _ac2PintarPisoFila(b, id);
+  if (_ac2CampoReubicaFila(b, campo)){ ac2Render(); return true; }
+  // Quitar/poner la tipología cambia si la barra está COMPLETA → refrescar su check Rev.
+  if (campo==='marca') ac2ActualizarRevHabilitado(id, b);
+  return false;
+}
+// Piso obligatorio: al elegirlo/quitarlo, refrescar su resalte rojo y el check Rev (granular).
+function _ac2PintarPisoFila(b, id){
+  var _sp=document.querySelector('select.ac2nav[data-row="'+id+'"][data-col="piso"]');
+  if (_sp){ var _falta=(b.figura && !ac2TienePiso(b)); _sp.classList.toggle('rojo', !!_falta); _sp.style.background=_falta?'#ffebee':''; }
+  ac2ActualizarRevHabilitado(id, b);
+}
+// ¿El cambio obliga a re-renderizar la tabla para reubicar la fila?
+function _ac2CampoReubicaFila(b, campo){
+  // Si cambió el campo por el que se ORDENA/AGRUPA la vista (piso cuando ordenas por piso, marca
+  // cuando ordenas por tipo), hay que re-renderizar para REUBICAR la fila en su grupo. Antes solo
+  // se reordenaba al cambiar la marca → cambiar el PISO no movía la barra a su grupo de piso.
+  var campoOrden = ac2AgrupaPor();   // 'piso' | 'marca' | null
+  // CAMBIAR LA TIPOLOGÍA DENTRO DE UN SUBTAB saca la barra de esta vista: ya pertenece a otra
+  // tipología. Hay que re-renderizar para que se vaya de aquí — si no, la fila se queda a la
+  // vista rotulada con una tipología que no es la del subtab, y el siguiente re-render la
+  // hace desaparecer "sola". Esto se volvió alcanzable al dejar la tipología editable en
+  // todas las vistas (25-sep).
+  var saleDeLaVista = (campo==='marca' && AC2.tipo!=='TODOS' && b.marca!==AC2.tipo);
+  return (campo===campoOrden) || (campo==='marca' && AC2.masiva) || saleDeLaVista;
+}
 
 // Recalcula y pinta largo+peso de UNA fila (granular, sin re-render). No toca los inputs.
 function ac2ActualizarLargoPeso(id){
@@ -1580,6 +1728,15 @@ function ac2ActualizarRevHabilitado(id, b){
 // re-enfocamos tras re-pintar. focoCol = data-col a re-enfocar (por si el foco ya se movió).
 function ac2ReRenderFila(id, focoCol){
   var b=ac2BarraPorId(id); if(!b) return;
+  focoCol=_ac2FocoReRender(focoCol);
+  var tr=document.getElementById('ac2row_'+id);
+  if (tr) tr.outerHTML=ac2Fila(b);
+  // Re-enfocar la celda que estaba activa (misma fila+columna), si sigue existiendo. Incluye
+  // <select> (φ) además de <input>, porque la celda editada puede ser cualquiera de los dos.
+  if (focoCol && focoCol.row!=null) _ac2ReEnfocar(focoCol);
+}
+// Celda que debe quedar con el foco tras re-renderizar una fila.
+function _ac2FocoReRender(focoCol){
   // La INTENCION de navegacion manda sobre la celda editada (ver ac2NavKey): si el
   // usuario ya tabulo hacia otra celda, el re-render lo lleva AHI, no de vuelta.
   if (_ac2NavPendiente){ focoCol=_ac2NavPendiente; _ac2NavPendiente=null; }
@@ -1588,11 +1745,9 @@ function ac2ReRenderFila(id, focoCol){
     var act=document.activeElement;
     if (act && act.classList && act.classList.contains('ac2nav')) focoCol={ row:act.getAttribute('data-row'), col:act.getAttribute('data-col') };
   }
-  var tr=document.getElementById('ac2row_'+id);
-  if (tr) tr.outerHTML=ac2Fila(b);
-  // Re-enfocar la celda que estaba activa (misma fila+columna), si sigue existiendo. Incluye
-  // <select> (φ) además de <input>, porque la celda editada puede ser cualquiera de los dos.
-  if (focoCol && focoCol.row!=null){
+  return focoCol;
+}
+function _ac2ReEnfocar(focoCol){
     var sel='input.ac2nav[data-row="'+focoCol.row+'"][data-col="'+focoCol.col+'"],'+
             'select.ac2nav[data-row="'+focoCol.row+'"][data-col="'+focoCol.col+'"]';
     var again=document.querySelector(sel);
@@ -1605,7 +1760,6 @@ function ac2ReRenderFila(id, focoCol){
       var sig=tr2 && tr2.querySelector('input.ac2nav[data-col^="dim_"], input.ac2nav[data-col="cant"]');
       if (sig){ sig.focus(); if(sig.select) sig.select(); }
     }
-  }
 }
 // Refresca contador de revisadas + rollup sin reconstruir la tabla.
 function ac2ActualizarContadores(){
@@ -1879,13 +2033,16 @@ function ac2PintarEstado(){
   // tres veces el mismo nombre en 40 píxeles (25-sep).
   var obraTxt=(AC2._nombreObra?(AC2._nombreObra+' · '):'');
   var lote=AC2.loteId?'':obraTxt;
-  if (b){ b.textContent=terminado?'🏁':'🚩';
-    b.style.background=terminado?'#e8f5e9':'#ffebee'; b.style.color=terminado?'#2e7d32':'#c62828'; b.style.borderColor=terminado?'#a5d6a7':'#ef9a9a'; }
+  if (b) _ac2PintarBandera(b, terminado);
   if (badge){
     if (terminado){ badge.textContent=lote+'🔒 Terminado'; badge.style.background='#e8f5e9'; badge.style.color='#2e7d32'; badge.style.borderColor='#a5d6a7'; }
     else if (AC2.loteId){ badge.textContent=lote+'En edición'; badge.style.background='#fff3e0'; badge.style.color='#e65100'; badge.style.borderColor='#ffb74d'; }
     else { badge.textContent='Nuevo Despiece'; badge.style.background='#eceff1'; badge.style.color='#607d8b'; badge.style.borderColor='#cfd8dc'; }
   }
+}
+function _ac2PintarBandera(b, terminado){
+  b.textContent=terminado?'🏁':'🚩';
+  b.style.background=terminado?'#e8f5e9':'#ffebee'; b.style.color=terminado?'#2e7d32':'#c62828'; b.style.borderColor=terminado?'#a5d6a7':'#ef9a9a';
 }
 
 // M1.4: los /lotes ahora también viven bajo /api/v1 → estos helpers usan la MISMA
@@ -1943,28 +2100,39 @@ function _ac2CambiosBarra(b){
   var prev; try{ prev=JSON.parse(b._sync); }catch(e){ return null; }
   var out=null;
   AC2_CAMPOS_SYNC.forEach(function(k){
-    var v=(b[k]==null||b[k]==='')?null:b[k];
-    // Comparación tolerante a "5" vs 5 (los selects entregan string): en campos
-    // numéricos se compara el número.
-    if (k in AC2_CAMPOS_NUM){ v=(v==null)?null:Number(v); var p=(prev[k]==null)?null:Number(prev[k]);
-      if (v!==p && !(v==null&&p==null)){ (out=out||{})[k]=v; } return; }
-    if (v!==prev[k]){ (out=out||{})[k]=v; }
+    var c=_ac2CambioCampo(k, (b[k]==null||b[k]==='')?null:b[k], prev[k]);
+    if (c) (out=out||{})[k]=c.v;
   });
   return out;
+}
+// {v: valorNuevo} si el campo k cambió respecto de la foto (pv), o null.
+function _ac2CambioCampo(k, v, pv){
+  // Comparación tolerante a "5" vs 5 (los selects entregan string): en campos
+  // numéricos se compara el número.
+  if (k in AC2_CAMPOS_NUM){
+    v=(v==null)?null:Number(v); var p=(pv==null)?null:Number(pv);
+    return (v!==p && !(v==null&&p==null)) ? { v:v } : null;
+  }
+  return (v!==pv) ? { v:v } : null;
 }
 function _ac2Editadas(){
   return AC2.barras.filter(function(b){ return b._guardada && b._dbid && _ac2CambiosBarra(b); });
 }
 // Mapea una barra del estado al payload del backend (mismo shape; solo limpia nulls/estampa contexto).
 function ac2Payload(b){
-  var it={ sector:AC2.sector||null, ciclo:AC2.ciclo||null, piso:(b.piso||null), eje:AC2.eje||null,
-           diam:Number(b.diam), figura:b.figura||null, marca:b.marca||null,
-           cant:Number(b.cant)||1, mult:Number(b.mult)||1, radio:(b.radio!=null?Number(b.radio):null),
-           revisada: !!b.rev, suf_tipo:(b.suf_tipo||'').trim()||null,
-           id_unico:(b._idu||null) };   // identidad estable (ver _ac2IdUnicoLocal)
+  var it=_ac2UbicacionPayload(b);
+  it.diam=Number(b.diam); it.figura=b.figura||null; it.marca=b.marca||null;
+  it.cant=Number(b.cant)||1; it.mult=Number(b.mult)||1; it.radio=(b.radio!=null?Number(b.radio):null);
+  it.revisada=!!b.rev; it.suf_tipo=(b.suf_tipo||'').trim()||null;
+  it.id_unico=(b._idu||null);   // identidad estable (ver _ac2IdUnicoLocal)
   AC2_DIMKEYS.forEach(function(k){ it[k]=(b[k]!=null?Number(b[k]):null); });
   ['ang1','ang2','ang3','ang4'].forEach(function(a){ it[a]=(b[a]!=null?Number(b[a]):null); });
   return it;
+}
+
+// Ubicación que se estampa en cada barra (las primeras claves del payload, en este orden).
+function _ac2UbicacionPayload(b){
+  return { sector:AC2.sector||null, ciclo:AC2.ciclo||null, piso:(b.piso||null), eje:AC2.eje||null };
 }
 
 // 🆕 CREAR LOTE (paso EXPLÍCITO y previo): exige ubicación completa (obra + ciclo + eje) ANTES
@@ -1974,22 +2142,37 @@ window.ac2CrearLote=async function(){
   if (AC2.loteId){ return; }   // ya hay lote en curso
   if (!AC2.proyecto){ alert('Elige primero una obra.'); return; }
   _ac2LeerContexto();          // vuelca el texto visible de ciclo/eje al estado (evita perderlo)
+  if (_ac2AvisarFaltaCicloEje()) return;
+  try{ await _ac2CrearLoteEnBD(); }
+  catch(e){ alert('Error de red al crear el despiece. Reintenta.'); }
+};
+// Avisa (y devuelve true) si falta ciclo o eje para crear el despiece.
+function _ac2AvisarFaltaCicloEje(){
   var faltan=[];
   if (!AC2.ciclo) faltan.push('Ciclo');
   if (!AC2.eje)   faltan.push('Eje / Losa');
-  if (faltan.length){ alert('Para crear el despiece completa: '+faltan.join(' y ')+'.'); return; }
-  try{
-    // Estampar la ubicación en el lote → el histórico la muestra aunque el despiece aún no tenga barras.
-    var r=await _ac2Post('/lotes', { id_proyecto:AC2.proyecto, ciclo:AC2.ciclo||null, eje:AC2.eje||null,
-                                     sector:AC2.sector||null, estructura:AC2.estructura||null });
-    if (!r.ok || !r.data || !r.data.lote_id){ alert('No se pudo crear el despiece'+(r.data&&r.data.detail?': '+(r.data.detail.msg||r.data.detail):'')+'.'); return; }
-    AC2.loteId=r.data.lote_id; AC2.loteNum=r.data.num_obra||null; AC2.loteEstado='borrador';
-    // M1.10: si ya se había escrito un plano antes de existir el lote, persistirlo ahora.
-    if ((AC2.plano||'').trim()){ _ac2Patch('/lotes/'+AC2.loteId+'/plano', { plano:AC2.plano.trim() }); }
-    ac2PintarEstado(); ac2PintarSectorEstructura(); ac2ActualizarBotonesCrear();
-    ac2ActualizarCabecera(); ac2Render(); ac2CargarLotes();
-  }catch(e){ alert('Error de red al crear el despiece. Reintenta.'); }
-};
+  if (faltan.length){ alert('Para crear el despiece completa: '+faltan.join(' y ')+'.'); return true; }
+  return false;
+}
+async function _ac2CrearLoteEnBD(){
+  // Estampar la ubicación en el lote → el histórico la muestra aunque el despiece aún no tenga barras.
+  var r=await _ac2Post('/lotes', _ac2UbicacionNuevoLote());
+  if (!r.ok || !r.data || !r.data.lote_id){ alert('No se pudo crear el despiece'+_ac2DetalleTxt(r)+'.'); return; }
+  AC2.loteId=r.data.lote_id; AC2.loteNum=r.data.num_obra||null; AC2.loteEstado='borrador';
+  // M1.10: si ya se había escrito un plano antes de existir el lote, persistirlo ahora.
+  if ((AC2.plano||'').trim()){ _ac2Patch('/lotes/'+AC2.loteId+'/plano', { plano:AC2.plano.trim() }); }
+  ac2PintarEstado(); ac2PintarSectorEstructura(); ac2ActualizarBotonesCrear();
+  ac2ActualizarCabecera(); ac2Render(); ac2CargarLotes();
+}
+function _ac2UbicacionNuevoLote(){
+  return { id_proyecto:AC2.proyecto, ciclo:AC2.ciclo||null, eje:AC2.eje||null,
+           sector:AC2.sector||null, estructura:AC2.estructura||null };
+}
+// Detalle del error del backend para un alert: ': <msg>' o '' (detail texto u objeto {msg}).
+function _ac2DetalleTxt(r){ var d=r.data&&r.data.detail; return d?': '+(d.msg||d):''; }
+// Igual, con el detail completo en JSON si no trae msg; sin detail, el código HTTP.
+function _ac2DetalleJson(r){ var d=r.data&&r.data.detail; return d?': '+(d.msg||JSON.stringify(d)):''; }
+function _ac2DetalleOError(r){ var d=r.data&&r.data.detail; return d?': '+(d.msg||JSON.stringify(d)):' (error '+r.status+')'; }
 
 // ── CORRECCIÓN DE EJE/CICLO (modo explícito de 2 pasos) ────────────────────────────────────────
 // En un despiece BORRADOR con barras guardadas, ciclo/eje quedan BLOQUEADOS (candado visual) para
@@ -2057,7 +2240,7 @@ window.ac2ReasignarContexto=async function(){
   if (!confirm(msg)) return;
   // El PATCH /contexto actualiza el lote (ubicación en el histórico) y sus barras si las hay.
   var r=await _ac2Patch('/lotes/'+AC2.loteId+'/contexto', { ciclo:AC2.ciclo, eje:AC2.eje });
-  if (!r.ok){ var d=r.data&&r.data.detail; alert('No se pudo reasignar'+(d?': '+(d.msg||d):'')+'.'); return; }
+  if (!r.ok){ alert('No se pudo reasignar'+_ac2DetalleTxt(r)+'.'); return; }
   // Actualizar las barras del front (ciclo/eje) para reflejar el cambio sin recargar.
   AC2.barras.forEach(function(b){ if(b._guardada){ b.ciclo=AC2.ciclo; b.eje=AC2.eje; } });
   _ac2ModoCorregir=false;
@@ -2078,96 +2261,109 @@ var _ac2Guardando=false;   // guardado EN VUELO: un segundo clic no dispara otro
 window.ac2Guardar=async function(opts){
   var silencioso=!!(opts&&opts.silencioso);   // sin alerts (lo llama la bandera antes de terminar)
   if (_ac2Guardando) return;   // el guardado anterior aún no responde: NO repetir el envío
-  if (!AC2.loteId){ if(!silencioso) alert('Primero crea el despiece (🆕 Crear despiece) definiendo Obra, Ciclo y Eje.'); return; }
-  if (AC2.loteEstado==='terminada'){ if(!silencioso) alert('El despiece está terminado; se edita desde Bar Manager.'); return; }
+  var plan=_ac2PlanGuardado(silencioso); if (!plan) return;
+  _ac2LeerContexto();   // reconciliar ciclo/eje por si el usuario los ajustó justo antes de guardar
+  _ac2Guardando=true;
+  var _gb=document.getElementById('ac2_guardarBtn'); if(_gb) _gb.disabled=true;
+  try{ await _ac2EjecutarGuardado(plan, silencioso); }
+  catch(e){ alert('Error de red al guardar. Reintenta.'); }
+  finally{ _ac2Guardando=false; if(_gb) _gb.disabled=false; }
+};
+// Qué se va a guardar. null = nada que hacer (ya avisó al usuario, salvo en silencioso).
+function _ac2PlanGuardado(silencioso){
+  if (!AC2.loteId){ if(!silencioso) alert('Primero crea el despiece (🆕 Crear despiece) definiendo Obra, Ciclo y Eje.'); return null; }
+  if (AC2.loteEstado==='terminada'){ if(!silencioso) alert('El despiece está terminado; se edita desde Bar Manager.'); return null; }
   var listas=ac2BarrasListas();
   // Barras ya guardadas con ediciones pendientes: solo las COMPLETAS viajan (el backend valida la
   // geometría del PATCH igual que la del alta); las editadas a medio llenar esperan en pantalla.
   var editadas=_ac2Editadas();
   var editListas=editadas.filter(function(b){ return ac2BarraLista(b); });
-  var editIncompletas=editadas.length-editListas.length;
-  var pendientes=AC2.barras.filter(function(b){ return !b._guardada; }).length - listas.length;
+  var plan={ listas:listas, editListas:editListas, editIncompletas:editadas.length-editListas.length,
+             pendientes:AC2.barras.filter(function(b){ return !b._guardada; }).length - listas.length };
   if (!listas.length && !editListas.length){
-    // EL MENSAJE TIENE QUE DECIR LA VERDAD (25-sep). Antes había UNO solo —"Aún no hay
-    // ninguna barra COMPLETA para guardar"— y saltaba también cuando TODO estaba guardado
-    // y sin cambios, que es el caso normal de volver a apretar 💾. El cubicador leía que
-    // sus barras estaban incompletas, miraba la fila buscando qué le faltaba y concluía
-    // que era la única celda vacía que veía: el Sufijo. De ahí salieron las barras del
-    // lote 305 guardadas con un "." — el sufijo nunca tuvo nada que ver.
-    if (!silencioso){
-      var sinGuardar=AC2.barras.filter(function(b){ return !b._guardada; }).length;
-      if (!AC2.barras.length){
-        alert('Este despiece todavía no tiene barras.\n\nAgrégalas con ＋ barra o ＋ barras M y vuelve a guardar.');
-      } else if (!sinGuardar && !editIncompletas){
-        alert('✅ Todo guardado.\n\nLas '+AC2.barras.length+' barra(s) de este despiece ya están en la base y no hay cambios pendientes.\n\nPara cerrarlo marca "Rev" en cada barra y usa 🏁 Terminar.');
-      } else {
-        alert('Aún no hay ninguna barra COMPLETA para guardar.\n\nGuardar fija en el despiece las barras que ya tienen φ, figura, piso y tipología, con sus medidas válidas. Las que están a medio llenar (celdas en rojo/vacías) se quedan en pantalla para que las completes; guarda de nuevo cuando estén listas.\n\nEl Sufijo es OPCIONAL: nunca hace falta para guardar.'+(editIncompletas?'\n\n('+editIncompletas+' barra(s) guardadas tienen ediciones a medio llenar: complétalas para poder guardarlas.)':''));
-      }
-    }
-    return;
+    if (!silencioso) _ac2AvisarNadaQueGuardar(plan.editIncompletas);
+    return null;
   }
-  _ac2LeerContexto();   // reconciliar ciclo/eje por si el usuario los ajustó justo antes de guardar
-  _ac2Guardando=true;
-  var _gb=document.getElementById('ac2_guardarBtn'); if(_gb) _gb.disabled=true;
-  try{
-    var n=0;
-    if (listas.length){
-      // Identidad estable ANTES del envío: el mismo lote de barras reintentado viaja con los
-      // MISMOS id_unico y el backend no lo inserta dos veces (ver _ac2IdUnicoLocal).
-      listas.forEach(function(b){ if(!b._idu) b._idu=_ac2IdUnicoLocal(); });
-      // Agregar las barras (transaccional en el backend; rechaza si falta ubicación).
-      var rb=await _ac2Post('/lotes/'+AC2.loteId+'/barras', { barras: listas.map(ac2Payload) });
-      if (!rb.ok){
-        var d=rb.data&&rb.data.detail;
-        alert('No se guardaron las barras'+(d?': '+(d.msg||JSON.stringify(d)):' (error '+rb.status+')')+'.');
-        return;
-      }
-      n=(rb.data&&rb.data.creadas)||listas.length;
-      // Las barras guardadas PERMANECEN en la grilla (marcadas _guardada) para poder revisarlas
-      // ahí (el check "revisada" es por fila) y terminar el lote. NO se vacían. Guardamos el id de
-      // BD (_dbid) de cada una — el backend los devuelve en ORDEN — para poder sincronizar luego su
-      // estado "revisada" (/revisar) sin re-insertarlas, y la FOTO (_sync) del estado recién
-      // guardado para detectar ediciones posteriores.
-      var idsDb=(rb.data&&rb.data.ids)||[];
-      listas.forEach(function(b,i){ b._guardada=true; if(idsDb[i]!=null) b._dbid=idsDb[i]; b._sync=_ac2Snapshot(b); });
-    }
-    // EDICIONES de barras ya guardadas → PATCH por barra, en paralelo (patrón del Bar Manager).
-    // Solo viajan los campos que CAMBIARON respecto de la foto (_sync): así la auditoría del
-    // backend registra exactamente la edición y nada más.
-    var editOk=0, editFail=0, editMsg='';
-    if (editListas.length){
-      var resultados=await Promise.all(editListas.map(async function(b){
-        var cambios=_ac2CambiosBarra(b);
-        if (!cambios) return { ok:true, sin_cambios:true };
-        var r=await _ac2Patch('/barras/'+b._dbid, cambios);
-        if (r.ok) b._sync=_ac2Snapshot(b);   // la foto pasa a ser el estado recién guardado
-        return { ok:r.ok, detail:r.data&&r.data.detail };
-      }));
-      resultados.forEach(function(r){
-        if (r.ok) editOk++;
-        else { editFail++; if(!editMsg && r.detail) editMsg=(r.detail.mensaje||r.detail.msg||(typeof r.detail==='string'?r.detail:'')); }
-      });
-    }
-    if (silencioso){   // guardado desde la bandera: solo persistir + refrescar, sin alert
-      ac2PintarEstado(); ac2ActualizarCabecera(); ac2Render(); ac2CargarLotes();
-      return;
-    }
-    // El disquete NUNCA limpia el formulario: el usuario debe poder guardar SEGUIDO (avance) sin
-    // perder lo que tiene en pantalla si se corta el internet. Para limpiar y crear otro lote está
-    // la X (ac2Descartar). Las barras guardadas quedan marcadas _guardada; las incompletas siguen ahí.
-    ac2PintarEstado(); ac2ActualizarCabecera(); ac2Render(); ac2CargarLotes();
-    var partes=[];
-    if (n) partes.push(n+' barra(s) guardadas');
-    if (editOk) partes.push(editOk+' edición(es) actualizadas');
-    var msg='✅ '+(partes.join(' · ')||'Sin cambios')+' en el despiece #'+(AC2.loteNum||AC2.loteId)+'.';
-    if (editFail) msg+='\n\n⚠ '+editFail+' edición(es) NO se guardaron'+(editMsg?': '+editMsg:'')+'. Corrige y guarda de nuevo.';
-    if (editIncompletas) msg+='\n\n'+editIncompletas+' barra(s) guardadas tienen ediciones a medio llenar — complétalas y guarda de nuevo.';
-    if (pendientes>0) msg+='\n\nQuedan '+pendientes+' barra(s) sin completar en el formulario — complétalas y guarda de nuevo.';
-    else if (!editFail) msg+='\n\nMarca "Rev" y 🏁 Terminar, o sigue agregando. Para vaciar el formulario usa la X.';
-    alert(msg);
-  }catch(e){ alert('Error de red al guardar. Reintenta.'); }
-  finally{ _ac2Guardando=false; if(_gb) _gb.disabled=false; }
-};
+  return plan;
+}
+// EL MENSAJE TIENE QUE DECIR LA VERDAD (25-sep). Antes había UNO solo —"Aún no hay
+// ninguna barra COMPLETA para guardar"— y saltaba también cuando TODO estaba guardado
+// y sin cambios, que es el caso normal de volver a apretar 💾. El cubicador leía que
+// sus barras estaban incompletas, miraba la fila buscando qué le faltaba y concluía
+// que era la única celda vacía que veía: el Sufijo. De ahí salieron las barras del
+// lote 305 guardadas con un "." — el sufijo nunca tuvo nada que ver.
+function _ac2AvisarNadaQueGuardar(editIncompletas){
+  var sinGuardar=AC2.barras.filter(function(b){ return !b._guardada; }).length;
+  if (!AC2.barras.length){
+    alert('Este despiece todavía no tiene barras.\n\nAgrégalas con ＋ barra o ＋ barras M y vuelve a guardar.');
+  } else if (!sinGuardar && !editIncompletas){
+    alert('✅ Todo guardado.\n\nLas '+AC2.barras.length+' barra(s) de este despiece ya están en la base y no hay cambios pendientes.\n\nPara cerrarlo marca "Rev" en cada barra y usa 🏁 Terminar.');
+  } else {
+    alert('Aún no hay ninguna barra COMPLETA para guardar.\n\nGuardar fija en el despiece las barras que ya tienen φ, figura, piso y tipología, con sus medidas válidas. Las que están a medio llenar (celdas en rojo/vacías) se quedan en pantalla para que las completes; guarda de nuevo cuando estén listas.\n\nEl Sufijo es OPCIONAL: nunca hace falta para guardar.'+(editIncompletas?'\n\n('+editIncompletas+' barra(s) guardadas tienen ediciones a medio llenar: complétalas para poder guardarlas.)':''));
+  }
+}
+async function _ac2EjecutarGuardado(plan, silencioso){
+  var n=plan.listas.length ? await _ac2GuardarNuevas(plan.listas) : 0;
+  if (n===null) return;
+  var ed=plan.editListas.length ? await _ac2GuardarEditadas(plan.editListas) : { ok:0, fail:0, msg:'' };
+  // El disquete NUNCA limpia el formulario: el usuario debe poder guardar SEGUIDO (avance) sin
+  // perder lo que tiene en pantalla si se corta el internet. Para limpiar y crear otro lote está
+  // la X (ac2Descartar). Las barras guardadas quedan marcadas _guardada; las incompletas siguen ahí.
+  ac2PintarEstado(); ac2ActualizarCabecera(); ac2Render(); ac2CargarLotes();
+  if (silencioso) return;   // guardado desde la bandera: solo persistir + refrescar, sin alert
+  alert(_ac2MensajeGuardado(n, ed, plan));
+}
+// Barras NUEVAS completas → POST al lote. Devuelve cuántas se crearon, o null si el backend las rechazó.
+async function _ac2GuardarNuevas(listas){
+  // Identidad estable ANTES del envío: el mismo lote de barras reintentado viaja con los
+  // MISMOS id_unico y el backend no lo inserta dos veces (ver _ac2IdUnicoLocal).
+  listas.forEach(function(b){ if(!b._idu) b._idu=_ac2IdUnicoLocal(); });
+  // Agregar las barras (transaccional en el backend; rechaza si falta ubicación).
+  var rb=await _ac2Post('/lotes/'+AC2.loteId+'/barras', { barras: listas.map(ac2Payload) });
+  if (!rb.ok){
+    alert('No se guardaron las barras'+_ac2DetalleOError(rb)+'.');
+    return null;
+  }
+  var n=(rb.data&&rb.data.creadas)||listas.length;
+  // Las barras guardadas PERMANECEN en la grilla (marcadas _guardada) para poder revisarlas
+  // ahí (el check "revisada" es por fila) y terminar el lote. NO se vacían. Guardamos el id de
+  // BD (_dbid) de cada una — el backend los devuelve en ORDEN — para poder sincronizar luego su
+  // estado "revisada" (/revisar) sin re-insertarlas, y la FOTO (_sync) del estado recién
+  // guardado para detectar ediciones posteriores.
+  var idsDb=(rb.data&&rb.data.ids)||[];
+  listas.forEach(function(b,i){ b._guardada=true; if(idsDb[i]!=null) b._dbid=idsDb[i]; b._sync=_ac2Snapshot(b); });
+  return n;
+}
+// EDICIONES de barras ya guardadas → PATCH por barra, en paralelo (patrón del Bar Manager).
+// Solo viajan los campos que CAMBIARON respecto de la foto (_sync): así la auditoría del
+// backend registra exactamente la edición y nada más.
+async function _ac2GuardarEditadas(editListas){
+  var ed={ ok:0, fail:0, msg:'' };
+  var resultados=await Promise.all(editListas.map(_ac2PatchEditada));
+  resultados.forEach(function(r){
+    if (r.ok) ed.ok++;
+    else { ed.fail++; if(!ed.msg && r.detail) ed.msg=(r.detail.mensaje||r.detail.msg||(typeof r.detail==='string'?r.detail:'')); }
+  });
+  return ed;
+}
+async function _ac2PatchEditada(b){
+  var cambios=_ac2CambiosBarra(b);
+  if (!cambios) return { ok:true, sin_cambios:true };
+  var r=await _ac2Patch('/barras/'+b._dbid, cambios);
+  if (r.ok) b._sync=_ac2Snapshot(b);   // la foto pasa a ser el estado recién guardado
+  return { ok:r.ok, detail:r.data&&r.data.detail };
+}
+function _ac2MensajeGuardado(n, ed, plan){
+  var partes=[];
+  if (n) partes.push(n+' barra(s) guardadas');
+  if (ed.ok) partes.push(ed.ok+' edición(es) actualizadas');
+  var msg='✅ '+(partes.join(' · ')||'Sin cambios')+' en el despiece #'+(AC2.loteNum||AC2.loteId)+'.';
+  if (ed.fail) msg+='\n\n⚠ '+ed.fail+' edición(es) NO se guardaron'+(ed.msg?': '+ed.msg:'')+'. Corrige y guarda de nuevo.';
+  if (plan.editIncompletas) msg+='\n\n'+plan.editIncompletas+' barra(s) guardadas tienen ediciones a medio llenar — complétalas y guarda de nuevo.';
+  if (plan.pendientes>0) msg+='\n\nQuedan '+plan.pendientes+' barra(s) sin completar en el formulario — complétalas y guarda de nuevo.';
+  else if (!ed.fail) msg+='\n\nMarca "Rev" y 🏁 Terminar, o sigue agregando. Para vaciar el formulario usa la X.';
+  return msg;
+}
 
 // 🏁 TERMINAR: cierra el lote. El backend exige que TODAS sus barras estén revisadas (5N.19).
 // GUARDA PRIMERO lo pendiente (barras nuevas + su estado revisada) para que la BD refleje lo que
@@ -2179,23 +2375,12 @@ window.ac2ToggleTerminado=async function(){
   // Guardar avance si hay barras completas sin persistir O ediciones pendientes de barras
   // guardadas (sincroniza revisada de las nuevas y fija las ediciones antes de cerrar).
   if (ac2BarrasListas().length || _ac2Editadas().length){ await ac2Guardar({ silencioso:true }); }
-  var pendientes=AC2.barras.filter(function(b){ return !b._guardada; }).length;
-  if (pendientes){ alert('Quedan '+pendientes+' barra(s) sin completar en el formulario. Complétalas y guárdalas, o descártalas, antes de terminar.'); return; }
-  // Ediciones que el guardado NO pudo fijar (incompletas o rechazadas por el backend): terminar
-  // ahora las perdería en silencio — la BD quedaría con el valor viejo y la grilla se limpia.
-  var editPend=_ac2Editadas().length;
-  if (editPend){ alert('Hay '+editPend+' barra(s) guardadas con ediciones sin fijar (a medio llenar o con error al guardar). Corrígelas y guarda (💾) antes de terminar.'); return; }
-  // Sincronizar el estado "revisada" de TODAS las barras guardadas (por si alguna se marcó en el
-  // front antes de este fix y nunca llegó a la BD). Marcamos revisadas y desmarcamos las no-rev.
-  var revIds=AC2.barras.filter(function(b){return b._dbid && b.rev;}).map(function(b){return b._dbid;});
-  var noRevIds=AC2.barras.filter(function(b){return b._dbid && !b.rev;}).map(function(b){return b._dbid;});
-  if (revIds.length)   await _ac2Post('/lotes/'+AC2.loteId+'/revisar', { barra_ids:revIds,   revisada:true });
-  if (noRevIds.length) await _ac2Post('/lotes/'+AC2.loteId+'/revisar', { barra_ids:noRevIds, revisada:false });
+  if (_ac2AvisarPendientesAlTerminar()) return;
+  await _ac2SincronizarRevisadas();
   if (!confirm('Terminar el despiece #'+(AC2.loteNum||AC2.loteId)+' lo cierra: sus barras se editarán solo desde Bar Manager.\n\n¿Continuar?')) return;
   var r=await _ac2Post('/lotes/'+AC2.loteId+'/terminar', {});
   if (!r.ok){
-    var d=r.data&&r.data.detail;
-    alert('No se pudo terminar'+(d?': '+(d.msg||JSON.stringify(d)):'')+'.');   // 409 si faltan revisadas / lote vacío
+    alert('No se pudo terminar'+_ac2DetalleJson(r)+'.');   // 409 si faltan revisadas / lote vacío
     return;
   }
   var numTerm=(AC2.loteNum||AC2.loteId);
@@ -2205,6 +2390,24 @@ window.ac2ToggleTerminado=async function(){
   _ac2ResetTanda();
   alert('🏁 Despiece #'+numTerm+' terminado.\nEl formulario quedó listo para crear otro despiece. El despiece terminado está en el repositorio (corrige barras desde Bar Manager).');
 };
+// ¿Queda algo sin fijar que impida terminar? Avisa y devuelve true.
+function _ac2AvisarPendientesAlTerminar(){
+  var pendientes=AC2.barras.filter(function(b){ return !b._guardada; }).length;
+  if (pendientes){ alert('Quedan '+pendientes+' barra(s) sin completar en el formulario. Complétalas y guárdalas, o descártalas, antes de terminar.'); return true; }
+  // Ediciones que el guardado NO pudo fijar (incompletas o rechazadas por el backend): terminar
+  // ahora las perdería en silencio — la BD quedaría con el valor viejo y la grilla se limpia.
+  var editPend=_ac2Editadas().length;
+  if (editPend){ alert('Hay '+editPend+' barra(s) guardadas con ediciones sin fijar (a medio llenar o con error al guardar). Corrígelas y guarda (💾) antes de terminar.'); return true; }
+  return false;
+}
+// Sincronizar el estado "revisada" de TODAS las barras guardadas (por si alguna se marcó en el
+// front antes de este fix y nunca llegó a la BD). Marcamos revisadas y desmarcamos las no-rev.
+async function _ac2SincronizarRevisadas(){
+  var revIds=AC2.barras.filter(function(b){return b._dbid && b.rev;}).map(function(b){return b._dbid;});
+  var noRevIds=AC2.barras.filter(function(b){return b._dbid && !b.rev;}).map(function(b){return b._dbid;});
+  if (revIds.length)   await _ac2Post('/lotes/'+AC2.loteId+'/revisar', { barra_ids:revIds,   revisada:true });
+  if (noRevIds.length) await _ac2Post('/lotes/'+AC2.loteId+'/revisar', { barra_ids:noRevIds, revisada:false });
+}
 window.ac2TogglePisos=function(){
   var m=document.getElementById('ac2_pisosMenu'); if(!m) return;
   m.style.display=(m.style.display==='none')?'block':'none';
@@ -2248,7 +2451,7 @@ window.ac2EliminarLote=async function(){
   if (txt.trim().toUpperCase()!=='ELIMINAR'){ alert('No se eliminó: debes escribir ELIMINAR.'); return; }
   try{
     var r=await _ac2Delete('/lotes/'+AC2.loteId);
-    if (!r.ok){ var d=r.data&&r.data.detail; alert('No se pudo eliminar el despiece'+(d?': '+(d.msg||JSON.stringify(d)):' (error '+r.status+')')+'.'); return; }
+    if (!r.ok){ alert('No se pudo eliminar el despiece'+_ac2DetalleOError(r)+'.'); return; }
     var borradas=(r.data&&r.data.barras_eliminadas)||0;
     _ac2ResetTanda();
     await ac2CargarLotes();   // esperar el refresco de la lista ANTES del alert (así la lápida ya se ve)
@@ -2317,15 +2520,18 @@ function _ac2ResetTanda(){
 // `o` = {kg, n_barras, n_items, diam_prom} — el shape que devuelven GET /lotes y
 // GET /lotes/{id}/elementos (los dos usan la MISMA nomenclatura a propósito).
 function ac2KpisTd(o, pad){
-  var td=function(txt,tit){ return '<td style="padding:'+pad+'; text-align:right; color:#0d47a1; font-weight:600;" title="'+tit+'">'+txt+'</td>'; };
-  var kg=Number((o&&o.kg)||0);
-  var dp=Number((o&&o.diam_prom)||0);
-  var ppb=(Number(o&&o.n_barras)>0)?(kg/Number(o.n_barras)):null;
-  var ppi=(Number(o&&o.n_items)>0)?(kg/Number(o.n_items)):null;
-  return td(dp?ac2Num(dp,1):'—','Ø promedio ponderado por peso')+
-         td(ppb!=null?ac2Num(ppb,2):'—','Peso Por Barra física = Kg / Barras')+
-         td(ppi!=null?ac2Num(ppi,2):'—','Peso Por Item = Kg / Items');
+  var x=o||{};
+  var kg=Number(x.kg||0);
+  var dp=Number(x.diam_prom||0);
+  var ppb=_ac2Cociente(kg, x.n_barras);
+  var ppi=_ac2Cociente(kg, x.n_items);
+  return _ac2TdKpi(pad, dp?ac2Num(dp,1):'—','Ø promedio ponderado por peso')+
+         _ac2TdKpi(pad, ppb!=null?ac2Num(ppb,2):'—','Peso Por Barra física = Kg / Barras')+
+         _ac2TdKpi(pad, ppi!=null?ac2Num(ppi,2):'—','Peso Por Item = Kg / Items');
 }
+// kg / n, o null si n no es un número positivo.
+function _ac2Cociente(kg, n){ return (Number(n)>0)?(kg/Number(n)):null; }
+function _ac2TdKpi(pad, txt, tit){ return '<td style="padding:'+pad+'; text-align:right; color:#0d47a1; font-weight:600;" title="'+tit+'">'+txt+'</td>'; }
 
 // Carga TODOS los lotes de la obra en el repositorio (GET /lotes?proyecto=X, con n_barras/kg
 // reales). Permite ver que los lotes guardados SIGUEN existiendo entre sesiones y (a futuro)
@@ -2343,54 +2549,66 @@ async function ac2CargarLotes(){
   // Filtrar eliminados salvo que el checkbox esté marcado.
   if (!_ac2VerEliminados) lotes=lotes.filter(function(l){ return l.estado!=='eliminado'; });
   if (!lotes.length){ tb.innerHTML='<tr><td colspan="12" style="padding:10px 8px; color:#90a4ae; font-style:italic; text-align:center;">'+(_ac2VerEliminados?'Esta obra aún no tiene despieces.':'Esta obra no tiene despieces activos.')+'</td></tr>'; return; }
-  tb.innerHTML=lotes.map(function(l){
-    var esta=(l.id===AC2.loteId);
-    var eliminado=(l.estado==='eliminado');
-    var estado = eliminado
-      ? '<span style="background:#f5f5f5; color:#9e9e9e; border:1px solid #e0e0e0; padding:1px 8px; border-radius:8px; white-space:nowrap;">🗑 Eliminado</span>'
-      : (l.estado==='terminada'
-        ? '<span style="background:#e8f5e9; color:#2e7d32; border:1px solid #a5d6a7; padding:1px 8px; border-radius:8px; white-space:nowrap;">🏁 Terminado</span>'
-        : '<span style="background:#fff3e0; color:#e65100; border:1px solid #ffb74d; padding:1px 8px; border-radius:8px; white-space:nowrap;">🚩 En edición</span>');
-    var fecha=(l.creado_fecha||'').slice(0,10);
-    // KPIs del despiece (azul fuerte). Fórmula y formato en ac2KpisTd — los mismos que
-    // usa el índice de estructuras, para que las dos tablas se lean igual.
-    var kpis=ac2KpisTd(l,'6px 4px');
-    // LÁPIDA (eliminado): fila en gris, CLICKEABLE para VER su contenido en solo-lectura (desde el
-    // snapshot congelado). Muestra quién/cuándo lo eliminó.
-    if (eliminado){
-      var elim=(l.eliminado_fecha||'').slice(0,10);
-      return '<tr class="ac2loterow" onclick="ac2RetomarLote('+l.id+')" title="Ver el contenido de este despiece eliminado (solo lectura)" style="border-top:1px solid #f0f0f0; color:#9e9e9e; background:#fafafa; cursor:pointer;">'+
-        '<td style="padding:6px 8px; font-weight:600;">#'+(l.num_obra||l.id)+'</td>'+
-        '<td style="padding:6px 8px;">'+ac2Esc(l.sector||'—')+' · '+ac2Esc(l.ciclo||'—')+' · '+ac2Esc(l.eje||'—')+'</td>'+
-        '<td style="padding:6px 8px; white-space:nowrap;">'+estado+'</td>'+
-        ac2PisosTd(l,'6px 8px')+
-        '<td style="padding:6px 4px; text-align:right;" title="Items que tenía al eliminarse">'+(l.n_items||0)+'</td>'+
-        '<td style="padding:6px 4px; text-align:right;" title="Barras que tenía al eliminarse">'+ac2Num(l.n_barras||0)+'</td>'+
-        '<td style="padding:6px 4px; text-align:right;" title="Kg que tenía al eliminarse">'+ac2Num(l.kg,1)+'</td>'+
-        kpis+
-        '<td style="padding:6px 8px;">'+ac2Esc(fecha)+'</td>'+
-        '<td style="padding:6px 8px; text-align:right; white-space:nowrap; font-size:10px;">'+
-          '<span onclick="event.stopPropagation(); ac2DuplicarLotePrompt('+l.id+','+(l.num_obra||l.id)+')" title="Duplicar este despiece en otro ciclo/eje" style="color:#1565c0; cursor:pointer; margin-right:10px;">⎘ duplicar</span>'+
-          (_ac2EsAdmin() ? '<span onclick="event.stopPropagation(); ac2PurgarLote('+l.id+','+(l.num_obra||l.id)+')" title="ADMIN: borrar DEFINITIVAMENTE este despiece del histórico (no deja rastro)" style="color:#c62828; cursor:pointer; margin-right:10px;">🗑 borrar del histórico</span>' : '')+
-          '<span title="Eliminado por '+ac2Esc(l.eliminado_por||'?')+' el '+ac2Esc(elim)+'">👁 ver · por '+ac2Esc((l.eliminado_por||'').split('@')[0])+'</span>'+
-        '</td></tr>';
-    }
-    // Fila COMPLETA como hiperlink: hover la resalta, click retoma el lote.
-    return '<tr class="ac2loterow" onclick="ac2RetomarLote('+l.id+')" title="Abrir este despiece para verlo/seguir editándolo" style="border-top:1px solid #f0f0f0; cursor:pointer;'+(esta?' background:#f1f8e9;':'')+'">'+
-      '<td style="padding:6px 8px; font-weight:600; color:#4E7F16;">#'+(l.num_obra||l.id)+(esta?' •':'')+'</td>'+
-      '<td style="padding:6px 8px;">'+ac2Esc(l.sector||'—')+' · '+ac2Esc(l.ciclo||'—')+' · '+ac2Esc(l.eje||'—')+'</td>'+
-      '<td style="padding:6px 8px; white-space:nowrap;">'+estado+'</td>'+
-      ac2PisosTd(l,'6px 8px')+
-      '<td style="padding:6px 4px; text-align:right;">'+(l.n_items||0)+'</td>'+
-      '<td style="padding:6px 4px; text-align:right;">'+ac2Num(l.n_barras||0)+'</td>'+
-      '<td style="padding:6px 4px; text-align:right;">'+ac2Num(l.kg,1)+'</td>'+
-      kpis+
-      '<td style="padding:6px 8px; color:#888;">'+ac2Esc(fecha)+'</td>'+
-      '<td style="padding:6px 8px; text-align:right; white-space:nowrap; font-size:11px;">'+
-        '<span onclick="event.stopPropagation(); ac2DuplicarLotePrompt('+l.id+','+(l.num_obra||l.id)+')" title="Duplicar este despiece en otro ciclo/eje" style="color:#1565c0; cursor:pointer; margin-right:10px;">⎘ duplicar</span>'+
-        '<span style="color:#4E7F16;">'+(l.estado==='terminada'?'🔒 ver':'✎ abrir')+'</span>'+
-      '</td></tr>';
-  }).join('');
+  tb.innerHTML=lotes.map(_ac2FilaLote).join('');
+}
+// Una fila del repositorio de despieces.
+function _ac2FilaLote(l){
+  var estado=_ac2EstadoLoteHtml(l.estado);
+  var fecha=(l.creado_fecha||'').slice(0,10);
+  // KPIs del despiece (azul fuerte). Fórmula y formato en ac2KpisTd — los mismos que
+  // usa el índice de estructuras, para que las dos tablas se lean igual.
+  var kpis=ac2KpisTd(l,'6px 4px');
+  if (l.estado==='eliminado') return _ac2FilaLoteEliminado(l, estado, fecha, kpis);
+  return _ac2FilaLoteVigente(l, estado, fecha, kpis);
+}
+function _ac2EstadoLoteHtml(estado){
+  if (estado==='eliminado') return '<span style="background:#f5f5f5; color:#9e9e9e; border:1px solid #e0e0e0; padding:1px 8px; border-radius:8px; white-space:nowrap;">🗑 Eliminado</span>';
+  if (estado==='terminada') return '<span style="background:#e8f5e9; color:#2e7d32; border:1px solid #a5d6a7; padding:1px 8px; border-radius:8px; white-space:nowrap;">🏁 Terminado</span>';
+  return '<span style="background:#fff3e0; color:#e65100; border:1px solid #ffb74d; padding:1px 8px; border-radius:8px; white-space:nowrap;">🚩 En edición</span>';
+}
+// Número visible del despiece (correlativo en la obra) y su ubicación sector · ciclo · eje.
+function _ac2NumLote(l){ return (l.num_obra||l.id); }
+function _ac2UbicLote(l){ return ac2Esc(l.sector||'—')+' · '+ac2Esc(l.ciclo||'—')+' · '+ac2Esc(l.eje||'—'); }
+function _ac2SpanDuplicar(l){
+  return '<span onclick="event.stopPropagation(); ac2DuplicarLotePrompt('+l.id+','+_ac2NumLote(l)+')" title="Duplicar este despiece en otro ciclo/eje" style="color:#1565c0; cursor:pointer; margin-right:10px;">⎘ duplicar</span>';
+}
+// LÁPIDA (eliminado): fila en gris, CLICKEABLE para VER su contenido en solo-lectura (desde el
+// snapshot congelado). Muestra quién/cuándo lo eliminó.
+function _ac2FilaLoteEliminado(l, estado, fecha, kpis){
+  var elim=(l.eliminado_fecha||'').slice(0,10);
+  return '<tr class="ac2loterow" onclick="ac2RetomarLote('+l.id+')" title="Ver el contenido de este despiece eliminado (solo lectura)" style="border-top:1px solid #f0f0f0; color:#9e9e9e; background:#fafafa; cursor:pointer;">'+
+    '<td style="padding:6px 8px; font-weight:600;">#'+_ac2NumLote(l)+'</td>'+
+    '<td style="padding:6px 8px;">'+_ac2UbicLote(l)+'</td>'+
+    '<td style="padding:6px 8px; white-space:nowrap;">'+estado+'</td>'+
+    ac2PisosTd(l,'6px 8px')+
+    '<td style="padding:6px 4px; text-align:right;" title="Items que tenía al eliminarse">'+(l.n_items||0)+'</td>'+
+    '<td style="padding:6px 4px; text-align:right;" title="Barras que tenía al eliminarse">'+ac2Num(l.n_barras||0)+'</td>'+
+    '<td style="padding:6px 4px; text-align:right;" title="Kg que tenía al eliminarse">'+ac2Num(l.kg,1)+'</td>'+
+    kpis+
+    '<td style="padding:6px 8px;">'+ac2Esc(fecha)+'</td>'+
+    '<td style="padding:6px 8px; text-align:right; white-space:nowrap; font-size:10px;">'+
+      _ac2SpanDuplicar(l)+
+      (_ac2EsAdmin() ? '<span onclick="event.stopPropagation(); ac2PurgarLote('+l.id+','+_ac2NumLote(l)+')" title="ADMIN: borrar DEFINITIVAMENTE este despiece del histórico (no deja rastro)" style="color:#c62828; cursor:pointer; margin-right:10px;">🗑 borrar del histórico</span>' : '')+
+      '<span title="Eliminado por '+ac2Esc(l.eliminado_por||'?')+' el '+ac2Esc(elim)+'">👁 ver · por '+ac2Esc((l.eliminado_por||'').split('@')[0])+'</span>'+
+    '</td></tr>';
+}
+// Fila COMPLETA como hiperlink: hover la resalta, click retoma el lote.
+function _ac2FilaLoteVigente(l, estado, fecha, kpis){
+  var esta=(l.id===AC2.loteId);
+  return '<tr class="ac2loterow" onclick="ac2RetomarLote('+l.id+')" title="Abrir este despiece para verlo/seguir editándolo" style="border-top:1px solid #f0f0f0; cursor:pointer;'+(esta?' background:#f1f8e9;':'')+'">'+
+    '<td style="padding:6px 8px; font-weight:600; color:#4E7F16;">#'+_ac2NumLote(l)+(esta?' •':'')+'</td>'+
+    '<td style="padding:6px 8px;">'+_ac2UbicLote(l)+'</td>'+
+    '<td style="padding:6px 8px; white-space:nowrap;">'+estado+'</td>'+
+    ac2PisosTd(l,'6px 8px')+
+    '<td style="padding:6px 4px; text-align:right;">'+(l.n_items||0)+'</td>'+
+    '<td style="padding:6px 4px; text-align:right;">'+ac2Num(l.n_barras||0)+'</td>'+
+    '<td style="padding:6px 4px; text-align:right;">'+ac2Num(l.kg,1)+'</td>'+
+    kpis+
+    '<td style="padding:6px 8px; color:#888;">'+ac2Esc(fecha)+'</td>'+
+    '<td style="padding:6px 8px; text-align:right; white-space:nowrap; font-size:11px;">'+
+      _ac2SpanDuplicar(l)+
+      '<span style="color:#4E7F16;">'+(l.estado==='terminada'?'🔒 ver':'✎ abrir')+'</span>'+
+    '</td></tr>';
 }
 
 // PISOS de un despiece en una celda: 'P1, P2, P10, SUB1'. Orden NATURAL (P2 antes que
@@ -2443,7 +2661,7 @@ window.ac2DuplicarLote=async function(loteId){
   var eje=(document.getElementById('ac2_dupEje').value||'').trim();
   if (!ciclo || !eje){ alert('Completa Ciclo y Eje para duplicar.'); return; }
   var r=await _ac2Post('/lotes/'+loteId+'/duplicar', { ciclo:ciclo, eje:eje });
-  if (!r.ok){ var d=r.data&&r.data.detail; alert('No se pudo duplicar'+(d?': '+(d.msg||d):'')+'.'); return; }
+  if (!r.ok){ alert('No se pudo duplicar'+_ac2DetalleTxt(r)+'.'); return; }
   ac2CerrarDup();
   await ac2CargarLotes();
   alert('⎘ Despiece duplicado como #'+(r.data&&r.data.num_obra)+' ('+(r.data&&r.data.barras)+' barras) en Ciclo '+ciclo+' · Eje '+eje+'.\nÁbrelo desde el repositorio para revisarlo.');
@@ -2468,15 +2686,25 @@ window.ac2AbrirEditor3D=async function(instanciaId){
   // puede mirar una estructura que ya está adentro. Antes se bloqueaban las dos cosas con el
   // mismo alert y "ver cómo quedó el muro" era imposible después de banderar.
   var soloVista = (AC2.loteEstado==='terminada' && instanciaId!=null);
+  if (!_ac2PuedeAbrir3D(soloVista)) return;
+  var opts={};
+  if (instanciaId!=null){
+    opts=await _ac2OpcionesInstancia3D(instanciaId, soloVista);
+    if (!opts) return;
+  }
+  window.templateEditorAbrirEnObra(ac2CtxEditor3D(), opts);
+};
+// ¿Se puede abrir el editor 3D sobre este despiece? Si no, ya avisó por qué.
+function _ac2PuedeAbrir3D(soloVista){
   if (AC2.loteEstado!=='borrador' && !soloVista){
     // Se dice ANTES, no después de que el usuario modele la estructura completa.
     alert(AC2.loteEstado==='eliminado'
       ? 'Este despiece está eliminado: su contenido es histórico y no se puede modelar.'
       : 'Este despiece ya está terminado: sus barras se corrigen en el Bar Manager.');
-    return;
+    return false;
   }
   if (typeof window.templateEditorAbrirEnObra!=='function'){
-    alert('El editor aún se está cargando. Reintenta en un momento.'); return;
+    alert('El editor aún se está cargando. Reintenta en un momento.'); return false;
   }
   // UBICACIÓN COMPLETA ANTES DE MODELAR (25-ago). Cada barra que salga del 3D se
   // estampa con sector/ciclo/eje y el backend las exige; sin ellos el "Cargar al
@@ -2490,20 +2718,21 @@ window.ac2AbrirEditor3D=async function(instanciaId){
   if (faltaUbic.length && !soloVista){
     alert('A este despiece le falta '+faltaUbic.join(', ')+'.\n\nCada barra del 3D se guarda con esa '+
           'ubicación, así que el despiece la rechazaría al cargar. Complétala arriba y vuelve a entrar.');
-    return;
+    return false;
   }
-  var opts={};
-  if (instanciaId!=null){
-    var d=await _ac2Get('/elementos/instancia/'+instanciaId);
-    if (!d || !d.params || !d.params.geometria){
-      alert('No se pudo abrir esa estructura (su receta no está disponible).'); return;
-    }
-    opts={ receta:d.params, piso:d.piso||'', nombre:d.nombre||'', instanciaId:d.id,
+  return true;
+}
+// Opciones para REABRIR una estructura ya cargada (su receta, piso y nombre). null si su
+// receta no está disponible (ya avisó).
+async function _ac2OpcionesInstancia3D(instanciaId, soloVista){
+  var d=await _ac2Get('/elementos/instancia/'+instanciaId);
+  if (!d || !d.params || !d.params.geometria){
+    alert('No se pudo abrir esa estructura (su receta no está disponible).'); return null;
+  }
+  return { receta:d.params, piso:d.piso||'', nombre:d.nombre||'', instanciaId:d.id,
            elemento:(d.elemento||'').toUpperCase()||null, tplOrigen:d.template_id,
            soloVista:soloVista };
-  }
-  window.templateEditorAbrirEnObra(ac2CtxEditor3D(), opts);
-};
+}
 
 // ── ESTRUCTURAS DEL DESPIECE (listado compacto) ──────────────────────────────────
 // Para qué existe: en la grilla se ven BARRAS, y un muro son 30 barras repartidas entre
@@ -2540,56 +2769,63 @@ window.ac2PintarEstructuras=function(lista){
   // es un control muerto (se deja el texto explicando por qué, no se esconde la fila).
   // La insignia va en TEXTO (.b3d) y no en emoji: un glifo que la fuente del sistema no
   // dibuja deja el control mudo, y eso ya costó tres rondas.
-  var eliminado = (AC2.loteEstado==='eliminado');
-  var terminado = (AC2.loteEstado==='terminada');
-  var verTxt = (AC2.loteEstado==='borrador') ? '<span class="b3d">3D</span> Abrir' : '<span class="b3d">3D</span> Ver';
-  cuerpo.innerHTML = lista.map(function(e){
-    var retirada = (e.estado==='retirada');
-    var sinBarras = !(Number(e.n_barras)>0) && !(Number(e.n_items)>0);
-    // AVISO ÁMBAR "sin barras". Sólo pueden serlo las que quedaron de cuando la carga se
-    // hacía en dos transacciones (la estructura entraba y sus barras no): 0 items y 0 kg.
-    // Ya no se pueden crear —nacen junto con sus barras—, pero las que existen NO son
-    // basura: guardan la receta del elemento que se modeló, y la fila sigue ofreciendo
-    // ABRIRLA (reabrir + "Actualizar en el despiece" recupera el trabajo y esta vez las
-    // barras entran). El aviso se queda porque es información, no porque sea la única
-    // que se puede borrar — eso dejó de ser cierto.
-    var vacia = !retirada && !eliminado && sinBarras;
-    // ELIMINAR: CUALQUIER estructura, no sólo la vacía. El elemento es la RECETA y sus
-    // barras son el RESULTADO (por eso están bloqueadas en la grilla y con la papelera
-    // apagada), así que borrar el elemento se lleva sus barras en la misma transacción y
-    // ése es el único camino. El control se ofrece SÓLO donde el backend lo va a aceptar
-    // —un control que sólo puede responder con un alert es un control muerto—:
-    //   · despiece ELIMINADO: nunca (lápida, su contenido es histórico);
-    //   · despiece TERMINADO: sólo la que no tiene barras que quitar, porque quitar
-    //     barras de un terminado es cosa del Bar Manager (misma regla que la papelera).
-    var puedeBorrar = !eliminado && (!terminado || sinBarras);
-    var accion;
-    if (eliminado) accion='<span style="color:#9e9e9e; font-size:10px;" title="Despiece eliminado: su contenido es histórico y no se abre en 3D.">— histórico</span>';
-    else if (retirada) accion='<span style="color:#9e9e9e; font-size:10px;" title="Estructura retirada: sus barras ya no están en el despiece.">— retirada</span>';
-    else accion='<span onclick="ac2AbrirEditor3D('+e.id+')" title="Ver esta estructura en 3D" style="color:#0277bd; cursor:pointer; font-weight:600;">'+verTxt+'</span>';
-    if (vacia){
-      accion='<span title="Una carga que no llegó a entrar: la estructura quedó sin barras. Su diseño SÍ está guardado — ábrela y vuelve a cargarla, o elimínala." style="color:#ef6c00; font-size:10px; margin-right:10px;">⚠ sin barras</span>'+accion;
-    }
-    if (puedeBorrar){
-      // El título DICE LOS NÚMEROS de esta fila, igual que la confirmación: "eliminar"
-      // significa cosas muy distintas con 0 barras y con 148. Y va en TEXTO, no en un
-      // emoji de papelera: un glifo que la fuente no dibuja deja el control mudo.
-      var tit = sinBarras
-        ? 'Eliminar del despiece esta estructura sin barras (se pierde su diseño; el despiece no cambia)'
-        : ('Eliminar esta estructura y las '+ac2Num(e.n_barras||0)+' barra(s) que generó ('+ac2Num(e.kg,1)+' kg salen del despiece)');
-      accion+='<span onclick="ac2EliminarEstructura('+e.id+')" title="'+ac2Esc(tit)+'" style="color:#c62828; cursor:pointer; font-weight:700; margin-left:10px; text-decoration:underline;">Eliminar</span>';
-    }
-    return '<tr style="border-top:1px solid #f0f0f0;'+(retirada?' color:#9e9e9e;':(vacia?' background:#fff8e1;':''))+'">'+
-      '<td style="padding:5px 8px; font-weight:600;'+(retirada?'':' color:#0277bd;')+'" title="'+ac2Esc(e.nombre||'')+'">'+ac2Esc(ac2NombreEstructura(e))+'</td>'+
-      '<td style="padding:5px 8px;">'+ac2Esc(e.elemento||'—')+'</td>'+
-      '<td style="padding:5px 8px;">'+ac2Esc(e.piso||'—')+'</td>'+
-      '<td style="padding:5px 8px; text-align:right;">'+(e.n_items||0)+'</td>'+
-      '<td style="padding:5px 8px; text-align:right;">'+ac2Num(e.n_barras||0)+'</td>'+
-      '<td style="padding:5px 8px; text-align:right;">'+ac2Num(e.kg,1)+'</td>'+
-      ac2KpisTd(e,'5px 8px')+
-      '<td style="padding:5px 8px; text-align:right; white-space:nowrap;">'+accion+'</td></tr>';
-  }).join('');
+  var ctx = { eliminado:(AC2.loteEstado==='eliminado'), terminado:(AC2.loteEstado==='terminada'),
+              verTxt:(AC2.loteEstado==='borrador') ? '<span class="b3d">3D</span> Abrir' : '<span class="b3d">3D</span> Ver' };
+  cuerpo.innerHTML = lista.map(function(e){ return _ac2FilaEstructura(e, ctx); }).join('');
 };
+function _ac2FilaEstructura(e, ctx){
+  var retirada = (e.estado==='retirada');
+  var sinBarras = !(Number(e.n_barras)>0) && !(Number(e.n_items)>0);
+  // AVISO ÁMBAR "sin barras". Sólo pueden serlo las que quedaron de cuando la carga se
+  // hacía en dos transacciones (la estructura entraba y sus barras no): 0 items y 0 kg.
+  // Ya no se pueden crear —nacen junto con sus barras—, pero las que existen NO son
+  // basura: guardan la receta del elemento que se modeló, y la fila sigue ofreciendo
+  // ABRIRLA (reabrir + "Actualizar en el despiece" recupera el trabajo y esta vez las
+  // barras entran). El aviso se queda porque es información, no porque sea la única
+  // que se puede borrar — eso dejó de ser cierto.
+  var vacia = !retirada && !ctx.eliminado && sinBarras;
+  var accion=_ac2AccionEstructura(e, ctx, retirada, sinBarras, vacia);
+  return '<tr style="border-top:1px solid #f0f0f0;'+(retirada?' color:#9e9e9e;':(vacia?' background:#fff8e1;':''))+'">'+
+    '<td style="padding:5px 8px; font-weight:600;'+(retirada?'':' color:#0277bd;')+'" title="'+ac2Esc(e.nombre||'')+'">'+ac2Esc(ac2NombreEstructura(e))+'</td>'+
+    _ac2CeldasDatosEstructura(e)+
+    '<td style="padding:5px 8px; text-align:right; white-space:nowrap;">'+accion+'</td></tr>';
+}
+function _ac2CeldasDatosEstructura(e){
+  return '<td style="padding:5px 8px;">'+ac2Esc(e.elemento||'—')+'</td>'+
+    '<td style="padding:5px 8px;">'+ac2Esc(e.piso||'—')+'</td>'+
+    '<td style="padding:5px 8px; text-align:right;">'+(e.n_items||0)+'</td>'+
+    '<td style="padding:5px 8px; text-align:right;">'+ac2Num(e.n_barras||0)+'</td>'+
+    '<td style="padding:5px 8px; text-align:right;">'+ac2Num(e.kg,1)+'</td>'+
+    ac2KpisTd(e,'5px 8px');
+}
+function _ac2AccionEstructura(e, ctx, retirada, sinBarras, vacia){
+  // ELIMINAR: CUALQUIER estructura, no sólo la vacía. El elemento es la RECETA y sus
+  // barras son el RESULTADO (por eso están bloqueadas en la grilla y con la papelera
+  // apagada), así que borrar el elemento se lleva sus barras en la misma transacción y
+  // ése es el único camino. El control se ofrece SÓLO donde el backend lo va a aceptar
+  // —un control que sólo puede responder con un alert es un control muerto—:
+  //   · despiece ELIMINADO: nunca (lápida, su contenido es histórico);
+  //   · despiece TERMINADO: sólo la que no tiene barras que quitar, porque quitar
+  //     barras de un terminado es cosa del Bar Manager (misma regla que la papelera).
+  var puedeBorrar = !ctx.eliminado && (!ctx.terminado || sinBarras);
+  var accion;
+  if (ctx.eliminado) accion='<span style="color:#9e9e9e; font-size:10px;" title="Despiece eliminado: su contenido es histórico y no se abre en 3D.">— histórico</span>';
+  else if (retirada) accion='<span style="color:#9e9e9e; font-size:10px;" title="Estructura retirada: sus barras ya no están en el despiece.">— retirada</span>';
+  else accion='<span onclick="ac2AbrirEditor3D('+e.id+')" title="Ver esta estructura en 3D" style="color:#0277bd; cursor:pointer; font-weight:600;">'+ctx.verTxt+'</span>';
+  if (vacia){
+    accion='<span title="Una carga que no llegó a entrar: la estructura quedó sin barras. Su diseño SÍ está guardado — ábrela y vuelve a cargarla, o elimínala." style="color:#ef6c00; font-size:10px; margin-right:10px;">⚠ sin barras</span>'+accion;
+  }
+  if (puedeBorrar){
+    // El título DICE LOS NÚMEROS de esta fila, igual que la confirmación: "eliminar"
+    // significa cosas muy distintas con 0 barras y con 148. Y va en TEXTO, no en un
+    // emoji de papelera: un glifo que la fuente no dibuja deja el control mudo.
+    var tit = sinBarras
+      ? 'Eliminar del despiece esta estructura sin barras (se pierde su diseño; el despiece no cambia)'
+      : ('Eliminar esta estructura y las '+ac2Num(e.n_barras||0)+' barra(s) que generó ('+ac2Num(e.kg,1)+' kg salen del despiece)');
+    accion+='<span onclick="ac2EliminarEstructura('+e.id+')" title="'+ac2Esc(tit)+'" style="color:#c62828; cursor:pointer; font-weight:700; margin-left:10px; text-decoration:underline;">Eliminar</span>';
+  }
+  return accion;
+}
 
 // ELIMINAR una estructura del despiece — CON o SIN barras. El backend borra el elemento
 // y las barras que generó en la MISMA transacción (las copia antes a barras_eliminadas,
@@ -2604,16 +2840,11 @@ window.ac2EliminarEstructura=async function(instanciaId){
   // Sin la fila no hay números que mostrar, y preguntar "¿seguro?" a ciegas sobre algo
   // que puede llevarse 148 barras no es preguntar. Se recarga el listado y no se borra.
   if (!e){ _ac2CargarEstructuras(AC2.loteId); return; }
-  var conBarras=(Number(e.n_barras)>0)||(Number(e.n_items)>0);
-  var msg='Se eliminará «'+ac2NombreEstructura(e)+'» de este despiece.\n\n';
-  msg += conBarras
-    ? ('Se eliminarán '+ac2Num(e.n_barras||0)+' barras ('+(e.n_items||0)+' ítem(s)) y '+
-       ac2Num(e.kg,1)+' kg de este despiece.\n\n')
-    : 'No tiene barras, así que el despiece no cambia de kilos.\n\n';
-  msg+='También se pierde su DISEÑO guardado: si quieres conservar el elemento, ábrelo '+
-       'con el botón 3D y edítalo en vez de borrarlo.\n\n¿Eliminar igual?';
-  if (!confirm(msg)) return;
+  if (!confirm(_ac2MsgEliminarEstructura(e))) return;
   var r=await _ac2Delete('/elementos/instancia/'+instanciaId);
+  _ac2TrasEliminarEstructura(r);
+};
+function _ac2TrasEliminarEstructura(r){
   if (!r.ok){
     var d=r.data&&r.data.detail;
     alert('No se pudo eliminar: '+((d && (d.msg||d)) || ('error '+r.status))+'.');
@@ -2628,7 +2859,18 @@ window.ac2EliminarEstructura=async function(instanciaId){
   // más dispararía el aviso de "despiece terminado", que es justo el caso sin barras.
   if (Number((r.data&&r.data.barras_eliminadas)||0)>0) window.ac2CargarLote(AC2.loteId);
   else _ac2CargarEstructuras(AC2.loteId);
-};
+}
+function _ac2MsgEliminarEstructura(e){
+  var conBarras=(Number(e.n_barras)>0)||(Number(e.n_items)>0);
+  var msg='Se eliminará «'+ac2NombreEstructura(e)+'» de este despiece.\n\n';
+  msg += conBarras
+    ? ('Se eliminarán '+ac2Num(e.n_barras||0)+' barras ('+(e.n_items||0)+' ítem(s)) y '+
+       ac2Num(e.kg,1)+' kg de este despiece.\n\n')
+    : 'No tiene barras, así que el despiece no cambia de kilos.\n\n';
+  msg+='También se pierde su DISEÑO guardado: si quieres conservar el elemento, ábrelo '+
+       'con el botón 3D y edítalo en vez de borrarlo.\n\n¿Eliminar igual?';
+  return msg;
+}
 // Trae las estructuras del despiece y las pinta. Falla en SILENCIO VISIBLE: si el GET no
 // responde, la lista queda vacía (el bloque se esconde) y el error real sale por consola —
 // no se inventa contenido ni se bloquea la carga del despiece, que es lo importante.
@@ -2656,65 +2898,21 @@ window.ac2CargarLote=function(id){
 // TERMINADO se abre en solo-lectura (sus barras se corrigen en Bar Manager). Uno en borrador
 // se puede seguir editando. Advierte si hay cambios sin guardar en el form actual.
 window.ac2RetomarLote=async function(id, forzar){
-  // forzar = RECARGAR el mismo lote (lo usa ac2CargarLote tras cargar barras desde el
-  // editor 3D): sin esto la grilla se quedaba mostrando lo de antes.
-  if (id===AC2.loteId && !forzar) return;   // ya está abierto
-  var pend=AC2.barras.filter(function(b){return !b._guardada;}).length;
-  if (pend && !confirm('Tienes '+pend+' barra(s) sin guardar en el formulario. Si abres otro despiece se descartarán.\n\n¿Continuar?')) return;
-  // Al RECARGAR el lote abierto no hay nada que soltar: descartar aquí borraría el
-  // propio despiece que se está releyendo (AC2.barras aún es el de antes de la carga).
-  if (!forzar) _ac2DescartarLoteVacioSiCorresponde();   // si el despiece actual estaba vacío, borrarlo antes de abrir otro
+  if (!_ac2PuedeAbrirLote(id, forzar)) return;
   var d=await _ac2Get('/lotes/'+id);
   if (!d || !d.lote){ alert('No se pudo abrir el despiece.'); return; }
   var L=d.lote, bs=d.barras||[];
   // Cada despiece que se abre parte con el contexto COMPRIMIDO: lo normal es cubicar, no
   // corregir la ubicación. Si el usuario lo dejó abierto en el anterior, no se arrastra.
   _ac2CtxAbierto=false;
-  AC2.loteId=L.id; AC2.loteNum=L.num_obra||null; AC2.loteEstado=L.estado;
-  AC2.plano=L.plano||'';   // M1.10: recuperar el plano del lote
-  // Reponer el nombre de la obra si se perdió (título/cabecera): del input visible o del nombre guardado.
-  if (!AC2._nombreObra){
-    var _io2=document.getElementById('ac2_obra');
-    AC2._nombreObra=(_io2 && _io2.value || '').trim() || AC2._nombreObra;
-  }
-  // CONTEXTO DEL LOTE — manda EL LOTE, no su primera barra (fix 25-ago).
-  // Sector/ciclo/eje se estampan en CADA barra y el backend los exige, así que este
-  // dato no es decorativo: es lo que hace válida una barra. Antes salía de bs[0], la
-  // primera barra guardada, y por eso un despiece VACÍO —recién creado, o reabierto
-  // antes de guardar nada— dejaba el contexto en blanco. En la grilla no se notaba
-  // (el alta pide Sector y Estructura antes de dejar agregar), pero el editor 3D sí
-  // abría: el usuario modelaba un muro completo y al "Cargar al despiece" el backend
-  // lo rechazaba con 400 por ubicación faltante. El lote GUARDA su ubicación desde que
-  // se crea (columnas de la migración 101, con los viejos ya rellenados desde sus
-  // barras); la primera barra queda sólo como respaldo por si algún lote antiguo
-  // llegara con las columnas en null.
-  var b0=bs[0]||{};
-  AC2.sector=L.sector||b0.sector||''; AC2.ciclo=L.ciclo||b0.ciclo||''; AC2.eje=L.eje||b0.eje||'';
-  AC2.estructura=L.estructura||ac2EstructuraDeMarca(b0.marca)||AC2.estructura;
-  // La OBRA del despiece también sale del lote: hasta ahora sólo la ponía el selector
-  // de obra, así que cualquier camino que llegue a un lote sin pasar por él dejaba
-  // AC2.proyecto en null — y ese campo viaja en el contexto del editor 3D igual que
-  // sector/ciclo/eje. Es el mismo error de fondo: leer el dato de quien lo trajo en
-  // vez de leerlo del registro que lo tiene.
-  if (!AC2.proyecto && L.id_proyecto) AC2.proyecto=L.id_proyecto;
+  _ac2AplicarCabeceraLote(L);
+  _ac2AplicarUbicacionLote(L, bs[0]||{});
   // Reconstruir las barras (todas ya guardadas → _guardada=true).
   _ac2Seq=1; ac2LimpiarSeleccion();
-  AC2.barras=bs.map(function(x){
-    var nb=ac2NuevaBarra({ piso:x.piso||'', marca:x.marca||'', diam:x.diam, cant:x.cant, mult:x.mult,
-      figura:x.figura||'', radio:x.radio, rev:!!x.revisada, suf_tipo:x.suf_tipo||'' });
-    AC2_DIMKEYS.forEach(function(k){ nb[k]=x[k]; });
-    ['ang1','ang2','ang3','ang4'].forEach(function(a){ nb[a]=x[a]; });
-    nb._guardada=true; nb._dbid=x.id;   // id de BD para sincronizar revisada (/revisar) al terminar
-    nb._sync=_ac2Snapshot(nb);          // FOTO del estado guardado: contra ella se detectan ediciones (PATCH al 💾)
-    // ORIGEN de la barra: 'csv' | 'manual' | 'template' (las nacidas del editor 3D).
-    // Un despiece puede tener de varias clases y el front tiene que distinguirlas.
-    nb._origen=x.origen||''; nb._instanciaId=(x.template_instancia_id!=null?x.template_instancia_id:null);
-    return nb;
-  });
+  AC2.barras=bs.map(_ac2BarraDesdeBD);
   // Sincronizar tipologías de la estructura + reflejar contexto en los comboboxes/chips.
-  if (AC2.estructura){ AC2_TIPOS=(AC2_TIPOS_MAP[AC2.estructura]||[]).map(function(t){return t.codigo;}); AC2_ORD_TIPO={}; AC2_TIPOS.forEach(function(t,i){ AC2_ORD_TIPO[t]=i; }); }
-  if (_ac2CbCiclo) _ac2CbCiclo.setValor({id:AC2.ciclo,label:AC2.ciclo});
-  if (_ac2CbEje)   _ac2CbEje.setValor({id:AC2.eje,label:AC2.eje});
+  if (AC2.estructura) _ac2FijarTiposDeEstructura(AC2.estructura);
+  _ac2ReflejarCicloEjeEnCombos();
   AC2.tipo='TODOS';
   ac2PintarSectorEstructura(); ac2PintarSubtabs(); ac2PintarEstado(); ac2ActualizarCabecera();
   // Cargar los pisos de la obra ANTES de pintar la grilla: _ac2CargarPisos es async y si no se
@@ -2727,9 +2925,78 @@ window.ac2RetomarLote=async function(id, forzar){
   // el texto del botón (abrir vs ver) depende de AC2.loteEstado. Sin await, igual que el
   // repositorio: la grilla no tiene por qué esperar a esta lista.
   _ac2CargarEstructuras(L.id);
+  _ac2AvisarLoteSoloLectura(L);
+};
+// ¿Se puede abrir el lote `id`? Pide confirmación si hay barras sin guardar y suelta el
+// despiece actual si estaba vacío.
+function _ac2PuedeAbrirLote(id, forzar){
+  // forzar = RECARGAR el mismo lote (lo usa ac2CargarLote tras cargar barras desde el
+  // editor 3D): sin esto la grilla se quedaba mostrando lo de antes.
+  if (id===AC2.loteId && !forzar) return false;   // ya está abierto
+  var pend=AC2.barras.filter(function(b){return !b._guardada;}).length;
+  if (pend && !confirm('Tienes '+pend+' barra(s) sin guardar en el formulario. Si abres otro despiece se descartarán.\n\n¿Continuar?')) return false;
+  // Al RECARGAR el lote abierto no hay nada que soltar: descartar aquí borraría el
+  // propio despiece que se está releyendo (AC2.barras aún es el de antes de la carga).
+  if (!forzar) _ac2DescartarLoteVacioSiCorresponde();   // si el despiece actual estaba vacío, borrarlo antes de abrir otro
+  return true;
+}
+function _ac2AplicarCabeceraLote(L){
+  AC2.loteId=L.id; AC2.loteNum=L.num_obra||null; AC2.loteEstado=L.estado;
+  AC2.plano=L.plano||'';   // M1.10: recuperar el plano del lote
+  // Reponer el nombre de la obra si se perdió (título/cabecera): del input visible o del nombre guardado.
+  if (!AC2._nombreObra){
+    var _io2=document.getElementById('ac2_obra');
+    AC2._nombreObra=(_io2 && _io2.value || '').trim() || AC2._nombreObra;
+  }
+}
+// CONTEXTO DEL LOTE — manda EL LOTE, no su primera barra (fix 25-ago).
+// Sector/ciclo/eje se estampan en CADA barra y el backend los exige, así que este
+// dato no es decorativo: es lo que hace válida una barra. Antes salía de bs[0], la
+// primera barra guardada, y por eso un despiece VACÍO —recién creado, o reabierto
+// antes de guardar nada— dejaba el contexto en blanco. En la grilla no se notaba
+// (el alta pide Sector y Estructura antes de dejar agregar), pero el editor 3D sí
+// abría: el usuario modelaba un muro completo y al "Cargar al despiece" el backend
+// lo rechazaba con 400 por ubicación faltante. El lote GUARDA su ubicación desde que
+// se crea (columnas de la migración 101, con los viejos ya rellenados desde sus
+// barras); la primera barra (b0) queda sólo como respaldo por si algún lote antiguo
+// llegara con las columnas en null.
+function _ac2AplicarUbicacionLote(L, b0){
+  AC2.sector=_ac2PrimeroOVacio(L.sector, b0.sector); AC2.ciclo=_ac2PrimeroOVacio(L.ciclo, b0.ciclo); AC2.eje=_ac2PrimeroOVacio(L.eje, b0.eje);
+  AC2.estructura=L.estructura||ac2EstructuraDeMarca(b0.marca)||AC2.estructura;
+  // La OBRA del despiece también sale del lote: hasta ahora sólo la ponía el selector
+  // de obra, así que cualquier camino que llegue a un lote sin pasar por él dejaba
+  // AC2.proyecto en null — y ese campo viaja en el contexto del editor 3D igual que
+  // sector/ciclo/eje. Es el mismo error de fondo: leer el dato de quien lo trajo en
+  // vez de leerlo del registro que lo tiene.
+  if (!AC2.proyecto && L.id_proyecto) AC2.proyecto=L.id_proyecto;
+}
+function _ac2PrimeroOVacio(a, b){ return a||b||''; }
+// Barra del formulario reconstruida desde una barra guardada en la BD.
+function _ac2BarraDesdeBD(x){
+  var nb=ac2NuevaBarra({ piso:x.piso||'', marca:x.marca||'', diam:x.diam, cant:x.cant, mult:x.mult,
+    figura:x.figura||'', radio:x.radio, rev:!!x.revisada, suf_tipo:x.suf_tipo||'' });
+  AC2_DIMKEYS.forEach(function(k){ nb[k]=x[k]; });
+  ['ang1','ang2','ang3','ang4'].forEach(function(a){ nb[a]=x[a]; });
+  nb._guardada=true; nb._dbid=x.id;   // id de BD para sincronizar revisada (/revisar) al terminar
+  nb._sync=_ac2Snapshot(nb);          // FOTO del estado guardado: contra ella se detectan ediciones (PATCH al 💾)
+  // ORIGEN de la barra: 'csv' | 'manual' | 'template' (las nacidas del editor 3D).
+  // Un despiece puede tener de varias clases y el front tiene que distinguirlas.
+  nb._origen=x.origen||''; nb._instanciaId=(x.template_instancia_id!=null?x.template_instancia_id:null);
+  return nb;
+}
+// Tipologías (subtabs) de la estructura `e` y su orden.
+function _ac2FijarTiposDeEstructura(e){
+  AC2_TIPOS=(AC2_TIPOS_MAP[e]||[]).map(function(t){return t.codigo;});
+  AC2_ORD_TIPO={}; AC2_TIPOS.forEach(function(t,i){ AC2_ORD_TIPO[t]=i; });
+}
+function _ac2ReflejarCicloEjeEnCombos(){
+  if (_ac2CbCiclo) _ac2CbCiclo.setValor({id:AC2.ciclo,label:AC2.ciclo});
+  if (_ac2CbEje)   _ac2CbEje.setValor({id:AC2.eje,label:AC2.eje});
+}
+function _ac2AvisarLoteSoloLectura(L){
   if (L.estado==='eliminado') alert('Despiece #'+(L.num_obra||L.id)+' ELIMINADO — solo lectura (histórico).\nSe conserva su contenido para consulta; no se puede editar. Usa la ✕ para volver.');
   else if (L.estado==='terminada') alert('Despiece #'+(L.num_obra||L.id)+' TERMINADO — solo lectura.\nDesde aquí solo puedes ELIMINARLO. Para corregir una barra, usa Bar Manager.');
-};
+}
 // Deduce la estructura a partir de un código de marca/tipología (busca en el mapa).
 function ac2EstructuraDeMarca(m){
   if (!m) return '';
@@ -2953,6 +3220,13 @@ window.ac2AbrirConfig=async function(){
   document.getElementById('ac2_cfgBody').innerHTML='<div style="color:#90a4ae; text-align:center; padding:20px;">Cargando…</div>';
   var d=await _ac2Get('/proyectos/'+encodeURIComponent(AC2.proyecto)+'/config');
   if (!d){ document.getElementById('ac2_cfgBody').innerHTML='<div style="color:#c62828; text-align:center; padding:20px;">No se pudo cargar la configuración.</div>'; return; }
+  _ac2CfgListas(d);
+  AC2_CFG.factor_peso=Number(d.factor_peso)||0;
+  AC2_CFG.factor_extremo=Number(d.factor_extremo)||10;
+  AC2_CFG.largo_intermedio=Number(d.largo_intermedio)||100;
+  ac2CfgRender();
+};
+function _ac2CfgListas(d){
   // Pisos/ciclos a mostrar = plantilla ∪ existentes. Marcar cuáles tienen barras (no borrables).
   AC2_CFG.existP={}; (d.pisos_existentes||[]).forEach(function(x){ AC2_CFG.existP[x.valor]=!!x.tiene_barras; });
   AC2_CFG.existC={}; (d.ciclos_existentes||[]).forEach(function(x){ AC2_CFG.existC[x.valor]=!!x.tiene_barras; });
@@ -2961,11 +3235,7 @@ window.ac2AbrirConfig=async function(){
   AC2_CFG.ciclos= _ac2CfgUnir((d.ciclos_existentes||[]).map(function(x){return x.valor;}), d.ciclos_plantilla||[]);
   // Si la obra está LIMPIA (sin pisos existentes ni plantilla) → default.
   if (!AC2_CFG.pisos.length) AC2_CFG.pisos=['S2','S1','P1','P2','P3','P4','P5','P6','P7','P8','P9','P10','SM'];
-  AC2_CFG.factor_peso=Number(d.factor_peso)||0;
-  AC2_CFG.factor_extremo=Number(d.factor_extremo)||10;
-  AC2_CFG.largo_intermedio=Number(d.largo_intermedio)||100;
-  ac2CfgRender();
-};
+}
 function _ac2CfgUnir(a,b){ var out=a.slice(); b.forEach(function(v){ if(out.indexOf(v)<0) out.push(v); }); return out; }
 window.ac2CerrarConfig=function(){ document.getElementById('ac2_cfgModal').style.display='none'; };
 
