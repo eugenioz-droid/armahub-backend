@@ -26,7 +26,7 @@
   #te_backdrop{
     --te-bg:#eef1f4; --te-ink:#1f2937; --te-muted:#64748b; --te-line:#dbe1e8;
     --te-panel:#ffffff; --te-panel2:#f6f8fa;
-    --te-acero:#7EBA27; --te-acero-d:#6FA622; --te-azul:#1565c0; --te-azul-b:#e3f2fd;
+    --te-acero:#7EBA27; --te-acero-d:#6FA622; --te-on-acero:#172408; /* texto sobre verde: oscuro (decisión 11-nov) */ --te-azul:#1565c0; --te-azul-b:#e3f2fd;
     /* SEGUNDO nivel de gris. --te-muted = etiquetas de campo · --te-faint = notas,
        estado y placeholders. En claro casi no se distinguen; hacían falta dos porque
        heredar un solo gris dejaba las notas por debajo de 3:1 sobre el panel oscuro. */
@@ -278,7 +278,7 @@
   /* .te-seg (el segmentado Viga|Muro|Columna que vivía en el titlebar) se retiró
      junto con su CSS: el elemento se elige en los botones de #te_elemBtns. */
   #te_modal .te-btn{border:none;border-radius:9px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer}
-  #te_modal .te-btn.primary{background:var(--te-acero);color:#fff}
+  #te_modal .te-btn.primary{background:var(--te-acero);color:var(--te-on-acero)}
   #te_modal .te-btn.primary:hover{background:var(--te-acero-d)}
   #te_modal .te-btn.ghost{background:var(--te-ghost);color:var(--te-ghost-ink);border:1px solid var(--te-line)}
   /* Botón de guardar APAGADO = no hay cambios que guardar (template abierto de la
@@ -405,7 +405,7 @@
   #te_modal.te-rib-compacto #te_ribbon{flex-wrap:wrap;overflow-x:hidden;row-gap:6px}
   #te_modal .te-tipbtn .te-sw{width:11px;height:11px;border-radius:3px}
   #te_modal .te-tipbtn:hover{border-color:var(--te-acero);background:var(--te-hover)}
-  #te_modal .te-tipbtn.on{background:var(--te-acero);color:#fff;border-color:var(--te-acero)}
+  #te_modal .te-tipbtn.on{background:var(--te-acero);color:var(--te-on-acero);border-color:var(--te-acero)}
   #te_modal .te-tipbtn.on .te-mode{color:#eaffd9}
   #te_modal .te-tipbtn .te-mode{font-size:9px;color:var(--te-faint);border:1px solid var(--te-line);border-radius:7px;padding:0 5px}
   /* La NOTA de ayuda del ribbon es lo ÚNICO que se encoge cuando falta ancho: se
@@ -886,7 +886,7 @@
   #te_modal .te-modebtn{border:none;background:var(--te-field);padding:6px 4px;font-size:11px;font-weight:700;color:var(--te-muted);cursor:pointer;letter-spacing:.2px}
   #te_modal .te-modeseg .te-modebtn+.te-modebtn{border-left:1px solid var(--te-line)}
   #te_modal .te-modebtn:hover{background:var(--te-hover);color:var(--te-acero-t)}
-  #te_modal .te-modebtn.on{background:var(--te-acero);color:#fff}
+  #te_modal .te-modebtn.on{background:var(--te-acero);color:var(--te-on-acero)}
   #te_modal .te-modebtn.on:hover{background:var(--te-acero-d);color:#fff}
   #te_modal .te-addcomp{width:100%;border:1px dashed var(--te-acero);color:var(--te-acero-t);background:var(--te-hover);border-radius:9px;padding:8px;font-size:12px;font-weight:600;cursor:pointer;margin-top:4px}
   /* JERARQUÍA por componente (select chico al pie de la teja, junto al rótulo "jer").
@@ -1129,7 +1129,7 @@
     border:1px solid var(--te-line);background:var(--te-ov-btn-bg);border-radius:6px;cursor:pointer;
     font-size:12px;color:var(--te-muted);line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
   #te_modal .te-vzoom:hover{color:var(--te-ink);border-color:var(--te-acero)}
-  #te_modal .te-vzoom.on{background:var(--te-acero);border-color:var(--te-acero);color:#fff}
+  #te_modal .te-vzoom.on{background:var(--te-acero);border-color:var(--te-acero);color:var(--te-on-acero)}
   #te_modal #te_quad.te-maxon .te-vista{display:none}
   #te_modal #te_quad.te-maxon .te-vista.te-max{display:block;grid-column:1/-1;grid-row:1/-1}
   /* Herramientas del cuadrante 3D: UNA SOLA FILA pegada a la parte superior (pedido
@@ -1161,7 +1161,7 @@
     font-size:10px;font-weight:700;letter-spacing:.2px;background:transparent;color:var(--te-muted)}
   #te_modal .te-3dtools .te-3dseg button+button{border-left:1px solid var(--te-line)}
   #te_modal .te-3dtools .te-3dseg button:hover{background:var(--te-hover);color:var(--te-acero-t);border-color:var(--te-line)}
-  #te_modal .te-3dtools .te-3dseg button.on{background:var(--te-acero);color:#fff}
+  #te_modal .te-3dtools .te-3dseg button.on{background:var(--te-acero);color:var(--te-on-acero)}
   /* RADIAL DE FONDO — vive en la fila de HERRAMIENTAS (#te_ctools) desde el 21-ago;
      estuvo en el ribbon el 20 y dentro del 3D antes. Va fuera de .te-3dtools, así que
      NINGUNA de las reglas de botón de esa barra le llega y trae acá su propio juego.
@@ -1175,7 +1175,7 @@
     display:flex;align-items:center;justify-content:center}
   #te_modal #te_ctools #te_3dTema button+button{border-left:1px solid var(--te-line)}
   #te_modal #te_ctools #te_3dTema button:hover{background:var(--te-hover);color:var(--te-acero-t)}
-  #te_modal #te_ctools #te_3dTema button.on{background:var(--te-acero);color:#fff}
+  #te_modal #te_ctools #te_3dTema button.on{background:var(--te-acero);color:var(--te-on-acero)}
   /* Cuadro RESUMEN flotante del 3D (items · barras · peso). Abajo-derecha: la
      esquina inf-izq es del gizmo de ejes y el borde inferior derecho lo usa la
      ayuda (.te-vhint), que va más abajo. */
@@ -1300,7 +1300,7 @@
     box-shadow:0 3px 10px rgba(20,40,10,.28);transition:transform .12s ease,background .12s ease,box-shadow .12s ease;
     font-size:16px;line-height:1}
   #te_modal #te_flipBtn.on{display:inline-flex}
-  #te_modal #te_flipBtn:hover{transform:scale(1.18);background:var(--te-acero);color:#fff;box-shadow:0 5px 16px rgba(20,40,10,.36)}
+  #te_modal #te_flipBtn:hover{transform:scale(1.18);background:var(--te-acero);color:var(--te-on-acero);box-shadow:0 5px 16px rgba(20,40,10,.36)}
   #te_modal #te_flipBtn:active{transform:scale(1.05)}
   #te_modal #te_flipBtn.flipped{background:var(--te-azul-b);color:var(--te-azul-t);border-color:var(--te-azul-t)}
   #te_modal #te_flipBtn.flipped:hover{background:var(--te-azul);color:#fff}
@@ -1396,7 +1396,7 @@
   #te_modal #te_ctools{display:flex;align-items:center;gap:5px;padding:6px 14px;border-bottom:1px solid var(--te-line);background:var(--te-panel2)}
   #te_modal #te_ctools .te-tlbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--te-faint);margin-right:2px}
   #te_modal .te-ctool{border:1px solid var(--te-line);background:var(--te-field);border-radius:7px;padding:5px 11px;font-size:11.5px;cursor:pointer;color:var(--te-ink);font-weight:600}
-  #te_modal .te-ctool.on{background:var(--te-acero);color:#fff;border-color:var(--te-acero)}
+  #te_modal .te-ctool.on{background:var(--te-acero);color:var(--te-on-acero);border-color:var(--te-acero)}
   /* botón solo-ícono (flecha de selección): compacto, cuadrado. */
   #te_modal .te-ctool-ico{padding:5px 8px;display:inline-flex;align-items:center;justify-content:center}
   #te_modal .te-ctool-ico svg{display:block}
@@ -1493,7 +1493,7 @@
   #te_modal #te_borrador .te-brsp{flex:1}
   #te_modal #te_borrador button{border:1px solid var(--te-chip-b);background:var(--te-field);border-radius:7px;
     padding:3px 11px;font-size:11px;font-weight:700;color:var(--te-chip-ink);cursor:pointer}
-  #te_modal #te_borrador button:hover{background:var(--te-acero);color:#fff;border-color:var(--te-acero)}
+  #te_modal #te_borrador button:hover{background:var(--te-acero);color:var(--te-on-acero);border-color:var(--te-acero)}
   #te_modal #te_borrador button.te-brghost{color:var(--te-muted);border-color:var(--te-line)}
   #te_modal #te_borrador button.te-brghost:hover{background:var(--te-ghost);color:var(--te-ink);border-color:var(--te-line)}
 
@@ -1565,7 +1565,7 @@
     font-family:inherit;min-height:34px;max-height:260px}
   #te_modal .te-ia-pie{align-items:flex-end}
   #te_modal #te_iaEnviar{align-self:stretch;max-height:64px}
-  #te_modal #te_iaEnviar{border:0;background:var(--te-acero);color:#fff;border-radius:8px;
+  #te_modal #te_iaEnviar{border:0;background:var(--te-acero);color:var(--te-on-acero);border-radius:8px;
     padding:0 14px;font-size:12px;font-weight:700;cursor:pointer}
   #te_modal #te_iaEnviar:hover{background:var(--te-acero-d)}
   #te_modal #te_iaCopiar{margin:0 12px 8px;border:1px solid var(--te-field-b);
@@ -1580,7 +1580,7 @@
   #te_modal #te_btnIA{border:1px solid var(--te-field-b);background:var(--te-field);
     color:var(--te-ghost-ink);border-radius:7px;font-size:12px;padding:4px 10px;cursor:pointer}
   #te_modal #te_btnIA:hover{background:var(--te-hover)}
-  #te_modal #te_btnIA.on{background:var(--te-acero);border-color:var(--te-acero);color:#fff}
+  #te_modal #te_btnIA.on{background:var(--te-acero);border-color:var(--te-acero);color:var(--te-on-acero)}
 </style>
 
 <div id="te_backdrop">

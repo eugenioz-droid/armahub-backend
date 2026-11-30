@@ -50,5 +50,18 @@ for f, marca in JS.items():
     check("%s cambia de sub-tab poniendo .activa, sin colores a mano" % f,
           marca in js and not re.search(r"\.style\.borderBottomColor\s*=", js))
 
+# Paso 4 (30-nov): botones como la lámina 02 y como .arm-button. Secundario blanco con borde;
+# peligro con borde y texto rojo del token; el borde va por dentro para no cambiar tamaños.
+check("button.secondary: blanco con borde gris, sin cambiar de tamaño",
+      "button.secondary { background: var(--arm-surface); color: var(--arm-text); "
+      "box-shadow: inset 0 0 0 1px var(--arm-border); }" in CSS)
+check("button.danger: borde y texto rojo del token (#DC2626), no el #b42318 suelto",
+      "button.danger { background: var(--arm-surface); color: var(--arm-danger); "
+      "box-shadow: inset 0 0 0 1px var(--arm-danger); }" in CSS
+      and "#b42318; color: #fff" not in CSS)
+TE = leer("templates", "tabs", "template_editor_modal.html")
+check("editor de templates: texto oscuro sobre el verde (decisión 11-nov), nunca blanco",
+      "--te-on-acero:#172408" in TE and not re.search(r"te-acero\)[^}\n]*color:#fff\b(?!f)", TE))
+
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)
