@@ -210,6 +210,10 @@ Reglas de prolijidad gráfica que aplican a TODA caluga, para mantener consisten
 - Decisiones ya tomadas por el usuario: verde oficial `#7EBA27` (reemplazó a `#8BC34A`); **texto
   oscuro (`--arm-on-green`) sobre fondo verde**, nunca blanco; verde de TEXTO `--arm-green-ink`;
   el azul `#104F9E` es de marca y vale como variante corporativa (sub-tabs de Auditorías).
+- Botones (paso 4, 30-nov): primario verde con texto oscuro; `button.secondary` blanco con borde
+  gris; `button.danger` borde y texto `--arm-danger` (no relleno). Mismos valores que `.arm-button`
+  y el borde va por dentro (`box-shadow: inset`) para no cambiar tamaños. El editor de templates
+  usa `--te-on-acero` (#172408) para el texto sobre su verde.
 - La homologación de lo existente va **por pasos, sin cambiar funcionalidad**: no se tocan ids,
   handlers ni textos, y cada paso se prueba en la web antes del siguiente.
 
