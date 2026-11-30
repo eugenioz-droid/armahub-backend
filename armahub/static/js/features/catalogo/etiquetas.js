@@ -139,6 +139,22 @@
   function dibujarArco(a, b, radioBarra, sweep, lado, off, opt) {
     opt = opt || {}; var w = opt.sw || 1.5, dash = opt.dash || '4,3';
     var ia = opt.interactivo ? (' data-etiq="' + opt.idx + '" style="cursor:pointer;"') : '';
+    var g = _arcoDeLaBarra(a, b, radioBarra, sweep);
+    // La "guata" del arco (su punto medio) apunta al lado OPUESTO al centro respecto
+    // a la cuerda. Ese es el lado hacia el que hay que separar la cota (hacia afuera).
+    // lado ±1 permite invertir manualmente si se quisiera al otro lado.
+    var lg = (lado || 1) >= 0 ? 1 : -1;
+    var rc = g.r + off * lg;
+    if (rc < g.cuerda/2 + 0.5) rc = g.cuerda/2 + 0.5;   // no colapsar el arco
+    // Extremos de la cota: sobre el círculo concéntrico (mismo centro, radio rc),
+    // en la MISMA dirección angular que a y b desde el centro → paralela pareja.
+    var a0 = Math.atan2(a.y - g.cy, a.x - g.cx), a1 = Math.atan2(b.y - g.cy, b.x - g.cx);
+    var pax = g.cx + rc*Math.cos(a0), pay = g.cy + rc*Math.sin(a0);
+    var pbx = g.cx + rc*Math.cos(a1), pby = g.cy + rc*Math.sin(a1);
+    return '<path d="M'+pax.toFixed(1)+','+pay.toFixed(1)+' A '+rc.toFixed(1)+' '+rc.toFixed(1)+' 0 0 '+g.sw+' '+pbx.toFixed(1)+','+pby.toFixed(1)+'" fill="none" stroke="#888" stroke-width="'+w+'" stroke-dasharray="'+dash+'"'+ia+'/>';
+  }
+  // El arco de la barra entre a y b: cuerda, radio efectivo, flag de barrido SVG y centro.
+  function _arcoDeLaBarra(a, b, radioBarra, sweep) {
     var dx = b.x - a.x, dy = b.y - a.y, cuerda = Math.sqrt(dx*dx + dy*dy) || 1;
     // Radio efectivo del arco de la barra (misma regla que _pathDesdePuntos).
     var r = Math.max(radioBarra || cuerda * 0.75, cuerda / 2 + 0.5);
@@ -151,19 +167,7 @@
     // endpoint→center): para sweep=1 el centro está al lado +normal; para sweep=0,
     // al lado -normal. La cota concéntrica se separa del centro → hacia la guata.
     var s = sw ? 1 : -1;
-    var cx = mx + nx*h*s, cy = my + ny*h*s;
-    // La "guata" del arco (su punto medio) apunta al lado OPUESTO al centro respecto
-    // a la cuerda. Ese es el lado hacia el que hay que separar la cota (hacia afuera).
-    // lado ±1 permite invertir manualmente si se quisiera al otro lado.
-    var lg = (lado || 1) >= 0 ? 1 : -1;
-    var rc = r + off * lg;
-    if (rc < cuerda/2 + 0.5) rc = cuerda/2 + 0.5;   // no colapsar el arco
-    // Extremos de la cota: sobre el círculo concéntrico (mismo centro, radio rc),
-    // en la MISMA dirección angular que a y b desde el centro → paralela pareja.
-    var a0 = Math.atan2(a.y - cy, a.x - cx), a1 = Math.atan2(b.y - cy, b.x - cx);
-    var pax = cx + rc*Math.cos(a0), pay = cy + rc*Math.sin(a0);
-    var pbx = cx + rc*Math.cos(a1), pby = cy + rc*Math.sin(a1);
-    return '<path d="M'+pax.toFixed(1)+','+pay.toFixed(1)+' A '+rc.toFixed(1)+' '+rc.toFixed(1)+' 0 0 '+sw+' '+pbx.toFixed(1)+','+pby.toFixed(1)+'" fill="none" stroke="#888" stroke-width="'+w+'" stroke-dasharray="'+dash+'"'+ia+'/>';
+    return { cuerda: cuerda, r: r, sw: sw, cx: mx + nx*h*s, cy: my + ny*h*s };
   }
   // Texto (letra/ángulo): halo blanco + color del tipo. p = posición.
   function dibujarTexto(tipo, texto, p, opt) {

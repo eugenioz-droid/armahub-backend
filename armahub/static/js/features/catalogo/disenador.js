@@ -41,18 +41,24 @@
     for (var i = 0; i < tramos.length; i++) {
       var t = tramos[i];
       // Girar el rumbo ANTES de trazar (salvo el primer tramo, que define el eje).
-      if (i > 0) {
-        var g = Number(t.giro) || 0;
-        if (t.sentido === 'der') g = -g;    // convención: izq = +, der = −
-        heading += g;
-      }
-      var largo = (dims && dims[t.lado] != null && !isNaN(dims[t.lado]) && Number(dims[t.lado]) > 0)
-        ? Number(dims[t.lado]) : unidad;
+      if (i > 0) heading += _giroConSigno(t);
+      var largo = _largoDeLado(dims, t.lado, unidad);
       var rad = heading * Math.PI / 180;
       var last = pts[pts.length - 1];
       pts.push({ x: last.x + largo * Math.cos(rad), y: last.y + largo * Math.sin(rad) });
     }
     return pts;
+  }
+  // Giro del tramo con su signo: convención izq = +, der = −.
+  function _giroConSigno(t) {
+    var g = Number(t.giro) || 0;
+    if (t.sentido === 'der') g = -g;
+    return g;
+  }
+  // Largo del lado según las dims de la barra; sin dimensión válida, la unidad.
+  function _largoDeLado(dims, lado, unidad) {
+    return (dims && dims[lado] != null && !isNaN(dims[lado]) && Number(dims[lado]) > 0)
+      ? Number(dims[lado]) : unidad;
   }
 
   // ---- Grosor del trazo de la barra ----
@@ -223,86 +229,18 @@
   var _seqFlecha = 0;
   function svgDesdePuntos(pts, opts) {
     opts = opts || {};
-    var tinta = opts.color || TINTA;        // ver "LA TINTA DE LA FIGURA" arriba
-    var W = opts.width || 320, H = opts.height || 240;
-    // Pad PROPORCIONAL al tamaño del SVG (no fijo): ~14% del lado menor, acotado.
-    // Un pad fijo grande achicaba la figura en miniaturas pequeñas. Deja aire para
-    // las etiquetas sin comerse el espacio.
-    var pad = opts.pad != null ? opts.pad : Math.max(6, Math.min(W, H) * 0.14);
-    var labels = opts.labels || [];         // etiqueta por tramo (letra del lado)
+    var cfg = _opcionesRender(opts);
+    var W = cfg.W, H = cfg.H;
     if (!pts || pts.length < 2) {
       return '<svg width="' + W + '" height="' + H + '"><text x="' + (W/2) + '" y="' + (H/2) +
         '" text-anchor="middle" fill="#999" font-size="12">Sin geometría para dibujar</text></svg>';
     }
-    // Bounding box: incluye los puntos de la figura Y las etiquetas manuales, para
-    // que las letras/cotas fuera del contorno NO queden cortadas y todo salga centrado.
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    function _acum(x, y) {
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (y < minY) minY = y; if (y > maxY) maxY = y;
-    }
-    pts.forEach(function(p) { _acum(p.x, p.y); });
-    (opts.etiquetas || []).forEach(function(e) {
-      if (e.x != null && e.y != null) _acum(e.x, e.y);        // texto (letra/ángulo)
-      if (e.x1 != null) { _acum(e.x1, e.y1); _acum(e.x2, e.y2); }  // cota/radio/diámetro
-      // arco (seg/lado): sus extremos ya están en pts, no aporta límites nuevos.
-    });
     // Cotas automáticas de arco en 2D: se calculan sobre los puntos ORIGINALES (mismo
     // espacio que pts, pre-tx) para poder incluirlas en el bbox y luego dibujarlas con
     // tx (escaladas junto con la figura). En 3D las cotas ya vienen (cotas_arco_iso).
-    var _cotas2d = null;
-    if (!opts.cotas_arco_iso && (opts.tipos_seg || []).indexOf('arco') !== -1) {
-      _cotas2d = _cotasArco2dDesde(pts, opts.tipos_seg, opts.radios_seg, opts.sweeps_seg);
-      _cotas2d.forEach(function(seg) {
-        (seg.desarrollo || []).forEach(function(p) { _acum(p.x, p.y); });
-        [seg.radio, seg.horiz, seg.vert].forEach(function(par) {
-          if (par && par.length >= 2) { _acum(par[0].x, par[0].y); _acum(par[1].x, par[1].y); }
-        });
-      });
-    }
-    // 3D: los puntos del ARCO proyectado sobresalen del segmento nodo-nodo; sin esto
-    // un arco muy pronunciado se sale del marco. También las COTAS del arco (desarrollo/
-    // radio/vertical) que quedan por fuera. Todo va al bbox para que el encuadre las
-    // incluya y nada quede cortado.
-    if (opts.arcos_iso) {
-      Object.keys(opts.arcos_iso).forEach(function(k) {
-        (opts.arcos_iso[k] || []).forEach(function(p) { _acum(p.x, p.y); });
-      });
-    }
-    // (Los ejes_iso NO entran al bbox: el gizmo se dibuja FIJO en la esquina, no según
-    // la posición de la figura → no debe afectar el encuadre.)
-    (opts.cotas_arco_iso || []).forEach(function(seg) {
-      (seg.desarrollo || []).forEach(function(p) { _acum(p.x, p.y); });
-      [seg.radio, seg.horiz, seg.vert].forEach(function(par) {
-        if (par && par.length >= 2) { _acum(par[0].x, par[0].y); _acum(par[1].x, par[1].y); }
-      });
-    });
-    var bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
-    // Escalar para llenar el marco (menos el pad), y luego CENTRAR la figura en el
-    // SVG (no anclarla a la esquina). Así queda centrada y aprovecha el espacio.
-    var scale = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
-    var swTrazo = _grosorTrazo(opts, scale, pad);
-    // SITIO PARA LA LETRA DEL LADO (20-ago). El rótulo sale del bbox de la figura, así
-    // que el margen tiene que alcanzarle: si el pad que pidió el llamador es más chico
-    // que lo que ocupa la letra, manda la letra y la figura se dibuja un poco más chica.
-    // Se hace ACÁ, en el encuadre, y no recortando o corriendo el rótulo después: la
-    // letra dice cuál lado es, moverla de su lado sería mentir sobre la figura.
-    // Dos pasadas y no un despeje: el grosor depende de la escala y la escala del pad.
-    // La segunda escala es MENOR, y con menos escala el trazo no engorda (sw = clamp(
-    // φ·scale, piso, tope)), así que el sitio reservado con el grosor de la 1ª pasada
-    // nunca se queda corto. El barrido del test lo verifica figura por figura.
-    if (opts.labels_auto !== false) {
-      var padRot = _padRotulo(labels, swTrazo, W, H);
-      if (padRot > pad) {
-        pad = padRot;
-        scale = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
-        swTrazo = _grosorTrazo(opts, scale, pad);
-      }
-    }
-    var fw = bw * scale, fh = bh * scale;         // tamaño final de la figura
-    var offX = (W - fw) / 2, offY = (H - fh) / 2; // centrado
-    // El eje Y del SVG crece hacia abajo; invertimos para que no salga espejada.
-    function tx(p) { return { x: offX + (p.x - minX) * scale, y: H - (offY + (p.y - minY) * scale) }; }
+    var _cotas2d = _cotas2dDe(pts, opts);
+    var enc = _encuadre(_cajaFigura(pts, opts, _cotas2d), opts, cfg);
+    var tx = enc.tx, scale = enc.scale, swTrazo = enc.sw;
     var tpts = pts.map(tx);
     // Radio del codo de doblado, en px del render (mismas unidades que tpts). Sale del
     // trazo, así que ya viene escalado — no se multiplica por `scale` (ver _radioDoblado).
@@ -315,42 +253,12 @@
       '<marker id="' + mk + 'E" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#1565c0"/></marker>' +
       '<marker id="' + mk + 'S" markerWidth="9" markerHeight="9" refX="0" refY="3" orient="auto"><path d="M7,0 L0,3 L7,6 Z" fill="#1565c0"/></marker>' +
       '</defs>';
-    // GIZMO de ejes X/Y/Z (solo 3D con vista fijada): pequeño indicador de ORIENTACIÓN
-    // FIJO en la esquina inferior izquierda del preview. Muestra solo la dirección de
-    // cada eje (no su posición), así NUNCA se pierde aunque la figura esté lejos del
-    // origen. Usa la dirección proyectada de cada eje (p-o), a un largo fijo.
-    if (opts.ejes_iso) {
-      var ejeCols = { x: '#e57373', y: '#81c784', z: '#64b5f6' };   // rojo/verde/azul suaves
-      var gcx = 20, gcy = H - 18, gL = 13;    // centro del gizmo (esquina inf. izq.) y largo
-      ['x','y','z'].forEach(function(k) {
-        var e = opts.ejes_iso[k]; if (!e || !e.o || !e.p) return;
-        // Dirección del eje en pantalla: (p-o) en coords de proyección; la Y se invierte
-        // como en tx() (el SVG crece hacia abajo) para que coincida con la figura.
-        var dx = e.p.x - e.o.x, dy = -(e.p.y - e.o.y);
-        var m = Math.sqrt(dx*dx + dy*dy) || 1; dx = dx/m*gL; dy = dy/m*gL;
-        var ex2 = gcx + dx, ey2 = gcy + dy;
-        svg += '<line x1="'+gcx+'" y1="'+gcy+'" x2="'+ex2.toFixed(1)+'" y2="'+ey2.toFixed(1)+'" stroke="'+ejeCols[k]+'" stroke-width="1.3" opacity="0.85"/>';
-        svg += '<text x="'+(gcx+dx*1.25).toFixed(1)+'" y="'+(gcy+dy*1.25+3).toFixed(1)+'" text-anchor="middle" fill="'+ejeCols[k]+'" font-size="8" font-weight="700">'+k.toUpperCase()+'</text>';
-      });
-    }
+    svg += _svgGizmoEjes(opts.ejes_iso, H);
     // Línea principal: path con L (rectos) y A (arcos), usando tipos/radios de la
     // geometría (radios escalados al mismo factor que los puntos).
-    var tiposEsc = opts.tipos_seg || [];
-    var radiosEsc = (opts.radios_seg || []).map(function(r) { return (r || 0) * scale; });
-    // Sweep directo: tx() ya invierte la Y, así que el arco se ve al MISMO lado
-    // que en el lienzo sin invertir el sweep (invertirlo lo dejaba al revés).
-    var sweepsEsc = (opts.sweeps_seg || []).map(function(sw) { return (sw != null ? sw : 1); });
-    // En 3D, cada arco viene con sus PUNTOS ya proyectados desde el espacio real
-    // (arcos_iso). Se transforman con tx() y el path los dibuja como polyline (L),
-    // fiel al tubo del visor 3D, en vez de reconstruir la curva con 'A' (que se
-    // invertía porque la proyección iso deforma el círculo).
-    var arcosTx = null;
-    if (opts.arcos_iso) {
-      arcosTx = {};
-      Object.keys(opts.arcos_iso).forEach(function(k) {
-        arcosTx[k] = (opts.arcos_iso[k] || []).map(tx);
-      });
-    }
+    var segs = _segmentosEscalados(opts, scale);
+    var tiposEsc = segs.tipos, radiosEsc = segs.radios, sweepsEsc = segs.sweeps;
+    var arcosTx = _arcosProyectados(opts.arcos_iso, tx);
     // LA PUNTA VA PLANA, NO REDONDA (20-ago). Un fierro se CORTA: el extremo es una cara
     // plana, no una semiesfera. Con `round` cada punta se alargaba media barra de grosor
     // en forma de domo — a 5.5 px de trazo el usuario lo señaló derecho. `butt` corta el
@@ -359,30 +267,13 @@
     // puntas. Con el codo tangente ya casi no se ve, pero sigue haciendo falta donde el
     // codo no se dibuja —vuelta en U, codo sub-píxel, vértice contra un arco declarado—
     // y ahí `miter` sacaría el pico de flecha que el codo vino justamente a matar.
-    // LOS LADOS QUE UNA REGLA MIRA (10-nov): una banda suave DEBAJO del trazo en los
-    // segmentos pedidos (`resaltar_seg`, índices de tramo). Va antes del path para que la
-    // tinta quede encima y la figura siga siendo la figura. Sólo rectos: una regla habla
-    // de lados, y el arco de un gancho no es un lado que se compare. El color es el mismo
-    // rojo con que la grilla de lados pinta la celda mala (.mal), para que sea una cosa.
-    (opts.resaltar_seg || []).forEach(function(i) {
-      var ra = tpts[i], rb = tpts[i + 1];
-      if (!ra || !rb || tiposEsc[i] === 'arco') return;
-      svg += '<line x1="' + ra.x.toFixed(1) + '" y1="' + ra.y.toFixed(1) + '" x2="' + rb.x.toFixed(1) + '" y2="' + rb.y.toFixed(1) +
-             '" stroke="' + (opts.color_resalte || '#c62828') + '" stroke-width="' + _swTxt(swTrazo * 3.2) +
-             '" stroke-linecap="butt" opacity="0.28"/>';
-    });
-    svg += '<path d="' + _pathDesdePuntos(tpts, tiposEsc, radiosEsc, sweepsEsc, arcosTx, rFillet, filTmax) + '" fill="none" stroke="' + tinta + '" stroke-width="' + _swTxt(swTrazo) + '" stroke-linejoin="round" stroke-linecap="butt" />';
+    svg += _svgResaltes(opts, tpts, tiposEsc, swTrazo);
+    svg += '<path d="' + _pathDesdePuntos(tpts, tiposEsc, radiosEsc, sweepsEsc, arcosTx, rFillet, filTmax) + '" fill="none" stroke="' + cfg.tinta + '" stroke-width="' + _swTxt(swTrazo) + '" stroke-linejoin="round" stroke-linecap="butt" />';
     // Cotas automáticas del ARCO. Dos orígenes, MISMO formato y MISMA función de dibujo:
     //  - 3D: el editor las calcula en el espacio real y las pasa proyectadas
     //    (cotas_arco_iso, en coords de la proyección) → se mapean con tx().
-    //  - 2D: se calculan aquí desde los puntos escalados del lienzo (tpts). Como ya
-    //    están en coords de render, se dibujan con tx identidad.
-    if (opts.cotas_arco_iso) {
-      opts.cotas_arco_iso.forEach(function(seg) { svg += _dibujarCotasArcoProyectadas(seg, tx, mk + 'E'); });
-    } else if (_cotas2d) {
-      // 2D: calculadas sobre pts originales (arriba); tx las escala/posiciona al render.
-      _cotas2d.forEach(function(seg) { svg += _dibujarCotasArcoProyectadas(seg, tx, mk + 'E'); });
-    }
+    //  - 2D: calculadas sobre pts originales (arriba); tx las escala/posiciona al render.
+    (opts.cotas_arco_iso || _cotas2d || []).forEach(function(seg) { svg += _dibujarCotasArcoProyectadas(seg, tx, mk + 'E'); });
     // LAS PUNTAS YA NO LLEVAN NODO (20-ago). Acá se dibujaban dos círculos de r = 2.5 en
     // los extremos, con la guarda `sw < 5` para no pintarlos cuando el trazo ya los tapaba.
     // Ese bloque tenía que IRSE, no ajustarse: con el trazo a la mitad (nominal 2.75) la
@@ -396,131 +287,325 @@
     // Etiquetas de lado AUTOMÁTICAS, desplazadas perpendicular a la línea (no encima).
     // Se pueden suprimir con opts.labels_auto === false (modo etiqueta-manda: las
     // letras las pone el usuario a mano, no se muestran las automáticas).
-    if (opts.labels_auto !== false) {
-      for (var i = 1; i < tpts.length; i++) {
-        var a = tpts[i - 1], b = tpts[i];
-        var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        var lbl = labels[i - 1] || '';
-        if (lbl) {
-          var svx = b.x - a.x, svy = b.y - a.y; var sl = Math.sqrt(svx*svx + svy*svy) || 1;
-          // Los 10 px se medían desde el EJE de la barra. Con trazo grueso eso ya no alcanza:
-          // a sw = 9 el borde del trazo está a 4.5 px del eje y la letra caía casi encima.
-          // Sumando medio trazo, la separación al BORDE deja de depender del φ.
-          // EL 8.5 NO ES ARBITRARIO (19-ago): con 10 fijo, las 4 vistas SIN barra —que este
-          // cambio no debía tocar— perdían 1.70 px de holgura, y en la miniatura de 90×72 la
-          // letra de arriba de un estribo pasaba de verse 63% a 42%. Con 8.5 el nominal da
-          // 10.2, o sea la holgura de siempre, y el crecimiento con el φ se conserva igual.
-          var lOff = _offsetRotulo(swTrazo);
-          var lox = mx - (svy/sl) * lOff, loy = my + (svx/sl) * lOff;
-          // fs y dy salen de las MISMAS constantes con las que el encuadre le reservó
-          // sitio (_padRotulo): si alguien agranda la letra acá, el margen crece con ella.
-          // El rótulo va con la MISMA tinta que el trazo (en la grilla el rótulo ES la
-          // medida del lado): son la figura, no una anotación sobre ella. Los α rojos y
-          // las cotas de arco sí conservan su color, porque ahí el color significa algo.
-          // `color_letras` (12-nov): quien pinta la figura de un color claro puede pedir
-          // las letras más oscuras para que se lean (el ámbar de las excepciones de reglas).
-          svg += '<text x="' + lox.toFixed(1) + '" y="' + (loy + ROT_DY).toFixed(1) +
-            '" text-anchor="middle" fill="' + (opts.color_letras || tinta) + '" font-size="' + ROT_FS + '" font-weight="700">' + lbl + '</text>';
-        }
-      }
-    }
     // 5M.8.6: etiquetas de ÁNGULO en la bisectriz de cada vértice interno (α1…;
     // 90° gris). Se suprimen con opts.angulos===false o en modo etiqueta-manda
     // (opts.labels_auto===false: los ángulos los pone el usuario a mano).
-    if (opts.angulos !== false && opts.labels_auto !== false) {
-      var nAlfa = 0;
-      for (var j = 1; j < tpts.length - 1; j++) {
-        // Saltar vértices adyacentes a un arco (la curva es el doblez, no un ángulo).
-        if (tiposEsc[j - 1] === 'arco' || tiposEsc[j] === 'arco') continue;
-        // Ángulo de doblez en el vértice j (sobre los puntos ORIGINALES, no escalados).
-        var q0 = pts[j - 1], q1 = pts[j], q2 = pts[j + 1];
-        var a1 = Math.atan2(q1.y - q0.y, q1.x - q0.x);
-        var a2 = Math.atan2(q2.y - q1.y, q2.x - q1.x);
-        var dd = (a2 - a1) * 180 / Math.PI; while (dd > 180) dd -= 360; while (dd < -180) dd += 360;
-        var giro = Math.abs(Math.round(dd));
-        if (giro === 0) continue;
-        var txt, col;
-        if (giro === 90) { txt = '90°'; col = '#bbb'; }
-        else { nAlfa++; txt = 'α' + nAlfa; col = '#c62828'; }
-        // Bisectriz en coords escaladas (tpts).
-        var tv = tpts[j], ta = tpts[j - 1], tb = tpts[j + 1];
-        var w1x = ta.x - tv.x, w1y = ta.y - tv.y; var m1 = Math.sqrt(w1x*w1x + w1y*w1y) || 1;
-        var w2x = tb.x - tv.x, w2y = tb.y - tv.y; var m2 = Math.sqrt(w2x*w2x + w2y*w2y) || 1;
-        var cbx = w1x/m1 + w2x/m2, cby = w1y/m1 + w2y/m2; var cbl = Math.sqrt(cbx*cbx + cby*cby);
-        if (cbl < 0.15) { cbx = -w1y/m1; cby = w1x/m1; cbl = 1; }
-        var aox = tv.x + (cbx/cbl) * 14, aoy = tv.y + (cby/cbl) * 14;
-        svg += '<text x="' + aox.toFixed(1) + '" y="' + (aoy + 3).toFixed(1) + '" text-anchor="middle" fill="' + col + '" font-size="10" font-weight="700">' + txt + '</text>';
-      }
-    }
-    // Ángulos REALES 3D (angulos_iso): los aporta el editor 3D calculados de los
-    // nodos (no de la proyección). Ya vienen en coords de la proyección (espacio pts)
-    // con su posición → aplicar tx() y dibujar en rojo (son los α especiales).
-    (opts.angulos_iso || []).forEach(function(an) {
-      var pt = tx({ x: an.x, y: an.y });
-      svg += '<text x="' + pt.x.toFixed(1) + '" y="' + (pt.y + 3).toFixed(1) + '" text-anchor="middle" fill="#c62828" font-size="10" font-weight="700">' + String(an.texto).replace(/[<>&]/g,'') + '</text>';
-    });
+    svg += _svgRotulosAuto(opts, cfg, pts, tpts, tiposEsc, swTrazo);
+    svg += _svgAngulosIso(opts.angulos_iso, tx);
     // Etiquetas MANUALES mapeadas con tx() al render. Mismas funciones de dibujo
     // que el lienzo (registro), con los tamaños/estilos propios del render.
-    var oR = { sw: 1.2, tope: 4, dash: '3,2', fs: 11, halo: 2.5, dy: 3, mkEnd: mk + 'E', mkStart: mk + 'S' };
-    (opts.etiquetas || []).forEach(function(e) {
-      if (REG().esArco(e.tipo)) {
-        // Cota de arco concéntrica al segmento e.seg (mismo radio/sweep escalados).
-        if (e.seg == null || !tpts[e.seg] || !tpts[e.seg + 1]) return;
-        var pa = tpts[e.seg], pb = tpts[e.seg + 1];
-        svg += REG().dibujarArco(pa, pb, radiosEsc[e.seg], sweepsEsc[e.seg], e.lado, 7 * scale, oR);
-        return;
-      }
-      if (REG().esLinea(e.tipo)) {
-        var p1 = tx({x:e.x1, y:e.y1}), p2 = tx({x:e.x2, y:e.y2});
-        svg += (e.tipo === 'cota') ? REG().dibujarCota(p1, p2, oR)
-             : (e.tipo === 'auxiliar') ? REG().dibujarAuxiliar(p1, p2, oR)
-             : REG().dibujarRadioDiam(e.tipo, p1, p2, oR);
-        return;
-      }
-      // Texto (letra/ángulo). Las letras puestas a mano siguen `color_letras` si lo piden,
-      // como las automáticas; sin él, el color de su tipo, como siempre.
-      svg += REG().dibujarTexto(e.tipo, e.texto, tx({x:e.x, y:e.y}),
-                                (opts.color_letras && e.tipo === 'letra') ? Object.assign({}, oR, { color: opts.color_letras }) : oR);
-    });
+    var man = { tpts: tpts, radios: radiosEsc, sweeps: sweepsEsc, scale: scale, tx: tx, opts: opts,
+                oR: { sw: 1.2, tope: 4, dash: '3,2', fs: 11, halo: 2.5, dy: 3, mkEnd: mk + 'E', mkStart: mk + 'S' } };
+    (opts.etiquetas || []).forEach(function(e) { svg += _svgEtiquetaManual(e, man); });
     svg += '</svg>';
     return svg;
+  }
+
+  // Tinta, tamaño, margen y letras del render, con sus valores por defecto.
+  function _opcionesRender(opts) {
+    var W = opts.width || 320, H = opts.height || 240;
+    var tinta = opts.color || TINTA;        // ver "LA TINTA DE LA FIGURA" arriba
+    return {
+      tinta: tinta,
+      W: W, H: H,
+      // Pad PROPORCIONAL al tamaño del SVG (no fijo): ~14% del lado menor, acotado.
+      // Un pad fijo grande achicaba la figura en miniaturas pequeñas. Deja aire para
+      // las etiquetas sin comerse el espacio.
+      pad: opts.pad != null ? opts.pad : Math.max(6, Math.min(W, H) * 0.14),
+      labels: opts.labels || []          // etiqueta por tramo (letra del lado)
+    };
+  }
+
+  // Cotas automáticas de arco en 2D (sólo si no vienen las del 3D y hay algún arco).
+  function _cotas2dDe(pts, opts) {
+    if (opts.cotas_arco_iso || (opts.tipos_seg || []).indexOf('arco') === -1) return null;
+    return _cotasArco2dDesde(pts, opts.tipos_seg, opts.radios_seg, opts.sweeps_seg);
+  }
+
+  // Bounding box: incluye los puntos de la figura Y las etiquetas manuales, para
+  // que las letras/cotas fuera del contorno NO queden cortadas y todo salga centrado.
+  function _acumCaja(c, x, y) {
+    if (x < c.minX) c.minX = x; if (x > c.maxX) c.maxX = x;
+    if (y < c.minY) c.minY = y; if (y > c.maxY) c.maxY = y;
+  }
+  function _acumEtiquetaCaja(c, e) {
+    if (e.x != null && e.y != null) _acumCaja(c, e.x, e.y);        // texto (letra/ángulo)
+    if (e.x1 != null) { _acumCaja(c, e.x1, e.y1); _acumCaja(c, e.x2, e.y2); }  // cota/radio/diámetro
+    // arco (seg/lado): sus extremos ya están en pts, no aporta límites nuevos.
+  }
+  function _acumCotasArcoCaja(c, segs) {
+    segs.forEach(function(seg) {
+      (seg.desarrollo || []).forEach(function(p) { _acumCaja(c, p.x, p.y); });
+      [seg.radio, seg.horiz, seg.vert].forEach(function(par) {
+        if (par && par.length >= 2) { _acumCaja(c, par[0].x, par[0].y); _acumCaja(c, par[1].x, par[1].y); }
+      });
+    });
+  }
+  function _cajaFigura(pts, opts, cotas2d) {
+    var c = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    pts.forEach(function(p) { _acumCaja(c, p.x, p.y); });
+    (opts.etiquetas || []).forEach(function(e) { _acumEtiquetaCaja(c, e); });
+    if (cotas2d) _acumCotasArcoCaja(c, cotas2d);
+    // 3D: los puntos del ARCO proyectado sobresalen del segmento nodo-nodo; sin esto
+    // un arco muy pronunciado se sale del marco. También las COTAS del arco (desarrollo/
+    // radio/vertical) que quedan por fuera. Todo va al bbox para que el encuadre las
+    // incluya y nada quede cortado.
+    if (opts.arcos_iso) {
+      Object.keys(opts.arcos_iso).forEach(function(k) {
+        (opts.arcos_iso[k] || []).forEach(function(p) { _acumCaja(c, p.x, p.y); });
+      });
+    }
+    // (Los ejes_iso NO entran al bbox: el gizmo se dibuja FIJO en la esquina, no según
+    // la posición de la figura → no debe afectar el encuadre.)
+    _acumCotasArcoCaja(c, opts.cotas_arco_iso || []);
+    return c;
+  }
+
+  // Escalar para llenar el marco (menos el pad), y luego CENTRAR la figura en el
+  // SVG (no anclarla a la esquina). Así queda centrada y aprovecha el espacio.
+  // Devuelve { scale, sw (grosor del trazo), tx (puntos → coords del SVG) }.
+  function _encuadre(c, opts, cfg) {
+    var W = cfg.W, H = cfg.H, pad = cfg.pad;
+    var bw = Math.max(1, c.maxX - c.minX), bh = Math.max(1, c.maxY - c.minY);
+    var scale = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+    var swTrazo = _grosorTrazo(opts, scale, pad);
+    // SITIO PARA LA LETRA DEL LADO (20-ago). El rótulo sale del bbox de la figura, así
+    // que el margen tiene que alcanzarle: si el pad que pidió el llamador es más chico
+    // que lo que ocupa la letra, manda la letra y la figura se dibuja un poco más chica.
+    // Se hace ACÁ, en el encuadre, y no recortando o corriendo el rótulo después: la
+    // letra dice cuál lado es, moverla de su lado sería mentir sobre la figura.
+    // Dos pasadas y no un despeje: el grosor depende de la escala y la escala del pad.
+    // La segunda escala es MENOR, y con menos escala el trazo no engorda (sw = clamp(
+    // φ·scale, piso, tope)), así que el sitio reservado con el grosor de la 1ª pasada
+    // nunca se queda corto. El barrido del test lo verifica figura por figura.
+    if (opts.labels_auto !== false) {
+      var padRot = _padRotulo(cfg.labels, swTrazo, W, H);
+      if (padRot > pad) {
+        pad = padRot;
+        scale = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+        swTrazo = _grosorTrazo(opts, scale, pad);
+      }
+    }
+    var fw = bw * scale, fh = bh * scale;         // tamaño final de la figura
+    var offX = (W - fw) / 2, offY = (H - fh) / 2; // centrado
+    // El eje Y del SVG crece hacia abajo; invertimos para que no salga espejada.
+    function tx(p) { return { x: offX + (p.x - c.minX) * scale, y: H - (offY + (p.y - c.minY) * scale) }; }
+    return { scale: scale, sw: swTrazo, tx: tx };
+  }
+
+  // GIZMO de ejes X/Y/Z (solo 3D con vista fijada): pequeño indicador de ORIENTACIÓN
+  // FIJO en la esquina inferior izquierda del preview. Muestra solo la dirección de
+  // cada eje (no su posición), así NUNCA se pierde aunque la figura esté lejos del
+  // origen. Usa la dirección proyectada de cada eje (p-o), a un largo fijo.
+  function _svgGizmoEjes(ejes, H) {
+    if (!ejes) return '';
+    var ejeCols = { x: '#e57373', y: '#81c784', z: '#64b5f6' };   // rojo/verde/azul suaves
+    var gcx = 20, gcy = H - 18, gL = 13;    // centro del gizmo (esquina inf. izq.) y largo
+    var out = '';
+    ['x','y','z'].forEach(function(k) {
+      var e = ejes[k]; if (!e || !e.o || !e.p) return;
+      // Dirección del eje en pantalla: (p-o) en coords de proyección; la Y se invierte
+      // como en tx() (el SVG crece hacia abajo) para que coincida con la figura.
+      var dx = e.p.x - e.o.x, dy = -(e.p.y - e.o.y);
+      var m = Math.sqrt(dx*dx + dy*dy) || 1; dx = dx/m*gL; dy = dy/m*gL;
+      var ex2 = gcx + dx, ey2 = gcy + dy;
+      out += '<line x1="'+gcx+'" y1="'+gcy+'" x2="'+ex2.toFixed(1)+'" y2="'+ey2.toFixed(1)+'" stroke="'+ejeCols[k]+'" stroke-width="1.3" opacity="0.85"/>';
+      out += '<text x="'+(gcx+dx*1.25).toFixed(1)+'" y="'+(gcy+dy*1.25+3).toFixed(1)+'" text-anchor="middle" fill="'+ejeCols[k]+'" font-size="8" font-weight="700">'+k.toUpperCase()+'</text>';
+    });
+    return out;
+  }
+
+  // En 3D, cada arco viene con sus PUNTOS ya proyectados desde el espacio real
+  // (arcos_iso). Se transforman con tx() y el path los dibuja como polyline (L),
+  // fiel al tubo del visor 3D, en vez de reconstruir la curva con 'A' (que se
+  // invertía porque la proyección iso deforma el círculo).
+  function _arcosProyectados(arcosIso, tx) {
+    if (!arcosIso) return null;
+    var arcosTx = {};
+    Object.keys(arcosIso).forEach(function(k) {
+      arcosTx[k] = (arcosIso[k] || []).map(tx);
+    });
+    return arcosTx;
+  }
+
+  // LOS LADOS QUE UNA REGLA MIRA (10-nov): una banda suave DEBAJO del trazo en los
+  // segmentos pedidos (`resaltar_seg`, índices de tramo). Va antes del path para que la
+  // tinta quede encima y la figura siga siendo la figura. Sólo rectos: una regla habla
+  // de lados, y el arco de un gancho no es un lado que se compare. El color es el mismo
+  // rojo con que la grilla de lados pinta la celda mala (.mal), para que sea una cosa.
+  function _svgResaltes(opts, tpts, tiposEsc, swTrazo) {
+    var out = '';
+    (opts.resaltar_seg || []).forEach(function(i) {
+      var ra = tpts[i], rb = tpts[i + 1];
+      if (!ra || !rb || tiposEsc[i] === 'arco') return;
+      out += '<line x1="' + ra.x.toFixed(1) + '" y1="' + ra.y.toFixed(1) + '" x2="' + rb.x.toFixed(1) + '" y2="' + rb.y.toFixed(1) +
+             '" stroke="' + (opts.color_resalte || '#c62828') + '" stroke-width="' + _swTxt(swTrazo * 3.2) +
+             '" stroke-linecap="butt" opacity="0.28"/>';
+    });
+    return out;
+  }
+
+  // Tipos de segmento y sus radios (escalados) y sweeps.
+  function _segmentosEscalados(opts, scale) {
+    return {
+      tipos: opts.tipos_seg || [],
+      radios: (opts.radios_seg || []).map(function(r) { return (r || 0) * scale; }),
+      // Sweep directo: tx() ya invierte la Y, así que el arco se ve al MISMO lado
+      // que en el lienzo sin invertir el sweep (invertirlo lo dejaba al revés).
+      sweeps: (opts.sweeps_seg || []).map(function(sw) { return (sw != null ? sw : 1); })
+    };
+  }
+
+  // Letras de lado y ángulos automáticos (nada de esto en modo etiqueta-manda).
+  function _svgRotulosAuto(opts, cfg, pts, tpts, tiposEsc, swTrazo) {
+    if (opts.labels_auto === false) return '';
+    var tinta = cfg.tinta;
+    var out = _svgLetrasLados(tpts, cfg.labels, swTrazo, (opts.color_letras || tinta));
+    if (opts.angulos !== false) out += _svgAngulosAuto(pts, tpts, tiposEsc);
+    return out;
+  }
+
+  // Letra de cada lado, desplazada perpendicular a la línea (no encima).
+  function _svgLetrasLados(tpts, labels, swTrazo, colorLetra) {
+    var out = '';
+    for (var i = 1; i < tpts.length; i++) {
+      var lbl = labels[i - 1] || '';
+      if (lbl) out += _svgLetraLado(tpts[i - 1], tpts[i], lbl, swTrazo, colorLetra);
+    }
+    return out;
+  }
+  function _svgLetraLado(a, b, lbl, swTrazo, colorLetra) {
+    var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    var svx = b.x - a.x, svy = b.y - a.y; var sl = Math.sqrt(svx*svx + svy*svy) || 1;
+    // Los 10 px se medían desde el EJE de la barra. Con trazo grueso eso ya no alcanza:
+    // a sw = 9 el borde del trazo está a 4.5 px del eje y la letra caía casi encima.
+    // Sumando medio trazo, la separación al BORDE deja de depender del φ.
+    // EL 8.5 NO ES ARBITRARIO (19-ago): con 10 fijo, las 4 vistas SIN barra —que este
+    // cambio no debía tocar— perdían 1.70 px de holgura, y en la miniatura de 90×72 la
+    // letra de arriba de un estribo pasaba de verse 63% a 42%. Con 8.5 el nominal da
+    // 10.2, o sea la holgura de siempre, y el crecimiento con el φ se conserva igual.
+    var lOff = _offsetRotulo(swTrazo);
+    var lox = mx - (svy/sl) * lOff, loy = my + (svx/sl) * lOff;
+    // fs y dy salen de las MISMAS constantes con las que el encuadre le reservó
+    // sitio (_padRotulo): si alguien agranda la letra acá, el margen crece con ella.
+    // El rótulo va con la MISMA tinta que el trazo (en la grilla el rótulo ES la
+    // medida del lado): son la figura, no una anotación sobre ella. Los α rojos y
+    // las cotas de arco sí conservan su color, porque ahí el color significa algo.
+    // `color_letras` (12-nov): quien pinta la figura de un color claro puede pedir
+    // las letras más oscuras para que se lean (el ámbar de las excepciones de reglas).
+    return '<text x="' + lox.toFixed(1) + '" y="' + (loy + ROT_DY).toFixed(1) +
+      '" text-anchor="middle" fill="' + colorLetra + '" font-size="' + ROT_FS + '" font-weight="700">' + lbl + '</text>';
+  }
+
+  // Ángulos automáticos en los vértices internos (α1…, 90° en gris).
+  function _svgAngulosAuto(pts, tpts, tiposEsc) {
+    var nAlfa = 0, out = '';
+    for (var j = 1; j < tpts.length - 1; j++) {
+      // Saltar vértices adyacentes a un arco (la curva es el doblez, no un ángulo).
+      if (tiposEsc[j - 1] === 'arco' || tiposEsc[j] === 'arco') continue;
+      // Ángulo de doblez en el vértice j (sobre los puntos ORIGINALES, no escalados).
+      var giro = _giroEnVertice(pts[j - 1], pts[j], pts[j + 1]);
+      if (giro === 0) continue;
+      var txt, col;
+      if (giro === 90) { txt = '90°'; col = '#bbb'; }
+      else { nAlfa++; txt = 'α' + nAlfa; col = '#c62828'; }
+      var ao = _puntoBisectriz(tpts[j - 1], tpts[j], tpts[j + 1], 14);
+      out += '<text x="' + ao.x.toFixed(1) + '" y="' + (ao.y + 3).toFixed(1) + '" text-anchor="middle" fill="' + col + '" font-size="10" font-weight="700">' + txt + '</text>';
+    }
+    return out;
+  }
+  // Giro del doblez en q1 (grados enteros, sin signo).
+  function _giroEnVertice(q0, q1, q2) {
+    var a1 = Math.atan2(q1.y - q0.y, q1.x - q0.x);
+    var a2 = Math.atan2(q2.y - q1.y, q2.x - q1.x);
+    var dd = (a2 - a1) * 180 / Math.PI; while (dd > 180) dd -= 360; while (dd < -180) dd += 360;
+    return Math.abs(Math.round(dd));
+  }
+  // Punto del rótulo del ángulo: sobre la bisectriz del vértice tv, a `dist` px de él.
+  function _puntoBisectriz(ta, tv, tb, dist) {
+    var w1x = ta.x - tv.x, w1y = ta.y - tv.y; var m1 = Math.sqrt(w1x*w1x + w1y*w1y) || 1;
+    var w2x = tb.x - tv.x, w2y = tb.y - tv.y; var m2 = Math.sqrt(w2x*w2x + w2y*w2y) || 1;
+    var cbx = w1x/m1 + w2x/m2, cby = w1y/m1 + w2y/m2; var cbl = Math.sqrt(cbx*cbx + cby*cby);
+    if (cbl < 0.15) { cbx = -w1y/m1; cby = w1x/m1; cbl = 1; }
+    return { x: tv.x + (cbx/cbl) * dist, y: tv.y + (cby/cbl) * dist };
+  }
+
+  // Ángulos REALES 3D (angulos_iso): los aporta el editor 3D calculados de los
+  // nodos (no de la proyección). Ya vienen en coords de la proyección (espacio pts)
+  // con su posición → aplicar tx() y dibujar en rojo (son los α especiales).
+  function _svgAngulosIso(angulosIso, tx) {
+    var out = '';
+    (angulosIso || []).forEach(function(an) {
+      var pt = tx({ x: an.x, y: an.y });
+      out += '<text x="' + pt.x.toFixed(1) + '" y="' + (pt.y + 3).toFixed(1) + '" text-anchor="middle" fill="#c62828" font-size="10" font-weight="700">' + String(an.texto).replace(/[<>&]/g,'') + '</text>';
+    });
+    return out;
+  }
+
+  // Una etiqueta MANUAL en el render. `man` = { tpts, radios, sweeps, scale, tx, opts, oR }.
+  function _svgEtiquetaManual(e, man) {
+    var oR = man.oR, opts = man.opts;
+    if (REG().esArco(e.tipo)) {
+      // Cota de arco concéntrica al segmento e.seg (mismo radio/sweep escalados).
+      if (e.seg == null || !man.tpts[e.seg] || !man.tpts[e.seg + 1]) return '';
+      return REG().dibujarArco(man.tpts[e.seg], man.tpts[e.seg + 1], man.radios[e.seg], man.sweeps[e.seg], e.lado, 7 * man.scale, oR);
+    }
+    if (REG().esLinea(e.tipo)) return _svgEtiquetaLinea(e, man);
+    // Texto (letra/ángulo). Las letras puestas a mano siguen `color_letras` si lo piden,
+    // como las automáticas; sin él, el color de su tipo, como siempre.
+    return REG().dibujarTexto(e.tipo, e.texto, man.tx({x:e.x, y:e.y}),
+                              (opts.color_letras && e.tipo === 'letra') ? Object.assign({}, oR, { color: opts.color_letras }) : oR);
+  }
+  function _svgEtiquetaLinea(e, man) {
+    var p1 = man.tx({x:e.x1, y:e.y1}), p2 = man.tx({x:e.x2, y:e.y2});
+    return (e.tipo === 'cota') ? REG().dibujarCota(p1, p2, man.oR)
+         : (e.tipo === 'auxiliar') ? REG().dibujarAuxiliar(p1, p2, man.oR)
+         : REG().dibujarRadioDiam(e.tipo, p1, p2, man.oR);
   }
 
   // ---- Conveniencia: geometría + dims → SVG completo ----
   function dibujarFigura(geometria, dims, opts) {
     opts = opts || {};
+    var g = geometria || {};
     var pts = geometriaAPuntos(geometria, dims, opts.unidad || 100);
-    var labels = ((geometria && geometria.tramos) || []).map(function(t) { return t.lado; });
-    // Tipos/radios de segmento: del array directo o derivados de tramos[].tipo.
-    var tipos = (geometria && geometria.tipos_seg) ||
-      (((geometria && geometria.tramos) || []).map(function(t) { return t.tipo || 'recto'; }));
-    var radios = (geometria && geometria.radios_seg) ||
-      (((geometria && geometria.tramos) || []).map(function(t) { return t.radio || 0; }));
-    var sweeps = (geometria && geometria.sweeps_seg) ||
-      (((geometria && geometria.tramos) || []).map(function(t) { return (t.sweep != null ? t.sweep : 1); }));
-    // labels_auto: si la geometría es "etiqueta-manda", suprimir letras/ángulos
-    // automáticos también en galería/catálogo (aunque no pasen el flag explícito).
-    var labelsAuto = opts.labels_auto;
-    if (labelsAuto === undefined && geometria && geometria.etiquetas_manda) labelsAuto = false;
-    // Ángulos automáticos: en 3D NO se calculan de la proyección (el ángulo proyectado
-    // NO es el ángulo real 3D → daría α falsos en segmentos ortogonales). El 3D aporta
-    // sus ángulos reales por separado (geometria.angulos_iso, dibujados abajo).
-    var angAuto = opts.angulos;
-    if (angAuto === undefined && geometria && geometria.dim === '3D') angAuto = false;
-    var o = { labels: labels, width: opts.width, height: opts.height, pad: opts.pad,
-              angulos: angAuto, labels_auto: labelsAuto,
-              tipos_seg: tipos, radios_seg: radios, sweeps_seg: sweeps,
-              etiquetas: (geometria && geometria.etiquetas) || [],
-              arcos_iso: (geometria && geometria.arcos_iso) || null,
-              ejes_iso: (geometria && geometria.ejes_iso) || null,
-              angulos_iso: (geometria && geometria.angulos_iso) || null,
-              cotas_arco_iso: (geometria && geometria.cotas_arco_iso) || null,
+    var segs = _segmentosDeGeometria(g);
+    var o = { labels: segs.labels, width: opts.width, height: opts.height, pad: opts.pad,
+              angulos: _angulosAutoDe(opts, g), labels_auto: _labelsAutoDe(opts, g),
+              tipos_seg: segs.tipos, radios_seg: segs.radios, sweeps_seg: segs.sweeps,
+              etiquetas: g.etiquetas || [],
+              arcos_iso: g.arcos_iso || null,
+              ejes_iso: g.ejes_iso || null,
+              angulos_iso: g.angulos_iso || null,
+              cotas_arco_iso: g.cotas_arco_iso || null,
               // Grosor real: φ en mm + "los puntos están en cm". Si falta cualquiera de
               // los dos, el motor usa el trazo nominal (ver _grosorTrazo).
               diam_mm: opts.diam_mm, metrico: opts.metrico,
               // Tinta: pasa tal cual; sin ella manda TINTA (ver "LA TINTA DE LA FIGURA").
               color: opts.color };
     return svgDesdePuntos(pts, o);
+  }
+  // Letras y tipos/radios/sweeps de segmento: del array directo o derivados de tramos[].
+  function _segmentosDeGeometria(g) {
+    var tramos = g.tramos || [];
+    return {
+      labels: tramos.map(function(t) { return t.lado; }),
+      tipos: g.tipos_seg || tramos.map(function(t) { return t.tipo || 'recto'; }),
+      radios: g.radios_seg || tramos.map(function(t) { return t.radio || 0; }),
+      sweeps: g.sweeps_seg || tramos.map(function(t) { return (t.sweep != null ? t.sweep : 1); })
+    };
+  }
+  // labels_auto: si la geometría es "etiqueta-manda", suprimir letras/ángulos
+  // automáticos también en galería/catálogo (aunque no pasen el flag explícito).
+  function _labelsAutoDe(opts, g) {
+    if (opts.labels_auto === undefined && g.etiquetas_manda) return false;
+    return opts.labels_auto;
+  }
+  // Ángulos automáticos: en 3D NO se calculan de la proyección (el ángulo proyectado
+  // NO es el ángulo real 3D → daría α falsos en segmentos ortogonales). El 3D aporta
+  // sus ángulos reales por separado (geometria.angulos_iso, dibujados abajo).
+  function _angulosAutoDe(opts, g) {
+    if (opts.angulos === undefined && g.dim === '3D') return false;
+    return opts.angulos;
   }
 
   // ==========================================================================
@@ -671,36 +756,107 @@
   // el codo queda más cerrado —que es justo lo que pasa en la máquina cuando le piden doblar
   // un lado corto— y NUNCA se recorta la pata, así que la figura no pierde largo de fierro.
   function _codoVertice(p0, p1, p2, R, tmaxFrac) {
-    var d1x = p1.x - p0.x, d1y = p1.y - p0.y, l1 = Math.sqrt(d1x * d1x + d1y * d1y);
-    var d2x = p2.x - p1.x, d2y = p2.y - p1.y, l2 = Math.sqrt(d2x * d2x + d2y * d2y);
-    if (!(R > 0) || !(l1 > 0) || !(l2 > 0)) return null;
-    d1x /= l1; d1y /= l1; d2x /= l2; d2y /= l2;
-    var cosA = d1x * d2x + d1y * d2y;
-    if (cosA > 1) cosA = 1; else if (cosA < -1) cosA = -1;
+    var u1 = _dirUnitaria(p0, p1), u2 = _dirUnitaria(p1, p2);
+    if (!(R > 0) || !(u1.l > 0) || !(u2.l > 0)) return null;
+    var cosA = Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y));
     var ang = Math.acos(cosA);                       // giro del doblez (rad)
     // Colineal (no hay doblez) y VUELTA EN U (giro ≈ 180°, o sea vértice ≈ 0°): en la U
     // la tangente tiende a infinito y el codo degenera; se deja el vértice como está —
     // el linejoin redondo lo cierra— en vez de inventar una curva que no cabe.
     if (ang < 0.02 || ang > Math.PI - 0.02) return null;
-    var t = R * Math.tan(ang / 2);
-    var tMax = (tmaxFrac || FIL_TMAX) * Math.min(l1, l2);
-    if (t > tMax) { t = tMax; R = t / Math.tan(ang / 2); }
+    var tg = _tangenciaCapeada(R, ang, (tmaxFrac || FIL_TMAX) * Math.min(u1.l, u2.l));
+    var t = tg.t;
     // Sub-píxel: un codo de menos de 0.4 px no se distingue de la punta ni del redondeo
     // que el propio stroke-linejoin ya hace, y sólo alarga el `d`. Se deja el vértice.
     // (El codo más chico que sobrevive en todo el catálogo mide 0.58 px, y es en el
     // recuadro de 30×12 px de Bar Manager S.)
-    if (!(R > 0.4) || !(t > 0.4)) return null;
+    if (!(tg.R > 0.4) || !(t > 0.4)) return null;
     // Sentido del arco: el eje Y del SVG crece HACIA ABAJO, así que un producto cruz
     // positivo es un giro horario en pantalla, que es el sweep-flag 1 del comando A.
-    var cruz = d1x * d2y - d1y * d2x;
-    return { T1: { x: p1.x - d1x * t, y: p1.y - d1y * t },
-             T2: { x: p1.x + d2x * t, y: p1.y + d2y * t },
-             R: R, sweep: cruz > 0 ? 1 : 0 };
+    var cruz = u1.x * u2.y - u1.y * u2.x;
+    return { T1: { x: p1.x - u1.x * t, y: p1.y - u1.y * t },
+             T2: { x: p1.x + u2.x * t, y: p1.y + u2.y * t },
+             R: tg.R, sweep: cruz > 0 ? 1 : 0 };
+  }
+  // Dirección unitaria de a→b y su largo `l`.
+  function _dirUnitaria(a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y, l = Math.sqrt(dx * dx + dy * dy);
+    return { x: dx / l, y: dy / l, l: l };
+  }
+  // t = R·tan(ang/2); si pasa del tope, se baja el radio manteniendo la tangencia.
+  function _tangenciaCapeada(R, ang, tMax) {
+    var t = R * Math.tan(ang / 2);
+    if (t > tMax) { t = tMax; R = t / Math.tan(ang / 2); }
+    return { t: t, R: R };
   }
 
   // Redondeo a 2 decimales sin ceros de relleno (los puntos crudos del path se siguen
   // emitiendo tal cual: sin codos, el `d` sale byte a byte igual que antes).
   function _n2(v) { return String(Math.round(v * 100) / 100); }
+
+  // ¿El segmento s es recto? (todo lo que no es 'arco').
+  function _segRecto(tipos, s) { return (((tipos && tipos[s]) || 'recto') !== 'arco'); }
+
+  // codos[i] = codo en el vértice i (sólo entre dos tramos rectos).
+  function _codosIntermedios(pts, tipos, rFil, tmaxFrac) {
+    var n = pts.length, codos = [], i;
+    for (i = 0; i < n; i++) codos.push(null);
+    if (!(rFil > 0)) return codos;
+    for (i = 1; i < n - 1; i++) {
+      if (_segRecto(tipos, i - 1) && _segRecto(tipos, i)) codos[i] = _codoVertice(pts[i - 1], pts[i], pts[i + 1], rFil, tmaxFrac);
+    }
+    return codos;
+  }
+
+  // FIGURA CERRADA (estribo, marco): el punto final vuelve al inicial, así que ese
+  // "extremo" es en realidad un vértice más. Sin esto un estribo salía con 3 codos
+  // redondos y el cuarto en punta — el más visible, porque es donde arranca el path.
+  function _codoCierre(pts, tipos, rFil, tmaxFrac) {
+    var n = pts.length;
+    if (rFil > 0 && n >= 4 && _segRecto(tipos, n - 2) && _segRecto(tipos, 0) && _extremosJuntos(pts[0], pts[n - 1])) {
+      return _codoVertice(pts[n - 2], pts[0], pts[1], rFil, tmaxFrac);
+    }
+    return null;
+  }
+  function _extremosJuntos(a, b) { return Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01; }
+
+  // Codo que remata el segmento que llega al vértice i (el del cierre en el último).
+  function _codoEn(c, i) { return c.codos[i] || (i === c.n - 1 ? c.cierre : null); }
+
+  // Un segmento del path (el que llega al punto i) más el codo del vértice i, si lo hay.
+  function _segmentoPath(pts, i, c) {
+    var tipo = (c.tipos && c.tipos[i - 1]) || 'recto';
+    // 3D: si hay puntos proyectados del arco, dibujarlo como polyline (fiel al 3D).
+    var arcPts = c.arcosTx && c.arcosTx[i - 1];
+    var d;
+    if (tipo === 'arco' && arcPts && arcPts.length > 1) d = _polilineaArco(arcPts);
+    else if (tipo === 'arco') d = _arcoDeclarado(pts[i - 1], pts[i], i - 1, c);
+    else d = _rectoHastaCodo(pts[i], _codoEn(c, i));
+    var cd = _codoEn(c, i);
+    if (cd) d += ' A ' + _n2(cd.R) + ' ' + _n2(cd.R) + ' 0 0 ' + cd.sweep + ' ' + _n2(cd.T2.x) + ' ' + _n2(cd.T2.y);
+    return d;
+  }
+  function _polilineaArco(arcPts) {
+    var d = '';
+    for (var j = 1; j < arcPts.length; j++) {
+      d += ' L ' + arcPts[j].x.toFixed(1) + ' ' + arcPts[j].y.toFixed(1);
+    }
+    return d;
+  }
+  function _arcoDeclarado(a, b, k, c) {
+    var cuerda = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)) || 1;
+    var r = (c.radios && c.radios[k]) ? c.radios[k] : cuerda * 0.75;
+    r = Math.max(r, cuerda / 2 + 0.5);
+    // sweep 0/1 define hacia qué lado curva (invertible por el usuario).
+    var sw = (c.sweeps && c.sweeps[k] != null) ? c.sweeps[k] : 1;
+    return ' A ' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 0 ' + sw + ' ' + b.x + ' ' + b.y;
+  }
+  // El tramo recto termina en la TANGENCIA del codo que viene (o en el vértice,
+  // si ese vértice no lleva codo). El fierro no se acorta: lo que el tramo deja
+  // de recorrer recto lo recorre el arco.
+  function _rectoHastaCodo(p, co) {
+    return ' L ' + (co ? _n2(co.T1.x) + ' ' + _n2(co.T1.y) : p.x + ' ' + p.y);
+  }
 
   // Construye el atributo `d` de un <path> desde puntos, usando L (línea) para
   // segmentos rectos y A (arco) para curvos. tipos/radios son paralelos a los
@@ -712,52 +868,12 @@
   // motor 3D, que tampoco le mete un toro a un vértice que ya viene de un arco).
   function _pathDesdePuntos(pts, tipos, radios, sweeps, arcosTx, rFil, tmaxFrac) {
     if (!pts || pts.length < 1) return '';
-    var n = pts.length, i;
-    function _recto(s) { return (((tipos && tipos[s]) || 'recto') !== 'arco'); }
-    var codos = [];                                  // codos[i] = codo en el vértice i
-    for (i = 0; i < n; i++) codos.push(null);
-    if (rFil > 0) {
-      for (i = 1; i < n - 1; i++) {
-        if (_recto(i - 1) && _recto(i)) codos[i] = _codoVertice(pts[i - 1], pts[i], pts[i + 1], rFil, tmaxFrac);
-      }
-    }
-    // FIGURA CERRADA (estribo, marco): el punto final vuelve al inicial, así que ese
-    // "extremo" es en realidad un vértice más. Sin esto un estribo salía con 3 codos
-    // redondos y el cuarto en punta — el más visible, porque es donde arranca el path.
-    var cierre = null;
-    if (rFil > 0 && n >= 4 && _recto(n - 2) && _recto(0) &&
-        Math.abs(pts[0].x - pts[n - 1].x) < 0.01 && Math.abs(pts[0].y - pts[n - 1].y) < 0.01) {
-      cierre = _codoVertice(pts[n - 2], pts[0], pts[1], rFil, tmaxFrac);
-    }
-    var ini = cierre ? cierre.T2 : pts[0];
-    var d = 'M ' + (cierre ? _n2(ini.x) + ' ' + _n2(ini.y) : pts[0].x + ' ' + pts[0].y);
-    for (i = 1; i < n; i++) {
-      var tipo = (tipos && tipos[i - 1]) || 'recto';
-      // 3D: si hay puntos proyectados del arco, dibujarlo como polyline (fiel al 3D).
-      var arcPts = arcosTx && arcosTx[i - 1];
-      if (tipo === 'arco' && arcPts && arcPts.length > 1) {
-        for (var j = 1; j < arcPts.length; j++) {
-          d += ' L ' + arcPts[j].x.toFixed(1) + ' ' + arcPts[j].y.toFixed(1);
-        }
-      } else if (tipo === 'arco') {
-        var a = pts[i - 1], b = pts[i];
-        var cuerda = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)) || 1;
-        var r = (radios && radios[i - 1]) ? radios[i - 1] : cuerda * 0.75;
-        r = Math.max(r, cuerda / 2 + 0.5);
-        // sweep 0/1 define hacia qué lado curva (invertible por el usuario).
-        var sw = (sweeps && sweeps[i - 1] != null) ? sweeps[i - 1] : 1;
-        d += ' A ' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 0 ' + sw + ' ' + b.x + ' ' + b.y;
-      } else {
-        // El tramo recto termina en la TANGENCIA del codo que viene (o en el vértice,
-        // si ese vértice no lleva codo). El fierro no se acorta: lo que el tramo deja
-        // de recorrer recto lo recorre el arco.
-        var co = codos[i] || (i === n - 1 ? cierre : null);
-        var fin = co ? co.T1 : pts[i];
-        d += ' L ' + (co ? _n2(fin.x) + ' ' + _n2(fin.y) : pts[i].x + ' ' + pts[i].y);
-      }
-      var cd = codos[i] || (i === n - 1 ? cierre : null);
-      if (cd) d += ' A ' + _n2(cd.R) + ' ' + _n2(cd.R) + ' 0 0 ' + cd.sweep + ' ' + _n2(cd.T2.x) + ' ' + _n2(cd.T2.y);
-    }
+    var n = pts.length;
+    var c = { n: n, tipos: tipos, radios: radios, sweeps: sweeps, arcosTx: arcosTx,
+              codos: _codosIntermedios(pts, tipos, rFil, tmaxFrac),
+              cierre: _codoCierre(pts, tipos, rFil, tmaxFrac) };
+    var d = 'M ' + (c.cierre ? _n2(c.cierre.T2.x) + ' ' + _n2(c.cierre.T2.y) : pts[0].x + ' ' + pts[0].y);
+    for (var i = 1; i < n; i++) d += _segmentoPath(pts, i, c);
     return d;
   }
 
@@ -902,17 +1018,21 @@
     // Al activar etiquetas, la figura se da por TERMINADA (no más rubber band de
     // dibujo). Si estaba dibujando, se cierra el trazo.
     if (_modoEtiquetas) { _dibujando = false; _hoverPt = null; _cotaInicio = null; _cotaHover = null; _actualizarBotonTerminar(); disenadorSetEtTipo(_etTipoActual); }
-    var btn = document.getElementById('disBtnEtiquetas');
-    if (btn) {
-      btn.textContent = _modoEtiquetas ? '🏷️ Etiquetas: ON' : '🏷️ Etiquetas';
-      btn.style.background = _modoEtiquetas ? '#00695c' : '#fff';
-      btn.style.color = _modoEtiquetas ? '#fff' : '#00695c';
-    }
-    var bar = document.getElementById('disEtiquetasBar');
-    if (bar) bar.style.display = _modoEtiquetas ? 'flex' : 'none';
+    _pintarModoEtiquetas(_modoEtiquetas);
     _redibujarLienzo();
     _redibujarPanel();   // el panel cambia de fuente (tramos ↔ etiquetas) según el modo
   };
+  // Botón "Etiquetas" y su barra según el modo (ON = teal con la barra visible).
+  function _pintarModoEtiquetas(on) {
+    var btn = document.getElementById('disBtnEtiquetas');
+    if (btn) {
+      btn.textContent = on ? '🏷️ Etiquetas: ON' : '🏷️ Etiquetas';
+      btn.style.background = on ? '#00695c' : '#fff';
+      btn.style.color = on ? '#fff' : '#00695c';
+    }
+    var bar = document.getElementById('disEtiquetasBar');
+    if (bar) bar.style.display = on ? 'flex' : 'none';
+  }
 
   // ---- ETIQUETADO 3D (sobre el SVG isométrico VECTORIAL, no sobre una foto) ----
   // El 3D pasa la GEOMETRÍA iso (puntos proyectados + tramos). Se cargan al lienzo
@@ -924,59 +1044,50 @@
     // Cargar los puntos iso al lienzo (centrar + escalar a la grilla, como al editar).
     _puntos = []; _tiposSeg = []; _radiosSeg = []; _sweepsSeg = []; _labels = [];
     _arcosIso3d = null; _cotasArcoIso3d = null;
-    if (geoIso && geoIso.puntos && geoIso.puntos.length >= 2) {
-      // Escalar/centrar los puntos iso al lienzo (misma idea que disenadorEditar).
-      var pts = geoIso.puntos, minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-      function _acc(p){ if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x; if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y; }
-      // El bbox debe incluir TODO lo que se dibuja (nodos + arco proyectado + cotas),
-      // no solo los nodos; si no, el arco/cotas se salen del lienzo al escalar. Mismo
-      // criterio que el bbox del preview (svgDesdePuntos).
-      pts.forEach(_acc);
-      if (geoIso.arcos_iso) { Object.keys(geoIso.arcos_iso).forEach(function(k){ (geoIso.arcos_iso[k]||[]).forEach(_acc); }); }
-      (geoIso.cotas_arco_iso||[]).forEach(function(seg){
-        (seg.desarrollo||[]).forEach(_acc);
-        [seg.radio, seg.horiz, seg.vert].forEach(function(par){ if(par&&par.length>=2){ _acc(par[0]); _acc(par[1]); } });
-      });
-      var bw=Math.max(1,maxX-minX), bh=Math.max(1,maxY-minY);
-      // MISMA fórmula de encuadre que svgDesdePuntos, escalando el pad del preview
-      // (pad 18 sobre 140 de alto) al tamaño del lienzo → mismo encuadre relativo, así
-      // la figura NO salta al pasar a Etiquetas ON (hereda el encuadre del preview).
-      var pad = 18 * (CH / 140);
-      var sc = Math.min((CW - 2*pad) / bw, (CH - 2*pad) / bh);
-      var offX = (CW - bw*sc) / 2, offY = (CH - bh*sc) / 2;   // centrado (idéntico al preview)
-      // Misma transformación (proyección iso → lienzo) para puntos, arcos y cotas, para
-      // que el arco (guata) y las cotas 3D queden EXACTAS, sin reconstruir con 'A'.
-      function alLienzo(p){ return { x: offX+(p.x-minX)*sc, y: CH-(offY+(p.y-minY)*sc) }; }
-      _puntos = pts.map(function(p){ var q=alLienzo(p); return { x: Math.round(q.x), y: Math.round(q.y) }; });
-      (geoIso.tramos||[]).forEach(function(t,i){ _labels[i]=t.lado; _tiposSeg[i]=t.tipo||'recto'; _radiosSeg[i]=t.radio||0; _sweepsSeg[i]=t.sweep!=null?t.sweep:1; });
-      // Arcos proyectados → lienzo (polyline fiel, evita guata invertida).
-      if (geoIso.arcos_iso) {
-        _arcosIso3d = {};
-        Object.keys(geoIso.arcos_iso).forEach(function(k){ _arcosIso3d[k] = (geoIso.arcos_iso[k]||[]).map(alLienzo); });
-      }
-      // Cotas del arco → lienzo (para no perderlas al etiquetar).
-      if (geoIso.cotas_arco_iso) {
-        _cotasArcoIso3d = geoIso.cotas_arco_iso.map(function(seg){
-          return {
-            desarrollo: (seg.desarrollo||[]).map(alLienzo),
-            radio: (seg.radio||[]).map(alLienzo),
-            horiz: (seg.horiz||[]).map(alLienzo),
-            vert: (seg.vert||[]).map(alLienzo)
-          };
-        });
-      }
-    }
+    if (geoIso && geoIso.puntos && geoIso.puntos.length >= 2) _cargarIsoAlLienzo(geoIso);
     _etiquetas = (etiquetasPrevias || []).slice();
     _modoEtiquetas = true; _dibujando = false; _etiquetando3dActivo = true;
     _cotaInicio = null; _cotaHover = null; _segSel = -1;
-    var bar = document.getElementById('disEtiquetasBar');
-    if (bar) bar.style.display = 'flex';
-    var btn = document.getElementById('disBtnEtiquetas');
-    if (btn) { btn.textContent = '🏷️ Etiquetas: ON'; btn.style.background = '#00695c'; btn.style.color = '#fff'; }
+    _pintarModoEtiquetas(true);
     disenadorSetEtTipo(_etTipoActual);   // resalta el botón de tipo + indicador de próxima
     _redibujarLienzo();
     _redibujarPanel();
   };
+  // Escalar/centrar los puntos iso al lienzo (misma idea que disenadorEditar).
+  function _cargarIsoAlLienzo(geoIso) {
+    // El bbox debe incluir TODO lo que se dibuja (nodos + arco proyectado + cotas),
+    // no solo los nodos; si no, el arco/cotas se salen del lienzo al escalar. Mismo
+    // criterio que el bbox del preview (svgDesdePuntos).
+    var c = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    geoIso.puntos.forEach(function(p) { _acumCaja(c, p.x, p.y); });
+    if (geoIso.arcos_iso) { Object.keys(geoIso.arcos_iso).forEach(function(k){ (geoIso.arcos_iso[k]||[]).forEach(function(p) { _acumCaja(c, p.x, p.y); }); }); }
+    _acumCotasArcoCaja(c, geoIso.cotas_arco_iso || []);
+    var bw = Math.max(1, c.maxX - c.minX), bh = Math.max(1, c.maxY - c.minY);
+    // MISMA fórmula de encuadre que svgDesdePuntos, escalando el pad del preview
+    // (pad 18 sobre 140 de alto) al tamaño del lienzo → mismo encuadre relativo, así
+    // la figura NO salta al pasar a Etiquetas ON (hereda el encuadre del preview).
+    var pad = 18 * (CH / 140);
+    var sc = Math.min((CW - 2*pad) / bw, (CH - 2*pad) / bh);
+    var offX = (CW - bw*sc) / 2, offY = (CH - bh*sc) / 2;   // centrado (idéntico al preview)
+    // Misma transformación (proyección iso → lienzo) para puntos, arcos y cotas, para
+    // que el arco (guata) y las cotas 3D queden EXACTAS, sin reconstruir con 'A'.
+    function alLienzo(p){ return { x: offX+(p.x-c.minX)*sc, y: CH-(offY+(p.y-c.minY)*sc) }; }
+    _puntos = geoIso.puntos.map(function(p){ var q=alLienzo(p); return { x: Math.round(q.x), y: Math.round(q.y) }; });
+    (geoIso.tramos||[]).forEach(function(t,i){ _labels[i]=t.lado; _tiposSeg[i]=t.tipo||'recto'; _radiosSeg[i]=t.radio||0; _sweepsSeg[i]=t.sweep!=null?t.sweep:1; });
+    // Arcos proyectados → lienzo (polyline fiel, evita guata invertida).
+    _arcosIso3d = _arcosProyectados(geoIso.arcos_iso, alLienzo);
+    // Cotas del arco → lienzo (para no perderlas al etiquetar).
+    if (geoIso.cotas_arco_iso) {
+      _cotasArcoIso3d = geoIso.cotas_arco_iso.map(function(seg){
+        return {
+          desarrollo: (seg.desarrollo||[]).map(alLienzo),
+          radio: (seg.radio||[]).map(alLienzo),
+          horiz: (seg.horiz||[]).map(alLienzo),
+          vert: (seg.vert||[]).map(alLienzo)
+        };
+      });
+    }
+  }
   // Bandera: estamos etiquetando una figura 3D (sobre su SVG iso en el lienzo 2D).
   var _etiquetando3dActivo = false;
   // Devuelve las etiquetas colocadas (para guardarlas con la figura 3D).
@@ -1150,24 +1261,7 @@
   // Deriva, por cada segmento, el ángulo de doblez respecto al anterior.
   function _puntosAGeometria() {
     var tramos = [];
-    for (var i = 1; i < _puntos.length; i++) {
-      var lado = _labels[i - 1] || LETRAS[i - 1] || ('L' + i);
-      var tipo = _tiposSeg[i - 1] || 'recto';
-      var radio = (tipo === 'arco') ? (_radiosSeg[i - 1] || 0) : 0;
-      var sweep = (tipo === 'arco') ? (_sweepsSeg[i - 1] != null ? _sweepsSeg[i - 1] : 1) : null;
-      if (i === 1) {
-        tramos.push({ lado: lado, giro: 0, sentido: null, tipo: tipo, radio: radio, sweep: sweep });
-      } else {
-        var p0v = _puntos[i - 2], p1v = _puntos[i - 1], p2v = _puntos[i];
-        var a1 = Math.atan2(p1v.y - p0v.y, p1v.x - p0v.x);
-        var a2 = Math.atan2(p2v.y - p1v.y, p2v.x - p1v.x);
-        var d = (a2 - a1) * 180 / Math.PI;
-        while (d > 180) d -= 360; while (d < -180) d += 360;
-        var giro = Math.abs(Math.round(d));
-        var sentido = (d < 0) ? 'izq' : 'der';   // pantalla: horario = der
-        tramos.push({ lado: lado, giro: giro, sentido: sentido, tipo: tipo, radio: radio, sweep: sweep });
-      }
-    }
+    for (var i = 1; i < _puntos.length; i++) tramos.push(_tramoDelLienzo(i));
     // 5M.8.6: guardar los PUNTOS reales (normalizados, Y hacia arriba) → render
     // WYSIWYG. + tipos/radios de segmento (A1) para reproducir las curvas.
     var p0 = _puntos[0] || { x: 0, y: 0 };
@@ -1182,6 +1276,23 @@
              tipos_seg: _tiposSeg.slice(), radios_seg: _radiosSeg.slice(),
              sweeps_seg: _sweepsSeg.slice(), etiquetas: etiquetas,
              etiquetas_manda: etMandaFlag };
+  }
+  // Tramo del segmento i-1 → i del lienzo: lado, giro respecto al anterior y su curva.
+  function _tramoDelLienzo(i) {
+    var lado = _labels[i - 1] || LETRAS[i - 1] || ('L' + i);
+    var tipo = _tiposSeg[i - 1] || 'recto';
+    var radio = (tipo === 'arco') ? (_radiosSeg[i - 1] || 0) : 0;
+    var sweep = (tipo === 'arco') ? (_sweepsSeg[i - 1] != null ? _sweepsSeg[i - 1] : 1) : null;
+    var g = (i === 1) ? { giro: 0, sentido: null } : _giroEnLienzo(_puntos[i - 2], _puntos[i - 1], _puntos[i]);
+    return { lado: lado, giro: g.giro, sentido: g.sentido, tipo: tipo, radio: radio, sweep: sweep };
+  }
+  // Giro (grados enteros) y sentido del doblez en p1, en coords del lienzo (Y abajo).
+  function _giroEnLienzo(p0v, p1v, p2v) {
+    var a1 = Math.atan2(p1v.y - p0v.y, p1v.x - p0v.x);
+    var a2 = Math.atan2(p2v.y - p1v.y, p2v.x - p1v.x);
+    var d = (a2 - a1) * 180 / Math.PI;
+    while (d > 180) d -= 360; while (d < -180) d += 360;
+    return { giro: Math.abs(Math.round(d)), sentido: (d < 0) ? 'izq' : 'der' };   // pantalla: horario = der
   }
 
   // ---- Longitudes de cada lado desde los puntos del lienzo (en px de grilla) ----
@@ -1347,80 +1458,93 @@
     if (!_svgCreado || !document.getElementById('disenadorSvgCanvas')) _crearLienzo();
     var capa = document.getElementById('disenadorCapa');
     if (!capa) return;
+    var s = _svgTrazoLienzo() + _svgCotasArcoLienzo() + _svgRubberDibujo() + _svgNodosLienzo();
+    // Etiquetas AUTOMÁTICAS (lado + ángulo). Se OCULTAN en modo etiquetas manuales
+    // (el usuario toma control total de las etiquetas para figuras raras).
+    if (!_modoEtiquetas) s += _svgLetrasLienzo() + _svgAngulosLienzo();
+    // Etiquetas MANUALES (siempre visibles): arrastrables (data-etiq).
+    _etiquetas.forEach(function(e, k) { s += _svgEtiqueta(e, k); });
+    // Rubber band de la cota/radio/diámetro en curso (tras el 1er click).
+    if (_modoEtiquetas && _cotaInicio && _cotaHover) s += _svgRubberCota();
+    capa.innerHTML = s;
+  }
+  function _svgTrazoLienzo() {
+    if (_puntos.length < 2) return '';
+    // En etiquetado 3D, dibujar el arco con sus puntos proyectados (polyline fiel al
+    // 3D), no reconstruido con 'A' (que invertía la guata). _arcosIso3d es null en 2D.
+    // El lienzo dibuja el codo con el MISMO radio que el preview (6.875 px = 2.5 × el
+    // nominal): si acá los vértices fueran en punta, la figura cambiaría de forma al
+    // pasar del lienzo al preview. No queda idéntica —el preview reescala la figura al
+    // recuadro y el lienzo no, así que en un cuadrado de 80 px de lienzo el codo se lleva
+    // el 8.6% del lado— pero el doblez se ve doblez en los dos.
+    // Los nodos arrastrables se siguen pintando encima, así que el vértice real se ve
+    // igual aunque el trazo lo esquive. La punta va `butt` como en el render: es el
+    // MISMO fierro, y con el trazo fino un domo en la punta se notaba contra el nodo.
+    return '<path d="' + _pathDesdePuntos(_puntos, _tiposSeg, _radiosSeg, _sweepsSeg, _arcosIso3d, _radioDoblado(SW_NOMINAL)) + '" fill="none" stroke="#00695c" stroke-width="' + SW_NOMINAL + '" stroke-linejoin="round" stroke-linecap="butt"/>';
+  }
+  function _identidad(p) { return p; }
+  function _svgCotasArcoLienzo() {
     var s = '';
-    if (_puntos.length >= 2) {
-      // En etiquetado 3D, dibujar el arco con sus puntos proyectados (polyline fiel al
-      // 3D), no reconstruido con 'A' (que invertía la guata). _arcosIso3d es null en 2D.
-      // El lienzo dibuja el codo con el MISMO radio que el preview (6.875 px = 2.5 × el
-      // nominal): si acá los vértices fueran en punta, la figura cambiaría de forma al
-      // pasar del lienzo al preview. No queda idéntica —el preview reescala la figura al
-      // recuadro y el lienzo no, así que en un cuadrado de 80 px de lienzo el codo se lleva
-      // el 8.6% del lado— pero el doblez se ve doblez en los dos.
-      // Los nodos arrastrables se siguen pintando encima, así que el vértice real se ve
-      // igual aunque el trazo lo esquive. La punta va `butt` como en el render: es el
-      // MISMO fierro, y con el trazo fino un domo en la punta se notaba contra el nodo.
-      s += '<path d="' + _pathDesdePuntos(_puntos, _tiposSeg, _radiosSeg, _sweepsSeg, _arcosIso3d, _radioDoblado(SW_NOMINAL)) + '" fill="none" stroke="#00695c" stroke-width="' + SW_NOMINAL + '" stroke-linejoin="round" stroke-linecap="butt"/>';
-    }
     // Cotas automáticas del arco (3D): ya están en coords de lienzo → tx identidad.
     if (_cotasArcoIso3d) {
-      _cotasArcoIso3d.forEach(function(seg){ s += _dibujarCotasArcoProyectadas(seg, function(p){ return p; }); });
-    } else if (_puntos.length >= 2) {
-      // Cotas automáticas del arco en el LIENZO 2D (mientras se dibuja). _puntos ya están
-      // en coords de pantalla (Y abajo, igual que el path 'A'), SIN tx posterior → se usa
-      // el sweep DIRECTO (no invertido como en el preview, que sí aplica tx). Así el
-      // desarrollo/cotas comban al MISMO lado que el arco del lienzo.
-      for (var ai = 1; ai < _puntos.length; ai++) {
-        if (_tiposSeg[ai-1] !== 'arco') continue;
-        var pa = _puntos[ai-1], pb = _puntos[ai];
-        var segC = _calcCotasArco(pa.x, pa.y, pb.x, pb.y, _radiosSeg[ai-1] || 0, (_sweepsSeg[ai-1] != null ? _sweepsSeg[ai-1] : 1));
-        s += _dibujarCotasArcoProyectadas(segC, function(p){ return p; });
-      }
+      _cotasArcoIso3d.forEach(function(seg){ s += _dibujarCotasArcoProyectadas(seg, _identidad); });
+      return s;
     }
-    if (_dibujando && _puntos.length >= 1 && _hoverPt) {
-      var lp = _puntos[_puntos.length - 1];
-      s += '<line x1="' + lp.x + '" y1="' + lp.y + '" x2="' + _hoverPt.x + '" y2="' + _hoverPt.y + '" stroke="#4db6ac" stroke-width="2" stroke-dasharray="5,4"/>';
-      s += '<circle cx="' + _hoverPt.x + '" cy="' + _hoverPt.y + '" r="4" fill="#4db6ac" opacity="0.6"/>';
+    // Cotas automáticas del arco en el LIENZO 2D (mientras se dibuja). _puntos ya están
+    // en coords de pantalla (Y abajo, igual que el path 'A'), SIN tx posterior → se usa
+    // el sweep DIRECTO (no invertido como en el preview, que sí aplica tx). Así el
+    // desarrollo/cotas comban al MISMO lado que el arco del lienzo.
+    for (var ai = 1; ai < _puntos.length; ai++) {
+      if (_tiposSeg[ai-1] !== 'arco') continue;
+      var pa = _puntos[ai-1], pb = _puntos[ai];
+      var segC = _calcCotasArco(pa.x, pa.y, pb.x, pb.y, _radiosSeg[ai-1] || 0, (_sweepsSeg[ai-1] != null ? _sweepsSeg[ai-1] : 1));
+      s += _dibujarCotasArcoProyectadas(segC, _identidad);
     }
+    return s;
+  }
+  // Rubber band del próximo lado (del último punto al cursor), mientras se dibuja.
+  function _svgRubberDibujo() {
+    if (!(_dibujando && _puntos.length >= 1 && _hoverPt)) return '';
+    var lp = _puntos[_puntos.length - 1];
+    return '<line x1="' + lp.x + '" y1="' + lp.y + '" x2="' + _hoverPt.x + '" y2="' + _hoverPt.y + '" stroke="#4db6ac" stroke-width="2" stroke-dasharray="5,4"/>' +
+      '<circle cx="' + _hoverPt.x + '" cy="' + _hoverPt.y + '" r="4" fill="#4db6ac" opacity="0.6"/>';
+  }
+  function _svgNodosLienzo() {
+    var s = '';
     _puntos.forEach(function(p, i) {
       var isEnd = (i === 0 || i === _puntos.length - 1);
       // data-nodo + área de captura grande (r 8 transparente) para arrastrar fácil.
       s += '<circle cx="' + p.x + '" cy="' + p.y + '" r="9" fill="transparent" data-nodo="' + i + '" style="cursor:move;"/>';
       s += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + (isEnd ? 5 : 4) + '" fill="' + (isEnd ? '#004d40' : '#00897b') + '" data-nodo="' + i + '" style="cursor:move;"/>';
     });
-    // Etiquetas AUTOMÁTICAS (lado + ángulo). Se OCULTAN en modo etiquetas manuales
-    // (el usuario toma control total de las etiquetas para figuras raras).
-    if (!_modoEtiquetas) {
-      for (var i = 1; i < _puntos.length; i++) {
-        var a = _puntos[i - 1], b = _puntos[i];
-        var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        var lbl = _labels[i - 1] || LETRAS[i - 1];
-        var vx = b.x - a.x, vy = b.y - a.y;
-        var len = Math.sqrt(vx * vx + vy * vy) || 1;
-        var off = 15;
-        var lx = mx - (vy / len) * off, ly = my + (vx / len) * off;
-        s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="9" fill="#fff" opacity="0.85"/>';
-        s += '<text x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="middle" fill="#00695c" font-size="13" font-weight="700">' + lbl + '</text>';
-      }
-      var angs = _etiquetasAngulos();
-      Object.keys(angs).forEach(function(idx) {
-        idx = Number(idx);
-        var v = _puntos[idx], pa = _puntos[idx - 1], pb = _puntos[idx + 1];
-        var info = angs[idx];
-        var color = info.esAlfa ? '#c62828' : '#999';
-        var u1x = pa.x - v.x, u1y = pa.y - v.y; var l1 = Math.sqrt(u1x*u1x + u1y*u1y) || 1;
-        var u2x = pb.x - v.x, u2y = pb.y - v.y; var l2 = Math.sqrt(u2x*u2x + u2y*u2y) || 1;
-        var bx = u1x/l1 + u2x/l2, by = u1y/l1 + u2y/l2;
-        var bl = Math.sqrt(bx*bx + by*by);
-        if (bl < 0.15) { bx = -u1y/l1; by = u1x/l1; bl = 1; }
-        var lx2 = v.x + (bx/bl) * 20, ly2 = v.y + (by/bl) * 20;
-        s += '<text x="' + lx2.toFixed(1) + '" y="' + (ly2 + 4).toFixed(1) + '" text-anchor="middle" fill="' + color + '" font-size="12" font-weight="700">' + info.texto + '</text>';
-      });
+    return s;
+  }
+  function _svgLetrasLienzo() {
+    var s = '';
+    for (var i = 1; i < _puntos.length; i++) {
+      var a = _puntos[i - 1], b = _puntos[i];
+      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      var lbl = _labels[i - 1] || LETRAS[i - 1];
+      var vx = b.x - a.x, vy = b.y - a.y;
+      var len = Math.sqrt(vx * vx + vy * vy) || 1;
+      var off = 15;
+      var lx = mx - (vy / len) * off, ly = my + (vx / len) * off;
+      s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="9" fill="#fff" opacity="0.85"/>';
+      s += '<text x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="middle" fill="#00695c" font-size="13" font-weight="700">' + lbl + '</text>';
     }
-    // Etiquetas MANUALES (siempre visibles): arrastrables (data-etiq).
-    _etiquetas.forEach(function(e, k) { s += _svgEtiqueta(e, k); });
-    // Rubber band de la cota/radio/diámetro en curso (tras el 1er click).
-    if (_modoEtiquetas && _cotaInicio && _cotaHover) s += _svgRubberCota();
-    capa.innerHTML = s;
+    return s;
+  }
+  function _svgAngulosLienzo() {
+    var s = '';
+    var angs = _etiquetasAngulos();
+    Object.keys(angs).forEach(function(idx) {
+      idx = Number(idx);
+      var info = angs[idx];
+      var color = info.esAlfa ? '#c62828' : '#999';
+      var lp = _puntoBisectriz(_puntos[idx - 1], _puntos[idx], _puntos[idx + 1], 20);
+      s += '<text x="' + lp.x.toFixed(1) + '" y="' + (lp.y + 4).toFixed(1) + '" text-anchor="middle" fill="' + color + '" font-size="12" font-weight="700">' + info.texto + '</text>';
+    });
+    return s;
   }
 
   // SVG de una etiqueta manual (interactiva). La forma la decide el registro. Se
@@ -1515,48 +1639,61 @@
     // Modo etiquetas: el click coloca DIRECTO una etiqueta del tipo seleccionado
     // (sin botón "Colocar"). Si el click cae sobre una etiqueta existente, no
     // coloca (deja arrastrarla).
-    if (_modoEtiquetas) {
-      if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-etiq') != null) return;
-      var cc = _coord(ev); if (!cc) return;
-      var tipo = _etTipoActual || 'cota';
-      if (REG().esArco(tipo)) {
-        // Cota de ARCO: 1 click sobre un segmento CURVO → la cota sigue ese arco,
-        // separada hacia afuera (offset). Se puede invertir la guata luego.
-        var seg = _arcoCercaDe(cc);
-        if (seg < 0) {
-          if (typeof showToast === 'function') showToast('Haz click sobre un segmento CURVO de la figura para acotarlo.', 'info');
-        } else {
-          _etiquetas.push({ tipo: 'arco', seg: seg, lado: 1 });   // lado: 1/-1 = guata
-          _redibujarLienzo(); _redibujarPanel();
-        }
-      } else if (REG().esLinea(tipo)) {
-        // Cota/radio/diámetro = línea de 2 clicks (inicio y fin), sin botón previo.
-        if (!_cotaInicio) {
-          _cotaInicio = { x: cc.x, y: cc.y, tipo: tipo };
-          var msg = tipo === 'radio' ? 'Radio: click en el CENTRO del arco'
-                  : (tipo === 'diametro' ? 'Diámetro: click en el otro extremo' : 'Cota: ahora click en el punto FINAL');
-          if (typeof showToast === 'function') showToast(msg, 'info');
-        } else {
-          _etiquetas.push({ tipo: _cotaInicio.tipo || 'cota', x1: _cotaInicio.x, y1: _cotaInicio.y, x2: cc.x, y2: cc.y });
-          _cotaInicio = null; _cotaHover = null; _redibujarLienzo(); _redibujarPanel();
-        }
-      } else {
-        // Texto (letra/ángulo): 1 click; es PARÁMETRO en modo etiqueta-manda.
-        // Coloca la letra/ángulo ELEGIDA en el desplegable (puede ser una repetida =
-        // simetría; parametros() la deduplica). Luego AVANCE AUTOMÁTICO: mueve el
-        // desplegable a la siguiente LIBRE, salvo que el usuario ya la haya reelegido.
-        var texto = (tipo === 'letra') ? _etLetraSel : _etAnguloSel;
-        _etiquetas.push({ tipo: tipo, texto: texto, x: cc.x, y: cc.y });
-        // Avanzar la selección a la próxima libre (si queda).
-        if (tipo === 'letra') { var nl = _proximaLetra(); if (nl) _etLetraSel = nl; }
-        else { var na = _proximoAngulo(); if (na) _etAnguloSel = na; }
-        _refrescarSelectsEtiqueta();   // refleja el • en las usadas y la nueva selección
-        _redibujarLienzo(); _redibujarPanel();
-      }
+    if (_modoEtiquetas) { _clickEnModoEtiquetas(ev); return; }
+    _clickDibujo(ev);
+  };
+  // ¿El evento cayó sobre un elemento con el atributo `attr` (nodo o etiqueta)?
+  function _clickSobre(ev, attr) {
+    return !!(ev.target && ev.target.getAttribute && ev.target.getAttribute(attr) != null);
+  }
+  function _clickEnModoEtiquetas(ev) {
+    if (_clickSobre(ev, 'data-etiq')) return;
+    var cc = _coord(ev); if (!cc) return;
+    var tipo = _etTipoActual || 'cota';
+    if (REG().esArco(tipo)) _clickCotaArco(cc);
+    else if (REG().esLinea(tipo)) _clickCotaLinea(cc, tipo);
+    else _clickEtiquetaTexto(cc, tipo);
+  }
+  // Cota de ARCO: 1 click sobre un segmento CURVO → la cota sigue ese arco,
+  // separada hacia afuera (offset). Se puede invertir la guata luego.
+  function _clickCotaArco(cc) {
+    var seg = _arcoCercaDe(cc);
+    if (seg < 0) {
+      if (typeof showToast === 'function') showToast('Haz click sobre un segmento CURVO de la figura para acotarlo.', 'info');
       return;
     }
+    _etiquetas.push({ tipo: 'arco', seg: seg, lado: 1 });   // lado: 1/-1 = guata
+    _redibujarLienzo(); _redibujarPanel();
+  }
+  // Cota/radio/diámetro = línea de 2 clicks (inicio y fin), sin botón previo.
+  function _clickCotaLinea(cc, tipo) {
+    if (!_cotaInicio) {
+      _cotaInicio = { x: cc.x, y: cc.y, tipo: tipo };
+      var msg = tipo === 'radio' ? 'Radio: click en el CENTRO del arco'
+              : (tipo === 'diametro' ? 'Diámetro: click en el otro extremo' : 'Cota: ahora click en el punto FINAL');
+      if (typeof showToast === 'function') showToast(msg, 'info');
+      return;
+    }
+    _etiquetas.push({ tipo: _cotaInicio.tipo || 'cota', x1: _cotaInicio.x, y1: _cotaInicio.y, x2: cc.x, y2: cc.y });
+    _cotaInicio = null; _cotaHover = null; _redibujarLienzo(); _redibujarPanel();
+  }
+  // Texto (letra/ángulo): 1 click; es PARÁMETRO en modo etiqueta-manda.
+  // Coloca la letra/ángulo ELEGIDA en el desplegable (puede ser una repetida =
+  // simetría; parametros() la deduplica). Luego AVANCE AUTOMÁTICO: mueve el
+  // desplegable a la siguiente LIBRE, salvo que el usuario ya la haya reelegido.
+  function _clickEtiquetaTexto(cc, tipo) {
+    var texto = (tipo === 'letra') ? _etLetraSel : _etAnguloSel;
+    _etiquetas.push({ tipo: tipo, texto: texto, x: cc.x, y: cc.y });
+    // Avanzar la selección a la próxima libre (si queda).
+    if (tipo === 'letra') { var nl = _proximaLetra(); if (nl) _etLetraSel = nl; }
+    else { var na = _proximoAngulo(); if (na) _etAnguloSel = na; }
+    _refrescarSelectsEtiqueta();   // refleja el • en las usadas y la nueva selección
+    _redibujarLienzo(); _redibujarPanel();
+  }
+  // Modo dibujo: el click agrega un vértice (con snap) y su lado.
+  function _clickDibujo(ev) {
     // Click sobre un nodo existente = seleccionar/arrastrar, no agregar punto.
-    if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-nodo') != null) return;
+    if (_clickSobre(ev, 'data-nodo')) return;
     if (!_dibujando) return;         // terminado → los clicks no agregan lados
     var c = _coord(ev); if (!c) return;
     var p = _snap(c.x, c.y);
@@ -1564,23 +1701,24 @@
     var last = _puntos[_puntos.length - 1];
     if (last && Math.abs(last.x - p.x) < 1 && Math.abs(last.y - p.y) < 1) return;
     _puntos.push(p);
-    if (_puntos.length >= 2) {
-      _labels[_puntos.length - 2] = LETRAS[_puntos.length - 2] || ('L' + (_puntos.length - 1));
-      // Tipo del segmento recién creado según el modo de trazo.
-      var segIdx = _puntos.length - 2;
-      _tiposSeg[segIdx] = _modoTrazo;
-      if (_modoTrazo === 'arco') {
-        var cuerda = Math.sqrt((p.x - last.x) * (p.x - last.x) + (p.y - last.y) * (p.y - last.y));
-        _radiosSeg[segIdx] = Math.round(cuerda * 0.75);   // radio inicial razonable
-        _sweepsSeg[segIdx] = 1;                            // lado por defecto (invertible)
-        _segSel = segIdx;                                  // seleccionarlo para el slider
-      }
-    }
+    if (_puntos.length >= 2) _nuevoLado(p, last);
     _redibujarLienzo();
     _redibujarPanel();
     _actualizarBotonTerminar();
     _actualizarSliderRadio();
-  };
+  }
+  // Letra y tipo del segmento recién creado (last → p) según el modo de trazo.
+  function _nuevoLado(p, last) {
+    _labels[_puntos.length - 2] = LETRAS[_puntos.length - 2] || ('L' + (_puntos.length - 1));
+    var segIdx = _puntos.length - 2;
+    _tiposSeg[segIdx] = _modoTrazo;
+    if (_modoTrazo === 'arco') {
+      var cuerda = Math.sqrt((p.x - last.x) * (p.x - last.x) + (p.y - last.y) * (p.y - last.y));
+      _radiosSeg[segIdx] = Math.round(cuerda * 0.75);   // radio inicial razonable
+      _sweepsSeg[segIdx] = 1;                            // lado por defecto (invertible)
+      _segSel = segIdx;                                  // seleccionarlo para el slider
+    }
+  }
 
   global.disenadorDeshacer = function() {
     if (_puntos.length === 0) return;
@@ -1801,19 +1939,27 @@
     }
     if (_puntos.length < 2) { alert('Dibuja al menos un lado (dos puntos) antes de guardar.'); return; }
     var geo = _puntosAGeometria();
+    var par = _parametrosParaGuardar(geo);
+    if (par.angulos.length > 4) {
+      alert('Esta figura tiene ' + par.angulos.length + ' ángulos especiales (≠90°), pero el sistema soporta máximo 4 (α1-α4).\n\nAjusta la figura antes de guardar.');
+      return;
+    }
+    var payload = { codigo: nombre, parciales: par.parciales, angulos: par.angulos, radio: par.radio, geometria: geo };
+    // Endpoint de creación (se implementa en backend). Por ahora avisamos si no existe.
+    await _postFiguraCatalogo(payload, function() { return _trasGuardar2d(nombre); }, 'Error al guardar la figura: ');
+  };
+  // Los parámetros salen de UNA sola fuente coherente (nunca se mezclan lados de un lado y
+  // ángulos de otro → eso guardaba figuras inconsistentes, ej. 4 lados pero 0 ángulos, y sus
+  // barras salían "inválidas"). Se usa el modo ETIQUETA-MANDA solo si el usuario etiquetó LADOS
+  // a mano (pe.parciales); en ese caso mandan las etiquetas (lados+ángulos+radio, todo junto).
+  // En cualquier otro caso, TODO sale de los tramos dibujados.
+  function _parametrosParaGuardar(geo) {
     var pe = _parametrosDeEtiquetas();
-    // Los parámetros salen de UNA sola fuente coherente (nunca se mezclan lados de un lado y
-    // ángulos de otro → eso guardaba figuras inconsistentes, ej. 4 lados pero 0 ángulos, y sus
-    // barras salían "inválidas"). Se usa el modo ETIQUETA-MANDA solo si el usuario etiquetó LADOS
-    // a mano (pe.parciales); en ese caso mandan las etiquetas (lados+ángulos+radio, todo junto).
-    // En cualquier otro caso, TODO sale de los tramos dibujados.
-    var parciales, angulos, radio;
     if (_modoEtiquetas && pe.parciales.length) {
-      parciales = pe.parciales;
-      angulos = pe.angulos;
-      radio = pe.radio;
-    } else {
-      parciales = geo.tramos.map(function(t) { return t.lado; }).filter(function(L){ return L; });
+      return { parciales: pe.parciales, angulos: pe.angulos, radio: pe.radio };
+    }
+    return {
+      parciales: geo.tramos.map(function(t) { return t.lado; }).filter(function(L){ return L; }),
       // Sólo los ángulos ESPECIALES (≠90 y ≠0) van a `angulos` (el 90° es implícito,
       // convención aSa) — y van como ÁNGULO DEL VÉRTICE, la ÚNICA convención
       // (ver _verticeDesdeGiro). El FILTRO se hace sobre el `giro` del tramo porque
@@ -1822,16 +1968,26 @@
       // dobleces (giro∉{0,90} ⟺ vértice∉{180,90}), así que el orden de esta lista
       // sigue siendo el mapa α1..α4 → vértice que lee el modelador
       // (figura_puntos._mapaAngDibujo replica exactamente este filtro).
-      angulos = geo.tramos.filter(function(t) { return t.tipo !== 'arco' && t.giro !== 90 && t.giro !== 0; })
-                          .map(function(t) { return _verticeDesdeGiro(t.giro); });
-      radio = false;
-    }
-    if (angulos.length > 4) {
-      alert('Esta figura tiene ' + angulos.length + ' ángulos especiales (≠90°), pero el sistema soporta máximo 4 (α1-α4).\n\nAjusta la figura antes de guardar.');
-      return;
-    }
-    var payload = { codigo: nombre, parciales: parciales, angulos: angulos, radio: radio, geometria: geo };
-    // Endpoint de creación (se implementa en backend). Por ahora avisamos si no existe.
+      angulos: geo.tramos.filter(function(t) { return t.tipo !== 'arco' && t.giro !== 90 && t.giro !== 0; })
+                         .map(function(t) { return _verticeDesdeGiro(t.giro); }),
+      radio: false
+    };
+  }
+  // Limpiar el lienzo y refrescar el catálogo/galería con lo recién guardado.
+  async function _trasGuardar2d(nombre) {
+    if (typeof showToast === 'function') showToast('Figura "' + nombre + '" guardada en el catálogo', 'success');
+    _puntos = []; _labels = []; _hoverPt = null; _dibujando = true; _editando = null;
+    _tiposSeg = []; _radiosSeg = []; _sweepsSeg = []; _segSel = -1; _etiquetas = [];
+    var nb = document.getElementById('disenadorNombre'); if (nb) nb.value = '';
+    _actualizarBandaEditando();
+    await _recargarCatalogo();
+    _redibujarLienzo(); _redibujarPanel(); _actualizarBotonTerminar();
+  }
+
+  // POST de una figura al catálogo (2D y 3D). Si el backend la acepta corre `alExito`;
+  // si no, avisa con su detalle. Un error en cualquier punto (red o `alExito`) se
+  // avisa con `prefijoError` + el mensaje.
+  async function _postFiguraCatalogo(payload, alExito, prefijoError) {
     try {
       var res = await fetch(apiUrl('/figuras-catalogo'), {
         method: 'POST',
@@ -1839,82 +1995,70 @@
         body: JSON.stringify(payload)
       });
       if (res.ok) {
-        if (typeof showToast === 'function') showToast('Figura "' + nombre + '" guardada en el catálogo', 'success');
-        // Limpiar el lienzo y refrescar el catálogo/galería con lo recién guardado.
-        _puntos = []; _labels = []; _hoverPt = null; _dibujando = true; _editando = null;
-        _tiposSeg = []; _radiosSeg = []; _sweepsSeg = []; _segSel = -1; _etiquetas = [];
-        var nb = document.getElementById('disenadorNombre'); if (nb) nb.value = '';
-        _actualizarBandaEditando();
-        await _recargarCatalogo();
-        _redibujarLienzo(); _redibujarPanel(); _actualizarBotonTerminar();
+        await alExito();
       } else {
         var d = await res.json().catch(function() { return {}; });
         alert('No se pudo guardar: ' + (d.detail || res.status));
       }
     } catch (e) {
-      alert('Error al guardar la figura: ' + e.message);
+      alert(prefijoError + e.message);
     }
-  };
+  }
 
   // Guardar una figura 3D (dim:"3D"). Reutiliza el mismo POST/catálogo del 2D.
   async function _guardarFigura3d(nombre) {
     if (typeof disenador3dGeometria !== 'function') { alert('Editor 3D no disponible.'); return; }
     var geo = disenador3dGeometria();
     if (!geo) { alert('Dibuja la figura 3D (al menos 2 nodos) antes de guardar.'); return; }
-    // Etiquetas colocadas sobre el snapshot 2D → van con la geometría y definen los
-    // parámetros REALES (modo etiqueta-manda, igual que el 2D). Si el usuario guarda
-    // AÚN en modo etiquetado (sin cerrarlo), las etiquetas están en el lienzo actual
-    // (disenador3dEtiquetasGet las lee de ahí); si ya cerró, están en _etiquetas3d
-    // (disenador3dEtiquetas). Tomar las del lienzo si están disponibles.
-    var etiq3d = [];
-    if (typeof disenadorEnModoImagen === 'function' && disenadorEnModoImagen() && typeof disenador3dEtiquetasGet === 'function') {
-      etiq3d = disenador3dEtiquetasGet();   // etiquetas del lienzo en curso
-    } else if (typeof disenador3dEtiquetas === 'function') {
-      etiq3d = disenador3dEtiquetas();      // etiquetas ya guardadas al cerrar etiquetado
-    }
+    var etiq3d = _etiquetas3dParaGuardar();
     if (etiq3d.length) geo.etiquetas = etiq3d;
-    var parciales, angulos, radio;
+    var par = _parametros3d(geo, etiq3d);
+    if (par.angulos.length > 4) {
+      alert('Esta figura tiene ' + par.angulos.length + ' ángulos, pero el sistema soporta máximo 4 (α1-α4).'); return;
+    }
+    var payload = { codigo: nombre, parciales: par.parciales, angulos: par.angulos, radio: par.radio, geometria: geo };
+    await _postFiguraCatalogo(payload, function() { return _trasGuardar3d(nombre); }, 'Error al guardar la figura 3D: ');
+  }
+  // Etiquetas colocadas sobre el snapshot 2D → van con la geometría y definen los
+  // parámetros REALES (modo etiqueta-manda, igual que el 2D). Si el usuario guarda
+  // AÚN en modo etiquetado (sin cerrarlo), las etiquetas están en el lienzo actual
+  // (disenador3dEtiquetasGet las lee de ahí); si ya cerró, están en _etiquetas3d
+  // (disenador3dEtiquetas). Tomar las del lienzo si están disponibles.
+  function _etiquetas3dParaGuardar() {
+    if (typeof disenadorEnModoImagen === 'function' && disenadorEnModoImagen() && typeof disenador3dEtiquetasGet === 'function') {
+      return disenador3dEtiquetasGet();   // etiquetas del lienzo en curso
+    }
+    if (typeof disenador3dEtiquetas === 'function') return disenador3dEtiquetas();      // etiquetas ya guardadas al cerrar etiquetado
+    return [];
+  }
+  function _parametros3d(geo, etiq3d) {
     var pe = REG().parametros(etiq3d);
     if (pe.parciales.length || pe.angulos.length || pe.radio) {
-      parciales = pe.parciales; angulos = pe.angulos; radio = pe.radio;
       geo.etiquetas_manda = true;
-    } else {
-      // Sin etiquetas manuales: derivar los ángulos reales de la geometría 3D,
-      // homologado con el 2D. `disenador3dValoresAngulos` mide con arcocoseno el
-      // ángulo entre los dos tramos que concurren en el vértice — o sea EXACTAMENTE
-      // el ÁNGULO DEL VÉRTICE, que es la convención que se guarda (18-ago, ver
-      // _verticeDesdeGiro). Por eso acá NO se convierte nada: el `.map(...)` que
-      // había (pasar al recorrido) era el paso de la convención vieja y sacarlo es
-      // lo que alinea este camino con el 2D y con la ficha del catálogo.
-      parciales = geo.parciales || [];
-      angulos = ((typeof disenador3dValoresAngulos === 'function') ? disenador3dValoresAngulos() : []);
-      radio = (geo.tramos || []).some(function(t) { return t.tipo === 'arco'; });
+      return { parciales: pe.parciales, angulos: pe.angulos, radio: pe.radio };
     }
-    if (angulos.length > 4) {
-      alert('Esta figura tiene ' + angulos.length + ' ángulos, pero el sistema soporta máximo 4 (α1-α4).'); return;
-    }
-    var payload = { codigo: nombre, parciales: parciales, angulos: angulos, radio: radio, geometria: geo };
-    try {
-      var res = await fetch(apiUrl('/figuras-catalogo'), {
-        method: 'POST',
-        headers: Object.assign({ 'Content-Type': 'application/json' }, (typeof authHeaders === 'function' ? authHeaders() : {})),
-        body: JSON.stringify(payload)
-      });
-      if (res.ok) {
-        if (typeof showToast === 'function') showToast('Figura 3D "' + nombre + '" guardada', 'success');
-        var nb = document.getElementById('disenadorNombre'); if (nb) nb.value = '';
-        if (typeof disenador3dLimpiarDibujo === 'function') disenador3dLimpiarDibujo();
-        if (typeof disenador3dSetEtiquetas === 'function') disenador3dSetEtiquetas([]);
-        _etiquetas = []; _editando = null;
-        _actualizarBandaEditando();
-        await _recargarCatalogo();
-      } else {
-        var d = await res.json().catch(function() { return {}; });
-        alert('No se pudo guardar: ' + (d.detail || res.status));
-      }
-    } catch (e) {
-      alert('Error al guardar la figura 3D: ' + e.message);
-    }
+    // Sin etiquetas manuales: derivar los ángulos reales de la geometría 3D,
+    // homologado con el 2D. `disenador3dValoresAngulos` mide con arcocoseno el
+    // ángulo entre los dos tramos que concurren en el vértice — o sea EXACTAMENTE
+    // el ÁNGULO DEL VÉRTICE, que es la convención que se guarda (18-ago, ver
+    // _verticeDesdeGiro). Por eso acá NO se convierte nada: el `.map(...)` que
+    // había (pasar al recorrido) era el paso de la convención vieja y sacarlo es
+    // lo que alinea este camino con el 2D y con la ficha del catálogo.
+    var angulos = ((typeof disenador3dValoresAngulos === 'function') ? disenador3dValoresAngulos() : []);
+    return {
+      parciales: geo.parciales || [],
+      angulos: angulos,
+      radio: (geo.tramos || []).some(function(t) { return t.tipo === 'arco'; })
+    };
+  }
+  async function _trasGuardar3d(nombre) {
+    if (typeof showToast === 'function') showToast('Figura 3D "' + nombre + '" guardada', 'success');
+    var nb = document.getElementById('disenadorNombre'); if (nb) nb.value = '';
+    if (typeof disenador3dLimpiarDibujo === 'function') disenador3dLimpiarDibujo();
+    if (typeof disenador3dSetEtiquetas === 'function') disenador3dSetEtiquetas([]);
+    _etiquetas = []; _editando = null;
+    _actualizarBandaEditando();
+    await _recargarCatalogo();
   }
 
   // Recarga el catálogo desde el backend (tras guardar/borrar) y refresca galería.
@@ -2039,13 +2183,16 @@
         alert('No se pudo recuperar: ' + ((data && data.detail) || 'error inesperado') + '.');
         return;
       }
-      alert('Figura recuperada como "' + (data && data.codigo) + '".' +
-            (data && (data.templates || data.estructuras)
-              ? '\n' + data.templates + ' template(s) y ' + data.estructuras +
-                ' estructura(s) volvieron con ella.' : ''));
+      alert(_avisoRecuperada(data));
       _recargarCatalogo();
     } catch (e) { alert('No se pudo recuperar la figura (sin conexión).'); }
   };
+  function _avisoRecuperada(data) {
+    return 'Figura recuperada como "' + (data && data.codigo) + '".' +
+      (data && (data.templates || data.estructuras)
+        ? '\n' + data.templates + ' template(s) y ' + data.estructuras +
+          ' estructura(s) volvieron con ella.' : '');
+  }
 
   // Carga una figura del catálogo al lienzo para EDITARLA. Convierte su geometría
   // a puntos del lienzo (misma dirección de armado; se escala a la grilla).
@@ -2053,31 +2200,8 @@
     var f = _figurasCat.find(function(x) { return x.codigo === codigo; });
     if (!f || !f.geometria || !f.geometria.tramos) return;
     // Figura 3D → cargarla en el EDITOR 3D (no interpretarla como 2D, que la rompía).
-    if (f.geometria.dim === '3D') {
-      if (typeof disenadorSetVista === 'function') disenadorSetVista('3D');
-      var okCarga = (typeof disenador3dCargarFigura === 'function') && disenador3dCargarFigura(f.geometria);
-      var nb3 = document.getElementById('disenadorNombre'); if (nb3) nb3.value = f.codigo;
-      _editando = codigo;
-      _actualizarBandaEditando();
-      if (typeof showToast === 'function') showToast(okCarga ? ('Editando figura 3D "' + codigo + '"') : 'No se pudo cargar la figura 3D', okCarga ? 'info' : 'error');
-      return;
-    }
-    // geometriaAPuntos usa Y hacia arriba; el lienzo usa Y hacia abajo → invertir Y.
-    var pts = geometriaAPuntos(f.geometria, null, GRID);   // largo unidad = 1 grilla
-    // Centrar en el lienzo (offset simple).
-    var offX = 120, offY = 140;
-    _puntos = pts.map(function(p) { return { x: Math.round(p.x) + offX, y: offY - Math.round(p.y) }; });
-    _labels = f.geometria.tramos.map(function(t) { return t.lado; });
-    // Cargar tipos/radios de segmento (arcos) si la figura los tiene.
-    _tiposSeg = f.geometria.tipos_seg ? f.geometria.tipos_seg.slice()
-      : f.geometria.tramos.map(function(t) { return t.tipo || 'recto'; });
-    _radiosSeg = f.geometria.radios_seg ? f.geometria.radios_seg.slice()
-      : f.geometria.tramos.map(function(t) { return t.radio || 0; });
-    _sweepsSeg = f.geometria.sweeps_seg ? f.geometria.sweeps_seg.slice()
-      : f.geometria.tramos.map(function(t) { return t.sweep != null ? t.sweep : 1; });
-    // Cargar etiquetas manuales (guardadas relativas a p0, Y arriba → lienzo).
-    // El registro sabe la forma de cada tipo (arco/línea/texto).
-    _etiquetas = (f.geometria.etiquetas || []).map(function(e) { return REG().desnormalizar(e, offX, offY); });
+    if (f.geometria.dim === '3D') { _editarFigura3d(f, codigo); return; }
+    _cargarFiguraAlLienzo(f.geometria);
     _segSel = -1;
     _dibujando = false;    // cargada = terminada (sin rubber band); "Retomar" para seguir
     _editando = codigo;
@@ -2085,16 +2209,39 @@
     // Si la figura fue creada en modo etiqueta-manda (o tiene etiquetas manuales),
     // reabrir en ese modo → así el render usa las etiquetas y NO reaparece la A auto.
     _modoEtiquetas = !!(f.geometria.etiquetas_manda || (_etiquetas && _etiquetas.length));
-    var barEt = document.getElementById('disEtiquetasBar');
-    if (barEt) barEt.style.display = _modoEtiquetas ? 'flex' : 'none';
-    var btnEt = document.getElementById('disBtnEtiquetas');
-    if (btnEt) { btnEt.textContent = _modoEtiquetas ? '🏷️ Etiquetas: ON' : '🏷️ Etiquetas';
-      btnEt.style.background = _modoEtiquetas ? '#00695c' : '#fff'; btnEt.style.color = _modoEtiquetas ? '#fff' : '#00695c'; }
+    _pintarModoEtiquetas(_modoEtiquetas);
     var nb = document.getElementById('disenadorNombre'); if (nb) nb.value = f.codigo;
     _actualizarBandaEditando();
     _redibujarLienzo(); _redibujarPanel(); _actualizarBotonTerminar();
     if (typeof showToast === 'function') showToast('Editando "' + codigo + '".', 'info');
   };
+  function _editarFigura3d(f, codigo) {
+    if (typeof disenadorSetVista === 'function') disenadorSetVista('3D');
+    var okCarga = (typeof disenador3dCargarFigura === 'function') && disenador3dCargarFigura(f.geometria);
+    var nb3 = document.getElementById('disenadorNombre'); if (nb3) nb3.value = f.codigo;
+    _editando = codigo;
+    _actualizarBandaEditando();
+    if (typeof showToast === 'function') showToast(okCarga ? ('Editando figura 3D "' + codigo + '"') : 'No se pudo cargar la figura 3D', okCarga ? 'info' : 'error');
+  }
+  // Puntos, letras, tipos/radios/sweeps y etiquetas de una geometría 2D, al lienzo.
+  function _cargarFiguraAlLienzo(g) {
+    // geometriaAPuntos usa Y hacia arriba; el lienzo usa Y hacia abajo → invertir Y.
+    var pts = geometriaAPuntos(g, null, GRID);   // largo unidad = 1 grilla
+    // Centrar en el lienzo (offset simple).
+    var offX = 120, offY = 140;
+    _puntos = pts.map(function(p) { return { x: Math.round(p.x) + offX, y: offY - Math.round(p.y) }; });
+    _labels = g.tramos.map(function(t) { return t.lado; });
+    // Cargar tipos/radios de segmento (arcos) si la figura los tiene.
+    _tiposSeg = g.tipos_seg ? g.tipos_seg.slice()
+      : g.tramos.map(function(t) { return t.tipo || 'recto'; });
+    _radiosSeg = g.radios_seg ? g.radios_seg.slice()
+      : g.tramos.map(function(t) { return t.radio || 0; });
+    _sweepsSeg = g.sweeps_seg ? g.sweeps_seg.slice()
+      : g.tramos.map(function(t) { return t.sweep != null ? t.sweep : 1; });
+    // Cargar etiquetas manuales (guardadas relativas a p0, Y arriba → lienzo).
+    // El registro sabe la forma de cada tipo (arco/línea/texto).
+    _etiquetas = (g.etiquetas || []).map(function(e) { return REG().desnormalizar(e, offX, offY); });
+  }
 
   // Elimina una figura del catálogo (solo admin; confirma).
   global.disenadorEliminar = async function(codigo) {

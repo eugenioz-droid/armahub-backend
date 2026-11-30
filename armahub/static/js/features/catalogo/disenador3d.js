@@ -122,43 +122,59 @@
     if (destino === _vista) return;   // ya estamos ahí
     // Cambiar de vista DESCARTA la figura del otro modo (2D y 3D no se mezclan).
     // Avisar solo si hay una figura que se perdería.
-    var hay2d = (typeof disenador2dTieneFigura === 'function') && disenador2dTieneFigura();
-    var hay3d = _nodos3d.length >= 2;
-    var perdemos = (destino === '3D') ? hay2d : hay3d;
-    if (perdemos && !confirm('Cambiar a vista ' + destino + ' descartará la figura actual y empezarás de cero. ¿Continuar?')) {
+    if (_perderiaFigura(destino) && !confirm('Cambiar a vista ' + destino + ' descartará la figura actual y empezarás de cero. ¿Continuar?')) {
       return;   // el usuario canceló → no cambiamos de vista
     }
     // Limpiar el lado que se abandona.
     if (destino === '3D') { if (typeof disenador2dLimpiarSilencioso === 'function') disenador2dLimpiarSilencioso(); }
     else { disenador3dLimpiarDibujo(); }
     _vista = destino;
-    var c2d = document.getElementById('disControles2D');
-    var v3d = document.getElementById('disenador3DWrap');   // wrapper (visor + botones eje)
-    var ctrl3d = document.getElementById('disControles3D');
-    var b2 = document.getElementById('disBtn2D'), b3 = document.getElementById('disBtn3D');
-    if (b2 && b3) {
-      var act = _vista === '2D';
-      b2.style.background = act ? '#00695c' : '#fff'; b2.style.color = act ? '#fff' : '#00695c';
-      b3.style.background = act ? '#fff' : '#00695c'; b3.style.color = act ? '#00695c' : '#fff';
-    }
-    if (c2d) c2d.style.display = (_vista === '2D') ? '' : 'none';
-    if (v3d) v3d.style.display = (_vista === '3D') ? '' : 'none';
-    if (ctrl3d) ctrl3d.style.display = (_vista === '3D') ? '' : 'none';
-    var trazo3d = document.getElementById('disTrazo3DRow');   // trazo 3D arriba del canvas
-    if (trazo3d) trazo3d.style.display = (_vista === '3D') ? 'flex' : 'none';
-    // Resaltar el botón del plano activo al entrar a 3D (por defecto XY).
-    if (_vista === '3D') { ['XZ','XY','YZ'].forEach(function(pl){ var b=document.getElementById('dis3dPl'+pl); if(b){var on=(pl===_planoActivo); b.style.background=on?'#00695c':'rgba(255,255,255,0.9)'; b.style.color=on?'#fff':'#00695c'; b.style.border='1px solid #00695c';} }); }
-    // UN SOLO panel visible: en 3D-dibujando el panel 3D (largo/dirección de tramos);
-    // en 2D el panel unificado (disenadorPanel). El etiquetado 3D muestra el 2D.
-    var p3d = document.getElementById('dis3dPanelWrap');
-    var p2d = document.getElementById('disenadorPanelWrap');
-    if (p3d) p3d.style.display = (_vista === '3D') ? '' : 'none';
-    if (p2d) p2d.style.display = (_vista === '3D') ? 'none' : '';
+    _pintarVista(_vista === '3D');
     if (_vista === '3D') _activar3D(); else _detener3D();
     // Refrescar el preview según la vista.
     if (_vista === '3D') _actualizarPreview3d();
     else if (typeof disenadorActualizarPreview2d === 'function') disenadorActualizarPreview2d();
   };
+  // ¿Pasar a `destino` descarta una figura dibujada en la otra vista?
+  function _perderiaFigura(destino) {
+    var hay2d = (typeof disenador2dTieneFigura === 'function') && disenador2dTieneFigura();
+    var hay3d = _nodos3d.length >= 2;
+    return (destino === '3D') ? hay2d : hay3d;
+  }
+  function _verPorId(id, display) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = display;
+  }
+  // Botones 2D/3D, controles, visor y paneles según la vista activa.
+  function _pintarVista(es3d) {
+    _pintarBotones2d3d(es3d);
+    _verPorId('disControles2D', es3d ? 'none' : '');
+    _verPorId('disenador3DWrap', es3d ? '' : 'none');   // wrapper (visor + botones eje)
+    _verPorId('disControles3D', es3d ? '' : 'none');
+    _verPorId('disTrazo3DRow', es3d ? 'flex' : 'none');   // trazo 3D arriba del canvas
+    // Resaltar el botón del plano activo al entrar a 3D (por defecto XY).
+    if (es3d) _resaltarBotonesPlano();
+    // UN SOLO panel visible: en 3D-dibujando el panel 3D (largo/dirección de tramos);
+    // en 2D el panel unificado (disenadorPanel). El etiquetado 3D muestra el 2D.
+    _verPorId('dis3dPanelWrap', es3d ? '' : 'none');
+    _verPorId('disenadorPanelWrap', es3d ? 'none' : '');
+  }
+  function _pintarBotones2d3d(es3d) {
+    var b2 = document.getElementById('disBtn2D'), b3 = document.getElementById('disBtn3D');
+    if (b2 && b3) {
+      var act = !es3d;
+      b2.style.background = act ? '#00695c' : '#fff'; b2.style.color = act ? '#fff' : '#00695c';
+      b3.style.background = act ? '#fff' : '#00695c'; b3.style.color = act ? '#00695c' : '#fff';
+    }
+  }
+  function _resaltarBotonesPlano() {
+    ['XZ', 'XY', 'YZ'].forEach(function(pl) {
+      var b = document.getElementById('dis3dPl' + pl);
+      if (b) { var on = (pl === _planoActivo);
+        b.style.background = on ? '#00695c' : 'rgba(255,255,255,0.9)'; b.style.color = on ? '#fff' : '#00695c';
+        b.style.border = '1px solid #00695c'; }
+    });
+  }
 
   function _activar3D() {
     if (_threeListo) { _iniciarEspacio(); return; }
@@ -272,16 +288,21 @@
   // Por SEGMENTO (nodo i-1 → i): tipo 'recto'|'arco', radio, plano y sweep del arco.
   var _tiposSeg3d = [], _radiosSeg3d = [], _planosSeg3d = [], _sweepsSeg3d = [];
 
-  // Genera puntos intermedios de un ARCO 3D entre a y b, curvado EN el plano dado.
-  // El plano define el eje normal (fijo); el arco vive en los otros dos ejes.
-  function _puntosArco3d(a, b, radio, plano, sweep) {
-    var ejes = (plano === 'XZ') ? ['x','z'] : (plano === 'XY') ? ['x','y'] : ['y','z'];
-    var normalEje = (plano === 'XZ') ? 'y' : (plano === 'XY') ? 'z' : 'x';
-    // Trabajar en 2D dentro del plano.
-    var ax = a[ejes[0]], ay = a[ejes[1]], bx = b[ejes[0]], by = b[ejes[1]];
+  // Ejes de un plano de trabajo: los 2 en los que se dibuja (y curva un arco) + el normal.
+  function _ejesDePlano(plano) {
+    if (plano === 'XZ') return { ejes: ['x', 'z'], normal: 'y' };
+    if (plano === 'XY') return { ejes: ['x', 'y'], normal: 'z' };
+    return { ejes: ['y', 'z'], normal: 'x' };
+  }
+
+  // Geometría de un ARCO a→b EN el plano dado, trabajando en 2D dentro del plano:
+  // centro (a un lado de la cuerda según sweep), radio y barrido del arco CORTO.
+  // La comparten el tubo (_puntosArco3d) y sus cotas (_cotasArco3d).
+  function _arcoEnPlano(a, b, radio, plano, sweep) {
+    var ep = _ejesDePlano(plano);
+    var ax = a[ep.ejes[0]], ay = a[ep.ejes[1]], bx = b[ep.ejes[0]], by = b[ep.ejes[1]];
     var cuerda = Math.sqrt((bx-ax)*(bx-ax) + (by-ay)*(by-ay)) || 1;
     var r = Math.max(radio || cuerda*0.75, cuerda/2 + 0.5);
-    // Centro del arco (a un lado de la cuerda según sweep).
     var mx = (ax+bx)/2, my = (ay+by)/2;
     var h = Math.sqrt(Math.max(0, r*r - (cuerda/2)*(cuerda/2)));
     var ux = (bx-ax)/cuerda, uy = (by-ay)/cuerda;       // dir cuerda
@@ -291,11 +312,19 @@
     var a0 = Math.atan2(ay-cy, ax-cx), a1 = Math.atan2(by-cy, bx-cx);
     // Elegir el arco corto en el sentido del sweep.
     var da = a1 - a0; while (da > Math.PI) da -= 2*Math.PI; while (da < -Math.PI) da += 2*Math.PI;
+    return { ejes: ep.ejes, normalEje: ep.normal, cuerda: cuerda, r: r, mx: mx, my: my, ux: ux, uy: uy,
+             cx: cx, cy: cy, a0: a0, da: da };
+  }
+
+  // Genera puntos intermedios de un ARCO 3D entre a y b, curvado EN el plano dado.
+  // El plano define el eje normal (fijo); el arco vive en los otros dos ejes.
+  function _puntosArco3d(a, b, radio, plano, sweep) {
+    var g = _arcoEnPlano(a, b, radio, plano, sweep);
     var pts = [], N = 16;
     for (var k = 0; k <= N; k++) {
-      var ang = a0 + da * (k/N);
-      var p = {}; p[ejes[0]] = cx + r*Math.cos(ang); p[ejes[1]] = cy + r*Math.sin(ang);
-      p[normalEje] = a[normalEje] + (b[normalEje]-a[normalEje])*(k/N);   // interp normal
+      var ang = g.a0 + g.da * (k/N);
+      var p = {}; p[g.ejes[0]] = g.cx + g.r*Math.cos(ang); p[g.ejes[1]] = g.cy + g.r*Math.sin(ang);
+      p[g.normalEje] = a[g.normalEje] + (b[g.normalEje]-a[g.normalEje])*(k/N);   // interp normal
       pts.push(new THREE.Vector3(p.x, p.y, p.z));
     }
     return pts;
@@ -310,69 +339,58 @@
     var res = [];
     for (var i = 1; i < _nodos3d.length; i++) {
       if (_tiposSeg3d[i-1] !== 'arco') continue;
-      var a = _nodos3d[i-1], b = _nodos3d[i];
-      var plano = _planosSeg3d[i-1] || _planoActivo;
-      var radio = _radiosSeg3d[i-1] || 0, sweep = _sweepsSeg3d[i-1];
-      // Ejes del plano del arco (los 2 en los que curva) + el normal (fijo).
-      var ejes = (plano === 'XZ') ? ['x','z'] : (plano === 'XY') ? ['x','y'] : ['y','z'];
-      var normalEje = (plano === 'XZ') ? 'y' : (plano === 'XY') ? 'z' : 'x';
-      // Geometría del arco EN el plano (igual que _puntosArco3d).
-      var ax = a[ejes[0]], ay = a[ejes[1]], bx = b[ejes[0]], by = b[ejes[1]];
-      var cuerdaLen = Math.sqrt((bx-ax)*(bx-ax)+(by-ay)*(by-ay)) || 1;
-      var r = Math.max(radio || cuerdaLen*0.75, cuerdaLen/2 + 0.5);
-      var mx = (ax+bx)/2, my = (ay+by)/2;
-      var hh = Math.sqrt(Math.max(0, r*r - (cuerdaLen/2)*(cuerdaLen/2)));
-      var ux = (bx-ax)/cuerdaLen, uy = (by-ay)/cuerdaLen, nx = -uy, ny = ux;
-      var s = (sweep ? 1 : -1);
-      var cx = mx + nx*hh*s, cy = my + ny*hh*s;            // centro (IGUAL que _puntosArco3d)
-      var nrm = a[normalEje];   // coord normal (el plano es constante en ese eje)
-      // Helper: punto 3D desde coords del plano (e0,e1) + normal.
-      function P3(e0, e1) { var o = {}; o[ejes[0]]=e0; o[ejes[1]]=e1; o[normalEje]=nrm; return { x:o.x, y:o.y, z:o.z }; }
-      // --- Barrido de ángulos IDÉNTICO al tubo (_puntosArco3d): a0→a1, arco CORTO. ---
-      // Así el desarrollo y el radio comban EXACTAMENTE hacia el mismo lado que el fierro.
-      var a0 = Math.atan2(ay - cy, ax - cx);
-      var a1 = Math.atan2(by - cy, bx - cx);
-      var da = a1 - a0; while (da > Math.PI) da -= 2*Math.PI; while (da < -Math.PI) da += 2*Math.PI;
-      // Guata REAL = punto medio del arco (a mitad de barrido, a distancia r del centro).
-      var angMed = a0 + da/2;
-      var gx = cx + r*Math.cos(angMed), gy = cy + r*Math.sin(angMed);
-      // Punto del arco para el RADIO: inclinado ~45° respecto a la guata (perpendicular
-      // a la cuerda), para que el radio NO salga vertical y se distinga de la proy.
-      // vertical. Se limita a no pasarse del extremo del arco si éste es chico.
-      var incl = Math.min(Math.PI/4, Math.abs(da)/2 * 0.85) * (da >= 0 ? 1 : -1);
-      var angRad = angMed + incl;
-      var rpx = cx + r*Math.cos(angRad), rpy = cy + r*Math.sin(angRad);
-      // --- DESARROLLO: misma curva del arco, empujada a radio r+off (queda por fuera). ---
-      var offArco = Math.max(6, r*0.14);
-      var rOff = r + offArco;
-      var N = 24, desarrollo = [];
-      for (var k = 0; k <= N; k++) {
-        var t = a0 + da * (k / N);
-        var ex = cx + rOff * Math.cos(t), ey = cy + rOff * Math.sin(t);
-        desarrollo.push(_iso(P3(ex, ey)));
-      }
-      // --- RADIO: del PUNTO MEDIO de la cuerda al arco, inclinado 45°. ---
-      // Nace en el medio de la recta que une los 2 nodos (mx,my) y sube al punto del
-      // arco inclinado 45° (rpx,rpy).
-      var M3 = P3(mx, my), R3 = P3(rpx, rpy);
-      // VERT: la SAGITA (flecha) del arco = del medio de la cuerda a la GUATA,
-      // perpendicular a la cuerda. Es el "alto" real del arco y por construcción
-      // nunca cae paralela a la horizontal. Se dibuja AL COSTADO del arco (desplazada
-      // lateralmente a lo largo de la cuerda hacia el extremo b), no al centro, para
-      // que no se encime con el radio.
-      var lat = cuerdaLen * 0.5 + offArco; // corrimiento lateral (más allá del extremo)
-      var mvx = mx + ux*lat, mvy = my + uy*lat;   // base de la sagita, corrida al costado
-      var gvx = gx + ux*lat, gvy = gy + uy*lat;   // tope de la sagita, mismo corrimiento
-      var Mv3 = P3(mvx, mvy), Gv3 = P3(gvx, gvy);
-      res.push({
-        desarrollo: desarrollo,          // curva (muchos puntos)
-        radio:  [ _iso(M3), _iso(R3) ],  // medio cuerda → punto del arco a 45°
-        // HORIZ: recta directa entre los DOS NODOS extremos del arco (más limpio).
-        horiz:  [ _iso({ x: a.x, y: a.y, z: a.z }), _iso({ x: b.x, y: b.y, z: b.z }) ],
-        vert:   [ _iso(Mv3), _iso(Gv3) ]  // sagita (alto del arco) dibujada al costado
-      });
+      res.push(_cotasDeUnArco3d(_nodos3d[i-1], _nodos3d[i], _planosSeg3d[i-1] || _planoActivo, _radiosSeg3d[i-1] || 0, _sweepsSeg3d[i-1]));
     }
     return res;
+  }
+  function _cotasDeUnArco3d(a, b, plano, radio, sweep) {
+    // Geometría del arco EN el plano (igual que _puntosArco3d): centro IGUAL que el tubo.
+    var g = _arcoEnPlano(a, b, radio, plano, sweep);
+    var r = g.r, cx = g.cx, cy = g.cy;
+    var nrm = a[g.normalEje];   // coord normal (el plano es constante en ese eje)
+    // Helper: punto 3D desde coords del plano (e0,e1) + normal.
+    function P3(e0, e1) { var o = {}; o[g.ejes[0]]=e0; o[g.ejes[1]]=e1; o[g.normalEje]=nrm; return { x:o.x, y:o.y, z:o.z }; }
+    // --- Barrido de ángulos IDÉNTICO al tubo (_puntosArco3d): a0→a1, arco CORTO. ---
+    // Así el desarrollo y el radio comban EXACTAMENTE hacia el mismo lado que el fierro.
+    var a0 = g.a0, da = g.da;
+    // Guata REAL = punto medio del arco (a mitad de barrido, a distancia r del centro).
+    var angMed = a0 + da/2;
+    var gx = cx + r*Math.cos(angMed), gy = cy + r*Math.sin(angMed);
+    // Punto del arco para el RADIO: inclinado ~45° respecto a la guata (perpendicular
+    // a la cuerda), para que el radio NO salga vertical y se distinga de la proy.
+    // vertical. Se limita a no pasarse del extremo del arco si éste es chico.
+    var incl = Math.min(Math.PI/4, Math.abs(da)/2 * 0.85) * (da >= 0 ? 1 : -1);
+    var angRad = angMed + incl;
+    var rpx = cx + r*Math.cos(angRad), rpy = cy + r*Math.sin(angRad);
+    // --- DESARROLLO: misma curva del arco, empujada a radio r+off (queda por fuera). ---
+    var offArco = Math.max(6, r*0.14);
+    var rOff = r + offArco;
+    var N = 24, desarrollo = [];
+    for (var k = 0; k <= N; k++) {
+      var t = a0 + da * (k / N);
+      var ex = cx + rOff * Math.cos(t), ey = cy + rOff * Math.sin(t);
+      desarrollo.push(_iso(P3(ex, ey)));
+    }
+    // --- RADIO: del PUNTO MEDIO de la cuerda al arco, inclinado 45°. ---
+    // Nace en el medio de la recta que une los 2 nodos (mx,my) y sube al punto del
+    // arco inclinado 45° (rpx,rpy).
+    var M3 = P3(g.mx, g.my), R3 = P3(rpx, rpy);
+    // VERT: la SAGITA (flecha) del arco = del medio de la cuerda a la GUATA,
+    // perpendicular a la cuerda. Es el "alto" real del arco y por construcción
+    // nunca cae paralela a la horizontal. Se dibuja AL COSTADO del arco (desplazada
+    // lateralmente a lo largo de la cuerda hacia el extremo b), no al centro, para
+    // que no se encime con el radio.
+    var lat = g.cuerda * 0.5 + offArco; // corrimiento lateral (más allá del extremo)
+    var mvx = g.mx + g.ux*lat, mvy = g.my + g.uy*lat;   // base de la sagita, corrida al costado
+    var gvx = gx + g.ux*lat, gvy = gy + g.uy*lat;       // tope de la sagita, mismo corrimiento
+    var Mv3 = P3(mvx, mvy), Gv3 = P3(gvx, gvy);
+    return {
+      desarrollo: desarrollo,          // curva (muchos puntos)
+      radio:  [ _iso(M3), _iso(R3) ],  // medio cuerda → punto del arco a 45°
+      // HORIZ: recta directa entre los DOS NODOS extremos del arco (más limpio).
+      horiz:  [ _iso({ x: a.x, y: a.y, z: a.z }), _iso({ x: b.x, y: b.y, z: b.z }) ],
+      vert:   [ _iso(Mv3), _iso(Gv3) ]  // sagita (alto del arco) dibujada al costado
+    };
   }
 
   // Construye la polilínea COMPLETA del tubo respetando rectos y arcos por tramo.
@@ -484,12 +502,7 @@
     _actualizarPlanoVisual();
     _actualizarInfo3d();
     // Resaltar el botón del plano activo.
-    ['XZ', 'XY', 'YZ'].forEach(function(pl) {
-      var b = document.getElementById('dis3dPl' + pl);
-      if (b) { var on = (pl === _planoActivo);
-        b.style.background = on ? '#00695c' : 'rgba(255,255,255,0.9)'; b.style.color = on ? '#fff' : '#00695c';
-        b.style.border = '1px solid #00695c'; }
-    });
+    _resaltarBotonesPlano();
   };
 
   // Intersección del rayo del click con el plano de trabajo → punto 3D snapeado.
@@ -502,10 +515,9 @@
     _raycaster.setFromCamera(_mouseNDC, _camera);
     // Plano en coords del MUNDO (sin la rotación del worldGroup): construir el
     // plano y transformar el rayo al espacio local del worldGroup.
-    var normal, constante;
-    if (_planoActivo === 'XZ') { normal = new THREE.Vector3(0, 1, 0); constante = -_planoOffset; }
-    else if (_planoActivo === 'XY') { normal = new THREE.Vector3(0, 0, 1); constante = -_planoOffset; }
-    else { normal = new THREE.Vector3(1, 0, 0); constante = -_planoOffset; }
+    var normal = (_planoActivo === 'XZ') ? new THREE.Vector3(0, 1, 0)
+               : (_planoActivo === 'XY') ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+    var constante = -_planoOffset;
     // Transformar el rayo al espacio local del worldGroup (que está rotado).
     var inv = new THREE.Matrix4().copy(_worldGroup.matrixWorld).invert();
     var origin = _raycaster.ray.origin.clone().applyMatrix4(inv);
@@ -520,21 +532,20 @@
     hit.z = Math.round(hit.z / _GRID3D) * _GRID3D;
     // ORTO: snapea el ángulo del tramo (dentro del plano) a múltiplos de 45°
     // (0/45/90/135…), igual que el 2D. Permite rectos, diagonales limpias y 135°.
-    if (_orto && _nodos3d.length) {
-      var last = _nodos3d[_nodos3d.length - 1];
-      var ejes = (_planoActivo === 'XZ') ? ['x', 'z'] : (_planoActivo === 'XY') ? ['x', 'y'] : ['y', 'z'];
-      var e0 = hit[ejes[0]] - last[ejes[0]], e1 = hit[ejes[1]] - last[ejes[1]];
-      var dist = Math.sqrt(e0 * e0 + e1 * e1);
-      if (dist > 0.1) {
-        var ang = Math.atan2(e1, e0);
-        var snap = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);   // múltiplos de 45°
-        // Largo a la grilla (proyección sobre la dirección snapeada).
-        var largo = Math.max(_GRID3D, Math.round(dist / _GRID3D) * _GRID3D);
-        hit[ejes[0]] = Math.round((last[ejes[0]] + largo * Math.cos(snap)) / _GRID3D) * _GRID3D;
-        hit[ejes[1]] = Math.round((last[ejes[1]] + largo * Math.sin(snap)) / _GRID3D) * _GRID3D;
-      }
-    }
+    if (_orto && _nodos3d.length) _snapOrto(hit, _nodos3d[_nodos3d.length - 1]);
     return hit;
+  }
+  function _snapOrto(hit, last) {
+    var ejes = _ejesDePlano(_planoActivo).ejes;
+    var e0 = hit[ejes[0]] - last[ejes[0]], e1 = hit[ejes[1]] - last[ejes[1]];
+    var dist = Math.sqrt(e0 * e0 + e1 * e1);
+    if (!(dist > 0.1)) return;
+    var ang = Math.atan2(e1, e0);
+    var snap = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);   // múltiplos de 45°
+    // Largo a la grilla (proyección sobre la dirección snapeada).
+    var largo = Math.max(_GRID3D, Math.round(dist / _GRID3D) * _GRID3D);
+    hit[ejes[0]] = Math.round((last[ejes[0]] + largo * Math.cos(snap)) / _GRID3D) * _GRID3D;
+    hit[ejes[1]] = Math.round((last[ejes[1]] + largo * Math.sin(snap)) / _GRID3D) * _GRID3D;
   }
 
   global.disenador3dDeshacer = function() {
@@ -561,20 +572,25 @@
   global.disenador3dCargarFigura = function(geo) {
     if (!geo || geo.dim !== '3D' || !geo.nodos || geo.nodos.length < 2) return false;
     _nodos3d = geo.nodos.map(function(n) { return new THREE.Vector3(n.x, n.y, n.z); });
-    if (geo.iso_angulo != null && !isNaN(geo.iso_angulo)) _isoAngulo = Number(geo.iso_angulo);
-    // Restaurar la orientación fijada (si la figura se guardó con "Fijar vista").
-    _isoBaseFijada = (geo.vista_base && geo.vista_base.rx != null) ? geo.vista_base : null;
-    var tr = geo.tramos || [];
-    _tiposSeg3d = tr.map(function(t) { return t.tipo || 'recto'; });
-    _radiosSeg3d = tr.map(function(t) { return t.radio || 0; });
-    _planosSeg3d = tr.map(function(t) { return t.plano || null; });
-    _sweepsSeg3d = tr.map(function(t) { return t.sweep != null ? t.sweep : 1; });
+    _restaurarVistaIso(geo);
+    _cargarTramos3d(geo.tramos || []);
     _segSel3d = -1;
     _snapshotFijado = geo.snapshot || null;
     _etiquetas3d = (geo.etiquetas || []).slice();
     if (_threeListo && _scene) { _redibujarFigura3d(); _actualizarInfo3d(); _actualizarSlider3d(); }
     return true;
   };
+  // Ángulo iso y orientación fijada (si la figura se guardó con "Fijar vista").
+  function _restaurarVistaIso(geo) {
+    if (geo.iso_angulo != null && !isNaN(geo.iso_angulo)) _isoAngulo = Number(geo.iso_angulo);
+    _isoBaseFijada = (geo.vista_base && geo.vista_base.rx != null) ? geo.vista_base : null;
+  }
+  function _cargarTramos3d(tr) {
+    _tiposSeg3d = tr.map(function(t) { return t.tipo || 'recto'; });
+    _radiosSeg3d = tr.map(function(t) { return t.radio || 0; });
+    _planosSeg3d = tr.map(function(t) { return t.plano || null; });
+    _sweepsSeg3d = tr.map(function(t) { return t.sweep != null ? t.sweep : 1; });
+  }
 
   var _snapshotFijado = null;   // dataURL del snapshot fijado por el usuario (o null)
 
@@ -650,52 +666,51 @@
   var _etiquetando3d = false;
   var _etiquetas3d = [];        // etiquetas colocadas sobre el snapshot (persisten)
   global.disenador3dToggleEtiquetas = function() {
-    if (!_etiquetando3d) {
-      if (_nodos3d.length < 2) { alert('Dibuja la figura 3D (al menos 2 nodos) antes de etiquetar.'); return; }
-      // Etiquetado sobre el SVG isométrico VECTORIAL (no una foto): se pasa la
-      // geometría iso (puntos proyectados + tramos) al lienzo 2D.
-      var geoIso = _geometriaLiveParaRender();
-      if (!geoIso) { alert('No se pudo preparar la figura para etiquetar.'); return; }
-      _etiquetando3d = true;
-      // Ocultar el visor 3D y sus controles; mostrar el lienzo 2D (con imagen).
-      var v3d = document.getElementById('disenador3DWrap'), ctrl3d = document.getElementById('disControles3D');
-      var c2d = document.getElementById('disControles2D');
-      if (v3d) v3d.style.display = 'none';
-      if (ctrl3d) ctrl3d.style.display = 'none';
-      var tr3 = document.getElementById('disTrazo3DRow'); if (tr3) tr3.style.display = 'none';   // ocultar trazo 3D al etiquetar
-      if (c2d) c2d.style.display = '';
-      // Panel: ocultar el de tramos 3D, mostrar el unificado (parámetros por etiqueta).
-      var p3dW = document.getElementById('dis3dPanelWrap'); if (p3dW) p3dW.style.display = 'none';
-      var p2dW = document.getElementById('disenadorPanelWrap'); if (p2dW) p2dW.style.display = '';
-      // Ocultar los controles de DIBUJO 2D (trazo/deshacer/etc.), solo dejar etiquetas.
-      _toggleControlesDibujo2d(false);
-      if (typeof disenadorEntrarEtiquetado3D === 'function') disenadorEntrarEtiquetado3D(geoIso, _etiquetas3d);
-      _actualizarBtnEtiq3d(true);
-      // NO refrescar el preview aquí: debe quedarse EXACTAMENTE como estaba (no saltar).
-      // El lienzo de etiquetado hereda el mismo encuadre (misma fórmula que el preview).
-      // Mostrar el botón "Terminar etiquetado" (el de "Etiquetar barra" quedó oculto
-      // con los controles 3D → sin él no había forma de salir del etiquetado).
-      var bt = document.getElementById('disBtnTerminarEtiq3d'); if (bt) bt.style.display = '';
-    } else {
-      // Guardar las etiquetas colocadas y volver al visor 3D.
-      if (typeof disenador3dEtiquetasGet === 'function') _etiquetas3d = disenador3dEtiquetasGet();
-      if (typeof disenadorSalirEtiquetado3D === 'function') disenadorSalirEtiquetado3D();
-      _etiquetando3d = false;
-      var bt2 = document.getElementById('disBtnTerminarEtiq3d'); if (bt2) bt2.style.display = 'none';
-      var v3d2 = document.getElementById('disenador3DWrap'), ctrl3d2 = document.getElementById('disControles3D');
-      var c2d2 = document.getElementById('disControles2D');
-      if (c2d2) c2d2.style.display = 'none';
-      if (v3d2) v3d2.style.display = '';
-      if (ctrl3d2) ctrl3d2.style.display = '';
-      var tr32 = document.getElementById('disTrazo3DRow'); if (tr32) tr32.style.display = 'flex';   // restaurar trazo 3D
-      // Panel: volver a mostrar el de tramos 3D, ocultar el unificado.
-      var p3dW2 = document.getElementById('dis3dPanelWrap'); if (p3dW2) p3dW2.style.display = '';
-      var p2dW2 = document.getElementById('disenadorPanelWrap'); if (p2dW2) p2dW2.style.display = 'none';
-      _toggleControlesDibujo2d(true);   // restaurar para cuando se vuelva a 2D
-      _actualizarBtnEtiq3d(false);
-      _iniciarEspacio();   // re-render del visor 3D
-    }
+    if (!_etiquetando3d) _entrarEtiquetado3d();
+    else _salirEtiquetado3d();
   };
+  function _entrarEtiquetado3d() {
+    if (_nodos3d.length < 2) { alert('Dibuja la figura 3D (al menos 2 nodos) antes de etiquetar.'); return; }
+    // Etiquetado sobre el SVG isométrico VECTORIAL (no una foto): se pasa la
+    // geometría iso (puntos proyectados + tramos) al lienzo 2D.
+    var geoIso = _geometriaLiveParaRender();
+    if (!geoIso) { alert('No se pudo preparar la figura para etiquetar.'); return; }
+    _etiquetando3d = true;
+    // Ocultar el visor 3D y sus controles; mostrar el lienzo 2D (con imagen).
+    _verPorId('disenador3DWrap', 'none');
+    _verPorId('disControles3D', 'none');
+    _verPorId('disTrazo3DRow', 'none');   // ocultar trazo 3D al etiquetar
+    _verPorId('disControles2D', '');
+    // Panel: ocultar el de tramos 3D, mostrar el unificado (parámetros por etiqueta).
+    _verPorId('dis3dPanelWrap', 'none');
+    _verPorId('disenadorPanelWrap', '');
+    // Ocultar los controles de DIBUJO 2D (trazo/deshacer/etc.), solo dejar etiquetas.
+    _toggleControlesDibujo2d(false);
+    if (typeof disenadorEntrarEtiquetado3D === 'function') disenadorEntrarEtiquetado3D(geoIso, _etiquetas3d);
+    _actualizarBtnEtiq3d(true);
+    // NO refrescar el preview aquí: debe quedarse EXACTAMENTE como estaba (no saltar).
+    // El lienzo de etiquetado hereda el mismo encuadre (misma fórmula que el preview).
+    // Mostrar el botón "Terminar etiquetado" (el de "Etiquetar barra" quedó oculto
+    // con los controles 3D → sin él no había forma de salir del etiquetado).
+    _verPorId('disBtnTerminarEtiq3d', '');
+  }
+  // Guardar las etiquetas colocadas y volver al visor 3D.
+  function _salirEtiquetado3d() {
+    if (typeof disenador3dEtiquetasGet === 'function') _etiquetas3d = disenador3dEtiquetasGet();
+    if (typeof disenadorSalirEtiquetado3D === 'function') disenadorSalirEtiquetado3D();
+    _etiquetando3d = false;
+    _verPorId('disBtnTerminarEtiq3d', 'none');
+    _verPorId('disControles2D', 'none');
+    _verPorId('disenador3DWrap', '');
+    _verPorId('disControles3D', '');
+    _verPorId('disTrazo3DRow', 'flex');   // restaurar trazo 3D
+    // Panel: volver a mostrar el de tramos 3D, ocultar el unificado.
+    _verPorId('dis3dPanelWrap', '');
+    _verPorId('disenadorPanelWrap', 'none');
+    _toggleControlesDibujo2d(true);   // restaurar para cuando se vuelva a 2D
+    _actualizarBtnEtiq3d(false);
+    _iniciarEspacio();   // re-render del visor 3D
+  }
   // Muestra/oculta los controles de DIBUJO 2D (trazo, deshacer, limpiar, terminar),
   // dejando solo la barra de etiquetas visible durante el etiquetado 3D.
   function _toggleControlesDibujo2d(mostrar) {
@@ -813,26 +828,33 @@
       // Saltar vértices adyacentes a un arco (la curva es el doblez, no un ángulo).
       if (_tiposSeg3d[j-1] === 'arco' || _tiposSeg3d[j] === 'arco') continue;
       var a = _nodos3d[j-1], v = _nodos3d[j], b = _nodos3d[j+1];
-      // Ángulo interno real 3D entre los dos segmentos (producto punto de vectores).
-      var u1 = { x: a.x-v.x, y: a.y-v.y, z: a.z-v.z };
-      var u2 = { x: b.x-v.x, y: b.y-v.y, z: b.z-v.z };
-      var m1 = Math.sqrt(u1.x*u1.x+u1.y*u1.y+u1.z*u1.z) || 1;
-      var m2 = Math.sqrt(u2.x*u2.x+u2.y*u2.y+u2.z*u2.z) || 1;
-      var cos = (u1.x*u2.x+u1.y*u2.y+u1.z*u2.z)/(m1*m2);
-      cos = Math.max(-1, Math.min(1, cos));
-      var interno = Math.round(Math.acos(cos) * 180 / Math.PI);   // ángulo interno real
+      var interno = _anguloInterno3d(a, v, b);
       if (interno === 0 || interno === 180) continue;   // recto continuo, sin doblez
       if (interno === 90) continue;                     // 90° implícito (criterio aSa)
       nAlfa++;
-      // Posición: bisectriz en la PROYECCIÓN (donde se ve el vértice en 2D).
-      var pv = _iso(v), pa = _iso(a), pb = _iso(b);
-      var w1x = pa.x-pv.x, w1y = pa.y-pv.y; var l1 = Math.sqrt(w1x*w1x+w1y*w1y)||1;
-      var w2x = pb.x-pv.x, w2y = pb.y-pv.y; var l2 = Math.sqrt(w2x*w2x+w2y*w2y)||1;
-      var bx = w1x/l1+w2x/l2, by = w1y/l1+w2y/l2; var bl = Math.sqrt(bx*bx+by*by);
-      if (bl < 0.15) { bx = -w1y/l1; by = w1x/l1; bl = 1; }
-      out.push({ texto: 'α'+nAlfa, x: pv.x + (bx/bl)*14, y: pv.y + (by/bl)*14 });
+      var pos = _posicionAlfaIso(a, v, b);
+      out.push({ texto: 'α'+nAlfa, x: pos.x, y: pos.y });
     }
     return out;
+  }
+  // Ángulo interno real 3D entre los dos segmentos que llegan a v (producto punto), en grados enteros.
+  function _anguloInterno3d(a, v, b) {
+    var u1 = { x: a.x-v.x, y: a.y-v.y, z: a.z-v.z };
+    var u2 = { x: b.x-v.x, y: b.y-v.y, z: b.z-v.z };
+    var m1 = Math.sqrt(u1.x*u1.x+u1.y*u1.y+u1.z*u1.z) || 1;
+    var m2 = Math.sqrt(u2.x*u2.x+u2.y*u2.y+u2.z*u2.z) || 1;
+    var cos = (u1.x*u2.x+u1.y*u2.y+u1.z*u2.z)/(m1*m2);
+    cos = Math.max(-1, Math.min(1, cos));
+    return Math.round(Math.acos(cos) * 180 / Math.PI);
+  }
+  // Posición del rótulo α: bisectriz en la PROYECCIÓN (donde se ve el vértice en 2D).
+  function _posicionAlfaIso(a, v, b) {
+    var pv = _iso(v), pa = _iso(a), pb = _iso(b);
+    var w1x = pa.x-pv.x, w1y = pa.y-pv.y; var l1 = Math.sqrt(w1x*w1x+w1y*w1y)||1;
+    var w2x = pb.x-pv.x, w2y = pb.y-pv.y; var l2 = Math.sqrt(w2x*w2x+w2y*w2y)||1;
+    var bx = w1x/l1+w2x/l2, by = w1y/l1+w2y/l2; var bl = Math.sqrt(bx*bx+by*by);
+    if (bl < 0.15) { bx = -w1y/l1; by = w1x/l1; bl = 1; }
+    return { x: pv.x + (bx/bl)*14, y: pv.y + (by/bl)*14 };
   }
 
   // VALORES de los ángulos internos reales (3D), con criterio aSa (mismo que 2D y que
@@ -872,25 +894,28 @@
     var html = '<div style="font-weight:700; color:#00695c; margin-bottom:6px;">Parámetros de la figura 3D</div>';
     html += '<table style="width:100%; font-size:12px; border-collapse:collapse;">';
     html += '<tr style="color:#666; text-align:left;"><th style="padding:2px 4px;">Lado</th><th style="padding:2px 4px;">Largo</th><th style="padding:2px 4px;">Dirección</th></tr>';
-    for (var i = 1; i < _nodos3d.length; i++) {
-      var a = _nodos3d[i - 1], b = _nodos3d[i];
-      var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-      var largo = Math.round(Math.sqrt(dx*dx + dy*dy + dz*dz) / _GRID3D);
-      // Eje dominante para nombrar la dirección.
-      var adx = Math.abs(dx), ady = Math.abs(dy), adz = Math.abs(dz);
-      var dir;
-      if (adx >= ady && adx >= adz) dir = (dx >= 0 ? '+X' : '−X');
-      else if (ady >= adz) dir = (dy >= 0 ? '+Y' : '−Y');
-      else dir = (dz >= 0 ? '+Z' : '−Z');
-      var lado = _LETRAS3D[i - 1] || ('L' + i);
-      html += '<tr style="border-top:1px solid #eee;">' +
-        '<td style="padding:2px 4px; font-weight:700; color:#00695c;">' + lado + '</td>' +
-        '<td style="padding:2px 4px;">' + largo + '</td>' +
-        '<td style="padding:2px 4px;">' + dir + '</td></tr>';
-    }
+    for (var i = 1; i < _nodos3d.length; i++) html += _filaTramo3d(i);
     html += '</table>';
     html += '<div style="margin-top:6px; font-size:12px; color:#444;"><b>N° de lados:</b> ' + (_nodos3d.length - 1) + '</div>';
     cont.innerHTML = html;
+  }
+  // Fila del panel para el tramo nodo i-1 → i: lado, largo (grillas) y dirección.
+  function _filaTramo3d(i) {
+    var a = _nodos3d[i - 1], b = _nodos3d[i];
+    var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    var largo = Math.round(Math.sqrt(dx*dx + dy*dy + dz*dz) / _GRID3D);
+    var lado = _LETRAS3D[i - 1] || ('L' + i);
+    return '<tr style="border-top:1px solid #eee;">' +
+      '<td style="padding:2px 4px; font-weight:700; color:#00695c;">' + lado + '</td>' +
+      '<td style="padding:2px 4px;">' + largo + '</td>' +
+      '<td style="padding:2px 4px;">' + _direccionDominante(dx, dy, dz) + '</td></tr>';
+  }
+  // Eje dominante para nombrar la dirección.
+  function _direccionDominante(dx, dy, dz) {
+    var adx = Math.abs(dx), ady = Math.abs(dy), adz = Math.abs(dz);
+    if (adx >= ady && adx >= adz) return (dx >= 0 ? '+X' : '−X');
+    if (ady >= adz) return (dy >= 0 ? '+Y' : '−Y');
+    return (dz >= 0 ? '+Z' : '−Z');
   }
 
   // Info del dibujo (nº de tramos) en el panel.
@@ -959,32 +984,29 @@
     if (!_dragging) return;
     _dragging = false;
     // Si casi no se movió → fue un CLICK: colocar un nodo en el plano de trabajo.
-    if (_moved < 5 && _vista === '3D') {
-      var cont = document.getElementById('disenador3D');
-      if (cont) {
-        var r = cont.getBoundingClientRect();
-        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-          var p = _puntoEnPlano(e);
-          if (p) {
-            _nodos3d.push(p);
-            // Marcar el segmento recién creado según el modo de trazo.
-            if (_nodos3d.length >= 2) {
-              var seg = _nodos3d.length - 2;
-              _tiposSeg3d[seg] = _modoTrazo3d;
-              if (_modoTrazo3d === 'arco') {
-                var a = _nodos3d[seg], b = _nodos3d[seg+1];
-                var cu = Math.sqrt((b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y)+(b.z-a.z)*(b.z-a.z));
-                _radiosSeg3d[seg] = Math.round(cu * 0.75);
-                _planosSeg3d[seg] = _planoActivo;   // el arco vive en el plano activo
-                _sweepsSeg3d[seg] = 1;
-                _segSel3d = seg;
-              }
-            }
-            _redibujarFigura3d(); _actualizarInfo3d(); _actualizarSlider3d();
-          }
-        }
-      }
-    }
+    if (_moved < 5 && _vista === '3D') _clickEnVisor3d(e);
+  }
+  function _clickEnVisor3d(e) {
+    var cont = document.getElementById('disenador3D');
+    if (!cont) return;
+    var r = cont.getBoundingClientRect();
+    if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return;
+    var p = _puntoEnPlano(e);
+    if (!p) return;
+    _nodos3d.push(p);
+    // Marcar el segmento recién creado según el modo de trazo.
+    if (_nodos3d.length >= 2) _tipificarSegmento3d(_nodos3d.length - 2);
+    _redibujarFigura3d(); _actualizarInfo3d(); _actualizarSlider3d();
+  }
+  function _tipificarSegmento3d(seg) {
+    _tiposSeg3d[seg] = _modoTrazo3d;
+    if (_modoTrazo3d !== 'arco') return;
+    var a = _nodos3d[seg], b = _nodos3d[seg+1];
+    var cu = Math.sqrt((b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y)+(b.z-a.z)*(b.z-a.z));
+    _radiosSeg3d[seg] = Math.round(cu * 0.75);
+    _planosSeg3d[seg] = _planoActivo;   // el arco vive en el plano activo
+    _sweepsSeg3d[seg] = 1;
+    _segSel3d = seg;
   }
 
   // Malla visual del plano de trabajo activo (para que el usuario vea dónde caerá
