@@ -84,60 +84,96 @@ function _bmTinta(b) {
 // manuales se deja el dibujo original del catálogo (deuda: los radios aún no escalan).
 // Devuelve '' si no hay figura/geometría/motor (la celda degrada a solo texto).
 // `tam` ('s'|'m'|'l'|'xl') es opcional: sin él manda el toggle del Bar Manager.
-function _bmFiguraSvg(b, tam) {
-  if (!b) return '';
-  var f = b.figura && _bmGeometrias && _bmGeometrias[b.figura];
-  var geo = f && f.geometria;
-  if (!geo || !window.disenadorMotor || !window.disenadorMotor.dibujarFigura) return '';
-  // dims {A:val,B:val,...} desde b.dim_a..dim_i (medidas reales de esta barra).
+// dims {A:val,B:val,...} desde b.dim_a..dim_i (medidas reales de esta barra).
+function _bmDimsDeBarra(b) {
   var dims = {};
   BM_LADOS.forEach(function(L) {
     var v = b['dim_' + L.toLowerCase()];
     if (v != null && v !== '' && !isNaN(v)) dims[L] = Number(v);
   });
-  var geoUse = geo;
+  return dims;
+}
+
+// ¿Se puede dibujar a las medidas reales? Con tramos + puntos dibujados, sin radio y sin
+// etiquetas-manda. Devuelve el valor tal cual (no siempre un booleano): el llamador lo usa
+// también para decidir `metrico`.
+function _bmEsEscalable(f, geo, dims) {
   var tieneDims = Object.keys(dims).length > 0;
-  var escalable = (tieneDims && geo.tramos && geo.tramos.length &&
-                   geo.puntos && geo.puntos.length >= 2 &&
-                   !f.radio && !geo.etiquetas_manda);
-  // ¿TODOS los lados traen medida real? `escalable` NO sirve como interruptor del grosor:
-  // se prende con UNA sola dim, y el backend guarda 0 (no NULL) en los lados que la figura
-  // no usa, así que basta un dim_a=0 para prenderlo. Los lados sin medida conservan su largo
-  // de GRILLA, y esa mezcla deja de ser px/cm. Medido: con dim_a=0 el trazo se iba al tope de
-  // 9 px donde correspondía el nominal de 3.4. El φ solo se aplica si no quedó ningún l0.
+  return (tieneDims && geo.tramos && geo.tramos.length &&
+          geo.puntos && geo.puntos.length >= 2 &&
+          !f.radio && !geo.etiquetas_manda);
+}
+
+// Longitud nueva de cada segmento = dim del lado (o el largo original si falta).
+// ¿TODOS los lados traen medida real? `escalable` NO sirve como interruptor del grosor:
+// se prende con UNA sola dim, y el backend guarda 0 (no NULL) en los lados que la figura
+// no usa, así que basta un dim_a=0 para prenderlo. Los lados sin medida conservan su largo
+// de GRILLA, y esa mezcla deja de ser px/cm. Medido: con dim_a=0 el trazo se iba al tope de
+// 9 px donde correspondía el nominal de 3.4. El φ solo se aplica si no quedó ningún l0
+// (todoCm).
+function _bmLargosEscalados(geo, dims) {
+  var largos = [], todoCm = true;
+  for (var mi = 0; mi < geo.tramos.length && mi + 1 < geo.puntos.length; mi++) {
+    var dxm = geo.puntos[mi + 1].x - geo.puntos[mi].x;
+    var dym = geo.puntos[mi + 1].y - geo.puntos[mi].y;
+    var l0 = Math.sqrt(dxm * dxm + dym * dym) || 1;
+    var vm = dims[geo.tramos[mi].lado];
+    if (vm != null && !isNaN(vm) && vm > 0) { largos.push(Number(vm)); }
+    else { largos.push(l0); todoCm = false; }   // cayó a grilla → ya no es px/cm
+  }
+  return { largos: largos, todoCm: todoCm };
+}
+
+// Reconstruir puntos conservando la DIRECCIÓN unitaria original, con la longitud nueva
+// (ningún lado menor que BM_MIN_LADO_REL del mayor).
+function _bmPuntosEscalados(geo, largos) {
+  var maxLado = Math.max.apply(null, largos.concat([1]));
+  var minLado = maxLado * BM_MIN_LADO_REL;
+  var op = geo.puntos, np = [{ x: op[0].x, y: op[0].y }];
+  for (var si = 0; si < geo.tramos.length && si + 1 < op.length; si++) {
+    var dx = op[si + 1].x - op[si].x, dy = op[si + 1].y - op[si].y;
+    var len0 = Math.sqrt(dx * dx + dy * dy) || 1;
+    var lnew = Math.max(largos[si], minLado);
+    var ux = dx / len0, uy = dy / len0;
+    var last = np[np.length - 1];
+    np.push({ x: last.x + ux * lnew, y: last.y + uy * lnew });
+  }
+  return np;
+}
+
+// Copia de la geometría con los puntos re-escalados y el VALOR de cada lado (no la letra)
+// en el label del tramo, sin etiquetas decorativas encima.
+function _bmGeoEscalada(geo, dims, largos) {
+  var np = _bmPuntosEscalados(geo, largos);
+  var geoUse = {}; for (var kk in geo) geoUse[kk] = geo[kk];
+  geoUse.puntos = np;          // puntos re-escalados, misma orientación
+  geoUse.etiquetas = [];       // sin etiquetas decorativas encima del valor
+  geoUse.tramos = geo.tramos.map(function(tr) {
+    var vv = dims[tr.lado]; var nt = {}; for (var k2 in tr) nt[k2] = tr[k2];
+    if (vv != null) nt.lado = String(vv); return nt;
+  });
+  return geoUse;
+}
+
+function _bmFiguraSvg(b, tam) {
+  if (!b) return '';
+  var f = b.figura && _bmGeometrias && _bmGeometrias[b.figura];
+  var geo = f && f.geometria;
+  if (!geo || !window.disenadorMotor || !window.disenadorMotor.dibujarFigura) return '';
+  var dims = _bmDimsDeBarra(b);
+  var geoUse = geo;
+  var escalable = _bmEsEscalable(f, geo, dims);
   var todoCm = true;
   if (escalable) {
-    // Longitud nueva de cada segmento = dim del lado (o el largo original si falta).
-    var largos = [];
-    for (var mi = 0; mi < geo.tramos.length && mi + 1 < geo.puntos.length; mi++) {
-      var dxm = geo.puntos[mi + 1].x - geo.puntos[mi].x;
-      var dym = geo.puntos[mi + 1].y - geo.puntos[mi].y;
-      var l0 = Math.sqrt(dxm * dxm + dym * dym) || 1;
-      var vm = dims[geo.tramos[mi].lado];
-      if (vm != null && !isNaN(vm) && vm > 0) { largos.push(Number(vm)); }
-      else { largos.push(l0); todoCm = false; }   // cayó a grilla → ya no es px/cm
-    }
-    var maxLado = Math.max.apply(null, largos.concat([1]));
-    var minLado = maxLado * BM_MIN_LADO_REL;
-    // Reconstruir puntos conservando la DIRECCIÓN unitaria original, con la longitud nueva.
-    var op = geo.puntos, np = [{ x: op[0].x, y: op[0].y }];
-    for (var si = 0; si < geo.tramos.length && si + 1 < op.length; si++) {
-      var dx = op[si + 1].x - op[si].x, dy = op[si + 1].y - op[si].y;
-      var len0 = Math.sqrt(dx * dx + dy * dy) || 1;
-      var lnew = Math.max(largos[si], minLado);
-      var ux = dx / len0, uy = dy / len0;
-      var last = np[np.length - 1];
-      np.push({ x: last.x + ux * lnew, y: last.y + uy * lnew });
-    }
-    geoUse = {}; for (var kk in geo) geoUse[kk] = geo[kk];
-    geoUse.puntos = np;          // puntos re-escalados, misma orientación
-    geoUse.etiquetas = [];       // sin etiquetas decorativas encima del valor
-    // Mostrar el VALOR de cada lado (no la letra) en el label del tramo.
-    geoUse.tramos = geo.tramos.map(function(tr) {
-      var vv = dims[tr.lado]; var nt = {}; for (var k2 in tr) nt[k2] = tr[k2];
-      if (vv != null) nt.lado = String(vv); return nt;
-    });
+    var esc = _bmLargosEscalados(geo, dims);
+    todoCm = esc.todoCm;
+    geoUse = _bmGeoEscalada(geo, dims, esc.largos);
   }
+  return _bmSvgDeFigura(b, tam, geoUse, dims, escalable, todoCm);
+}
+
+// El dibujo de la figura en su recuadro ('' si el motor falla).
+function _bmSvgDeFigura(b, tam, geoUse, dims, escalable, todoCm) {
   try {
     var t = _bmTam(tam);   // tamaño pedido, o el elegido en el toggle (S/M/L/XL)
     return '<span style="display:inline-block; vertical-align:middle;">' +
@@ -251,6 +287,22 @@ function _fmt(n, d = 0) {
 
 // ========================= FETCH + RENDER =========================
 
+// Texto recortado de un campo (o '' si el campo no existe).
+function _bmTextoDe(id) {
+  const el = document.getElementById(id);
+  return el ? (el.value || '').trim() : '';
+}
+// El valor de un campo va a `param` si tiene algo.
+function _bmPonerSiValor(params, id, param) {
+  const el = document.getElementById(id);
+  if (el && el.value) params.set(param, el.value);
+}
+// Una faceta (<select>) va a `param` sólo si su valor sigue entre sus opciones.
+function _bmPonerSiValido(params, id, param) {
+  const el = document.getElementById(id);
+  if (_valorFiltroValido(el)) params.set(param, el.value);
+}
+
 function _buildFilterParams() {
   const params = new URLSearchParams();
   const proy = document.getElementById('proyecto').value;
@@ -267,25 +319,18 @@ function _buildFilterParams() {
   });
   // Búsqueda libre eliminada (5M.9): el elemento 'q' ya no existe en el DOM.
   // Se mantiene la guarda por si algún flujo antiguo aún lo referencia.
-  const qEl = document.getElementById('q');
-  const q = qEl ? (qEl.value || '').trim() : '';
+  const q = _bmTextoDe('q');
   if (q) params.set('q', q);
   // Filtro de diámetro (5M.9): activa vista plana igual que figura/tipología.
-  const fd = document.getElementById('filtroDiametro');
-  if (_valorFiltroValido(fd)) params.set('diam', fd.value);
-  const fo = document.getElementById('filtroOrigen');
-  if (fo && fo.value) params.set('origen', fo.value);
-  const fc = document.getElementById('filtroCarga');
-  if (fc && fc.value) params.set('import_id', fc.value);
+  _bmPonerSiValido(params, 'filtroDiametro', 'diam');
+  _bmPonerSiValor(params, 'filtroOrigen', 'origen');
+  _bmPonerSiValor(params, 'filtroCarga', 'import_id');
   // Filtro de texto por PLANO (nombre_plano), coincidencia parcial. Activa vista plana.
-  const fp = document.getElementById('planoTxt');
-  const fpv = fp ? (fp.value || '').trim() : '';
+  const fpv = _bmTextoDe('planoTxt');
   if (fpv) params.set('plano_txt', fpv);
   // 5M.2: filtros por figura y tipología (marca)
-  const ff = document.getElementById('filtroFigura');
-  if (_valorFiltroValido(ff)) params.set('figura', ff.value);
-  const fm = document.getElementById('filtroTipologia');
-  if (_valorFiltroValido(fm)) params.set('marca', fm.value);
+  _bmPonerSiValido(params, 'filtroFigura', 'figura');
+  _bmPonerSiValido(params, 'filtroTipologia', 'marca');
   return params;
 }
 
@@ -327,16 +372,78 @@ function _bmActualizarBtnVistaPlana() {
   btn.style.color = _bmVistaPlana ? '#1565c0' : '#555';
 }
 
+// Nueva búsqueda desde la primera página: sin expandidos, sin caché de detalles ni selección.
+function _bmReiniciarBusqueda() {
+  currentOffset = 0;
+  expanded.clear();
+  detailCache.clear();
+  // 5M.11: al cambiar el filtro/lista, la selección previa ya no aplica.
+  if (typeof bmLimpiarSeleccion === 'function') bmLimpiarSeleccion();
+  // M1.9: si el Panel de Cubicación está abierto, sigue a la obra seleccionada.
+  if (_bmPanelCubVisible && _bmPanelCub) _bmPanelCub.recargar();
+}
+
+// Sin obra elegida: pantalla vacía y la lista de obras (CSV + manual) para elegir.
+function _bmPintarSinObra(kpisEl, countEl, tbl, pageInfo) {
+  kpisEl.innerHTML = '<span class="muted">Selecciona un proyecto…</span>';
+  countEl.textContent = '';
+  tbl.innerHTML = '';
+  pageInfo.textContent = '';
+  if (_coberturaVisible) loadCobertura();
+  if (typeof bmCargarObras === 'function') bmCargarObras();
+}
+
+// Lo que sigue a pintar la lista (agrupada o plana): la matriz de cobertura sincronizada con
+// los filtros, el panel de ediciones manuales recientes de la obra (5M.3), el de barras
+// eliminadas (historial) y el snapshot de filtros (5M.12: esta combinación quedó aplicada con
+// éxito — es el estado al que hay que revertir si luego se bloquea un cambio con edición
+// pendiente).
+function _bmTrasPintarLista() {
+  if (_coberturaVisible) loadCobertura();
+  if (typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
+  if (typeof bmCargarEliminadas === 'function') bmCargarEliminadas();
+  if (typeof _bmGuardarSnapshotFiltros === 'function') _bmGuardarSnapshotFiltros();
+}
+
+function _bmPintarPagina(pageInfo) {
+  const page = Math.floor(currentOffset / pageLimit) + 1;
+  const totalPages = Math.max(1, Math.ceil(lastTotal / pageLimit));
+  pageInfo.textContent = 'Pág ' + page + '/' + totalPages;
+}
+
+// Guarda la respuesta de /barras/elementos en memoria y devuelve su resumen.
+function _bmGuardarElementos(data) {
+  lastTotal = data.total || 0;
+  lastElementos = data.data || [];
+  return data.summary || {};
+}
+
+// KPIs. Nomenclatura estandarizada: elementos (agrupaciones) · items (nº de filas/entradas =
+// barras_total COUNT) · barras (físicas = Σ cant_total) · kg.
+function _bmKpisElementosHTML(summary) {
+  return '<span><strong>' + _fmt(summary.elementos_total || 0) + '</strong> elementos</span>' +
+    '<span class="muted">·</span>' +
+    '<span title="Entradas / filas"><strong>' + _fmt(summary.barras_total || 0) + '</strong> items</span>' +
+    '<span class="muted">·</span>' +
+    '<span title="Barras físicas = Σ (cantidad × multiplicador)"><strong>' + _fmt(summary.cant_total_sum || 0) + '</strong> barras</span>' +
+    '<span class="muted">·</span>' +
+    '<span><strong>' + _fmt(summary.kg_total || 0, 1) + '</strong> kg</span>' +
+    '<span class="muted">·</span>' +
+    '<span>' + _fmt(summary.pisos_count || 0) + ' pisos</span>' +
+    '<span class="muted">·</span>' +
+    '<span>' + _fmt(summary.sectores_count || 0) + ' sectores</span>' +
+    '<span class="muted">·</span>' +
+    '<span>' + _fmt(summary.ejes_count || 0) + ' ejes</span>';
+}
+
+function _bmTextoConteoElementos() {
+  const cargaActive = document.getElementById('filtroCarga') && document.getElementById('filtroCarga').value;
+  return (cargaActive ? 'Filtrado por carga · ' : '') +
+    _fmt(lastTotal) + ' elemento' + (lastTotal === 1 ? '' : 's');
+}
+
 async function buscar(reset = false) {
-  if (reset) {
-    currentOffset = 0;
-    expanded.clear();
-    detailCache.clear();
-    // 5M.11: al cambiar el filtro/lista, la selección previa ya no aplica.
-    if (typeof bmLimpiarSeleccion === 'function') bmLimpiarSeleccion();
-    // M1.9: si el Panel de Cubicación está abierto, sigue a la obra seleccionada.
-    if (_bmPanelCubVisible && _bmPanelCub) _bmPanelCub.recargar();
-  }
+  if (reset) _bmReiniciarBusqueda();
 
   const kpisEl = document.getElementById('bmKpis');
   const countEl = document.getElementById('count');
@@ -345,13 +452,7 @@ async function buscar(reset = false) {
 
   const params = _buildFilterParams();
   if (!params) {
-    kpisEl.innerHTML = '<span class="muted">Selecciona un proyecto…</span>';
-    countEl.textContent = '';
-    tbl.innerHTML = '';
-    pageInfo.textContent = '';
-    if (_coberturaVisible) loadCobertura();
-    // Sin obra elegida → mostrar la lista de obras (CSV + manual) para elegir.
-    if (typeof bmCargarObras === 'function') bmCargarObras();
+    _bmPintarSinObra(kpisEl, countEl, tbl, pageInfo);
     return;
   }
 
@@ -371,48 +472,13 @@ async function buscar(reset = false) {
   const data = await apiGet('/barras/elementos?' + params.toString());
   if (!data) return;
 
-  lastTotal = data.total || 0;
-  lastElementos = data.data || [];
-  const summary = data.summary || {};
-
-  // KPIs. Nomenclatura estandarizada: elementos (agrupaciones) · items (nº de filas/entradas =
-  // barras_total COUNT) · barras (físicas = Σ cant_total) · kg.
-  kpisEl.innerHTML =
-    '<span><strong>' + _fmt(summary.elementos_total || 0) + '</strong> elementos</span>' +
-    '<span class="muted">·</span>' +
-    '<span title="Entradas / filas"><strong>' + _fmt(summary.barras_total || 0) + '</strong> items</span>' +
-    '<span class="muted">·</span>' +
-    '<span title="Barras físicas = Σ (cantidad × multiplicador)"><strong>' + _fmt(summary.cant_total_sum || 0) + '</strong> barras</span>' +
-    '<span class="muted">·</span>' +
-    '<span><strong>' + _fmt(summary.kg_total || 0, 1) + '</strong> kg</span>' +
-    '<span class="muted">·</span>' +
-    '<span>' + _fmt(summary.pisos_count || 0) + ' pisos</span>' +
-    '<span class="muted">·</span>' +
-    '<span>' + _fmt(summary.sectores_count || 0) + ' sectores</span>' +
-    '<span class="muted">·</span>' +
-    '<span>' + _fmt(summary.ejes_count || 0) + ' ejes</span>';
-
-  const cargaActive = document.getElementById('filtroCarga') && document.getElementById('filtroCarga').value;
-  countEl.textContent = (cargaActive ? 'Filtrado por carga · ' : '') +
-    _fmt(lastTotal) + ' elemento' + (lastTotal === 1 ? '' : 's');
-
-  const page = Math.floor(currentOffset / pageLimit) + 1;
-  const totalPages = Math.max(1, Math.ceil(lastTotal / pageLimit));
-  pageInfo.textContent = 'Pág ' + page + '/' + totalPages;
+  const summary = _bmGuardarElementos(data);
+  kpisEl.innerHTML = _bmKpisElementosHTML(summary);
+  countEl.textContent = _bmTextoConteoElementos();
+  _bmPintarPagina(pageInfo);
 
   _renderElementos();
-
-  // Si la matriz de cobertura está visible, mantenerla sincronizada con los filtros.
-  if (_coberturaVisible) {
-    loadCobertura();
-  }
-
-  // 5M.3: panel de ediciones manuales recientes de la obra.
-  if (typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
-  if (typeof bmCargarEliminadas === 'function') bmCargarEliminadas();   // panel de barras eliminadas (historial)
-  // 5M.12: esta combinación de filtros quedó aplicada con éxito — es el estado
-  // al que hay que revertir si luego se bloquea un cambio con edición pendiente.
-  if (typeof _bmGuardarSnapshotFiltros === 'function') _bmGuardarSnapshotFiltros();
+  _bmTrasPintarLista();
 }
 
 // ========================= VISTA PLANA (5M.9) =========================
@@ -449,16 +515,10 @@ async function _buscarPlano(params) {
     '<span class="muted">·</span>' +
     '<span><strong>' + _fmt(sumKg, 1) + '</strong> kg pág.</span>';
   countEl.textContent = _fmt(lastTotal) + ' item' + (lastTotal === 1 ? '' : 's') + ' (mostrando ' + lastBarrasPlano.length + ')';
-  const page = Math.floor(currentOffset / pageLimit) + 1;
-  const totalPages = Math.max(1, Math.ceil(lastTotal / pageLimit));
-  pageInfo.textContent = 'Pág ' + page + '/' + totalPages;
+  _bmPintarPagina(pageInfo);
 
   _renderPlano();
-
-  if (_coberturaVisible) loadCobertura();
-  if (typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
-  if (typeof bmCargarEliminadas === 'function') bmCargarEliminadas();   // panel de barras eliminadas (historial)
-  if (typeof _bmGuardarSnapshotFiltros === 'function') _bmGuardarSnapshotFiltros();
+  _bmTrasPintarLista();
 }
 
 // 5M.9 optimistic update: actualiza una barra en las estructuras en memoria
@@ -491,13 +551,8 @@ function bmReRenderVistaActual() {
 }
 window.bmReRenderVistaActual = bmReRenderVistaActual;
 
-function _renderPlano() {
-  const tbl = document.getElementById('tabla');
-  if (!lastBarrasPlano.length) {
-    tbl.innerHTML = '<tbody><tr><td style="padding:12px; color:#888;">No hay barras con ese filtro.</td></tr></tbody>';
-    return;
-  }
-  const editando = (typeof bmEnModoEdicion === 'function') && bmEnModoEdicion();
+// Cabecera de la vista plana, con el contenedor de scroll que la envuelve.
+function _bmCabeceraPlano(editando, colSel) {
   // Contenedor con scroll acotado SIEMPRE (no solo en edición). Con solo overflow-x
   // la barra de scroll horizontal quedaba al final de toda la tabla (había que bajar
   // toda la página para alcanzarla → "el panel me queda fuera / no lo veo completo").
@@ -506,17 +561,12 @@ function _renderPlano() {
   const scrollWrap = editando
     ? 'overflow:auto; max-height:65vh;'
     : 'overflow:auto; max-height:70vh;';
-  // 5M.11: columna de selección solo en modo MASIVO (no en edición normal).
-  var masivo = (typeof bmEnModoMasivo === 'function') && bmEnModoMasivo();
-  var colSel = masivo
-    ? '<th style="text-align:center; padding:3px 4px;"><input type="checkbox" id="bmSelTodas" onclick="bmToggleSeleccionTodas(this.checked)" title="Marcar todas" /></th>'
-    : '';
   // El <td> padre con width:0 + el div a width:100% fuerza a que el scroll horizontal se
   // calcule contra el ancho REAL de la celda (el card), no contra el contenido de la tabla
   // anidada (que con min-width:1420 empujaba las columnas fuera de pantalla sin scroll).
   // th compacto para parámetros geométricos (A-I, α, R) y numéricos chicos (φ, Cant).
   var thNum = 'text-align:right; padding:3px 3px;';
-  let html = '<tbody><tr><td style="padding:0; width:0; max-width:0;"><div style="' + scrollWrap + '">' +
+  return '<tbody><tr><td style="padding:0; width:0; max-width:0;"><div style="' + scrollWrap + '">' +
     '<table style="width:100%; min-width:1230px; font-size:11px; border-collapse:collapse;">' +
     '<thead><tr style="color:#666; background:#fafafa; position:sticky; top:0;">' +
     colSel +
@@ -541,6 +591,31 @@ function _renderPlano() {
     '<th style="text-align:left; padding:3px 6px;">Plano</th>' +
     (editando ? '<th style="text-align:center; padding:3px 6px;">🗑</th>' : '') +
     '</tr></thead><tbody>';
+}
+
+// 5M.11: sincronizar checkbox "todas" + contador tras el re-render (modo masivo).
+function _bmSincronizarSelTodas() {
+  var selTodas = document.getElementById('bmSelTodas');
+  if (selTodas && typeof bmSeleccionCount === 'function') {
+    var n = bmSeleccionCount();
+    selTodas.checked = (n > 0 && n === lastBarrasPlano.length);
+  }
+  if (typeof bmActualizarBarraSeleccion === 'function') bmActualizarBarraSeleccion();
+}
+
+function _renderPlano() {
+  const tbl = document.getElementById('tabla');
+  if (!lastBarrasPlano.length) {
+    tbl.innerHTML = '<tbody><tr><td style="padding:12px; color:#888;">No hay barras con ese filtro.</td></tr></tbody>';
+    return;
+  }
+  const editando = (typeof bmEnModoEdicion === 'function') && bmEnModoEdicion();
+  // 5M.11: columna de selección solo en modo MASIVO (no en edición normal).
+  var masivo = (typeof bmEnModoMasivo === 'function') && bmEnModoMasivo();
+  var colSel = masivo
+    ? '<th style="text-align:center; padding:3px 4px;"><input type="checkbox" id="bmSelTodas" onclick="bmToggleSeleccionTodas(this.checked)" title="Marcar todas" /></th>'
+    : '';
+  let html = _bmCabeceraPlano(editando, colSel);
   lastBarrasPlano.forEach(b => {
     html += _bmFilaBarraHTML(b, editando, true);
   });
@@ -548,15 +623,7 @@ function _renderPlano() {
   tbl.innerHTML = html;
   // Validar filas en modo edición (resalta incoherentes).
   if (editando && typeof bmValidarTodasLasFilas === 'function') setTimeout(bmValidarTodasLasFilas, 30);
-  // 5M.11: sincronizar checkbox "todas" + contador tras el re-render (modo masivo).
-  if (masivo) {
-    var selTodas = document.getElementById('bmSelTodas');
-    if (selTodas && typeof bmSeleccionCount === 'function') {
-      var n = bmSeleccionCount();
-      selTodas.checked = (n > 0 && n === lastBarrasPlano.length);
-    }
-    if (typeof bmActualizarBarraSeleccion === 'function') bmActualizarBarraSeleccion();
-  }
+  if (masivo) _bmSincronizarSelTodas();
 }
 
 function _renderElementos() {
@@ -637,6 +704,19 @@ async function toggleElemento(idx) {
   await _hydrateDetail(idx);
 }
 
+// Sobreescribir con filtros del elemento (independiente de los selects).
+function _bmParamsDelElemento(params, e) {
+  params.set('piso', e.piso || '');
+  params.set('sector', e.sector || '');
+  params.delete('ciclo');                 // permitir TODOS los ciclos del elemento
+  params.set('eje', e.eje || '');
+  params.delete('q');
+  params.set('limit', '500');
+  params.set('offset', '0');
+  params.set('order_by', 'constructivo');   // dentro del elemento: ciclo → eje → diam (criterio único)
+  params.set('order_dir', 'asc');
+}
+
 async function _hydrateDetail(idx) {
   const e = lastElementos[idx]; if (!e) return;
   const key = _elemKey(e);
@@ -648,16 +728,7 @@ async function _hydrateDetail(idx) {
     cont.textContent = 'Cargando…';
     const params = _buildFilterParams();
     if (!params) return;
-    // Sobreescribir con filtros del elemento (independiente de los selects)
-    params.set('piso', e.piso || '');
-    params.set('sector', e.sector || '');
-    params.delete('ciclo');                 // permitir TODOS los ciclos del elemento
-    params.set('eje', e.eje || '');
-    params.delete('q');
-    params.set('limit', '500');
-    params.set('offset', '0');
-    params.set('order_by', 'constructivo');   // dentro del elemento: ciclo → eje → diam (criterio único)
-    params.set('order_dir', 'asc');
+    _bmParamsDelElemento(params, e);
     const res = await apiGet('/barras?' + params.toString());
     barras = (res && res.data) ? res.data : [];
     detailCache.set(key, barras);
@@ -778,55 +849,82 @@ function _bmFilaBarraHTML(b, editando, conUbicacion) {
   var angs = angKeys.map(k => _celdaEdit(k, b[k], 1)).join('');
   var editadaBorde = b.editado_por ? 'border-left:3px solid #8d6e63;' : '';
   var editadaTitle = b.editado_por ? (' title="Editada por ' + b.editado_por + '"') : '';
-  // Resalte azul suave si la barra está SELECCIONADA en modo masivo (mismo criterio que el creador).
-  var selBg = ((typeof bmEnModoMasivo === 'function') && bmEnModoMasivo()
-               && (typeof bmEstaSeleccionada === 'function') && bmEstaSeleccionada(b.id))
-    ? 'background:#e3f2fd;' : '';
-  var ubic = '';
-  if (conUbicacion) {
-    // 5M.11: celda de selección (solo en modo MASIVO, vista plana).
-    var selCell = '';
-    if ((typeof bmEnModoMasivo === 'function') && bmEnModoMasivo()) {
-      var checked = (typeof bmEstaSeleccionada === 'function' && bmEstaSeleccionada(b.id)) ? ' checked' : '';
-      selCell = '<td style="padding:2px 4px; text-align:center;"><input type="checkbox"' + checked +
-        ' onclick="bmToggleSeleccion(' + b.id + ', this.checked)" /></td>';
-    }
-    ubic = selCell +
-      '<td style="padding:2px 6px; font-size:10px;">' + (b.piso || '—') + '</td>' +
-      '<td style="padding:2px 6px;">' + _sectorBadge(b.sector) + '</td>' +
-      _celdaCiclo() +
-      '<td style="padding:2px 6px; font-size:10px;">' + (b.eje || '—') + '</td>';
-      // (La columna Plano ahora va al FINAL de la fila — ver más abajo.)
-  } else {
-    var idShort = (b.id_unico || '').split('-').slice(-1)[0];
-    ubic = '<td style="padding:2px 6px; font-family:monospace; font-size:10px; position:sticky; left:0; background:#fff;" title="' + (b.id_unico || '') + '">' + (b.editado_por ? '✏️ ' : '') + idShort + '</td>';
-  }
+  var selBg = _bmFondoSeleccion(b);
+  var ubic = conUbicacion ? _bmCeldasUbicacion(b, _celdaCiclo) : _bmCeldaIdCorto(b);
   var html = '<tr id="bmrow-' + b.id + '" style="border-top:1px solid #f0f0f0; ' + editadaBorde + selBg + '"' + editadaTitle + '>' +
     ubic +
-    '<td style="padding:2px 6px; font-weight:600;">' + (conUbicacion && b.editado_por ? '✏️ ' : '') + (b.marca || '—') + '</td>' +
+    _bmCeldaMarca(b, conUbicacion) +
     _celdaSufTipo() +                          // sufijo complementario, junto a Tipología
     _celdaEdit('diam', b.diam, 0, 40) +        // φ angosto
     _celdaEdit('cant_total', b.cant_total, 0, 44) +   // Cant angosto
     _celdaLargo();
-  if (!conUbicacion) html += '<td style="padding:2px 6px; text-align:right;">' + _n(b.peso_unitario, 2) + '</td>';
-  html += '<td style="padding:2px 6px; text-align:right;">' + _n(b.peso_total, 1) + '</td>';
-  if (!conUbicacion) {
-    // Origen aquí; el Plano va al FINAL de la fila (después de R), como en conUbicacion.
-    html += '<td style="padding:2px 6px;">' + _origenBadge(b.origen) + '</td>';
-  }
+  html += _bmCeldasPeso(b, conUbicacion, _n);
   // Celda "Render" tras Figura (solo con el toggle activo). _bmCeldaDibujo devuelve ''
   // cuando está apagado, así el <td> aparece SIEMPRE junto a su <th> (no descuadra).
   html += _celdaFigura() + _bmCeldaDibujo(b) + dims + angs + _celdaEdit('radio', b.radio, 1);
   // Columna Plano al FINAL en AMBAS vistas (agrupada y plana).
   html += _celdaPlano();
-  // Acción ELIMINAR por fila: solo en modo edición. Borra la barra (con registro histórico).
-  if ((typeof bmEnModoEdicion === 'function') && bmEnModoEdicion()) {
-    html += '<td style="padding:2px 6px; text-align:center;">' +
-      '<span onclick="bmEliminarBarra(' + b.id + ')" title="Eliminar esta barra (queda solo en el historial)" ' +
-      'style="color:#c62828; cursor:pointer; font-size:13px;">🗑</span></td>';
-  }
+  html += _bmCeldaEliminar(b);
   html += '</tr>';
   return html;
+}
+
+// ¿Modo masivo activo? / ¿barra marcada? (las funciones viven en barmanager_edit.js).
+function _bmEnMasivo() {
+  return (typeof bmEnModoMasivo === 'function') && bmEnModoMasivo();
+}
+function _bmMarcada(id) {
+  return (typeof bmEstaSeleccionada === 'function') && bmEstaSeleccionada(id);
+}
+
+// Resalte azul suave si la barra está SELECCIONADA en modo masivo (mismo criterio que el creador).
+function _bmFondoSeleccion(b) {
+  return (_bmEnMasivo() && _bmMarcada(b.id)) ? 'background:#e3f2fd;' : '';
+}
+
+// Vista plana: selección (sólo en modo MASIVO), piso, sector, ciclo y eje. `celdaCiclo`
+// dibuja la del ciclo (editable en modo edición). La columna Plano va al FINAL de la fila.
+function _bmCeldasUbicacion(b, celdaCiclo) {
+  // 5M.11: celda de selección (solo en modo MASIVO, vista plana).
+  var selCell = '';
+  if (_bmEnMasivo()) {
+    var checked = _bmMarcada(b.id) ? ' checked' : '';
+    selCell = '<td style="padding:2px 4px; text-align:center;"><input type="checkbox"' + checked +
+      ' onclick="bmToggleSeleccion(' + b.id + ', this.checked)" /></td>';
+  }
+  return selCell +
+    '<td style="padding:2px 6px; font-size:10px;">' + (b.piso || '—') + '</td>' +
+    '<td style="padding:2px 6px;">' + _sectorBadge(b.sector) + '</td>' +
+    celdaCiclo() +
+    '<td style="padding:2px 6px; font-size:10px;">' + (b.eje || '—') + '</td>';
+}
+
+// Vista agrupada: el final del id_unico (fijo a la izquierda), con ✏️ si fue editada.
+function _bmCeldaIdCorto(b) {
+  var idShort = (b.id_unico || '').split('-').slice(-1)[0];
+  return '<td style="padding:2px 6px; font-family:monospace; font-size:10px; position:sticky; left:0; background:#fff;" title="' + (b.id_unico || '') + '">' + (b.editado_por ? '✏️ ' : '') + idShort + '</td>';
+}
+
+function _bmCeldaMarca(b, conUbicacion) {
+  return '<td style="padding:2px 6px; font-weight:600;">' + (conUbicacion && b.editado_por ? '✏️ ' : '') + (b.marca || '—') + '</td>';
+}
+
+// Peso unitario (sólo agrupada), peso total, y Origen (sólo agrupada; el Plano va al FINAL
+// de la fila, después de R, como en la vista plana).
+function _bmCeldasPeso(b, conUbicacion, _n) {
+  var html = '';
+  if (!conUbicacion) html += '<td style="padding:2px 6px; text-align:right;">' + _n(b.peso_unitario, 2) + '</td>';
+  html += '<td style="padding:2px 6px; text-align:right;">' + _n(b.peso_total, 1) + '</td>';
+  if (!conUbicacion) html += '<td style="padding:2px 6px;">' + _origenBadge(b.origen) + '</td>';
+  return html;
+}
+
+// Acción ELIMINAR por fila: solo en modo edición. Borra la barra (con registro histórico).
+function _bmCeldaEliminar(b) {
+  if (!((typeof bmEnModoEdicion === 'function') && bmEnModoEdicion())) return '';
+  return '<td style="padding:2px 6px; text-align:center;">' +
+    '<span onclick="bmEliminarBarra(' + b.id + ')" title="Eliminar esta barra (queda solo en el historial)" ' +
+    'style="color:#c62828; cursor:pointer; font-size:13px;">🗑</span></td>';
 }
 
 function _renderDetail(cont, elem, barras) {
@@ -1202,41 +1300,37 @@ function _renderCobertura(cont, data, info) {
   cont.innerHTML = html;
 }
 
+// Elige `valor` en el <select>, agregándole la opción si no la tiene.
+function _bmElegirOpcion(sel, valor) {
+  if (!Array.from(sel.options).some(o => o.value === valor)) {
+    const o = document.createElement('option'); o.value = valor; o.textContent = valor;
+    sel.appendChild(o);
+  }
+  sel.value = valor;
+}
+
 function filtrarPorCobertura(piso, ciclo, sector) {
   const pSel = document.getElementById('piso');
   const cSel = document.getElementById('ciclo');
   const sSel = document.getElementById('sector');
   if (pSel) {
-    if (piso) {
-      if (!Array.from(pSel.options).some(o => o.value === piso)) {
-        const o = document.createElement('option'); o.value = piso; o.textContent = piso;
-        pSel.appendChild(o);
-      }
-      pSel.value = piso;
-    } else {
-      pSel.value = '';
-    }
+    if (piso) _bmElegirOpcion(pSel, piso);
+    else pSel.value = '';
   }
-  if (cSel) {
-    if (!Array.from(cSel.options).some(o => o.value === ciclo)) {
-      const o = document.createElement('option'); o.value = ciclo; o.textContent = ciclo;
-      cSel.appendChild(o);
-    }
-    cSel.value = ciclo;
-  }
-  if (sSel && sector) {
-    if (!Array.from(sSel.options).some(o => o.value === sector)) {
-      const o = document.createElement('option'); o.value = sector; o.textContent = sector;
-      sSel.appendChild(o);
-    }
-    sSel.value = sector;
-  }
+  if (cSel) _bmElegirOpcion(cSel, ciclo);
+  if (sSel && sector) _bmElegirOpcion(sSel, sector);
   const eSel = document.getElementById('eje'); if (eSel) eSel.value = '';
   if (typeof onFilterChange === 'function') onFilterChange();
   else buscar(true);
 }
 
 // ========================= RESET / CARGA / PAGINACIÓN =========================
+
+// el[prop] = valor, si el elemento existe.
+function _bmPonerEn(id, prop, valor) {
+  const el = document.getElementById(id);
+  if (el) el[prop] = valor;
+}
 
 function resetFiltros() {
   if (typeof bmEnModoEdicion === 'function' && bmEnModoEdicion()) {
@@ -1247,16 +1341,11 @@ function resetFiltros() {
   BM_FILTROS.filter(function(f){ return f.grupo === 'ubicacion'; }).forEach(function(f) {
     const el = document.getElementById(f.id); if (el) el.value = '';
   });
-  const qel = document.getElementById('q'); if (qel) qel.value = '';
-  const fo = document.getElementById('filtroOrigen'); if (fo) fo.value = '';
-  const ff = document.getElementById('filtroFigura'); if (ff) ff.value = '';
-  const ftip = document.getElementById('filtroTipologia'); if (ftip) ftip.value = '';
-  const fdia = document.getElementById('filtroDiametro'); if (fdia) fdia.value = '';
-  const fpt = document.getElementById('planoTxt'); if (fpt) fpt.value = '';
-  const eje = document.getElementById('eje'); if (eje) eje.value = '';
+  ['q', 'filtroOrigen', 'filtroFigura', 'filtroTipologia', 'filtroDiametro', 'planoTxt', 'eje']
+    .forEach(function(id) { _bmPonerEn(id, 'value', ''); });
   if (typeof clearCargaFilter === 'function') clearCargaFilter(true);
   if (typeof loadCargasDropdown === 'function') loadCargasDropdown('');
-  const si = document.getElementById('bmProyectoSearchInput'); if (si) si.value = '';
+  _bmPonerEn('bmProyectoSearchInput', 'value', '');
   // Limpiar memoria de filtros (session + cualquier residuo viejo en local).
   try { sessionStorage.removeItem(FILTER_STORAGE_KEY); localStorage.removeItem(FILTER_STORAGE_KEY); } catch (e) {}
 
@@ -1269,20 +1358,17 @@ function resetFiltros() {
   currentOffset = 0;
 
   // UI: borrar tabla, KPIs y contadores explícitamente.
-  const tbl = document.getElementById('tabla'); if (tbl) tbl.innerHTML = '';
-  const kpis = document.getElementById('bmKpis'); if (kpis) kpis.innerHTML = '<span class="muted">Selecciona un proyecto…</span>';
-  const cnt = document.getElementById('count'); if (cnt) cnt.textContent = '';
-  const pi = document.getElementById('pageInfo'); if (pi) pi.textContent = '';
+  _bmPonerEn('tabla', 'innerHTML', '');
+  _bmPonerEn('bmKpis', 'innerHTML', '<span class="muted">Selecciona un proyecto…</span>');
+  _bmPonerEn('count', 'textContent', '');
+  _bmPonerEn('pageInfo', 'textContent', '');
 
   // Cobertura: ocultarla y resetear estado.
   const cobCard = document.getElementById('bmCoberturaCard');
-  const cobBtn = document.getElementById('btnCobertura');
-  const cobCont = document.getElementById('bmCoberturaContent');
-  const cobInfo = document.getElementById('bmCoberturaInfo');
   if (cobCard) cobCard.style.display = 'none';
-  if (cobBtn) cobBtn.textContent = '📊 Mostrar cobertura';
-  if (cobCont) cobCont.innerHTML = '';
-  if (cobInfo) cobInfo.textContent = '';
+  _bmPonerEn('btnCobertura', 'textContent', '📊 Mostrar cobertura');
+  _bmPonerEn('bmCoberturaContent', 'innerHTML', '');
+  _bmPonerEn('bmCoberturaInfo', 'textContent', '');
   _coberturaVisible = false;
 
   if (typeof loadFilters === 'function') loadFilters();

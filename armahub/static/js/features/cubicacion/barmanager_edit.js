@@ -75,11 +75,15 @@
 
   // Actualiza la barra de estado de selección (contador). El panel de acciones
   // masivas se construye en el Paso 2; por ahora solo informa cuántas hay.
+  function _textoMarcadas(n) {
+    return n + ' barra' + (n === 1 ? '' : 's') + ' marcada' + (n === 1 ? '' : 's');
+  }
+
   function _actualizarBarraSeleccion() {
     var cont = document.getElementById('bmSeleccionBar');
     var lbl = document.getElementById('bmSeleccionCount');
     var n = Object.keys(_seleccion).length;
-    if (lbl) lbl.textContent = n + ' barra' + (n === 1 ? '' : 's') + ' marcada' + (n === 1 ? '' : 's');
+    if (lbl) lbl.textContent = _textoMarcadas(n);
     // La barra aparece con el modo masivo activo (aunque aún no haya marcadas).
     if (cont) cont.style.display = (_modoEdicion && _modoMasivo) ? 'flex' : 'none';
     // Garantizar que los dropdowns de operar columnas estén poblados al mostrarse.
@@ -234,7 +238,11 @@
       if (usa && !tiene) _marcarRojo(el, 'falta');
       else if (!usa && tiene) _marcarRojo(el, 'sobra');
     });
-    // Radio
+    _validarRadio(barraId, fig);
+  }
+
+  // Radio: falta si la figura lo usa y la celda no trae valor; sobra al revés.
+  function _validarRadio(barraId, fig) {
     var elR = document.getElementById('bmcell-' + barraId + '-radio');
     if (elR) {
       var tieneR = _valReal(elR.value);
@@ -347,30 +355,32 @@
     if (_modoEdicion) setTimeout(function() { global.bmValidarTodasLasFilas(); }, 50);
   };
 
+  // El candado: ámbar LLENO con el modo encendido, ámbar suave (resalta entre los botones
+  // grises) con el modo bloqueado; y el estado al lado.
+  function _pintarBotonEdicion(btn, status, nCambios) {
+    btn.style.fontWeight = '600';
+    if (_modoEdicion) {
+      btn.textContent = '🔓 Salir de edición';
+      btn.style.background = '#e65100';
+      btn.style.borderColor = '#e65100';
+      btn.style.color = '#fff';
+      if (status) status.textContent = nCambios > 0 ? (nCambios + ' barra(s) con cambios sin guardar') : 'Modo edición activo — edita las celdas.';
+    } else {
+      btn.textContent = '🔒 Edición bloqueada';
+      btn.style.background = '#fff3e0';
+      btn.style.borderColor = '#ffb74d';
+      btn.style.color = '#e65100';
+      if (status) status.textContent = '';
+    }
+  }
+
   function _actualizarBotonEdicion() {
     var btn = document.getElementById('btnEdicionBarras');
     var btnGuardar = document.getElementById('btnGuardarBarras');
     var btnDescartar = document.getElementById('btnDescartarBarras');
     var status = document.getElementById('edicionStatus');
     var nCambios = Object.keys(_cambios).length;
-    if (btn) {
-      btn.style.fontWeight = '600';
-      if (_modoEdicion) {
-        // Activo: ámbar LLENO para que se note que el modo está encendido.
-        btn.textContent = '🔓 Salir de edición';
-        btn.style.background = '#e65100';
-        btn.style.borderColor = '#e65100';
-        btn.style.color = '#fff';
-        if (status) status.textContent = nCambios > 0 ? (nCambios + ' barra(s) con cambios sin guardar') : 'Modo edición activo — edita las celdas.';
-      } else {
-        // Bloqueado: ámbar suave que resalta entre los botones grises.
-        btn.textContent = '🔒 Edición bloqueada';
-        btn.style.background = '#fff3e0';
-        btn.style.borderColor = '#ffb74d';
-        btn.style.color = '#e65100';
-        if (status) status.textContent = '';
-      }
-    }
+    if (btn) _pintarBotonEdicion(btn, status, nCambios);
     if (btnGuardar) {
       btnGuardar.style.display = (_modoEdicion && nCambios > 0) ? '' : 'none';
       btnGuardar.textContent = '💾 Guardar ' + (nCambios > 0 ? ('(' + nCambios + ')') : 'cambios');
@@ -487,13 +497,23 @@
   }
 
   // Aplica copiar/intercambiar entre 2 columnas a TODAS las barras marcadas.
+  // Aviso al usuario, si la plataforma tiene toasts.
+  function _avisar(msg, tipo) {
+    if (typeof showToast === 'function') showToast(msg, tipo);
+  }
+
+  // El value de un elemento por id (undefined si no está).
+  function _valorDeId(id) {
+    return (document.getElementById(id) || {}).value;
+  }
+
   global.bmOperarColumnas = function() {
     if (!_modoEdicion || !_modoMasivo) return;
     var ids = Object.keys(_seleccion);
-    if (ids.length === 0) { if (typeof showToast === 'function') showToast('Marca al menos una barra', 'info'); return; }
-    var op = (document.getElementById('bmColOp') || {}).value || 'copiar';
-    var origen = (document.getElementById('bmColOrigen') || {}).value;
-    var destino = (document.getElementById('bmColDestino') || {}).value;
+    if (ids.length === 0) { _avisar('Marca al menos una barra', 'info'); return; }
+    var op = _valorDeId('bmColOp') || 'copiar';
+    var origen = _valorDeId('bmColOrigen');
+    var destino = _valorDeId('bmColDestino');
     if (!origen || !destino) return;
     if (origen === destino) { alert('La columna de origen y destino deben ser distintas.'); return; }
     ids.forEach(function(id) {
@@ -508,7 +528,7 @@
     });
     var labOr = _labelCol(origen), labDe = _labelCol(destino);
     var verbo = (op === 'intercambiar') ? ('intercambió ' + labOr + ' ↔ ' + labDe) : ('copió ' + labOr + ' → ' + labDe);
-    if (typeof showToast === 'function') showToast('Se ' + verbo + ' en ' + ids.length + ' barra(s) marcada(s)', 'info');
+    _avisar('Se ' + verbo + ' en ' + ids.length + ' barra(s) marcada(s)', 'info');
     _actualizarBotonEdicion();
   };
 
@@ -554,14 +574,25 @@
       // barra queda "fallida" sin afectar a las demás.
       var data = null;
       try { data = await res.json(); } catch (parseErr) { data = null; }
-      if (res.ok && data && data.ok) return { id: id, ok: true, data: data };
-      if (res.status === 409 && data && data.detail && data.detail.geometria_invalida) {
-        return { id: id, ok: false, geomInvalida: true, detail: data.detail };
-      }
-      return { id: id, ok: false, error: (data && data.detail) ? (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)) : ('HTTP ' + res.status) };
+      return _resultadoPatch(id, res, data);
     } catch (netErr) {
       return { id: id, ok: false, error: 'Error de conexión: ' + (netErr && netErr.message ? netErr.message : netErr) };
     }
+  }
+
+  // Resultado del PATCH de una barra: guardada, geometría inválida (409 con detalle) u
+  // otro error (el detalle del backend, o el código HTTP).
+  function _resultadoPatch(id, res, data) {
+    if (res.ok && data && data.ok) return { id: id, ok: true, data: data };
+    if (res.status === 409 && data && data.detail && data.detail.geometria_invalida) {
+      return { id: id, ok: false, geomInvalida: true, detail: data.detail };
+    }
+    return { id: id, ok: false, error: _errorDePatch(res, data) };
+  }
+
+  function _errorDePatch(res, data) {
+    if (!(data && data.detail)) return 'HTTP ' + res.status;
+    return typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
   }
 
   // Guarda TODAS las barras con cambios EN PARALELO (por lotes, no una por una).
@@ -570,79 +601,100 @@
   // Ahora se procesan lotes de _BM_LOTE en paralelo — mismo resultado, mucho más
   // rápido, sin saturar el backend con cientos de requests simultáneas.
   var _BM_LOTE = 6;
+  // Una barra guardada: se quita de pendientes y (optimistic update, 5M.9) se actualiza
+  // en memoria con lo que devolvió el backend (peso/largo recalculados), sin re-pedir la lista.
+  function _anotarGuardada(r, acc) {
+    acc.okCount++;
+    delete _cambios[r.id];   // guardada: quitar de pendientes
+    if (r.data.barra && typeof bmActualizarBarraEnMemoria === 'function') {
+      bmActualizarBarraEnMemoria(r.data.barra);
+    }
+  }
+
+  // Geometría inválida: los lados en ROJO y el mensaje EXPLÍCITO del backend (ej. "Sobra(n):
+  // lado E — déjalo vacío."), con una referencia legible de la barra.
+  function _anotarGeomInvalida(r, acc) {
+    acc.fallidas.push(r.id);
+    acc.nGeom++;
+    _resaltarSlots(r.id, r.detail.slots_sobran, 'sobra');
+    _resaltarSlots(r.id, r.detail.slots_faltan, 'falta');
+    if (r.detail.mensaje) {
+      var bref = _barraEnMemoria(r.id);
+      var ref = bref ? ((bref.marca || bref.id_unico || ('#' + r.id))) : ('#' + r.id);
+      acc.detallesGeom.push(ref + ': ' + r.detail.mensaje);
+    }
+  }
+
+  function _anotarErrorServidor(r, acc) {
+    acc.fallidas.push(r.id);
+    acc.nServidor++;
+    if (!acc.otroError) acc.otroError = r.error;
+  }
+
+  function _anotarResultado(r, acc) {
+    if (r.ok) _anotarGuardada(r, acc);
+    else if (r.geomInvalida) _anotarGeomInvalida(r, acc);
+    else _anotarErrorServidor(r, acc);
+  }
+
+  // Detalle exacto de las barras con geometría inválida (hasta 3; si hay más, resumir).
+  function _mensajeGeom(acc) {
+    if (!acc.detallesGeom.length) {
+      return acc.nGeom + ' con lados que sobran o faltan para su figura: corrige lo marcado en ROJO.';
+    }
+    var muestra = acc.detallesGeom.slice(0, 3).join('  •  ');
+    return (acc.nGeom === 1 ? 'No se guardó 1 barra: ' : ('No se guardaron ' + acc.nGeom + ' barras. ')) +
+           muestra + (acc.detallesGeom.length > 3 ? ('  (+' + (acc.detallesGeom.length - 3) + ' más)') : '') +
+           '  → corrige los lados en ROJO.';
+  }
+
+  // Hay barras con problemas: NO re-renderizar (perdería el resaltado rojo). Solo actualizar
+  // el panel de ediciones si algo se guardó. Mensaje diferenciado y EXPLÍCITO: geometría
+  // (dice qué lado sobra/falta y en qué barra) vs error del servidor. Deja el modo edición
+  // abierto para corregir.
+  function _avisarFallidas(acc) {
+    if (acc.okCount > 0 && typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
+    var msg = (acc.okCount > 0 ? (acc.okCount + ' guardada(s). ') : '');
+    if (acc.nGeom > 0) msg += _mensajeGeom(acc);
+    if (acc.nServidor > 0) msg += ' ' + acc.nServidor + ' falló por error del servidor (tus cambios se conservan, reintenta).' + (acc.otroError ? (' Detalle: ' + acc.otroError) : '');
+    _avisar(msg, 'error');
+    _actualizarBotonEdicion();
+    return false;
+  }
+
+  // Todo OK: optimistic update — re-render local (sin re-pedir la lista), el panel de
+  // ediciones y el botón. La memoria ya se actualizó con la barra del backend.
+  function _cerrarGuardadoOk(okCount) {
+    if (okCount > 0) {
+      if (typeof bmReRenderVistaActual === 'function') bmReRenderVistaActual();
+      if (typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
+    }
+    _avisar(okCount + ' barra(s) actualizada(s)', 'success');
+    _actualizarBotonEdicion();
+    return true;
+  }
+
   async function _guardarCambios() {
     var ids = Object.keys(_cambios);
     if (ids.length === 0) return true;
-    var okCount = 0;
-    var fallidas = [];   // ids que no pasaron validación (quedan pendientes)
-    var otroError = '';
-    var nGeom = 0, nServidor = 0;   // desglose de fallidas: geometría vs error server
-    var detallesGeom = [];   // mensajes EXPLÍCITOS de qué sobra/falta por barra
+    var acc = {
+      okCount: 0,
+      fallidas: [],       // ids que no pasaron validación (quedan pendientes)
+      otroError: '',
+      nGeom: 0, nServidor: 0,   // desglose de fallidas: geometría vs error server
+      detallesGeom: []    // mensajes EXPLÍCITOS de qué sobra/falta por barra
+    };
     for (var i = 0; i < ids.length; i += _BM_LOTE) {
       var lote = ids.slice(i, i + _BM_LOTE);
       var resultados = await Promise.all(lote.map(_guardarUnaBarra));
       for (var j = 0; j < resultados.length; j++) {
         var r = resultados[j];
         if (r.auth401) { logout(); return false; }
-        if (r.ok) {
-          okCount++;
-          delete _cambios[r.id];   // guardada: quitar de pendientes
-          // Optimistic update (5M.9): actualizar la barra en memoria con lo que
-          // devolvió el backend (peso/largo recalculados), sin re-pedir la lista.
-          if (r.data.barra && typeof bmActualizarBarraEnMemoria === 'function') {
-            bmActualizarBarraEnMemoria(r.data.barra);
-          }
-        } else if (r.geomInvalida) {
-          fallidas.push(r.id);
-          nGeom++;
-          _resaltarSlots(r.id, r.detail.slots_sobran, 'sobra');
-          _resaltarSlots(r.id, r.detail.slots_faltan, 'falta');
-          // Guardar el mensaje EXPLÍCITO del backend (ej. "Sobra(n): lado E — déjalo
-          // vacío."), con una referencia legible de la barra.
-          if (r.detail.mensaje) {
-            var bref = _barraEnMemoria(r.id);
-            var ref = bref ? ((bref.marca || bref.id_unico || ('#' + r.id))) : ('#' + r.id);
-            detallesGeom.push(ref + ': ' + r.detail.mensaje);
-          }
-        } else {
-          fallidas.push(r.id);
-          nServidor++;
-          if (!otroError) otroError = r.error;
-        }
+        _anotarResultado(r, acc);
       }
     }
-    if (fallidas.length > 0) {
-      // Hay barras con problemas: NO re-renderizar (perdería el resaltado rojo).
-      // Solo actualizar el panel de ediciones si algo se guardó.
-      if (okCount > 0 && typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
-      // Mensaje diferenciado y EXPLÍCITO: geometría (dice qué lado sobra/falta y en
-      // qué barra) vs error del servidor. Antes decía solo "geometría incoherente".
-      var msg = (okCount > 0 ? (okCount + ' guardada(s). ') : '');
-      if (nGeom > 0) {
-        if (detallesGeom.length) {
-          // Mostrar el detalle exacto (hasta 3 barras; si hay más, resumir).
-          var muestra = detallesGeom.slice(0, 3).join('  •  ');
-          msg += (nGeom === 1 ? 'No se guardó 1 barra: ' : ('No se guardaron ' + nGeom + ' barras. ')) +
-                 muestra + (detallesGeom.length > 3 ? ('  (+' + (detallesGeom.length - 3) + ' más)') : '') +
-                 '  → corrige los lados en ROJO.';
-        } else {
-          msg += nGeom + ' con lados que sobran o faltan para su figura: corrige lo marcado en ROJO.';
-        }
-      }
-      if (nServidor > 0) msg += ' ' + nServidor + ' falló por error del servidor (tus cambios se conservan, reintenta).' + (otroError ? (' Detalle: ' + otroError) : '');
-      if (typeof showToast === 'function') showToast(msg, 'error');
-      _actualizarBotonEdicion();
-      return false;   // deja el modo edición abierto para corregir
-    }
-    // Todo OK: optimistic update — re-render local (sin re-pedir la lista), el panel
-    // de ediciones y el botón. La memoria ya se actualizó con la barra del backend.
-    if (okCount > 0) {
-      if (typeof bmReRenderVistaActual === 'function') bmReRenderVistaActual();
-      if (typeof cargarEdicionesRecientes === 'function') cargarEdicionesRecientes();
-    }
-    if (typeof showToast === 'function') showToast(okCount + ' barra(s) actualizada(s)', 'success');
-    _actualizarBotonEdicion();
-    return true;
+    if (acc.fallidas.length > 0) return _avisarFallidas(acc);
+    return _cerrarGuardadoOk(acc.okCount);
   }
 
   // ---- Panel de ediciones recientes (obra actual) ----
@@ -688,17 +740,26 @@
     var body = document.getElementById('bmEliminadasBody');
     var cnt = document.getElementById('bmEliminadasCount');
     if (!card) return;
-    var proy = (document.getElementById('proyecto') || {}).value;
+    var proy = _valorDeId('proyecto');
     if (!proy) { card.style.display = 'none'; return; }
     var data = await apiGet('/barras/eliminadas?proyecto=' + encodeURIComponent(proy) + '&limit=500');
     var arr = (data && data.data) || [];
-    if (cnt) cnt.textContent = (data && data.total) || arr.length;
+    if (cnt) cnt.textContent = _totalEliminadas(data, arr);
     if (!arr.length) { card.style.display = 'none'; return; }
     card.style.display = '';
     if (!_bmEliminadasAbierto || !body) return;   // solo pintar la tabla si está expandido
+    body.innerHTML = _tablaEliminadas(arr);
+  };
+
+  function _totalEliminadas(data, arr) {
+    return (data && data.total) || arr.length;
+  }
+
+  // La tabla del registro de eliminadas (solo lectura).
+  function _tablaEliminadas(arr) {
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
     function n(v, d) { if (v == null || v === '' || isNaN(v)) return ''; return d ? Number(v).toFixed(d) : Math.round(Number(v)); }
-    body.innerHTML = '<table style="width:100%; font-size:11px; border-collapse:collapse; min-width:900px;">' +
+    return '<table style="width:100%; font-size:11px; border-collapse:collapse; min-width:900px;">' +
       '<thead><tr style="background:#fbeaea; color:#8d3a3a; text-align:left;">' +
       '<th style="padding:3px 6px;">Eliminada</th><th style="padding:3px 6px;">Por</th>' +
       '<th style="padding:3px 6px;">Sector·Piso·Ciclo·Eje</th><th style="padding:3px 6px;">Tipología</th>' +
@@ -722,7 +783,7 @@
           '<td style="padding:3px 6px; font-family:monospace; font-size:10px;" title="' + esc(b.id_unico || '') + '">' + esc((b.id_unico || '').split('-').slice(-1)[0]) + '</td>' +
           '</tr>';
       }).join('') + '</tbody></table>';
-  };
+  }
 
   // ---- ELIMINAR barras (con registro histórico) ----------------------------------
   // El borrado NO es un deshacer: la barra se elimina de verdad (sale de todas las vistas y cálculos)
@@ -731,17 +792,7 @@
   async function _bmEliminar(ids, msgConfirm) {
     if (!ids.length) { alert('No hay barras para eliminar.'); return; }
     if (!confirm(msgConfirm)) return;
-    try {
-      var r = await apiPostJson('/barras/eliminar', { ids: ids });
-      if (!r || r.ok !== true) { alert('No se pudieron eliminar las barras' + (r && r.detail ? ': ' + r.detail : '') + '.'); return; }
-      _seleccion = {};   // limpiar selección tras borrar
-      if (typeof showToast === 'function') showToast((r.eliminadas || ids.length) + ' barra(s) eliminada(s). Quedan en el historial.', 'ok');
-      _actualizarBarraSeleccion();
-      if (typeof buscar === 'function') buscar();          // recargar la lista sin las eliminadas
-      if (typeof bmCargarEliminadas === 'function') bmCargarEliminadas();   // refrescar el panel de historial
-    } catch (e) {
-      alert('Error de red al eliminar las barras. Reintenta.');
-    }
+    await _bmEliminarConfirmado(ids);
   }
 
   // Borrado INDIVIDUAL (🗑 por fila). Mensaje sencillo y claro: se elimina y solo queda historial.
@@ -760,15 +811,17 @@
     // Ya confirmó por escrito; _bmEliminar no vuelve a pedir confirm (pasamos un mensaje ya aceptado).
     _bmEliminarConfirmado(ids);
   };
+  // POST /barras/eliminar ya confirmado; limpia la selección, recarga la lista sin las
+  // eliminadas y refresca el panel de historial.
   async function _bmEliminarConfirmado(ids) {
     try {
       var r = await apiPostJson('/barras/eliminar', { ids: ids });
       if (!r || r.ok !== true) { alert('No se pudieron eliminar las barras' + (r && r.detail ? ': ' + r.detail : '') + '.'); return; }
-      _seleccion = {};
+      _seleccion = {};   // limpiar selección tras borrar
       if (typeof showToast === 'function') showToast((r.eliminadas || ids.length) + ' barra(s) eliminada(s). Quedan en el historial.', 'ok');
       _actualizarBarraSeleccion();
-      if (typeof buscar === 'function') buscar();
-      if (typeof bmCargarEliminadas === 'function') bmCargarEliminadas();
+      if (typeof buscar === 'function') buscar();          // recargar la lista sin las eliminadas
+      if (typeof bmCargarEliminadas === 'function') bmCargarEliminadas();   // refrescar el panel de historial
     } catch (e) { alert('Error de red al eliminar las barras. Reintenta.'); }
   }
 
