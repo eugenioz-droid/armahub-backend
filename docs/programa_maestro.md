@@ -129,6 +129,24 @@ eliminadas, reclamos por cubicación).
 - C.2 [AUTO] Registro de actividades de tratamiento (doc: qué datos, de quién, para qué, dónde, quién accede).
 - C.3 [AUTO, en M5] Política de privacidad + consentimiento en el portal de clientes; diseño BD que permita exportar/eliminar los datos de una persona (ARCO).
 - C.4 [ACCIÓN-USUARIO] Aceptar/archivar DPAs de Supabase, Render, Cloudflare, Resend; designar DPO (puede ser el propio usuario).
+- C.5 [AUTO + DEF] **Revisión integral al entrar en vigencia la ley (encargo del usuario 30-nov-2026).**
+  El registro `docs/compliance/ley21719.md` y el inventario `docs/seguridad/datos_personales.md` son de
+  agosto; desde entonces entraron módulos que tratan datos personales y no están inventariados. Pasos:
+  1. Inventario al día, módulo por módulo: asistente IA (envía texto a Anthropic → nuevo encargado y
+     transferencia internacional), ArmaScanner (licencias por usuario y equipo), Cursos (avance y notas por
+     persona), Deep Audit / Auditorías / Revisiones (desempeño atribuible a cada cubicador: evaluar si es
+     perfilamiento y su base de licitud), Reclamos (nombres, firmas, imágenes), correo (Resend), dominio
+     y DNS (Cloudflare), R2 (fotos y archivos).
+  2. Encargados con sus DPAs: sumar Anthropic, Cloudflare (DNS) y Resend a la lista de C.4.
+  3. Retención: plazos por tipo de dato (audit_log, notificaciones, archivos de reclamos, avance de cursos)
+     y borrado automático donde corresponda.
+  4. Derechos ARCO y portabilidad: exportar y suprimir los datos de una persona desde Admin (hoy solo
+     se edita o elimina el usuario; revisar qué queda huérfano en otras tablas).
+  5. Procedimiento de brechas (1 página: quién detecta, plazos para avisar a la Agencia y a los
+     afectados) y bitácora de incidentes.
+  6. Política de privacidad interna para usuarios de ArmaHub y aviso al iniciar sesión.
+  7. [DEF] Designación de DPO y quién firma los DPAs (Armacero como responsable del tratamiento).
+  Entregable: el registro de cumplimiento al día, fila por fila, con evidencia.
 
 ## I · TRANSVERSAL INFRAESTRUCTURA
 - I.1 [ACCIÓN-USUARIO] Render: plan pagado del servicio + **crear servicio staging** (misma repo, rama `staging`, BD de prueba propia).
