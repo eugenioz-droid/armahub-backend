@@ -217,21 +217,36 @@
       '<span class="muted" style="margin-left:auto">' + est.toFixed(1) + ' est · <b style="color:#2e7d32">' + real.toFixed(1) + ' real</b></span>';
     $('prgCubicadas').innerHTML =
       '<thead><tr><th>Tarea</th><th>Cubicación</th><th style="text-align:right">Est</th><th style="text-align:right">Real</th><th style="text-align:right">Δ</th></tr></thead><tbody>' +
-      (f.length ? f.map(function (t) {
-        var r = t.ton_reales || 0, e = t.ton_estimadas, d = (e != null && r) ? (r - e) : null;
-        var cls = d == null ? '' : (Math.abs(d) <= Math.max(0.1, e * 0.1) ? 'ok' : (d > 0 ? 'mas' : 'menos'));
-        return '<tr><td class="tar" title="' + esc(t.obra) + '">' + esc(t.nombre) + '</td>' +
-          '<td>' + corta(t.fecha_cubicacion) + '</td>' +
-          '<td style="text-align:right">' + (e != null ? e.toFixed(1) : '—') + '</td>' +
-          '<td style="text-align:right">' + (r ? r.toFixed(1) : '—') + '</td>' +
-          '<td style="text-align:right" class="dif ' + cls + '">' + (d == null ? '—' : (d > 0 ? '+' : '') + d.toFixed(1)) + '</td></tr>';
-      }).join('') : '<tr><td colspan="5" class="muted">Todavía nada cubicado.</td></tr>') + '</tbody>';
+      (f.length ? f.map(filaCubicada).join('') : '<tr><td colspan="5" class="muted">Todavía nada cubicado.</td></tr>') + '</tbody>';
+  }
+
+  function filaCubicada(t) {
+    var r = t.ton_reales || 0, e = t.ton_estimadas, d = (e != null && r) ? (r - e) : null;
+    return '<tr><td class="tar" title="' + esc(t.obra) + '">' + esc(t.nombre) + '</td>' +
+      '<td>' + corta(t.fecha_cubicacion) + '</td>' +
+      '<td style="text-align:right">' + (e != null ? e.toFixed(1) : '—') + '</td>' +
+      '<td style="text-align:right">' + (r ? r.toFixed(1) : '—') + '</td>' +
+      '<td style="text-align:right" class="dif ' + claseDiferencia(d, e) + '">' + (d == null ? '—' : (d > 0 ? '+' : '') + d.toFixed(1)) + '</td></tr>';
+  }
+
+  // Real contra estimado: dentro del 10 % (mínimo 0,1 t) es «ok».
+  function claseDiferencia(d, e) {
+    return d == null ? '' : (Math.abs(d) <= Math.max(0.1, e * 0.1) ? 'ok' : (d > 0 ? 'mas' : 'menos'));
   }
 
   // ── CALENDARIO DE NÚMEROS ────────────────────────────────────────────────────
   // Una semana, una fila por cubicador, «n · t» por día. Sirve para ver el choque (varios USC
   // pidiéndole al mismo cubicador el mismo día) y con cuánto queda cada uno. El detalle de una
   // persona se ve en las cajas 3 y 4 tocando su nombre: así el calendario no se ensucia.
+  // Una celda del calendario: n tareas y t toneladas de un cubicador en un día.
+  function celdaDia(c, n, t, esHoy) {
+    var choque = !!(c && c.n >= 3 && c.n_usc >= 2);
+    return '<td class="' + (choque ? 'choque' : '') + (esHoy ? ' hoy' : '') + (n ? '' : ' vac') + '"' +
+      (c ? ' title="' + esc(c.obras || '') + '"' : '') + '>' +
+      (n ? n + ' · ' + t.toFixed(0) + ' t' : '—') +
+      (choque ? '<small style="color:#c62828">' + c.n_usc + ' USC</small>' : '') + '</td>';
+  }
+
   async function pintarCal() {
     var l = semanaBase(), ds = dias5(l), h0 = hoy();
     $('prgSemTxt').textContent = corta(ds[0]) + ' – ' + corta(ds[4]) + (SEM === 0 ? ' · esta semana' : '');
@@ -259,12 +274,9 @@
         '" data-n="' + esc(f.nombre) + '" title="Ver sus tareas en las cajas de arriba">' + esc(f.nombre) + '</td>';
       ds.forEach(function (d) {
         var c = f.dias[iso(d)];
-        var n = c ? c.n : 0, t = c ? c.ton : 0, choque = !!(c && c.n >= 3 && c.n_usc >= 2);
+        var n = c ? c.n : 0, t = c ? c.ton : 0;
         wn += n; wt += t;
-        html += '<td class="' + (choque ? 'choque' : '') + (mismo(d, h0) ? ' hoy' : '') + (n ? '' : ' vac') + '"' +
-          (c ? ' title="' + esc(c.obras || '') + '"' : '') + '>' +
-          (n ? n + ' · ' + t.toFixed(0) + ' t' : '—') +
-          (choque ? '<small style="color:#c62828">' + c.n_usc + ' USC</small>' : '') + '</td>';
+        html += celdaDia(c, n, t, mismo(d, h0));
       });
       html += '<td class="tot">' + wn + ' · ' + wt.toFixed(0) + ' t</td></tr>';
     });
@@ -341,14 +353,19 @@
             'El buscador sigue funcionando con lo último que se trajo.';
     } else {
       av.className = 'prgaviso';
-      txt = n ? ('<b>' + n + '</b> obras en el espejo' +
-                 (esp.ultima_sync ? ', traídas el ' + esc(fechaHora(esp.ultima_sync)) : '') + '.')
-              : 'El espejo está vacío. Pulsa <b>↻ Refrescar</b> para traer las obras de aSa.';
-      var ui = esp.ultimo_intento;
-      if (ui && !ui.ok && ui.detalle) txt += '<br><span style="color:#c62828">Último intento falló: ' + esc(ui.detalle) + '</span>';
+      txt = textoEspejoAsa(esp, n);
     }
     txt += textoReloj();
     av.innerHTML = txt;
+  }
+
+  function textoEspejoAsa(esp, n) {
+    var txt = n ? ('<b>' + n + '</b> obras en el espejo' +
+                   (esp.ultima_sync ? ', traídas el ' + esc(fechaHora(esp.ultima_sync)) : '') + '.')
+                : 'El espejo está vacío. Pulsa <b>↻ Refrescar</b> para traer las obras de aSa.';
+    var ui = esp.ultimo_intento;
+    if (ui && !ui.ok && ui.detalle) txt += '<br><span style="color:#c62828">Último intento falló: ' + esc(ui.detalle) + '</span>';
+    return txt;
   }
 
   // EL RELOJ. El backend siempre lo mandó y la pantalla lo tiraba: así nadie podía saber

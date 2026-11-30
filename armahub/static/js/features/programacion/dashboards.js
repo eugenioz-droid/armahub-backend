@@ -131,8 +131,8 @@
                  ['cons',   'asaSubCons',   'asaPanelCons'],
                  ['atr',    'asaSubAtr',    'asaPanelAtr']];
   var SUB = 'planta';
-  global.asaSubTab = function (v) {
-    SUB = v;
+
+  function pintarSubTabs(v) {
     SUBTABS.forEach(function (t) {
       var on = (t[0] === v), b = $(t[1]), p = $(t[2]);
       if (b) b.className = on ? 'asasub on' : 'asasub';
@@ -142,6 +142,10 @@
     // «Obras aSa»; en el otro sub-tab se esconde y las cajas se llevan ese ancho.
     var lat = $('dshLateral');
     if (lat) lat.style.display = (v === 'obras') ? '' : 'none';
+    pintarColumnasSubTab(v);
+  }
+
+  function pintarColumnasSubTab(v) {
     // En «Obras aSa» la lista de obras va DENTRO del panel (con su barra por estado) y
     // en «Atributos» la tabla ya trae los kilos: en los dos la columna fija se esconde y
     // el panel se lleva ese ancho.
@@ -152,6 +156,11 @@
     // área, y con un cubicador marcado desaparecerían. La fila se esconde ahí.
     var filaDet = $('dshFilaDet');
     if (filaDet) filaDet.style.display = (v === 'cons') ? 'none' : '';
+  }
+
+  global.asaSubTab = function (v) {
+    SUB = v;
+    pintarSubTabs(v);
     if (v === 'cons') { ELIGIENDO = false; $('dshDetPanel').style.display = 'none'; }
     // Este sub-tab trae su propia data (agregada, y sin filtro de período), así que se
     // pide la primera vez que se abre y no en cada cambio de pestaña.
@@ -233,17 +242,24 @@
   function _frescura(esp) {
     if (!esp.ultima_corrida_ok) return '';
     var horas = (Date.now() - new Date(esp.ultima_corrida_ok).getTime()) / 3600000;
-    var cuanto = horas < 1 ? 'hace ' + Math.max(1, Math.round(horas * 60)) + ' min'
-               : horas < 48 ? 'hace ' + Math.round(horas) + ' h'
-               : 'hace ' + Math.round(horas / 24) + ' días';
+    var cuanto = _hace(horas);
     var mal = horas > 26 || (esp.fallos_desde || 0) > 0;
-    return ' · <span class="dshfresco' + (mal ? ' mal' : '') + '" title="' +
-      (mal ? 'La última vez que se pudo traer de aSa fue el ' + esc(fechaHora(esp.ultima_corrida_ok)) +
-             ((esp.fallos_desde || 0) ? '. Desde entonces fallaron ' + esp.fallos_desde + ' intento(s): ' +
-              esc(esp.fallo_detalle || 'sin detalle') : '')
-           : 'Se revisó aSa el ' + esc(fechaHora(esp.ultima_corrida_ok)) +
-             '. Que no haya cambios nuevos no significa que esté desactualizado.') +
+    return ' · <span class="dshfresco' + (mal ? ' mal' : '') + '" title="' + _tituloFrescura(esp, mal) +
       '">' + (mal ? '⚠ se revisó ' + cuanto : '✓ al día, revisado ' + cuanto) + '</span>';
+  }
+
+  function _hace(horas) {
+    return horas < 1 ? 'hace ' + Math.max(1, Math.round(horas * 60)) + ' min'
+         : horas < 48 ? 'hace ' + Math.round(horas) + ' h'
+         : 'hace ' + Math.round(horas / 24) + ' días';
+  }
+
+  function _tituloFrescura(esp, mal) {
+    return mal ? 'La última vez que se pudo traer de aSa fue el ' + esc(fechaHora(esp.ultima_corrida_ok)) +
+                 ((esp.fallos_desde || 0) ? '. Desde entonces fallaron ' + esp.fallos_desde + ' intento(s): ' +
+                  esc(esp.fallo_detalle || 'sin detalle') : '')
+               : 'Se revisó aSa el ' + esc(fechaHora(esp.ultima_corrida_ok)) +
+                 '. Que no haya cambios nuevos no significa que esté desactualizado.';
   }
 
   function pintarTodo() {
@@ -253,45 +269,17 @@
     // con la fecha de la última fila que CAMBIÓ: si el reloj corría bien y no había
     // novedades, se veía viejo sin estarlo, y el usuario no tenía cómo saber si la info
     // estaba al día. Son dos cosas y se dicen las dos: cuándo se MIRÓ y cuándo CAMBIÓ.
-    $('dshEspejo').innerHTML = esp.filas_anio
-      ? esc(String(esp.filas_anio)) + ' códigos de control en ' + (DATA.anio ? DATA.anio : 'toda la historia') +
-        (DATA.anulados ? ' · ' + DATA.anulados + ' anulados (sólo en la barra por estado de Obras aSa)' : '') +
-        _frescura(esp) +
-        (esp.ultima_sync ? ' · el último cambio entró el ' + esc(fechaHora(esp.ultima_sync)) : '')
-      : '';
+    $('dshEspejo').innerHTML = textoEspejo(esp);
     // EL REFRESCO AUTOMÁTICO, dicho en la pantalla. El reloj existe desde el 29-sep y
     // nunca corrió: vive dentro del proceso web y sólo se enciende con ASA_SYNC_ACTIVO=1
     // en Render, que no está puesto. Nada lo decía, así que el usuario esperaba que la
     // data se actualizara sola en la mañana y no pasaba. Apagado se avisa; encendido se
     // dice a qué hora toca, que es lo que uno quiere saber cuando el dato se ve viejo.
-    var reloj = DATA.reloj || {};
-    var elAviso = $('dshAviso');
-    if (reloj.activo === false) {
-      elAviso.className = 'prgaviso';
-      elAviso.innerHTML = '<b>El refresco automático está apagado.</b> El espejo sólo se ' +
-        'actualiza cuando alguien pulsa ↻ Traer de aSa. Viene encendido de fábrica: está ' +
-        'así porque alguien puso <code>ASA_SYNC_ACTIVO=0</code> en Render.';
-    } else if (reloj.horarios && reloj.horarios.length) {
-      elAviso.className = 'prgaviso';
-      elAviso.innerHTML = 'Se refresca solo a las <b>' + esc(reloj.horarios.join(', ')) + '</b>' +
-        (reloj.proxima ? ' · la próxima, ' + esc(fechaHora(reloj.proxima)) : '') +
-        (reloj.corriendo === false ? ' — <b>pero el reloj no está corriendo</b>: se reinició el servicio.' : '.');
-    }
+    avisoReloj($('dshAviso'), DATA.reloj || {});
     // Los fallos del RELOJ, que antes no se veían: el aviso sólo miraba el último intento
     // de cargar ese año a mano. Si el refresco diario falla, hay que decirlo igual.
-    if ((esp.fallos_desde || 0) > 0 && esp.ultima_corrida_ok) {
-      $('dshAviso').className = 'prgaviso mal';
-      $('dshAviso').innerHTML = '<b>' + esp.fallos_desde + ' intento(s) de traer de aSa fallaron</b> ' +
-        'desde la última vez que se pudo, el ' + esc(fechaHora(esp.ultima_corrida_ok)) + ': ' +
-        esc(esp.fallo_detalle || 'sin detalle') + '. Lo que se ve es de esa fecha.';
-    }
-    if (intento && intento.ok === false) {
-      $('dshAviso').className = 'prgaviso mal';
-      $('dshAviso').innerHTML = '<b>Lo último que se trajo de ' + esc(String(DATA.anio || '')) +
-        ' falló</b>' + (intento.fin ? ' (' + esc(fechaHora(intento.fin)) + ')' : '') + ': ' +
-        esc(intento.detalle || 'sin detalle') + '. Lo que se ve es de la última vez que sí se pudo' +
-        (esp.ultima_sync ? ', el ' + esc(fechaHora(esp.ultima_sync)) : '') + '. Vuelve a pulsar ↻ Traer de aSa.';
-    }
+    avisoFallosReloj(esp);
+    avisoIntentoFallido(esp, intento);
     // Un espejo vacío no es un error, pero tampoco es «no hay trabajo»: hay que decir
     // que falta traer la data, o el usuario lee cero donde hay cientos de toneladas.
     if (!esp.filas_anio) {
@@ -305,6 +293,48 @@
     pintarChips();
     pintarObras();
     pintarTablas();
+  }
+
+  function textoEspejo(esp) {
+    return esp.filas_anio
+      ? esc(String(esp.filas_anio)) + ' códigos de control en ' + (DATA.anio ? DATA.anio : 'toda la historia') +
+        (DATA.anulados ? ' · ' + DATA.anulados + ' anulados (sólo en la barra por estado de Obras aSa)' : '') +
+        _frescura(esp) +
+        (esp.ultima_sync ? ' · el último cambio entró el ' + esc(fechaHora(esp.ultima_sync)) : '')
+      : '';
+  }
+
+  function avisoReloj(elAviso, reloj) {
+    if (reloj.activo === false) {
+      elAviso.className = 'prgaviso';
+      elAviso.innerHTML = '<b>El refresco automático está apagado.</b> El espejo sólo se ' +
+        'actualiza cuando alguien pulsa ↻ Traer de aSa. Viene encendido de fábrica: está ' +
+        'así porque alguien puso <code>ASA_SYNC_ACTIVO=0</code> en Render.';
+    } else if (reloj.horarios && reloj.horarios.length) {
+      elAviso.className = 'prgaviso';
+      elAviso.innerHTML = 'Se refresca solo a las <b>' + esc(reloj.horarios.join(', ')) + '</b>' +
+        (reloj.proxima ? ' · la próxima, ' + esc(fechaHora(reloj.proxima)) : '') +
+        (reloj.corriendo === false ? ' — <b>pero el reloj no está corriendo</b>: se reinició el servicio.' : '.');
+    }
+  }
+
+  function avisoFallosReloj(esp) {
+    if ((esp.fallos_desde || 0) > 0 && esp.ultima_corrida_ok) {
+      $('dshAviso').className = 'prgaviso mal';
+      $('dshAviso').innerHTML = '<b>' + esp.fallos_desde + ' intento(s) de traer de aSa fallaron</b> ' +
+        'desde la última vez que se pudo, el ' + esc(fechaHora(esp.ultima_corrida_ok)) + ': ' +
+        esc(esp.fallo_detalle || 'sin detalle') + '. Lo que se ve es de esa fecha.';
+    }
+  }
+
+  function avisoIntentoFallido(esp, intento) {
+    if (intento && intento.ok === false) {
+      $('dshAviso').className = 'prgaviso mal';
+      $('dshAviso').innerHTML = '<b>Lo último que se trajo de ' + esc(String(DATA.anio || '')) +
+        ' falló</b>' + (intento.fin ? ' (' + esc(fechaHora(intento.fin)) + ')' : '') + ': ' +
+        esc(intento.detalle || 'sin detalle') + '. Lo que se ve es de la última vez que sí se pudo' +
+        (esp.ultima_sync ? ', el ' + esc(fechaHora(esp.ultima_sync)) : '') + '. Vuelve a pulsar ↻ Traer de aSa.';
+    }
   }
 
   // Un botón por estado, con SU CONTEO YA FILTRADO por obra y cubicador. Ese detalle es
@@ -494,13 +524,17 @@
   function segDe(f) { return f.segmento || SIN; }
   function tipoDe(f) { return f.tipo || SIN; }
 
+  function pasaSegTipo(f) {
+    if (SEGS.length && SEGS.indexOf(segDe(f)) === -1) return false;
+    if (TIPOS.length && TIPOS.indexOf(tipoDe(f)) === -1) return false;
+    return true;
+  }
+
   function filtrar(filas, salvo) {
     return filas.filter(function (f) {
       if (salvo !== 'obra' && OBRAS.length && OBRAS.indexOf(f.obra) === -1) return false;
       if (salvo !== 'persona' && PERSONAS.length && PERSONAS.indexOf(f.persona) === -1) return false;
-      if (SEGS.length && SEGS.indexOf(segDe(f)) === -1) return false;
-      if (TIPOS.length && TIPOS.indexOf(tipoDe(f)) === -1) return false;
-      return true;
+      return pasaSegTipo(f);
     });
   }
 
@@ -968,9 +1002,14 @@
       return;
     }
 
-    // La matriz. La primera columna se lleva lo que necesita el nombre; el resto se
-    // reparte parejo entre los meses y el total. Cada celda teñida según sus kilos
-    // (contra la mayor de la tabla), para que el mes fuerte salte sin leer los números.
+    $(cfg.tabla).innerHTML = htmlMatriz(cfg, m, nombre);
+    graficoPorClave(cfg, m, nombre);
+  }
+
+  // La matriz. La primera columna se lleva lo que necesita el nombre; el resto se
+  // reparte parejo entre los meses y el total. Cada celda teñida según sus kilos
+  // (contra la mayor de la tabla), para que el mes fuerte salte sin leer los números.
+  function htmlMatriz(cfg, m, nombre) {
     var n = m.columnas.length, wp = 16, wt = 9, wc = ((100 - wp - wt) / n).toFixed(2);
     var html = '<colgroup><col style="width:' + wp + '%">';
     m.columnas.forEach(function () { html += '<col style="width:' + wc + '%">'; });
@@ -993,10 +1032,12 @@
     html += '</tbody><tfoot><tr><td>Total</td>';
     m.columnas.forEach(function (c) { html += '<td>' + kg0(m.totCol[c] || 0) + '</td>'; });
     html += '<td class="tot">' + kg0(m.total) + '</td></tr></tfoot>';
-    $(cfg.tabla).innerHTML = html;
+    return html;
+  }
 
-    // El gráfico: por cada mes una barra por fila. Con paleta (cubicadores) van las
-    // primeras MAX_SERIES filas —ya de mayor a menor— y el resto junto en «Otros».
+  // El gráfico: por cada mes una barra por fila. Con paleta (cubicadores) van las
+  // primeras MAX_SERIES filas —ya de mayor a menor— y el resto junto en «Otros».
+  function graficoPorClave(cfg, m, nombre) {
     var canvas = $(cfg.chart);
     if (!canvas || typeof Chart === 'undefined' || !global.replaceChart) return;
     var series = m.filas, resto = [];
@@ -1140,9 +1181,7 @@
       if (OBRAS.length && OBRAS.indexOf(f.obra) === -1) return false;
       if (SEGS.length && SEGS.indexOf(segDe(f)) === -1) return false;
       if (TIPOS.length && TIPOS.indexOf(tipoDe(f)) === -1) return false;
-      if (BUSCA_ATR && (f.obra || '').toLowerCase().indexOf(BUSCA_ATR) === -1 &&
-          String(f.job || '').indexOf(BUSCA_ATR) === -1) return false;
-      return true;
+      return pasaBuscaAtr(f);
     });
     var sinTipo = lista.filter(function (f) { return !f.tipo; }).length;
     var sinSeg = lista.filter(function (f) { return !f.segmento; }).length;
@@ -1180,6 +1219,11 @@
     $('dshAtr').querySelectorAll('button[data-job]').forEach(function (b) {
       b.addEventListener('click', function () { guardarAtributo(b); });
     });
+  }
+
+  function pasaBuscaAtr(f) {
+    return !(BUSCA_ATR && (f.obra || '').toLowerCase().indexOf(BUSCA_ATR) === -1 &&
+             String(f.job || '').indexOf(BUSCA_ATR) === -1);
   }
 
   async function guardarAtributo(b) {

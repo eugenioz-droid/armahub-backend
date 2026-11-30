@@ -342,39 +342,8 @@
   function pintar() {
     if (!MENS) return;
     var hasta = MENS.hasta, a = MENS.acumulado;
-    $('mensNota').innerHTML = hasta
-      ? 'Se compara contra ' + (MENS.anio - 1) + ' <b>hasta ' + MESN[hasta - 1] + '</b>, que es el ' +
-        'último mes cerrado. ' + (MENS.en_curso
-          ? MESN[MENS.en_curso - 1] + ' va en curso: se dibuja más claro y no entra en el acumulado.'
-          : '')
-      : 'El año recién empieza: todavía no hay un mes cerrado que comparar.';
-    // QUÉ FILTROS MANDAN ACÁ. El del mes no se aplica —dejaría una sola barra y los doce
-    // meses son el eje— y el año lo elige este panel. Los demás sí, y hay que decirlo:
-    // un cuadro filtrado que no avisa que lo está es la forma más fácil de leer mal un
-    // número.
-    $('mensNota').innerHTML += hayFiltros()
-      ? ' <b style="color:#1565C0">Con los filtros del tab puestos</b> (obra, cubicador, ' +
-        'segmento, tipo). El filtro de MES no aplica acá: los doce meses son el eje.'
-      : '';
-    // Las obras del mes NO se suman: una obra que trabajó en marzo y en abril es una obra,
-    // no dos. Se muestra el promedio de frentes abiertos, que sí se puede leer.
-    var meses = MENS.meses.slice(0, hasta || 12);
-    var obrasProm = meses.length
-      ? meses.reduce(function (s, m) { return s + m.actual.obras; }, 0) / meses.length : 0;
-    var obrasPrev = meses.length
-      ? meses.reduce(function (s, m) { return s + m.previo.obras; }, 0) / meses.length : 0;
-    var porCc = a.codigos ? a.kg / a.codigos : 0;
-    var porCcPrev = a.codigos_previo ? a.kg_previo / a.codigos_previo : 0;
-    $('mensKpis').innerHTML =
-      caja(ton(a.kg) + ' t', 'cubicado a ' + (hasta ? MESN[hasta - 1] : '—'), variacion(a.kg, a.kg_previo)) +
-      caja(n0(a.codigos), 'códigos de control', variacion(a.codigos, a.codigos_previo)) +
-      caja(n0(obrasProm), 'obras por mes, en promedio', variacion(obrasProm, obrasPrev)) +
-      caja(n0(porCc) + ' kg', 'por código', variacion(porCc, porCcPrev));
-
-    $('mensKgN').textContent = '· ' + ton(a.kg) + ' t a ' + (hasta ? MESN[hasta - 1] : '—');
-    $('mensObrasN').textContent = '· ' + n0(obrasProm) + ' al mes en promedio';
-    $('mensTamN').textContent = '· ' + n0(porCc) + ' kg por código';
-    $('mensSegN').textContent = '· ' + (MENS.segmentos || []).length + ' segmentos';
+    pintarNota(hasta);
+    pintarKpis(hasta, a);
 
     dosAnios('mensKgChart', 'Kilos',
              MENS.meses.map(function (m) { return m.actual.kg; }),
@@ -392,6 +361,50 @@
     todosLosAnios();
     pintarCubChips();
     porCubicador();
+  }
+
+  function pintarNota(hasta) {
+    $('mensNota').innerHTML = hasta
+      ? 'Se compara contra ' + (MENS.anio - 1) + ' <b>hasta ' + MESN[hasta - 1] + '</b>, que es el ' +
+        'último mes cerrado. ' + (MENS.en_curso
+          ? MESN[MENS.en_curso - 1] + ' va en curso: se dibuja más claro y no entra en el acumulado.'
+          : '')
+      : 'El año recién empieza: todavía no hay un mes cerrado que comparar.';
+    // QUÉ FILTROS MANDAN ACÁ. El del mes no se aplica —dejaría una sola barra y los doce
+    // meses son el eje— y el año lo elige este panel. Los demás sí, y hay que decirlo:
+    // un cuadro filtrado que no avisa que lo está es la forma más fácil de leer mal un
+    // número.
+    $('mensNota').innerHTML += hayFiltros()
+      ? ' <b style="color:#1565C0">Con los filtros del tab puestos</b> (obra, cubicador, ' +
+        'segmento, tipo). El filtro de MES no aplica acá: los doce meses son el eje.'
+      : '';
+  }
+
+  // Promedio de un campo (obras) por mes, de los meses dados.
+  function promedioMes(meses, cual) {
+    return meses.length
+      ? meses.reduce(function (s, m) { return s + m[cual].obras; }, 0) / meses.length : 0;
+  }
+
+  function pintarKpis(hasta, a) {
+    // Las obras del mes NO se suman: una obra que trabajó en marzo y en abril es una obra,
+    // no dos. Se muestra el promedio de frentes abiertos, que sí se puede leer.
+    var meses = MENS.meses.slice(0, hasta || 12);
+    var obrasProm = promedioMes(meses, 'actual');
+    var obrasPrev = promedioMes(meses, 'previo');
+    var porCc = a.codigos ? a.kg / a.codigos : 0;
+    var porCcPrev = a.codigos_previo ? a.kg_previo / a.codigos_previo : 0;
+    var hastaTxt = hasta ? MESN[hasta - 1] : '—';
+    $('mensKpis').innerHTML =
+      caja(ton(a.kg) + ' t', 'cubicado a ' + hastaTxt, variacion(a.kg, a.kg_previo)) +
+      caja(n0(a.codigos), 'códigos de control', variacion(a.codigos, a.codigos_previo)) +
+      caja(n0(obrasProm), 'obras por mes, en promedio', variacion(obrasProm, obrasPrev)) +
+      caja(n0(porCc) + ' kg', 'por código', variacion(porCc, porCcPrev));
+
+    $('mensKgN').textContent = '· ' + ton(a.kg) + ' t a ' + hastaTxt;
+    $('mensObrasN').textContent = '· ' + n0(obrasProm) + ' al mes en promedio';
+    $('mensTamN').textContent = '· ' + n0(porCc) + ' kg por código';
+    $('mensSegN').textContent = '· ' + (MENS.segmentos || []).length + ' segmentos';
   }
 
   function caja(valor, texto, extra) {
@@ -432,18 +445,23 @@
     try {
       MENS = await cargar(anio);
       if (!MENS) return;
-      ANIO = MENS.anio;
-      if (!_montado) { _montado = true; montarMenu(); }
-      // Los vigentes vienen marcados. Se decide ACÁ, al cargar el año, y no en cada
-      // pintado: si se recalculara al dibujar, desmarcar a alguien se desharía solo.
-      CUBS = (MENS.cubicadores || []).filter(function (c) { return c.vigente; })
-                                     .map(function (c) { return c.nombre; });
-      pintarAnios();
-      pintar();
+      alCargar();
     } catch (e) {
       $('mensNota').textContent = e.message;
     }
   };
+
+  // Lo que sigue a traer un año: montar el menú una vez, los cubicadores vigentes, pintar.
+  function alCargar() {
+    ANIO = MENS.anio;
+    if (!_montado) { _montado = true; montarMenu(); }
+    // Los vigentes vienen marcados. Se decide ACÁ, al cargar el año, y no en cada
+    // pintado: si se recalculara al dibujar, desmarcar a alguien se desharía solo.
+    CUBS = (MENS.cubicadores || []).filter(function (c) { return c.vigente; })
+                                   .map(function (c) { return c.nombre; });
+    pintarAnios();
+    pintar();
+  }
 
   global.__mensualTest = { variacion: variacion, estado: function () { return MENS; } };
 

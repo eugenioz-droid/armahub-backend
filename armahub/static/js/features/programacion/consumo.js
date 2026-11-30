@@ -43,6 +43,19 @@
     return p.join('&');
   }
 
+  // Pide el consumo y lo deja en CONS. false = no hay que pintar (sesión vencida, o ya
+  // se pidió otro período y ésa manda).
+  async function traerConsumo(clave) {
+    var r = await fetch(global.apiUrl('/programacion/asa/consumo?' + clave), { headers: global.authHeaders() });
+    if (r.status === 401) { global.logout(); return false; }
+    var d = null;
+    try { d = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((d && d.detail) || ('Error ' + r.status));
+    if (CARGANDO !== clave) return false;   // ya pidieron otro período: ésa manda
+    CONS = d; CLAVE = clave;
+    return true;
+  }
+
   // Se pide sólo si cambió el período o el segmento/tipo; lo demás se filtra acá.
   global.loadConsumo = async function () {
     if (!$('asaPanelCons')) return;
@@ -52,13 +65,7 @@
     CARGANDO = clave;
     $('consN').textContent = '· cargando…';
     try {
-      var r = await fetch(global.apiUrl('/programacion/asa/consumo?' + clave), { headers: global.authHeaders() });
-      if (r.status === 401) { global.logout(); return; }
-      var d = null;
-      try { d = await r.json(); } catch (e) {}
-      if (!r.ok) throw new Error((d && d.detail) || ('Error ' + r.status));
-      if (CARGANDO !== clave) return;   // ya pidieron otro período: ésa manda
-      CONS = d; CLAVE = clave;
+      if (!(await traerConsumo(clave))) return;
     } catch (e) {
       $('consN').textContent = '';
       $('consAviso').className = 'prgaviso mal';
@@ -71,10 +78,15 @@
   };
 
   function pasa(o) {
+    if (!pasaComposicion(o)) return false;
+    if (BUSCA && sinTildes(o.nombre + ' ' + o.cliente).indexOf(BUSCA) === -1) return false;
+    return true;
+  }
+
+  function pasaComposicion(o) {
     if (COMP === 'con' && !o.barra) return false;
     if (COMP === 'cyd' && (o.barra || !o.cyd)) return false;
     if (COMP === 'barra' && (o.cyd || !o.barra)) return false;
-    if (BUSCA && sinTildes(o.nombre + ' ' + o.cliente).indexOf(BUSCA) === -1) return false;
     return true;
   }
 
@@ -99,11 +111,7 @@
     chipsSimples($('consComp'), COMPS, COMP, function (v) { COMP = v; pintar(); });
     chipsSimples($('consOrden'), ORDENES, ORDEN, function (v) { ORDEN = v; pintar(); });
 
-    // Un año sin el desglose cargado se ve en cero: se dice por qué.
-    var av = $('consAviso');
-    var falta = CONS.anio && (CONS.anios_cargados || []).indexOf(CONS.anio) === -1;
-    av.className = falta ? 'prgaviso' : '';
-    av.innerHTML = falta ? 'Consumo de <b>' + CONS.anio + '</b> sin cargar. Pulsa <b>↻ Traer de aSa</b>.' : '';
+    avisoAnioSinCargar();
 
     var lista = ordenar(CONS.obras.filter(pasa));
     if (SEL && !lista.some(function (o) { return o.key === SEL; })) SEL = null;
@@ -140,6 +148,14 @@
     });
 
     pintarDetalle(SEL ? lista.filter(function (o) { return o.key === SEL; }) : lista);
+  }
+
+  // Un año sin el desglose cargado se ve en cero: se dice por qué.
+  function avisoAnioSinCargar() {
+    var av = $('consAviso');
+    var falta = CONS.anio && (CONS.anios_cargados || []).indexOf(CONS.anio) === -1;
+    av.className = falta ? 'prgaviso' : '';
+    av.innerHTML = falta ? 'Consumo de <b>' + CONS.anio + '</b> sin cargar. Pulsa <b>↻ Traer de aSa</b>.' : '';
   }
 
   // La misma tarjeta del «Resumen mensual»: cifra arriba, etiqueta abajo.
