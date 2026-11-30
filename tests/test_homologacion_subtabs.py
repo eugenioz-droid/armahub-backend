@@ -63,5 +63,9 @@ TE = leer("templates", "tabs", "template_editor_modal.html")
 check("editor de templates: texto oscuro sobre el verde (decisión 11-nov), nunca blanco",
       "--te-on-acero:#172408" in TE and not re.search(r"te-acero\)[^}\n]*color:#fff\b(?!f)", TE))
 
+check("paso 8: el foco de los campos se ve y el botón con foco de teclado se marca",
+      "rgba(126, 186, 39, 0.35)" in CSS
+      and "button:focus-visible { outline: 2px solid var(--arm-blue); outline-offset: 2px; }" in CSS)
+
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)
