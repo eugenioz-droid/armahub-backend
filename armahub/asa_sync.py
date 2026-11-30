@@ -133,37 +133,8 @@ def sincronizar_obras(lanzado_por: str = "sistema", solo_abiertas: bool = False,
             sync_id = _abrir_bitacora(cur, endpoint, lanzado_por)
         conn.commit()
 
-    es_obras = (endpoint == "getJobData")
-    try:
-        filas = asa.consultar_todo(
-            endpoint,
-            select=SELECT_OBRAS if es_obras else None,
-            filtro=(FILTRO_SOLO_ABIERTAS if (solo_abiertas and es_obras) else None),
-            maximo=3000 if es_obras else asa.MAX_TOP,
-        )
-    except asa.AsaError as e:
-        _cerrar_bitacora(sync_id, False, detalle=str(e))
-        raise
-
-    valores = []
-    for fila in filas:
-        if not isinstance(fila, dict):
-            continue
-        job_id = _primer(fila, CAMPOS_OBRA["asa_job_id"])
-        if not job_id:
-            continue
-        key = _primer(fila, CAMPOS_OBRA["job_key"])
-        try:
-            key = int(key) if key is not None else None
-        except (TypeError, ValueError):
-            key = None
-        valores.append((
-            str(job_id)[:120], key,
-            str(_primer(fila, CAMPOS_OBRA["nombre"]) or "")[:250],
-            (str(_primer(fila, CAMPOS_OBRA["cliente"]) or "") or None),
-            (str(_primer(fila, CAMPOS_OBRA["descripcion"]) or "") or None),
-            (str(_primer(fila, CAMPOS_OBRA["estado"]) or "") or None),
-            sync_id))
+    filas = _consultar_obras(sync_id, endpoint, solo_abiertas)
+    valores = [v for v in (_valor_obra(fila, sync_id) for fila in filas) if v is not None]
 
     # Un solo viaje a la base, no uno por obra: con `execute` en bucle serían 677 idas y
     # vueltas a Supabase. `executemany` de psycopg >=3.1 los manda en modo pipeline.
@@ -196,23 +167,57 @@ def sincronizar_obras(lanzado_por: str = "sistema", solo_abiertas: bool = False,
             "endpoint": endpoint}
 
 
+def _consultar_obras(sync_id, endpoint, solo_abiertas):
+    """Las filas del endpoint de obras. Si aSa falla, cierra la bitácora con el error y
+    deja pasar el asa.AsaError."""
+    es_obras = (endpoint == "getJobData")
+    try:
+        return asa.consultar_todo(
+            endpoint,
+            select=SELECT_OBRAS if es_obras else None,
+            filtro=(FILTRO_SOLO_ABIERTAS if (solo_abiertas and es_obras) else None),
+            maximo=3000 if es_obras else asa.MAX_TOP,
+        )
+    except asa.AsaError as e:
+        _cerrar_bitacora(sync_id, False, detalle=str(e))
+        raise
+
+
+def _valor_obra(fila, sync_id):
+    """Los parámetros del INSERT de una obra, o None si la fila no es una obra (no es un
+    dict o no trae job)."""
+    if not isinstance(fila, dict):
+        return None
+    job_id = _primer(fila, CAMPOS_OBRA["asa_job_id"])
+    if not job_id:
+        return None
+    return (
+        str(job_id)[:120], _job_key(_primer(fila, CAMPOS_OBRA["job_key"])),
+        str(_primer(fila, CAMPOS_OBRA["nombre"]) or "")[:250],
+        _texto_o_nada(_primer(fila, CAMPOS_OBRA["cliente"])),
+        _texto_o_nada(_primer(fila, CAMPOS_OBRA["descripcion"])),
+        _texto_o_nada(_primer(fila, CAMPOS_OBRA["estado"])),
+        sync_id)
+
+
+def _job_key(key):
+    """El JobKey como entero, o None si no viene o no es un número."""
+    try:
+        return int(key) if key is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _texto_o_nada(valor):
+    """El valor como texto; vacío → None."""
+    return str(valor or "") or None
+
+
 # ---------------------------------------------------------------------------
 # PEDIDOS
 # ---------------------------------------------------------------------------
 def _guardar_pedidos(filas, sync_id: int, anio_por_defecto: int) -> dict:
-    valores = []
-    for f in filas:
-        cc = (f.get("ControlCode") or "").strip()
-        if not cc:
-            continue     # hay pedidos sin código de control; no son del reporte
-        orden = _fecha(f.get("OrderDate"))
-        valores.append((
-            cc[:60], (f.get("JobID") or None), str(f.get("JobName") or "")[:250],
-            (f.get("Descr") or None), (f.get("DetailPerson") or None),
-            orden, _fecha(f.get("PromisedDeliveryDate")),
-            (f.get("Status") or None), round(float(f.get("Kgs") or 0), 2),
-            orden.year if orden else anio_por_defecto,
-            (f.get("LastModified") or None), sync_id))
+    valores = [v for v in (_valor_pedido(f, sync_id, anio_por_defecto) for f in filas) if v is not None]
 
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -246,6 +251,27 @@ def _guardar_pedidos(filas, sync_id: int, anio_por_defecto: int) -> dict:
             nuevas = cur.fetchone()[0] - antes
         conn.commit()
     return {"filas": len(valores), "nuevas": nuevas}
+
+
+def _valor_pedido(f, sync_id, anio_por_defecto):
+    """Los parámetros del INSERT de un pedido, o None si no trae código de control (hay
+    pedidos sin código de control; no son del reporte)."""
+    cc = (f.get("ControlCode") or "").strip()
+    if not cc:
+        return None
+    orden = _fecha(f.get("OrderDate"))
+    return (
+        cc[:60], _o_nada(f.get("JobID")), str(f.get("JobName") or "")[:250],
+        _o_nada(f.get("Descr")), _o_nada(f.get("DetailPerson")),
+        orden, _fecha(f.get("PromisedDeliveryDate")),
+        _o_nada(f.get("Status")), round(float(f.get("Kgs") or 0), 2),
+        orden.year if orden else anio_por_defecto,
+        _o_nada(f.get("LastModified")), sync_id)
+
+
+def _o_nada(valor):
+    """El valor tal cual, o None si viene vacío."""
+    return valor or None
 
 
 # Los trozos en que se parte un año cuando aSa no puede con él entero: los cuatro

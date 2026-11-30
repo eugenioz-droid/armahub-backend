@@ -193,36 +193,14 @@ def _pedir(url: str, intento: int = 0, timeout: Optional[float] = None) -> Any:
         with urllib.request.urlopen(req, timeout=_timeout(timeout)) as resp:
             crudo = resp.read()
     except urllib.error.HTTPError as e:
-        cuerpo = ""
-        try:
-            cuerpo = e.read().decode("utf-8", "replace")[:300]
-        except Exception:
-            pass
-        log.error("aSa HTTP %s en %s — %s", e.code, _sin_clave(url), cuerpo)
-        # Un 4xx NO se reintenta: es problema nuestro (clave, permiso, endpoint mal escrito).
-        # Repetirlo sólo molesta a aSa y nunca va a funcionar.
-        if e.code in (401, 403):
-            raise AsaError("aSa rechazó la credencial (HTTP %s). Revisa ASA_API_KEY y "
-                           "ASA_AUTH_MODE." % e.code)
-        if e.code == 404:
-            raise AsaError("aSa no conoce ese endpoint (HTTP 404). Revisa el nombre.")
-        if e.code == 429:
-            raise AsaError("aSa pidió que bajemos el ritmo (HTTP 429). Se corta acá.")
-        if 500 <= e.code < 600 and intento < REINTENTOS:
-            return _reintentar(url, intento, "HTTP %s" % e.code, timeout)
-        raise AsaError("aSa respondió HTTP %s." % e.code)
+        return _tras_error_http(e, url, intento, timeout)
     except (urllib.error.URLError, TimeoutError, socket.timeout) as e:
         # Aquí cae el "se quedó pegado" que el usuario ve en Power BI. OJO: cuando aSa
         # acepta la conexión y después se demora en responder, Python lanza un
         # `TimeoutError` pelado, NO un URLError — si sólo se captura URLError, el caso más
         # frecuente de todos se va al `except Exception` de abajo, no se reintenta y el
         # mensaje no dice nada útil. Pasó en la primera consulta real a getOrderSummary.
-        razon = getattr(e, "reason", None) or "se agotó la espera de %ss" % _timeout(timeout)
-        if intento < REINTENTOS:
-            return _reintentar(url, intento, str(razon), timeout)
-        log.error("aSa no respondió en %s — %s", _sin_clave(url), razon)
-        raise AsaError("aSa se atoró con la consulta (%s). Suele pasar cuando se le pide "
-                       "demasiado de una vez: hay que acotarla con un filtro." % razon)
+        return _tras_error_de_red(e, url, intento, timeout)
     except Exception as e:
         log.error("aSa error inesperado: %s", e)
         raise AsaError("Error inesperado hablando con aSa.")
@@ -231,6 +209,40 @@ def _pedir(url: str, intento: int = 0, timeout: Optional[float] = None) -> Any:
         return json.loads(crudo.decode("utf-8", "replace"))
     except Exception:
         raise AsaError("aSa respondió algo que no es JSON.")
+
+
+def _tras_error_http(e, url: str, intento: int, timeout: Optional[float]) -> Any:
+    """Un HTTP de error de aSa: reintenta los 5xx mientras queden intentos; el resto
+    termina en AsaError con un mensaje que dice qué revisar."""
+    cuerpo = ""
+    try:
+        cuerpo = e.read().decode("utf-8", "replace")[:300]
+    except Exception:
+        pass
+    log.error("aSa HTTP %s en %s — %s", e.code, _sin_clave(url), cuerpo)
+    # Un 4xx NO se reintenta: es problema nuestro (clave, permiso, endpoint mal escrito).
+    # Repetirlo sólo molesta a aSa y nunca va a funcionar.
+    if e.code in (401, 403):
+        raise AsaError("aSa rechazó la credencial (HTTP %s). Revisa ASA_API_KEY y "
+                       "ASA_AUTH_MODE." % e.code)
+    if e.code == 404:
+        raise AsaError("aSa no conoce ese endpoint (HTTP 404). Revisa el nombre.")
+    if e.code == 429:
+        raise AsaError("aSa pidió que bajemos el ritmo (HTTP 429). Se corta acá.")
+    if 500 <= e.code < 600 and intento < REINTENTOS:
+        return _reintentar(url, intento, "HTTP %s" % e.code, timeout)
+    raise AsaError("aSa respondió HTTP %s." % e.code)
+
+
+def _tras_error_de_red(e, url: str, intento: int, timeout: Optional[float]) -> Any:
+    """aSa no respondió (red o espera agotada): reintenta mientras queden intentos; si no,
+    AsaError."""
+    razon = getattr(e, "reason", None) or "se agotó la espera de %ss" % _timeout(timeout)
+    if intento < REINTENTOS:
+        return _reintentar(url, intento, str(razon), timeout)
+    log.error("aSa no respondió en %s — %s", _sin_clave(url), razon)
+    raise AsaError("aSa se atoró con la consulta (%s). Suele pasar cuando se le pide "
+                   "demasiado de una vez: hay que acotarla con un filtro." % razon)
 
 
 def _reintentar(url: str, intento: int, motivo: str, timeout: Optional[float] = None) -> Any:
@@ -374,10 +386,14 @@ def explorar(endpoint: str, top: int = 3) -> dict:
         for nombre, valor in fila.items():
             if nombre in campos and campos[nombre]["muestra"] not in (None, ""):
                 continue
-            oculto = es_personal(nombre)
-            muestra = "···" if (oculto and valor not in (None, "")) else valor
-            if isinstance(muestra, str) and len(muestra) > 60:
-                muestra = muestra[:60] + "…"
-            campos[nombre] = {"tipo": type(valor).__name__, "muestra": muestra,
-                              "personal": oculto}
+            campos[nombre] = _campo_de_muestra(nombre, valor)
     return {"endpoint": endpoint, "filas": len(filas), "campos": campos}
+
+
+def _campo_de_muestra(nombre, valor) -> dict:
+    """Tipo y valor de muestra de un campo: enmascarado si es personal, cortado a 60."""
+    oculto = es_personal(nombre)
+    muestra = "···" if (oculto and valor not in (None, "")) else valor
+    if isinstance(muestra, str) and len(muestra) > 60:
+        muestra = muestra[:60] + "…"
+    return {"tipo": type(valor).__name__, "muestra": muestra, "personal": oculto}
