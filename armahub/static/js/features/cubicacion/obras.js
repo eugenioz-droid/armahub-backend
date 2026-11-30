@@ -965,62 +965,6 @@ function _detalleErrorObra(data, res) {
   return (data && (data.detail || data.error)) || ('Error ' + res.status);
 }
 
-function toggleObraNewCalc() {
-  var f = document.getElementById('obraNewCalcForm');
-  f.style.display = f.style.display === 'none' ? '' : 'none';
-}
-
-async function crearCalcDesdeObraForm() {
-  var nombre = document.getElementById('obraNewCalcNombre').value.trim();
-  var msg = document.getElementById('obraNewCalcMsg');
-  if (!nombre) { msg.textContent = 'Ingresa un nombre'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Creando...'; msg.style.color = '#666';
-  var res = await fetch(apiUrl('/calculistas'), {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nombre: nombre })
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    msg.textContent = 'Creado'; msg.style.color = '#4E7F16';
-    document.getElementById('obraNewCalcNombre').value = '';
-    await loadCalculistas();
-    document.getElementById('newObraCalculista').value = data.id;
-    document.getElementById('obraNewCalcForm').style.display = 'none';
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-  }
-}
-
-function toggleObraNewConst() {
-  var f = document.getElementById('obraNewConstForm');
-  f.style.display = f.style.display === 'none' ? '' : 'none';
-}
-
-async function crearConstDesdeObraForm() {
-  var nombre = document.getElementById('obraNewConstNombre').value.trim();
-  var msg = document.getElementById('obraNewConstMsg');
-  if (!nombre) { msg.textContent = 'Ingresa un nombre'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Creando...'; msg.style.color = '#666';
-  var res = await fetch(apiUrl('/constructoras'), {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nombre: nombre })
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    msg.textContent = 'Creada'; msg.style.color = '#4E7F16';
-    document.getElementById('obraNewConstNombre').value = '';
-    await loadClientes();
-    document.getElementById('newObraCliente').value = data.id;
-    document.getElementById('obraNewConstForm').style.display = 'none';
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-  }
-}
-
 // ========================= CARGAS POR PROYECTO =========================
 // Insignia y fondo de fila de una carga parcial o con error (lista de cargas por proyecto).
 function _estadoCargaLista(c) {
@@ -1256,9 +1200,7 @@ async function openEditObraModal(idProyecto) {
   document.getElementById('editObraId').value = idProyecto;
   document.getElementById('editObraMsg').textContent = '';
   document.getElementById('editObraNewCalcForm').style.display = 'none';
-  document.getElementById('editObraNewConstForm').style.display = 'none';
   document.getElementById('editObraNewCalcMsg').textContent = '';
-  document.getElementById('editObraNewConstMsg').textContent = '';
 
   var data = await apiGet('/proyectos');
   var p = data && data.proyectos ? data.proyectos.find(function(x) { return x.id_proyecto === idProyecto; }) : null;
@@ -1416,37 +1358,6 @@ async function crearCalcDesdeEditObra() {
       _calculistasCache.map(function(c) { return '<option value="' + c.id + '">' + c.nombre + '</option>'; }).join('');
     sel.value = data.id;
     document.getElementById('editObraNewCalcForm').style.display = 'none';
-  } else {
-    msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
-  }
-}
-
-function toggleEditObraNewConst() {
-  var f = document.getElementById('editObraNewConstForm');
-  f.style.display = f.style.display === 'none' ? '' : 'none';
-}
-
-async function crearConstDesdeEditObra() {
-  var nombre = document.getElementById('editObraNewConstNombre').value.trim();
-  var msg = document.getElementById('editObraNewConstMsg');
-  if (!nombre) { msg.textContent = 'Ingresa un nombre'; msg.style.color = '#b42318'; return; }
-  msg.textContent = 'Creando...'; msg.style.color = '#666';
-  var res = await fetch(apiUrl('/constructoras'), {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nombre: nombre })
-  });
-  if (res.status === 401) { logout(); return; }
-  var data = await res.json();
-  if (data.ok) {
-    msg.textContent = 'Creada'; msg.style.color = '#4E7F16';
-    document.getElementById('editObraNewConstNombre').value = '';
-    await loadClientes();
-    var sel = document.getElementById('editObraConstructora');
-    sel.innerHTML = '<option value="0">— Sin constructora —</option>' +
-      _clientesCache.map(function(c) { return '<option value="' + c.id + '">' + c.nombre + '</option>'; }).join('');
-    sel.value = data.id;
-    document.getElementById('editObraNewConstForm').style.display = 'none';
   } else {
     msg.textContent = 'Error: ' + (data.detail || 'desconocido'); msg.style.color = '#b42318';
   }
