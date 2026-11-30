@@ -2584,6 +2584,13 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   56 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15. La lámina «Fabricación
   digital» abre la unidad 6: es una línea estratégica para Armacero (programa_maestro §E).
   Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
+  **Pendiente (encargo del usuario 30-nov):** agregar 1 o 2 unidades con el flujo de trabajo de
+  modelado y revisión con el cliente: el CDE en la práctica (Autodesk Docs: versiones V1→V2,
+  visor en navegador, Issues clavadas al elemento, comparar versiones, Reviews, complemento de
+  Issues en Revit, licencias y BYOS), la revisión por etapas con liberaciones (base de referencia
+  → ejes y trazado → niveles y cotas → hormigón → interferencias → enfierradura → liberado para
+  fabricación) y **alternativas cuando no se cuenta con Autodesk Docs** (Trimble Connect, visores
+  IFC gratuitos, BCF para las observaciones). Mismo estándar §17.1 (fuentes citadas).
 - **Propuestos** (con el material del glosario original): Fundamentos de puentes (tipologías,
   partes, apoyos, sismo) · Cálculo, cubicación y especificaciones técnicas (cargas, recubrimiento,
   cuantía, normas) · Armaduras: de la norma a la planilla (calidades, ganchos, traslapos, formas)
