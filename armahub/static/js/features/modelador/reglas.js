@@ -593,52 +593,61 @@
     return r.ok ? r.lado : null;
   }
 
-  function normalizarComponente(comp) {
-    // MIGRACIÓN TRABAS (14-ago, Modelo A): el rol 'traba' murió en el motor — una
-    // figura ABIERTA bajo TR/TC/TRV es un longitudinal y su dominante ESTIRA por
-    // donde corre. Las recetas viejas no traen pose (rumbo x implícito): tal
-    // cual, una TRV que cruzaba el alto pasaría a estirarse al LARGO (592 cm).
-    // Se les escribe la pose que preserva su geometría de siempre: de_pie
-    // (rumbo y, cruza el alto). Idempotente: solo sin pose ni orientación.
-    if (comp && !comp.pose &&
-        _rolDeTipologia(comp.tipologia, comp.cara) === 'traba') {
-      var fpM = _fp();
-      var cerradaM = !!(fpM && fpM.familiaDeDibujo &&
-        fpM.familiaDeDibujo(comp.figura, null) === 'estribo');
-      var oriM = comp.plano_pieza || {};
-      if (!cerradaM && !oriM.volteado && comp.orientacion == null) {
-        comp.pose = { cara: comp.cara || 'lateral', lado: (Number(comp.lado) < 0 ? -1 : 1),
-          rumbo: 'y', espejo: !!comp.espejo };
-        // …y sus ZONAS (que marchan por el x LOCAL, correcto para la pieza
-        // acostada de antes) se convierten a RANGO con tramos en el eje MUNDO x:
-        // mismo formato {long, sep}, mismas posiciones, pero pose-aware — sin
-        // esto la traba de_pie repartía sus zonas contra el ALTO (medido:
-        // semilla {4,59,133.5} en vez de {4,72,136.1}).
-        var dz = comp.distribucion;
-        // …un rango legado SIN eje marchaba por el x local: para la traba ahora
-        // de_pie eso sería la ALTURA. Su intención era el largo del elemento.
-        if (dz && dz.rango && !dz.rango.eje) dz.rango.eje = 'x';
-        if (dz && (dz.modo === 'linear' || dz.modo === 'lineal') && dz.zonas && dz.zonas.length && !dz.rango) {
-          var largoZ = 0;
-          for (var zi2 = 0; zi2 < dz.zonas.length; zi2++) largoZ += Number(dz.zonas[zi2].long) || 0;
-          var st2 = Number(dz.start_offset) || 0;
-          var from2 = -largoZ / 2 + st2;
-          var sep2 = Number(dz.zonas[0].sep) || 20;
-          if (dz.zonas.length === 1) {
-            // conversión EXACTA: las zonas colocan en from + k·sep MIENTRAS quepan
-            // dentro del elemento (el borde capa); el rango cierra su intervalo.
-            // `to` = la ÚLTIMA posición legada REAL, así salen las mismas barras.
-            var topeZ = largoZ / 2 - st2;
-            var nZ = Math.max(1, Math.floor((topeZ - from2) / sep2 + 1e-9) + 1);
-            dz.rango = { eje: 'x', from: from2, to: from2 + (nZ - 1) * sep2, sep: sep2 };
-          } else {
-            dz.rango = { eje: 'x', from: from2, to: largoZ / 2 - st2, sep: sep2, tramos: dz.zonas };
-          }
-        }
-      }
-    }
+  // MIGRACIÓN TRABAS (14-ago, Modelo A): el rol 'traba' murió en el motor — una
+  // figura ABIERTA bajo TR/TC/TRV es un longitudinal y su dominante ESTIRA por
+  // donde corre. Las recetas viejas no traen pose (rumbo x implícito): tal
+  // cual, una TRV que cruzaba el alto pasaría a estirarse al LARGO (592 cm).
+  // Se les escribe la pose que preserva su geometría de siempre: de_pie
+  // (rumbo y, cruza el alto). Idempotente: solo sin pose ni orientación.
+  function _migrarTrabaSinPose(comp) {
+    if (!comp || comp.pose || _rolDeTipologia(comp.tipologia, comp.cara) !== 'traba') return;
+    var cerradaM = _seDibujaComoEstribo(comp.figura);
+    var oriM = comp.plano_pieza || {};
+    if (cerradaM || oriM.volteado || comp.orientacion != null) return;
+    comp.pose = { cara: comp.cara || 'lateral', lado: (Number(comp.lado) < 0 ? -1 : 1),
+      rumbo: 'y', espejo: !!comp.espejo };
+    _zonasDeTrabaARango(comp.distribucion);
+  }
 
-    if (!comp || typeof comp !== 'object') return comp;
+  function _seDibujaComoEstribo(figura) {
+    var fpM = _fp();
+    return !!(fpM && fpM.familiaDeDibujo && fpM.familiaDeDibujo(figura, null) === 'estribo');
+  }
+
+  // …y sus ZONAS (que marchan por el x LOCAL, correcto para la pieza
+  // acostada de antes) se convierten a RANGO con tramos en el eje MUNDO x:
+  // mismo formato {long, sep}, mismas posiciones, pero pose-aware — sin
+  // esto la traba de_pie repartía sus zonas contra el ALTO (medido:
+  // semilla {4,59,133.5} en vez de {4,72,136.1}).
+  function _zonasDeTrabaARango(dz) {
+    // …un rango legado SIN eje marchaba por el x local: para la traba ahora
+    // de_pie eso sería la ALTURA. Su intención era el largo del elemento.
+    if (dz && dz.rango && !dz.rango.eje) dz.rango.eje = 'x';
+    if (_zonasLinealesSinRango(dz)) dz.rango = _rangoDeZonasLegado(dz);
+  }
+
+  function _zonasLinealesSinRango(dz) {
+    return dz && (dz.modo === 'linear' || dz.modo === 'lineal') && dz.zonas && dz.zonas.length && !dz.rango;
+  }
+
+  function _rangoDeZonasLegado(dz) {
+    var largoZ = 0;
+    for (var zi2 = 0; zi2 < dz.zonas.length; zi2++) largoZ += Number(dz.zonas[zi2].long) || 0;
+    var st2 = Number(dz.start_offset) || 0;
+    var from2 = -largoZ / 2 + st2;
+    var sep2 = Number(dz.zonas[0].sep) || 20;
+    if (dz.zonas.length !== 1) {
+      return { eje: 'x', from: from2, to: largoZ / 2 - st2, sep: sep2, tramos: dz.zonas };
+    }
+    // conversión EXACTA: las zonas colocan en from + k·sep MIENTRAS quepan
+    // dentro del elemento (el borde capa); el rango cierra su intervalo.
+    // `to` = la ÚLTIMA posición legada REAL, así salen las mismas barras.
+    var topeZ = largoZ / 2 - st2;
+    var nZ = Math.max(1, Math.floor((topeZ - from2) / sep2 + 1e-9) + 1);
+    return { eje: 'x', from: from2, to: from2 + (nZ - 1) * sep2, sep: sep2 };
+  }
+
+  function _completarCamposBase(comp) {
     if (!('comp_id' in comp)) comp.comp_id = null;
     if (!('prioridad' in comp)) comp.prioridad = null;
     if (!('empalme' in comp)) comp.empalme = null;
@@ -648,6 +657,9 @@
     // LADO de la cara CORTINA (z+ = 1 / z− = −1). Es un DATO PROPIO del componente,
     // no algo que se deduzca del arrastre: ver _baseDeComponente.
     if (comp.lado !== 1 && comp.lado !== -1) comp.lado = (Number(comp.lado) < 0) ? -1 : 1;
+  }
+
+  function _completarPlanoYArreglo(comp) {
     // Plano de trabajo de la pieza. Rellena idempotente sin pisar `volteado`.
     if (!comp.plano_pieza || typeof comp.plano_pieza !== 'object') {
       comp.plano_pieza = { volteado: false };
@@ -657,80 +669,102 @@
     // Params del modo arreglo (inertes: n_capas:1 = una fila = igual que hoy).
     if (!comp.arreglo || typeof comp.arreglo !== 'object') {
       comp.arreglo = { n_capas: 1, sep_capas: 20, rango: null };
-    } else {
-      if (!('n_capas' in comp.arreglo)) comp.arreglo.n_capas = 1;
-      if (!('sep_capas' in comp.arreglo)) comp.arreglo.sep_capas = 20;
-      if (!('rango' in comp.arreglo)) comp.arreglo.rango = null;
+      return;
     }
-    // Canal de MIGRACIÓN de esta pasada. Se crea de CERO cada vez (nunca se lee el
-    // de la pasada anterior): por eso normalizar dos veces da lo mismo y por eso una
-    // marca desaparece sola en cuanto el usuario arregla el dato.
-    var mig = _migracionNueva();
-    // FIGURA que el catálogo vigente ya no tiene. No explota —el componente se sigue
-    // abriendo y dibujando lo que el motor sepa— pero queda MARCADO: sin spec no hay
-    // parciales de dónde derivar dims ni lado dominante, y generar.js no emitirá
-    // barra. Es exactamente el caso "la receta se guardó con una figura que después
-    // se sacó del catálogo".
-    if (_cat() && !_specDe(comp)) {
-      mig.figura_desconocida = true;
-      _problema(mig, 'Figura ' + (comp.figura ? comp.figura : '(vacía)') + ': no está en el ' +
-        'catálogo vigente. La receta la conserva, pero el motor no puede completar ' +
-        'sus dims ni su lado dominante y no se genera barra.');
-    }
-    // POSE CANÓNICA (TANDA P). Si el componente trae `pose` se NORMALIZA in place
-    // (cara/rumbo válidos y ⊥); si no, se DERIVA de los campos viejos y se publica
-    // en `comp._pose` — NO enumerable, recalculado en cada pasada, para que no
-    // ensucie la receta que se guarda ni deje sorda a la UI vieja (ver poseDe).
-    if (comp.pose && typeof comp.pose === 'object' &&
-      (_caraCanon(comp.pose.cara) || _ejeCanon(comp.pose.rumbo))) {
-      // SÓLO si la pose DICE algo. Antes se canonizaba cualquier objeto, y una
-      // `pose:{}` (o una con basura) se rellenaba con el default sup/x — que
-      // ENTIERRA los campos viejos: poseDe cae a `cara`/`orientacion` justo cuando
-      // la pose no sirve, y a la pasada siguiente ya se encontraba una pose válida
-      // inventada. Medido: {cara:'inf', pose:{}} abría en la cara SUPERIOR.
-      var pn = normalizarPose(comp.pose);
-      // AVISO DE RUMBO PARALELO — tiene que sobrevivir a NORMALIZAR DOS VECES.
-      // La pose se canoniza IN PLACE (contrato viejo, ver más abajo), así que si el
-      // aviso se calculara sólo comparando contra `comp.pose.rumbo` viviría UNA sola
-      // pasada… y el editor normaliza DOS antes de leer los avisos
-      // (normalizarReceta al abrir → _regenerar → expandirComponente → normalizar de
-      // nuevo → recién ahí _avisarMigracion). Medido: el usuario NUNCA veía este
-      // aviso, pero su receta SÍ quedaba reescrita (rumbo 'y' → 'x') en silencio.
-      // Por eso el rumbo que el usuario DECLARÓ se RECUERDA en una marca no
-      // enumerable sobre la propia pose: no viaja al JSON que se guarda (ni ensucia
-      // el dirty-tracking) y se vuelve a decir en cada pasada mientras la pose siga
-      // siendo la que se corrigió. Si la pose cambia (otra cara u otro rumbo), la
-      // marca se borra: la corrección de antes ya no es cierta.
-      var declarado = _ejeCanon(comp.pose.rumbo);
-      var marca = comp.pose._rumboCorregido || null;
-      if (declarado && declarado !== pn.rumbo) {
-        marca = { de: comp.pose.rumbo, a: pn.rumbo, cara: pn.cara };   // 1ª pasada
-        _publicar(comp.pose, '_rumboCorregido', marca);
-      } else if (marca && (marca.a !== pn.rumbo || marca.cara !== pn.cara)) {
-        marca = null;
-        _publicar(comp.pose, '_rumboCorregido', null);
-      }
-      if (marca) {
-        _problema(mig, 'La pose declara rumbo "' + marca.de + '", que es paralelo a la ' +
-          'cara ' + marca.cara + ' (una pieza no corre en la dirección en la que se apoya): ' +
-          'se usa el rumbo ' + marca.a + '.');
-      }
-      comp.pose.cara = pn.cara; comp.pose.lado = pn.lado;
-      comp.pose.rumbo = pn.rumbo; comp.pose.espejo = pn.espejo;
-    } else if (comp.pose && typeof comp.pose === 'object') {
+    if (!('n_capas' in comp.arreglo)) comp.arreglo.n_capas = 1;
+    if (!('sep_capas' in comp.arreglo)) comp.arreglo.sep_capas = 20;
+    if (!('rango' in comp.arreglo)) comp.arreglo.rango = null;
+  }
+
+  // FIGURA que el catálogo vigente ya no tiene. No explota —el componente se sigue
+  // abriendo y dibujando lo que el motor sepa— pero queda MARCADO: sin spec no hay
+  // parciales de dónde derivar dims ni lado dominante, y generar.js no emitirá
+  // barra. Es exactamente el caso "la receta se guardó con una figura que después
+  // se sacó del catálogo".
+  function _marcarFiguraDesconocida(comp, mig) {
+    if (!_cat() || _specDe(comp)) return;
+    mig.figura_desconocida = true;
+    _problema(mig, 'Figura ' + (comp.figura ? comp.figura : '(vacía)') + ': no está en el ' +
+      'catálogo vigente. La receta la conserva, pero el motor no puede completar ' +
+      'sus dims ni su lado dominante y no se genera barra.');
+  }
+
+  // POSE CANÓNICA (TANDA P). Si el componente trae `pose` se NORMALIZA in place
+  // (cara/rumbo válidos y ⊥); si no, se DERIVA de los campos viejos y se publica
+  // en `comp._pose` — NO enumerable, recalculado en cada pasada, para que no
+  // ensucie la receta que se guarda ni deje sorda a la UI vieja (ver poseDe).
+  function _normalizarPoseDelComp(comp, mig) {
+    var esObj = comp.pose && typeof comp.pose === 'object';
+    if (esObj && (_caraCanon(comp.pose.cara) || _ejeCanon(comp.pose.rumbo))) {
+      _canonizarPoseDeclarada(comp, mig);
+    } else if (esObj) {
       _derivado(mig, 'pose', 'la pose guardada no dice cara ni rumbo → se usan los ' +
         'campos viejos (cara/plano_pieza)');
     } else {
       _derivado(mig, 'pose', 'cara "' + (comp.cara || 'sup') + '" + orientación ' +
         _orientacionLegacy(comp));
     }
-    // ORIENTACIÓN escrita con un valor que no existe: hoy cae en silencio al
-    // `volteado` (o a 'acostada') y la pieza aparece en otro plano sin un error.
+  }
+
+  // SÓLO si la pose DICE algo. Antes se canonizaba cualquier objeto, y una
+  // `pose:{}` (o una con basura) se rellenaba con el default sup/x — que
+  // ENTIERRA los campos viejos: poseDe cae a `cara`/`orientacion` justo cuando
+  // la pose no sirve, y a la pasada siguiente ya se encontraba una pose válida
+  // inventada. Medido: {cara:'inf', pose:{}} abría en la cara SUPERIOR.
+  function _canonizarPoseDeclarada(comp, mig) {
+    var pn = normalizarPose(comp.pose);
+    // AVISO DE RUMBO PARALELO — tiene que sobrevivir a NORMALIZAR DOS VECES.
+    // La pose se canoniza IN PLACE (contrato viejo, ver más abajo), así que si el
+    // aviso se calculara sólo comparando contra `comp.pose.rumbo` viviría UNA sola
+    // pasada… y el editor normaliza DOS antes de leer los avisos
+    // (normalizarReceta al abrir → _regenerar → expandirComponente → normalizar de
+    // nuevo → recién ahí _avisarMigracion). Medido: el usuario NUNCA veía este
+    // aviso, pero su receta SÍ quedaba reescrita (rumbo 'y' → 'x') en silencio.
+    // Por eso el rumbo que el usuario DECLARÓ se RECUERDA en una marca no
+    // enumerable sobre la propia pose: no viaja al JSON que se guarda (ni ensucia
+    // el dirty-tracking) y se vuelve a decir en cada pasada mientras la pose siga
+    // siendo la que se corrigió. Si la pose cambia (otra cara u otro rumbo), la
+    // marca se borra: la corrección de antes ya no es cierta.
+    var declarado = _ejeCanon(comp.pose.rumbo);
+    var marca = comp.pose._rumboCorregido || null;
+    if (declarado && declarado !== pn.rumbo) {
+      marca = { de: comp.pose.rumbo, a: pn.rumbo, cara: pn.cara };   // 1ª pasada
+      _publicar(comp.pose, '_rumboCorregido', marca);
+    } else if (marca && (marca.a !== pn.rumbo || marca.cara !== pn.cara)) {
+      marca = null;
+      _publicar(comp.pose, '_rumboCorregido', null);
+    }
+    if (marca) {
+      _problema(mig, 'La pose declara rumbo "' + marca.de + '", que es paralelo a la ' +
+        'cara ' + marca.cara + ' (una pieza no corre en la dirección en la que se apoya): ' +
+        'se usa el rumbo ' + marca.a + '.');
+    }
+    comp.pose.cara = pn.cara; comp.pose.lado = pn.lado;
+    comp.pose.rumbo = pn.rumbo; comp.pose.espejo = pn.espejo;
+  }
+
+  // ORIENTACIÓN escrita con un valor que no existe: hoy cae en silencio al
+  // `volteado` (o a 'acostada') y la pieza aparece en otro plano sin un error.
+  function _avisarOrientacionInexistente(comp, mig) {
     var ppO = comp.plano_pieza && comp.plano_pieza.orientacion;
     if (ppO != null && !ORIENTACIONES.hasOwnProperty(String(ppO).toLowerCase().trim())) {
       _problema(mig, 'plano_pieza.orientacion "' + ppO + '" no existe (acostada | volteada | ' +
         'de_pie): se usa ' + _orientacionLegacy(comp) + '.');
     }
+  }
+
+  function normalizarComponente(comp) {
+    _migrarTrabaSinPose(comp);
+    if (!comp || typeof comp !== 'object') return comp;
+    _completarCamposBase(comp);
+    _completarPlanoYArreglo(comp);
+    // Canal de MIGRACIÓN de esta pasada. Se crea de CERO cada vez (nunca se lee el
+    // de la pasada anterior): por eso normalizar dos veces da lo mismo y por eso una
+    // marca desaparece sola en cuanto el usuario arregla el dato.
+    var mig = _migracionNueva();
+    _marcarFiguraDesconocida(comp, mig);
+    _normalizarPoseDelComp(comp, mig);
+    _avisarOrientacionInexistente(comp, mig);
     var pEf = poseDe(comp);
     _publicar(comp, '_pose', pEf);
     // VISTAS CANÓNICAS — el shape que el motor de HOY espera, derivado de lo que la
@@ -3073,37 +3107,8 @@
     // TECHO DURO de capas (200) y, más abajo, de placements (2000): un
     // n_capas de 10000 × barras_capa congelaba el navegador antes de dibujar.
     var nCapas = _capasCapeadas(base, (cfg && cfg.n_capas) || 1);
-    var nBarras = Math.max(1, (cfg && cfg.barras_capa) || 1);
-    var gap = (cfg && cfg.gap != null) ? Number(cfg.gap) : 0;
-    var cara = (base.anchorBase && base.anchorBase.cara) || 'sup';
-    // MARCO DE CARA: dónde se pega (eje/ancla/sentido) y por dónde reparte la capa.
-    // Vale igual para sup, inf y LATERAL (cortina): una sola función, sin ramas.
-    // …y el rango del reparto descuenta lo que OCUPA la pieza en ese eje (ver
-    // _repartoDePieza): para un cabezal es el φ/2 de siempre, para una cadena de
-    // sección su ancho entero.
-    var mc = _repartoDePieza(base, _marcoCara(base, host), host);
-    // CAPAS ANIDADAS (cfg.anidar !== false, toggle de la UI). El anidado v3 SOLO
-    // ajusta DIMS (y, en las cerradas, encoge el marco): la POSICIÓN es siempre
-    // k·gap. Aquí sólo se decide CUÁNDO aplica:
-    //   · estribo/figura cerrada → por DEFAULT (anidar !== false);
-    //   · figura abierta con patas (103x) → OPT-IN (anidar === true), porque
-    //     cambiaría dims/kg de recetas existentes si fuera default (la viga-semilla
-    //     quedaría con 5 ítems en vez de 4).
-    // QUIÉN ANIDA: la PIEZA DE SECCIÓN (defecto F1), no "el que se dibuja como marco
-    // cerrado". Estribo, traba y cadena de sección encuadran el mismo marco de
-    // núcleo y las tres anidan por DEFAULT; cómo encoge cada una es asunto de
-    // anidarFigura (anillo −2δ / retiro resuelto de la cadena). Una figura ABIERTA
-    // LONGITUDINAL (103x en un cabezal) sigue siendo OPT-IN, porque cambiaría
-    // dims/kg de recetas existentes si fuera default (la viga-semilla quedaría con
-    // 5 ítems en vez de 4).
-    // ANTES la pregunta era `_dibujaMarcoCerrado` y la cadena de sección contestaba
-    // "no": no anidaba, y el k·gap entero se iba a la POSICIÓN (más abajo), o sea la
-    // pieza se TRASLADABA por la normal hasta salirse del hormigón.
-    var seccion = _esPiezaDeSeccion(base);
-    var anidaSeccion = (!cfg || cfg.anidar !== false) && seccion;
-    var anidaFig = (cfg && cfg.anidar === true) && !seccion &&
-      ((base.dims && Number(base.dims.A) > 0) || (base.dims && Number(base.dims.C) > 0));
-    var bbCapaPrev = null;   // bbox de la última capa EMITIDA (comprobación del anidado)
+    var L = _ctxLayered(base, cfg, host);
+    var prev = { bb: null };   // bbox de la última capa EMITIDA (comprobación del anidado)
     for (var c = 0; c < nCapas; c++) {
       // POSICIÓN DE LA CAPA = k·gap, EJE A EJE, SIEMPRE (con o sin anidar).
       // CORRECCIÓN DEL USUARIO (12-ago): «el espaciamiento se lo damos con este
@@ -3113,147 +3118,232 @@
       // — ese era el bug «el espaciamiento para CBI está fijo».
       //   gap = 0 → ejes SUPERPUESTOS, sin clamp: dato honesto, el usuario lo ve
       //   en el 3D y decide. Un clamp escondería que la receta pide algo imposible.
-      var offPos = c * gap;                         // separación EJE A EJE
-      // EL 'AUTO' DE LA CAPA k SE RESUELVE CONTRA EL MARCO DE LA CAPA k
-      // (defecto grave medido 13-ago). Una pieza LONGITUDINAL con lados en 'auto'
-      // perpendiculares al dominante (los que cruzan la profundidad: el espesor de
-      // un muro, el ancho de una viga) los resolvía SIEMPRE contra el marco de la
-      // capa 1, y después la capa k se trasladaba k·gap hacia el núcleo con esas
-      // mismas medidas: como el 'auto' ya la había estirado a la profundidad ÚTIL
-      // COMPLETA, cualquier gap > 0 la sacaba por la cara opuesta. MEDIDO en muro
-      // 400×250×20 rec 2.5, MH/CBS 105F φ16 todo auto, 3 capas gap 3: dims
-      // IDÉNTICAS en las tres (C = E = 13.4 = el espesor útil entero) y la capa 3
-      // con el eje 3.0 cm fuera del hormigón, sin un solo aviso.
-      // Esa medida NO la fijó el usuario —la eligió el motor—, así que re-elegirla
-      // desde donde la pieza REALMENTE está no es "acomodar" nada: es lo que
-      // 'auto' significa. Un lado FIJO no se toca (sigue midiendo lo que dice la
-      // ficha y asoma si no cabe, que es el dato honesto).
-      // Las piezas de SECCIÓN no pasan por acá: no se trasladan (su k·gap va al
-      // inset del marco) y su encogimiento lo resuelve anidarFigura.
-      var dimsBase = base.dims;
-      if (!seccion && offPos > 0 && base._comp) {
-        // Los avisos de ESTA capa van a una lista aparte y sólo se cosechan si la
-        // capa llega a existir: si se omite, decir además «esa barra no es
-        // construible, el despiece la va a rechazar» sería hablar de una barra que
-        // no se generó — dos mensajes contradictorios sobre el mismo hecho.
-        var avCapa = [];
-        var dRe = _dimsEfectivas(base._comp, host, base.jerarquia, offPos, avCapa);
-        if (dRe) dimsBase = dRe;
-        // …Y CUANDO YA NO QUEDA MARCO, ESA CAPA NO EXISTE. Es la MISMA regla que el
-        // anillo aplica desde el 12-ago (hallazgo A: `an.cabe === false` → se omite
-        // con aviso), leída sobre el resultado del 'auto' en vez de sobre la resta
-        // del inset: si el lado que se achicaba solo llega a 0 o menos, la capa se
-        // quedó sin sitio. Dibujarla es inventar una barra imposible — MEDIDO en la
-        // viga 600×60×30 con ES 305A φ10 y Sep 20 (3 capas = 40 cm de apilado en 24
-        // útiles): la capa 3 salía con A = −17 · C = −16 · E = −17 y 31.5 cm de
-        // fierro fuera del hormigón.
-        var sinSitio = _ladoSinSitio(dimsBase, base.dims);
-        if (sinSitio) { _avisar(base, _avisoCapa(c, offPos, sinSitio)); continue; }
-        for (var iAv = 0; iAv < avCapa.length; iAv++) _avisar(base, avCapa[iAv]);
-      }
-      // δ de DIMS del anidado = k·φ_propio (holgura lateral contra el fierro de la
-      // capa de afuera). En las CERRADAS manda el campo Sep (anillos concéntricos
-      // separados k·gap), y por eso viaja aparte en opts.sep.
-      var an = (c > 0 && (anidaSeccion || anidaFig))
-        ? _fp().anidarFigura(base.figura, dimsBase, c * base.diam, base.rol,
-          { sep: offPos, diamCm: base.diam, angulos: base.anchorBase && base.anchorBase.angulos })
-        : null;
-      var usaAn = !!(an && an.criterio !== 'recta');
-      if (usaAn && an.dudosos && an.dudosos.length) {
-        _avisar(base, _avisoDiagonalAnidado(base.figura, an.dudosos));
-      }
-      var dimsCapa = usaAn ? an.dims : dimsBase;
-      var dimsPropias = usaAn || (dimsBase !== base.dims);
-      // CAPA QUE NO CABE → NO SE GENERA (hallazgo A). El inset k·gap dejó alguna
-      // dim ≤ 0: dibujarla (o mandarla con dim_a = 0, que el backend rechaza) sería
-      // inventar una barra imposible. Se omite y queda el aviso a la vista.
-      if (usaAn && an.cabe === false) {
-        _avisar(base, _avisoCapa(c, offPos, an.motivo));
-        continue;
-      }
-      // Una figura CERRADA anidada se encoge δ por los cuatro lados: el δ entra en
-      // las tres pilas del marco (sup, inf y lat). Es POR CAPA (no por barra).
-      var ins = (usaAn && an.inset) ? _insetsAnidados(base.anchorBase, an.inset) : null;
-      if (ins) {
-        // …y con insets suficientemente grandes el marco se cruza consigo mismo
-        // (ySup ≤ yInf o w2 ≤ 0): tampoco existe esa capa.
-        var mrc = _fp().marcoNucleoCabe(host, _mezclarAnchor(base.anchorBase,
-          { inset: ins.inset, insetInf: ins.insetInf, insetLat: ins.insetLat }), base.diam);
-        if (!mrc.cabe) {
-          _avisar(base, _avisoCapa(c, offPos, 'marco ' +
-            (Math.round(mrc.alto * 100) / 100) + '×' + (Math.round(mrc.ancho * 100) / 100)));
-          continue;
-        }
-      }
-      // La capa de un LONGITUDINAL entra hacia el núcleo por la NORMAL de su cara
-      // (Y en sup/inf, Z en lateral): ahí el k·gap ES la posición.
-      //
-      // UNA PIEZA DE SECCIÓN NO SE MUEVE POR LA NORMAL (defecto F1): su capa k es un
-      // anillo concéntrico y su k·gap ya viajó al INSET del marco (arriba). Sumarlo
-      // TAMBIÉN acá es doble conteo — y era doble conteo silencioso mientras los
-      // únicos lectores lo ignoraban (_estriboPerimetral y _traba derivan su pose
-      // del marco): la cadena de sección lo leyó —como debía, es la coordenada de su
-      // centro— y se fue trasladando gap a gap fuera del hormigón. Misma lección que
-      // N1: una coordenada FALSA no es inocua porque hoy nadie la mire.
-      // Con `anidar:false` la pieza de sección tampoco se mueve — sus capas quedan
-      // superpuestas, exactamente lo que ya hacía el estribo en ese caso.
-      var coordCara = mc.ancla + mc.sentido * (seccion ? 0 : offPos);
-      // UN ANILLO ANIDADO NO PUEDE ENSANCHAR (defecto grave medido 13-ago).
-      // El anidado encoge el MARCO de la capa k (inset k·gap en las tres pilas),
-      // pero el desarrollo del gancho sísmico se mide desde el lado izquierdo del
-      // marco: mientras la pata salía a su largo normativo pasara lo que pasara,
-      // el trazo de la capa k+1 podía terminar MÁS ANCHO que el de la capa k —
-      // o sea el anillo "interior" abrazando por fuera al de afuera. Medido en
-      // muro 400×250×20 rec 2.5, EC 104D φ16, 3 capas gap 3: z ∈ [−6.70, 6.92] /
-      // [−3.70, 9.92] / [−0.70, 12.92], span constante 13.62 y la capa 3 con el
-      // eje 2.92 cm FUERA del hormigón, sin un solo aviso.
-      // `_pataGancho` ya arregló la causa (la pata se mide contra el sitio que hay);
-      // esto es la COMPROBACIÓN FÍSICA de que el resultado cumple lo que un anillo
-      // anidado significa. Si la capa se sale del bbox de la anterior, esa capa NO
-      // existe: se omite por el MISMO camino que las que no caben por dims/marco
-      // (_avisoCapa), en vez de emitir un anillo desplazado en silencio.
+      var offPos = c * L.gap;                         // separación EJE A EJE
+      var capa = _capaLayered(base, host, L, c, offPos);
+      if (!capa) continue;
       var pintadas = [];
-      for (var i = 0; i < nBarras; i++) {
-        // TECHO de barras del componente (capas × barras_capa). Acá no hay @:
-        // el aviso sale sin cifra (el mismo texto, sin el "(x cm)").
-        if (placements.length + pintadas.length >= TOPE_PLACEMENTS_COMP) {
-          _avisar(base, _avisoTope(null));
-          for (var t = 0; t < pintadas.length; t++) placements.push(pintadas[t]);
-          return placements;
-        }
-        var extra = { cara: cara };
-        extra[mc.eje] = coordCara;
-        extra[mc.ejeReparto] = _posReparto(mc, i, nBarras);
-        // SESGO DEL ANIDADO: DE QUÉ PUNTA SALE EL ACORTAMIENTO. Viaja por el anchor
-        // igual que el `inset` del anillo —la otra mitad del mismo anidado— porque
-        // el que CENTRA la cadena es el TRAZADOR, y es ahí donde hay que decirle que
-        // no reparta a medias lo que sale de un solo extremo (102A). Aquí NO se
-        // decide ningún signo: anidarFigura dice cuánto por punta y el TRAZO dice
-        // hacia dónde va el lado (figura_puntos._sesgoCadenaU).
-        if (usaAn && an.sesgo) extra.sesgo = an.sesgo;
-        if (ins) {
-          extra.inset = ins.inset; extra.insetInf = ins.insetInf; extra.insetLat = ins.insetLat;
-        }
-        var anchor = _mezclarAnchor(base.anchorBase, extra);
-        var puntos = _fp().figuraAPuntos(base.figura, dimsCapa, host, anchor,
-          { rol: base.rol || 'cabezal', diamCm: base.diam });
-        var pl = _placement(base, puntos, { capa: c + 1, cara: cara });
-        if (dimsPropias) pl.dims = _clonDims(dimsCapa);   // ítem propio en el listado
-        pintadas.push(pl);
-      }
-      if (anidaSeccion && c > 0 && bbCapaPrev && pintadas.length) {
-        var bbAhora = _bboxLista(pintadas.map(function (p) { return p.puntos; }));
-        if (bbAhora && !_bboxContenido(bbAhora, bbCapaPrev)) {
-          _avisar(base, _avisoCapa(c, offPos, 'el anillo saldría MÁS ANCHO que la capa anterior'));
-          continue;
-        }
-        bbCapaPrev = bbAhora;
-      } else if (pintadas.length) {
-        bbCapaPrev = _bboxLista(pintadas.map(function (p) { return p.puntos; })) || bbCapaPrev;
-      }
+      if (!_pintarCapaLayered(base, host, L, capa, c, placements, pintadas)) return placements;
+      if (_anilloEnsancha(base, L, c, offPos, pintadas, prev)) continue;
       for (var j = 0; j < pintadas.length; j++) placements.push(pintadas[j]);
     }
     return placements;
+  }
+
+  function _ctxLayered(base, cfg, host) {
+    var nBarras = Math.max(1, (cfg && cfg.barras_capa) || 1);
+    var gap = (cfg && cfg.gap != null) ? Number(cfg.gap) : 0;
+    var cara = (base.anchorBase && base.anchorBase.cara) || 'sup';
+    // MARCO DE CARA: dónde se pega (eje/ancla/sentido) y por dónde reparte la capa.
+    // Vale igual para sup, inf y LATERAL (cortina): una sola función, sin ramas.
+    // …y el rango del reparto descuenta lo que OCUPA la pieza en ese eje (ver
+    // _repartoDePieza): para un cabezal es el φ/2 de siempre, para una cadena de
+    // sección su ancho entero.
+    var mc = _repartoDePieza(base, _marcoCara(base, host), host);
+    var L = _criterioAnidado(base, cfg);
+    L.nBarras = nBarras; L.gap = gap; L.cara = cara; L.mc = mc;
+    return L;
+  }
+
+  // CAPAS ANIDADAS (cfg.anidar !== false, toggle de la UI). El anidado v3 SOLO
+  // ajusta DIMS (y, en las cerradas, encoge el marco): la POSICIÓN es siempre
+  // k·gap. Aquí sólo se decide CUÁNDO aplica:
+  //   · estribo/figura cerrada → por DEFAULT (anidar !== false);
+  //   · figura abierta con patas (103x) → OPT-IN (anidar === true), porque
+  //     cambiaría dims/kg de recetas existentes si fuera default (la viga-semilla
+  //     quedaría con 5 ítems en vez de 4).
+  // QUIÉN ANIDA: la PIEZA DE SECCIÓN (defecto F1), no "el que se dibuja como marco
+  // cerrado". Estribo, traba y cadena de sección encuadran el mismo marco de
+  // núcleo y las tres anidan por DEFAULT; cómo encoge cada una es asunto de
+  // anidarFigura (anillo −2δ / retiro resuelto de la cadena). Una figura ABIERTA
+  // LONGITUDINAL (103x en un cabezal) sigue siendo OPT-IN, porque cambiaría
+  // dims/kg de recetas existentes si fuera default (la viga-semilla quedaría con
+  // 5 ítems en vez de 4).
+  // ANTES la pregunta era `_dibujaMarcoCerrado` y la cadena de sección contestaba
+  // "no": no anidaba, y el k·gap entero se iba a la POSICIÓN (más abajo), o sea la
+  // pieza se TRASLADABA por la normal hasta salirse del hormigón.
+  // Es el MISMO criterio en layered y en arreglo: la misma pieza no puede anidar en
+  // un modo de reparto y trasladarse en el otro.
+  function _criterioAnidado(base, cfg) {
+    var seccion = _esPiezaDeSeccion(base);
+    return {
+      seccion: seccion,
+      anidaSeccion: (!cfg || cfg.anidar !== false) && seccion,
+      anidaFig: (cfg && cfg.anidar === true) && !seccion && _tienePatasAoC(base.dims)
+    };
+  }
+
+  function _tienePatasAoC(dims) {
+    return !!dims && (Number(dims.A) > 0 || Number(dims.C) > 0);
+  }
+
+  // EL 'AUTO' DE LA CAPA k SE RESUELVE CONTRA EL MARCO DE LA CAPA k
+  // (defecto grave medido 13-ago). Una pieza LONGITUDINAL con lados en 'auto'
+  // perpendiculares al dominante (los que cruzan la profundidad: el espesor de
+  // un muro, el ancho de una viga) los resolvía SIEMPRE contra el marco de la
+  // capa 1, y después la capa k se trasladaba k·gap hacia el núcleo con esas
+  // mismas medidas: como el 'auto' ya la había estirado a la profundidad ÚTIL
+  // COMPLETA, cualquier gap > 0 la sacaba por la cara opuesta. MEDIDO en muro
+  // 400×250×20 rec 2.5, MH/CBS 105F φ16 todo auto, 3 capas gap 3: dims
+  // IDÉNTICAS en las tres (C = E = 13.4 = el espesor útil entero) y la capa 3
+  // con el eje 3.0 cm fuera del hormigón, sin un solo aviso.
+  // Esa medida NO la fijó el usuario —la eligió el motor—, así que re-elegirla
+  // desde donde la pieza REALMENTE está no es "acomodar" nada: es lo que
+  // 'auto' significa. Un lado FIJO no se toca (sigue midiendo lo que dice la
+  // ficha y asoma si no cabe, que es el dato honesto).
+  // Las piezas de SECCIÓN no pasan por acá: no se trasladan (su k·gap va al
+  // inset del marco) y su encogimiento lo resuelve anidarFigura.
+  // → null cuando la capa se omite; si no, { an, ins, dims, propias } (ver _anidarCapa).
+  function _capaLayered(base, host, L, c, offPos) {
+    var d = (!L.seccion && offPos > 0 && base._comp)
+      ? _dimsAutoDeCapa(base, host, c, offPos) : { dims: base.dims };
+    if (!d) return null;
+    // δ de DIMS del anidado = k·φ_propio (holgura lateral contra el fierro de la
+    // capa de afuera). En las CERRADAS manda el campo Sep (anillos concéntricos
+    // separados k·gap), y por eso viaja aparte en opts.sep.
+    return _anidarCapa(base, host, c, offPos, d.dims, c > 0 && (L.anidaSeccion || L.anidaFig));
+  }
+
+  // Re-resuelve el 'auto' de la capa k a la profundidad `off`. → { dims } o null
+  // (la capa se quedó sin sitio y se omite, con su aviso).
+  function _dimsAutoDeCapa(base, host, c, off) {
+    // Los avisos de ESTA capa van a una lista aparte y sólo se cosechan si la
+    // capa llega a existir: si se omite, decir además «esa barra no es
+    // construible, el despiece la va a rechazar» sería hablar de una barra que
+    // no se generó — dos mensajes contradictorios sobre el mismo hecho.
+    var avCapa = [];
+    var dims = _dimsEfectivas(base._comp, host, base.jerarquia, off, avCapa) || base.dims;
+    // …Y CUANDO YA NO QUEDA MARCO, ESA CAPA NO EXISTE. Es la MISMA regla que el
+    // anillo aplica desde el 12-ago (hallazgo A: `an.cabe === false` → se omite
+    // con aviso), leída sobre el resultado del 'auto' en vez de sobre la resta
+    // del inset: si el lado que se achicaba solo llega a 0 o menos, la capa se
+    // quedó sin sitio. Dibujarla es inventar una barra imposible — MEDIDO en la
+    // viga 600×60×30 con ES 305A φ10 y Sep 20 (3 capas = 40 cm de apilado en 24
+    // útiles): la capa 3 salía con A = −17 · C = −16 · E = −17 y 31.5 cm de
+    // fierro fuera del hormigón.
+    var sinSitio = _ladoSinSitio(dims, base.dims);
+    if (sinSitio) { _avisar(base, _avisoCapa(c, off, sinSitio)); return null; }
+    for (var iAv = 0; iAv < avCapa.length; iAv++) _avisar(base, avCapa[iAv]);
+    return { dims: dims };
+  }
+
+  // ANIDADO DE LA CAPA k (layered y arreglo, una sola regla). → null cuando la capa
+  // no cabe y se omite (con aviso); si no, { an, ins, dims, propias }: `an` es el
+  // anidado que se usa (null si no anida), `ins` los insets del anillo, `dims` las de
+  // la capa y `propias` si difieren de las del componente (ítem propio).
+  function _anidarCapa(base, host, c, off, dimsBase, aplica) {
+    var an = aplica ? _anidadoUsado(base, c, off, dimsBase) : null;
+    if (!an) return { an: null, ins: null, dims: dimsBase, propias: dimsBase !== base.dims };
+    // CAPA QUE NO CABE → NO SE GENERA (hallazgo A). El inset k·gap dejó alguna
+    // dim ≤ 0: dibujarla (o mandarla con dim_a = 0, que el backend rechaza) sería
+    // inventar una barra imposible. Se omite y queda el aviso a la vista.
+    if (an.cabe === false) {
+      _avisar(base, _avisoCapa(c, off, an.motivo));
+      return null;
+    }
+    // Una figura CERRADA anidada se encoge δ por los cuatro lados: el δ entra en
+    // las tres pilas del marco (sup, inf y lat). Es POR CAPA (no por barra).
+    var ins = an.inset ? _insetsAnidados(base.anchorBase, an.inset) : null;
+    if (ins && !_anilloCabe(base, host, ins, c, off)) return null;
+    return { an: an, ins: ins, dims: an.dims, propias: true };
+  }
+
+  // El anidado de la capa k si se usa (null si no anida: ninguno o criterio 'recta').
+  function _anidadoUsado(base, c, off, dims) {
+    var an = _fp().anidarFigura(base.figura, dims, c * base.diam, base.rol,
+      { sep: off, diamCm: base.diam, angulos: base.anchorBase && base.anchorBase.angulos });
+    if (!an || an.criterio === 'recta') return null;
+    if (an.dudosos && an.dudosos.length) {
+      _avisar(base, _avisoDiagonalAnidado(base.figura, an.dudosos));
+    }
+    return an;
+  }
+
+  // …y con insets suficientemente grandes el marco se cruza consigo mismo
+  // (ySup ≤ yInf o w2 ≤ 0): tampoco existe esa capa.
+  function _anilloCabe(base, host, ins, c, off) {
+    var mrc = _fp().marcoNucleoCabe(host, _mezclarAnchor(base.anchorBase,
+      { inset: ins.inset, insetInf: ins.insetInf, insetLat: ins.insetLat }), base.diam);
+    if (mrc.cabe) return true;
+    _avisar(base, _avisoCapa(c, off, 'marco ' +
+      (Math.round(mrc.alto * 100) / 100) + '×' + (Math.round(mrc.ancho * 100) / 100)));
+    return false;
+  }
+
+  // Las barras de UNA capa de layered, en `pintadas`. → false si se llegó al TECHO
+  // del componente (las pintadas ya quedaron en `placements` y no se emite más).
+  function _pintarCapaLayered(base, host, L, capa, c, placements, pintadas) {
+    // La capa de un LONGITUDINAL entra hacia el núcleo por la NORMAL de su cara
+    // (Y en sup/inf, Z en lateral): ahí el k·gap ES la posición.
+    //
+    // UNA PIEZA DE SECCIÓN NO SE MUEVE POR LA NORMAL (defecto F1): su capa k es un
+    // anillo concéntrico y su k·gap ya viajó al INSET del marco (arriba). Sumarlo
+    // TAMBIÉN acá es doble conteo — y era doble conteo silencioso mientras los
+    // únicos lectores lo ignoraban (_estriboPerimetral y _traba derivan su pose
+    // del marco): la cadena de sección lo leyó —como debía, es la coordenada de su
+    // centro— y se fue trasladando gap a gap fuera del hormigón. Misma lección que
+    // N1: una coordenada FALSA no es inocua porque hoy nadie la mire.
+    // Con `anidar:false` la pieza de sección tampoco se mueve — sus capas quedan
+    // superpuestas, exactamente lo que ya hacía el estribo en ese caso.
+    var coordCara = L.mc.ancla + L.mc.sentido * (L.seccion ? 0 : c * L.gap);
+    for (var i = 0; i < L.nBarras; i++) {
+      // TECHO de barras del componente (capas × barras_capa). Acá no hay @:
+      // el aviso sale sin cifra (el mismo texto, sin el "(x cm)").
+      if (placements.length + pintadas.length >= TOPE_PLACEMENTS_COMP) {
+        _avisar(base, _avisoTope(null));
+        for (var t = 0; t < pintadas.length; t++) placements.push(pintadas[t]);
+        return false;
+      }
+      var extra = { cara: L.cara };
+      extra[L.mc.eje] = coordCara;
+      extra[L.mc.ejeReparto] = _posReparto(L.mc, i, L.nBarras);
+      // SESGO DEL ANIDADO: DE QUÉ PUNTA SALE EL ACORTAMIENTO. Viaja por el anchor
+      // igual que el `inset` del anillo —la otra mitad del mismo anidado— porque
+      // el que CENTRA la cadena es el TRAZADOR, y es ahí donde hay que decirle que
+      // no reparta a medias lo que sale de un solo extremo (102A). Aquí NO se
+      // decide ningún signo: anidarFigura dice cuánto por punta y el TRAZO dice
+      // hacia dónde va el lado (figura_puntos._sesgoCadenaU).
+      if (capa.an && capa.an.sesgo) extra.sesgo = capa.an.sesgo;
+      if (capa.ins) {
+        extra.inset = capa.ins.inset; extra.insetInf = capa.ins.insetInf; extra.insetLat = capa.ins.insetLat;
+      }
+      var anchor = _mezclarAnchor(base.anchorBase, extra);
+      var puntos = _fp().figuraAPuntos(base.figura, capa.dims, host, anchor,
+        { rol: base.rol || 'cabezal', diamCm: base.diam });
+      var pl = _placement(base, puntos, { capa: c + 1, cara: L.cara });
+      if (capa.propias) pl.dims = _clonDims(capa.dims);   // ítem propio en el listado
+      pintadas.push(pl);
+    }
+    return true;
+  }
+
+  // UN ANILLO ANIDADO NO PUEDE ENSANCHAR (defecto grave medido 13-ago).
+  // El anidado encoge el MARCO de la capa k (inset k·gap en las tres pilas),
+  // pero el desarrollo del gancho sísmico se mide desde el lado izquierdo del
+  // marco: mientras la pata salía a su largo normativo pasara lo que pasara,
+  // el trazo de la capa k+1 podía terminar MÁS ANCHO que el de la capa k —
+  // o sea el anillo "interior" abrazando por fuera al de afuera. Medido en
+  // muro 400×250×20 rec 2.5, EC 104D φ16, 3 capas gap 3: z ∈ [−6.70, 6.92] /
+  // [−3.70, 9.92] / [−0.70, 12.92], span constante 13.62 y la capa 3 con el
+  // eje 2.92 cm FUERA del hormigón, sin un solo aviso.
+  // `_pataGancho` ya arregló la causa (la pata se mide contra el sitio que hay);
+  // esto es la COMPROBACIÓN FÍSICA de que el resultado cumple lo que un anillo
+  // anidado significa. Si la capa se sale del bbox de la anterior, esa capa NO
+  // existe: se omite por el MISMO camino que las que no caben por dims/marco
+  // (_avisoCapa), en vez de emitir un anillo desplazado en silencio.
+  // → true si la capa se omite. `prev.bb` = bbox de la última capa emitida.
+  function _anilloEnsancha(base, L, c, offPos, pintadas, prev) {
+    if (!pintadas.length) return false;
+    var bbAhora = _bboxLista(pintadas.map(function (p) { return p.puntos; }));
+    if (!(L.anidaSeccion && c > 0 && prev.bb)) {
+      prev.bb = bbAhora || prev.bb;
+      return false;
+    }
+    if (bbAhora && !_bboxContenido(bbAhora, prev.bb)) {
+      _avisar(base, _avisoCapa(c, offPos, 'el anillo saldría MÁS ANCHO que la capa anterior'));
+      return true;
+    }
+    prev.bb = bbAhora;
+    return false;
   }
 
   // Media dimensión del hormigón en un eje: x = largo, y = alto, z = ancho.
@@ -3364,19 +3454,12 @@
   // Las capas se apilan en el sentido POSITIVO del eje (0, +sep, +2·sep, …) para
   // que la 1ª capa coincida con la que daría el lineal puro.
   function distribuidorArreglo(base, cfg, host) {
-    var placements = [];
     var rango = cfg && cfg.rango;
     // Sin rango válido no hay a lo largo qué distribuir → [] (coherente con el
     // resto de distribuidores cuando su cfg no aplica; el llamador ya validó modo).
-    if (!rango || rango.from == null || rango.to == null) return placements;
+    if (!_rangoDesdeHasta(rango)) return [];
     // TECHO DURO de capas (200) — mismo criterio que layered.
-    var nCapas = _capasCapeadas(base, (cfg && Number(cfg.n_capas)) || 1);
-    var sepCapas = (cfg && cfg.sep_capas != null) ? Number(cfg.sep_capas) : 0;
-    var eje = (cfg && cfg.eje_capas) || 'z';
-    if (eje !== 'x' && eje !== 'y' && eje !== 'z') eje = 'z';
-    // Coordenada base del eje de profundidad en el anchor (para offsetear las capas
-    // RESPECTO de donde ya está anclada la barra; ausente = 0, como el lineal).
-    var baseEje = (base.anchorBase && base.anchorBase[eje] != null) ? Number(base.anchorBase[eje]) : 0;
+    var nCapas = _capasCapeadas(base, Number(cfg.n_capas) || 1);
     // MISMA fuente que distribuidorLinear (eje libre + paso real + tramos + techo):
     // si el arreglo calculara sus X por su cuenta, la garantía "n_capas=1 == lineal
     // puro" se rompería en cuanto una de las dos ramas cambiara (p.ej. al aceptar
@@ -3385,20 +3468,35 @@
     // Arreglo. Se resuelve UNA vez, fuera de los dos bucles: el aviso es del
     // componente, no de cada copia.
     var rrA = _rangoReparto(base, cfg, host);
-    var ejeRA = rrA.eje, posA = rrA.pos;
     // ARREGLO POR ÁREA — la 2ª línea de distribución (ver _arregloPorArea). ADITIVO:
     // sólo entra si la receta trae `rango2` con from/to. Sin él, todo lo de abajo
     // queda EXACTAMENTE como estaba (es la garantía de compatibilidad: hay recetas
     // guardadas y tests que dependen de n_capas/sep_capas/eje_capas).
-    if (cfg && cfg.rango2 && cfg.rango2.from != null && cfg.rango2.to != null) {
+    if (_rangoDesdeHasta(cfg.rango2)) {
       var area = _arregloPorArea(base, cfg, host, rrA);
       if (area) return area;
     }
-    // 1 capa = distribución lineal pura: NO se toca el eje de profundidad, así el
-    // anchor queda BYTE-A-BYTE igual al de distribuidorLinear (garantía de cero
-    // regresión). Con ≥2 capas SÍ se fija el plano de profundidad en TODAS las
-    // capas (capa 1 en baseEje, no 'ausente') para que el arreglo sea consistente.
-    var unaCapa = (nCapas === 1);
+    var A = _ctxArreglo(base, cfg, host, nCapas, rrA);
+    var placements = [];
+    for (var c = 0; c < nCapas; c++) {
+      var capa = _capaArreglo(base, host, A, c);
+      if (capa && !_pintarCapaArreglo(base, host, A, capa, c, placements)) return placements;
+    }
+    return placements;
+  }
+
+  function _rangoDesdeHasta(r) {
+    return !!r && r.from != null && r.to != null;
+  }
+
+  function _ejeCapasValido(v) {
+    return (v === 'x' || v === 'y' || v === 'z') ? v : 'z';
+  }
+
+  // Lo que el arreglo decide UNA vez por componente (lo comparten todas las capas).
+  function _ctxArreglo(base, cfg, host, nCapas, rr) {
+    // eje_capas: 'x'|'y'|'z' — profundidad de las capas (default 'z').
+    var eje = _ejeCapasValido(cfg.eje_capas);
     // ANIDADO — MISMO criterio que en layered (una sola regla para los dos
     // distribuidores; antes el arreglo sólo anidaba figuras cerradas y una malla
     // de corchetes en 2 cortinas salía con las dos capas del mismo largo):
@@ -3417,10 +3515,7 @@
     // hormigón, exactamente el mismo síntoma de F1 y en el mismo número.
     // Encuadrar la sección no depende del modo de reparto: la misma pieza no puede
     // anidar en 'layered' y trasladarse en 'arreglo'.
-    var marcoA = _esPiezaDeSeccion(base);
-    var anidaCerr = marcoA && (!cfg || cfg.anidar !== false);
-    var anidaAb = (cfg && cfg.anidar === true) && !marcoA &&
-      ((base.dims && Number(base.dims.A) > 0) || (base.dims && Number(base.dims.C) > 0));
+    var A = _criterioAnidado(base, cfg);
     // SENTIDO del apilado: si las capas entran por la NORMAL de la cara del
     // longitudinal (p.ej. las 2 cortinas de un muro, eje_capas 'z' con la barra
     // pegada a la cara z+), van hacia el NÚCLEO; si no, en el sentido positivo del
@@ -3436,103 +3531,103 @@
     // Cuando eje_capas NO es el eje de la cara (p.ej. cara sup con capas en 'z'),
     // se conserva el sentido positivo de siempre → esos casos no cambian.
     var mcA = (base.rol === 'cabezal') ? _marcoCara(base, host) : null;
-    var sentCapas = (mcA && eje === mcA.eje) ? mcA.sentido : 1;
-    for (var c = 0; c < nCapas; c++) {
-      // δ del APILADO = k·sep_capas, EJE A EJE (misma semántica que el `gap` de
-      // layered: el número configurado ES la distancia entre ejes, sin sumarle φ).
-      var off = c * sepCapas;
-      // EL 'AUTO' DE LA CAPA k SE RESUELVE CONTRA EL MARCO QUE DEJÓ LA CAPA k−1
-      // (24-ago). Es la MISMA cuenta que layered ya hacía desde el 13-ago
-      // (defecto E) y que aquí faltaba: el arreglo resolvía el 'auto' contra el
-      // marco de la capa 1 y después TRASLADABA la capa k con esas mismas medidas,
-      // así que el lado que el 'auto' había estirado a la profundidad útil COMPLETA
-      // salía por la cara opuesta. MEDIDO (φ8, arreglo 3 capas @3 en el eje de la
-      // cara, todo en 'auto'): 40 figuras del catálogo × viga y muro sacaban de 2.9
-      // a 3.5 cm de fierro fuera del hormigón — 80 componentes por tipología, 560 en
-      // el barrido de 7 tipologías. Con la misma receta en 'layered' salían 0 (ahí
-      // las dims bajan 23→20→17 en vez de quedarse en 23/23/23).
-      // Un lado FIJO no se toca: sigue midiendo lo que dice la ficha y asoma si no
-      // cabe. Es la otra mitad de la regla del usuario para las capas — el 'auto' se
-      // achica solo, lo fijo se desplaza tal cual.
-      // SÓLO CUANDO LAS CAPAS ENTRAN POR LA NORMAL DE LA CARA (eje_capas === el eje
-      // del marco de cara): ahí el k·sep_capas ES profundidad consumida. Con las
-      // capas por CUALQUIER OTRO eje la pieza no se acerca a la cara opuesta y no
-      // hay nada que descontar — descontarlo sería acortar una barra por un
-      // movimiento que no la mueve hacia el fondo.
-      var dimsBaseA = base.dims;
-      if (!marcoA && !unaCapa && off > 0 && base._comp && mcA && eje === mcA.eje) {
-        var avCapaA = [];
-        var dReA = _dimsEfectivas(base._comp, host, base.jerarquia, off, avCapaA);
-        if (dReA) dimsBaseA = dReA;
-        // …y la capa que se quedó sin marco NO se genera: misma regla que en
-        // layered y que en el anillo (ver _ladoSinSitio). Sus avisos sólo se
-        // cosechan si la capa existe (ver la nota de layered).
-        var sinSitioA = _ladoSinSitio(dimsBaseA, base.dims);
-        if (sinSitioA) { _avisar(base, _avisoCapa(c, off, sinSitioA)); continue; }
-        for (var iAvA = 0; iAvA < avCapaA.length; iAvA++) _avisar(base, avCapaA[iAvA]);
+    // 1 capa = distribución lineal pura: NO se toca el eje de profundidad, así el
+    // anchor queda BYTE-A-BYTE igual al de distribuidorLinear (garantía de cero
+    // regresión). Con ≥2 capas SÍ se fija el plano de profundidad en TODAS las
+    // capas (capa 1 en baseEje, no 'ausente') para que el arreglo sea consistente.
+    A.unaCapa = (nCapas === 1);
+    // sep_capas: separación EJE A EJE entre capas, cm (default 0; 0 = ejes
+    // superpuestos, sin clamp — igual que el `gap` de layered).
+    A.sepCapas = (cfg.sep_capas != null) ? Number(cfg.sep_capas) : 0;
+    A.eje = eje;
+    // Coordenada base del eje de profundidad en el anchor (para offsetear las capas
+    // RESPECTO de donde ya está anclada la barra; ausente = 0, como el lineal).
+    A.baseEje = (base.anchorBase && base.anchorBase[eje] != null) ? Number(base.anchorBase[eje]) : 0;
+    A.ejeR = rr.eje; A.pos = rr.pos; A.mcA = mcA; A.cfg = cfg;
+    A.sentCapas = (mcA && eje === mcA.eje) ? mcA.sentido : 1;
+    return A;
+  }
+
+  // Una capa del arreglo → null si se omite; si no, { an, ins, dims, propias }.
+  function _capaArreglo(base, host, A, c) {
+    // δ del APILADO = k·sep_capas, EJE A EJE (misma semántica que el `gap` de
+    // layered: el número configurado ES la distancia entre ejes, sin sumarle φ).
+    var off = c * A.sepCapas;
+    var d = _capaArregloConsumeProfundidad(base, A, off)
+      ? _dimsAutoDeCapa(base, host, c, off) : { dims: base.dims };
+    if (!d) return null;
+    // δ de DIMS del anidado = k·φ_propio; la separación entre MARCOS (anillos
+    // concéntricos) la manda sep_capas → viaja en opts.sep (v3: el campo del
+    // usuario manda la posición también con anidar activo). MISMO criterio que
+    // layered (hallazgo A): la capa cuyo inset deja dims ≤ 0 — o cruza el marco
+    // del anillo — NO se genera; se omite con aviso.
+    return _anidarCapa(base, host, c, off, d.dims,
+      (A.anidaSeccion || A.anidaFig) && !A.unaCapa && c > 0);
+  }
+
+  // EL 'AUTO' DE LA CAPA k SE RESUELVE CONTRA EL MARCO QUE DEJÓ LA CAPA k−1
+  // (24-ago). Es la MISMA cuenta que layered ya hacía desde el 13-ago
+  // (defecto E) y que aquí faltaba: el arreglo resolvía el 'auto' contra el
+  // marco de la capa 1 y después TRASLADABA la capa k con esas mismas medidas,
+  // así que el lado que el 'auto' había estirado a la profundidad útil COMPLETA
+  // salía por la cara opuesta. MEDIDO (φ8, arreglo 3 capas @3 en el eje de la
+  // cara, todo en 'auto'): 40 figuras del catálogo × viga y muro sacaban de 2.9
+  // a 3.5 cm de fierro fuera del hormigón — 80 componentes por tipología, 560 en
+  // el barrido de 7 tipologías. Con la misma receta en 'layered' salían 0 (ahí
+  // las dims bajan 23→20→17 en vez de quedarse en 23/23/23).
+  // Un lado FIJO no se toca: sigue midiendo lo que dice la ficha y asoma si no
+  // cabe. Es la otra mitad de la regla del usuario para las capas — el 'auto' se
+  // achica solo, lo fijo se desplaza tal cual.
+  // SÓLO CUANDO LAS CAPAS ENTRAN POR LA NORMAL DE LA CARA (eje_capas === el eje
+  // del marco de cara): ahí el k·sep_capas ES profundidad consumida. Con las
+  // capas por CUALQUIER OTRO eje la pieza no se acerca a la cara opuesta y no
+  // hay nada que descontar — descontarlo sería acortar una barra por un
+  // movimiento que no la mueve hacia el fondo.
+  // …y la capa que se quedó sin marco NO se genera: misma regla que en
+  // layered y que en el anillo (ver _ladoSinSitio). Sus avisos sólo se
+  // cosechan si la capa existe (ver _dimsAutoDeCapa).
+  function _capaArregloConsumeProfundidad(base, A, off) {
+    return !A.seccion && !A.unaCapa && off > 0 && base._comp && A.mcA && A.eje === A.mcA.eje;
+  }
+
+  // Las barras de UNA capa del arreglo (una por posición del rango), en
+  // `placements`. → false si se llegó al TECHO del componente.
+  function _pintarCapaArreglo(base, host, A, capa, c, placements) {
+    var off = c * A.sepCapas;
+    for (var ri = 0; ri < A.pos.length; ri++) {
+      // TECHO del producto rango × capas (un rango de 200 con 50 capas son
+      // 10 000 barras). Corta los DOS bucles: nada más se emite.
+      if (placements.length >= TOPE_PLACEMENTS_COMP) {
+        _avisar(base, _avisoTope(A.cfg.sep || A.cfg.rango.sep));
+        return false;
       }
-      // δ de DIMS del anidado = k·φ_propio; la separación entre MARCOS (anillos
-      // concéntricos) la manda sep_capas → viaja en opts.sep (v3: el campo del
-      // usuario manda la posición también con anidar activo).
-      var an = ((anidaCerr || anidaAb) && !unaCapa && c > 0)
-        ? _fp().anidarFigura(base.figura, dimsBaseA, c * base.diam, base.rol,
-          { sep: off, diamCm: base.diam, angulos: base.anchorBase && base.anchorBase.angulos })
-        : null;
-      var usaAn = !!(an && an.criterio !== 'recta');
-      if (usaAn && an.dudosos && an.dudosos.length) {
-        _avisar(base, _avisoDiagonalAnidado(base.figura, an.dudosos));
-      }
-      var dimsCapaA = usaAn ? an.dims : dimsBaseA;
-      var dimsPropiasA = usaAn || (dimsBaseA !== base.dims);
-      // MISMO criterio que layered (hallazgo A): la capa cuyo inset deja dims ≤ 0
-      // — o cruza el marco del anillo — NO se genera; se omite con aviso.
-      if (usaAn && an.cabe === false) {
-        _avisar(base, _avisoCapa(c, off, an.motivo));
-        continue;
-      }
-      var insA = (usaAn && an.inset) ? _insetsAnidados(base.anchorBase, an.inset) : null;
-      if (insA) {
-        var mrcA = _fp().marcoNucleoCabe(host, _mezclarAnchor(base.anchorBase,
-          { inset: insA.inset, insetInf: insA.insetInf, insetLat: insA.insetLat }), base.diam);
-        if (!mrcA.cabe) {
-          _avisar(base, _avisoCapa(c, off, 'marco ' +
-            (Math.round(mrcA.alto * 100) / 100) + '×' + (Math.round(mrcA.ancho * 100) / 100)));
-          continue;
-        }
-      }
-      for (var ri = 0; ri < posA.length; ri++) {
-        // TECHO del producto rango × capas (un rango de 200 con 50 capas son
-        // 10 000 barras). Corta los DOS bucles: nada más se emite.
-        if (placements.length >= TOPE_PLACEMENTS_COMP) {
-          _avisar(base, _avisoTope((cfg && cfg.sep) || (rango && rango.sep)));
-          return placements;
-        }
-        var xr = posA[ri];
-        var extra = {};
-        if (ejeRA) extra[ejeRA] = xr;   // sin eje libre → la única copia va EN el anclaje
-        // MISMO sesgo que en layered: la misma pieza no puede anidar distinto según
-        // el modo de reparto (es la lección de F1, ver la nota de arriba).
-        if (usaAn && an.sesgo) extra.sesgo = an.sesgo;
-        if (!unaCapa) {
-          if (insA) {
-            // CERRADA: el inset (= k·sep_capas) ES la posición del anillo (ya
-            // calculado y VERIFICADO arriba, una vez por capa).
-            extra.inset = insA.inset; extra.insetInf = insA.insetInf; extra.insetLat = insA.insetLat;
-          } else if (!anidaCerr) {
-            // TODO LO DEMÁS (incluida la figura ABIERTA anidada, que sólo ajusta
-            // dims): la posición la manda sep_capas, eje a eje.
-            extra[eje] = baseEje + sentCapas * off;
-          }
-        }
-        var anchorA = _mezclarAnchor(base.anchorBase, extra);
-        var puntosA = _fp().figuraAPuntos(base.figura, dimsCapaA, host, anchorA,
-          { rol: base.rol || 'estribo', diamCm: base.diam });
-        var plA = _placement(base, puntosA, unaCapa ? { rango: 1 } : { rango: 1, capa: c + 1 });
-        if (dimsPropiasA) plA.dims = _clonDims(dimsCapaA);   // ítem propio (dims reales de corte)
-        placements.push(plA);
-      }
+      var anchorA = _mezclarAnchor(base.anchorBase, _extraCapaArreglo(A, capa, off, A.pos[ri]));
+      var puntosA = _fp().figuraAPuntos(base.figura, capa.dims, host, anchorA,
+        { rol: base.rol || 'estribo', diamCm: base.diam });
+      var plA = _placement(base, puntosA, A.unaCapa ? { rango: 1 } : { rango: 1, capa: c + 1 });
+      if (capa.propias) plA.dims = _clonDims(capa.dims);   // ítem propio (dims reales de corte)
+      placements.push(plA);
     }
-    return placements;
+    return true;
+  }
+
+  function _extraCapaArreglo(A, capa, off, xr) {
+    var extra = {};
+    if (A.ejeR) extra[A.ejeR] = xr;   // sin eje libre → la única copia va EN el anclaje
+    // MISMO sesgo que en layered: la misma pieza no puede anidar distinto según
+    // el modo de reparto (es la lección de F1, ver _ctxArreglo).
+    if (capa.an && capa.an.sesgo) extra.sesgo = capa.an.sesgo;
+    if (A.unaCapa) return extra;
+    if (capa.ins) {
+      // CERRADA: el inset (= k·sep_capas) ES la posición del anillo (ya
+      // calculado y VERIFICADO arriba, una vez por capa).
+      extra.inset = capa.ins.inset; extra.insetInf = capa.ins.insetInf; extra.insetLat = capa.ins.insetLat;
+    } else if (!A.anidaSeccion) {
+      // TODO LO DEMÁS (incluida la figura ABIERTA anidada, que sólo ajusta
+      // dims): la posición la manda sep_capas, eje a eje.
+      extra[A.eje] = A.baseEje + A.sentCapas * off;
+    }
+    return extra;
   }
 
   // ---------------------------------------------------------------------------
@@ -3589,12 +3684,7 @@
         'encima de otra. Elige el otro eje del plano.');
       return null;
     }
-    var nCapasPed = (cfg && Number(cfg.n_capas)) || 1;
-    if (nCapasPed > 1) {
-      _avisar(base, 'Capas ignoradas: con un 2º rango la segunda línea de distribución ' +
-        'ya es el arreglo por área (n_capas = ' + nCapasPed + ' describiría una tercera ' +
-        'dirección). Se reparte rango × 2º rango.');
-    }
+    _avisarCapasIgnoradas(base, cfg);
     var placements = [], i, j;
     for (j = 0; j < rr2.pos.length; j++) {
       for (i = 0; i < rr1.pos.length; i++) {
@@ -3602,21 +3692,38 @@
         // igual de rápido que rango × capas (un 400@10 por un 250@10 son 10 400
         // barras). Corta los DOS bucles y deja el porqué a la vista.
         if (placements.length >= TOPE_PLACEMENTS_COMP) {
-          _avisar(base, _avisoTope((cfg.rango && cfg.rango.sep) || (cfg && cfg.sep)));
+          _avisar(base, _avisoTope(_sepDelPrimerRango(cfg)));
           return placements;
         }
-        var extra = {};
-        if (rr1.eje) extra[rr1.eje] = rr1.pos[i];
-        if (rr2.eje) extra[rr2.eje] = rr2.pos[j];
-        var anchor = _mezclarAnchor(base.anchorBase, extra);
-        var puntos = _fp().figuraAPuntos(base.figura, base.dims, host, anchor,
-          { rol: base.rol || 'estribo', diamCm: base.diam });
-        // `fila` = la posición en la 2ª línea. NO se llama `capa` a propósito: una
-        // capa implica anidado/profundidad y acá no hay ninguno de los dos.
-        placements.push(_placement(base, puntos, { rango: i + 1, fila: j + 1 }));
+        placements.push(_placementDeArea(base, host, rr1, rr2, i, j));
       }
     }
     return placements;
+  }
+
+  function _avisarCapasIgnoradas(base, cfg) {
+    var nCapasPed = (cfg && Number(cfg.n_capas)) || 1;
+    if (nCapasPed > 1) {
+      _avisar(base, 'Capas ignoradas: con un 2º rango la segunda línea de distribución ' +
+        'ya es el arreglo por área (n_capas = ' + nCapasPed + ' describiría una tercera ' +
+        'dirección). Se reparte rango × 2º rango.');
+    }
+  }
+
+  function _sepDelPrimerRango(cfg) {
+    return (cfg.rango && cfg.rango.sep) || (cfg && cfg.sep);
+  }
+
+  function _placementDeArea(base, host, rr1, rr2, i, j) {
+    var extra = {};
+    if (rr1.eje) extra[rr1.eje] = rr1.pos[i];
+    if (rr2.eje) extra[rr2.eje] = rr2.pos[j];
+    var anchor = _mezclarAnchor(base.anchorBase, extra);
+    var puntos = _fp().figuraAPuntos(base.figura, base.dims, host, anchor,
+      { rol: base.rol || 'estribo', diamCm: base.diam });
+    // `fila` = la posición en la 2ª línea. NO se llama `capa` a propósito: una
+    // capa implica anidado/profundidad y acá no hay ninguno de los dos.
+    return _placement(base, puntos, { rango: i + 1, fila: j + 1 });
   }
 
   // GRID / PERIMETER — STUBS (2ª entrega: muro/columna).
@@ -4179,125 +4286,12 @@
   // estrena canal.
   function _dimsEfectivas(comp, host, nivel, profConsumida, avisos) {
     var dims = {};
-    // DECLARACIÓN CANÓNICA, no `comp.dims` crudo: acá entran recetas del Template
-    // Editor ({modo,valor}) y del ENFIERRADOR (número plano), y las dos tienen que
-    // leerse igual. Antes un número plano no matcheaba `d.modo === 'fija'` y la dim
-    // fijada por el usuario se resolvía como 'auto' — el valor se perdía en silencio.
-    var g = _dimsDecl(comp);
-    // Medidas fijas HEREDADAS del par espejo (ver _fijasEspejo): el lado opuesto de
-    // un marco cerrado mide lo mismo, así que se resuelve con el número escrito en
-    // su par y no con el 'auto' del hormigón. Vacío ({}) en todo lo que no sea un
-    // lado del marco de una pieza de sección → el resto queda byte-idéntico.
-    var fijEsp = _fijasEspejo(comp);
-    var mk = marcoUtilNivel(null, host, (nivel !== undefined) ? nivel : null);
-    // Lado LONGITUDINAL del cabezal (B en 10x con patas, A en 101/102): es el
-    // ÚNICO que se estira al largo útil. Las PATAS en 'auto' toman la extensión
-    // de gancho NORMATIVA (10φ, mín 7.5 más su doblez — la misma regla del motor), NO el largo
-    // útil: antes una 105A/106A con todo en auto salía 592+592+… = 29.6 m y
-    // 46.7 kg FANTASMA que validar_geometria aceptaba (hallazgo D2 del
-    // verificador de la Tanda 2).
-    // DOMINANTE ELEGIDO por el componente (validado). Se resuelve UNA vez y se pasa
-    // a TODOS los caminos que preguntan por el dominante: el que estira el auto
-    // (_ladoLongitudinal), el que clasifica u/v/d (ejesCadenaLong), el que resuelve
-    // la profundidad (autoProfundidadLong) y el que dibuja (anchorBase.ladoDominante).
-    // Si uno solo se lo saltara, la barra se mediría con un dominante y se dibujaría
-    // con otro — que es exactamente el defecto D1 que ya costó 11 cm de fierro fuera
-    // del hormigón cuando medir y dibujar leyeron dos trazos distintos.
-    var domOvr = _domElegido(comp);
-    // ÁNGULO POR BARRA — se resuelve UNA vez y va a TODAS las medidas que dependen
-    // de la DIRECCIÓN de los tramos (la clasificación u/v/d, el 'auto' de sección,
-    // la profundidad del longitudinal, los sobres) y al anchor que dibuja. El motivo
-    // es el mismo que el del dominante elegido: si una sola de esas rutas leyera el
-    // ángulo del catálogo mientras el resto usa el del componente, la barra se
-    // mediría con una figura y se dibujaría con otra.
-    var angOvr = _angOvr(comp);
-    var ladoLong = _ladoLongitudinal(comp.figura, g, domOvr);
-    var fpD = _fp();
-    // -------------------------------------------------------------------------
-    // DOS MARCOS DE MEDIDA, UNA SOLA VERDAD (20-ago)
-    // -------------------------------------------------------------------------
-    // Esta función resuelve los 'auto' contra el HORMIGÓN, y para eso trabaja en el
-    // marco del TRAZO: la cadena de VÉRTICES, que es lo que miden marcoUtilNivel,
-    // los solvers de sección/profundidad y sobresCadena. Pero la dim que se LISTA y
-    // se CORTA es la de CRESTA (figura_puntos.sobresCresta: lado = tramo recto +
-    // R + φ por doblez, definición del usuario). Así que todo el cuerpo de abajo
-    // sigue en vértices —sin tocar una sola cuenta— y la conversión ocurre AL
-    // FINAL, junto con el redondeo, ANTES de que las dims salgan a dibujar.
-    // `dC(k)` = cuánto hay que sumarle al vértice para tener la cresta.
-    var phiCm = Number(comp.diam) / 10;
-    var sobCresta = (fpD && fpD.sobresCresta)
-      ? fpD.sobresCresta(comp.figura, comp._rol, phiCm, angOvr) : {};
-    function dC(k) { var v = Number(sobCresta[k]); return isFinite(v) ? v : 0; }
-    // Lo que el usuario ESCRIBIÓ es una medida de cresta: a los solvers entra en
-    // vértices, y al final vuelve a salir con el número exacto que escribió.
-    function fijaVert(k, valor) { return Number(valor) - dC(k); }
-    // La pata en 'auto' vale la extensión libre de norma MÁS su doblez (10φ + R + φ,
-    // `A = L + R + φ`); en vértices es eso menos su propio sobre, que para un gancho
-    // de más de 90° devuelve exactamente la extensión libre (trazo intacto) y para
-    // uno de 90° la deja por fin completa (antes el fillet se comía el setback).
-    var ganchoCresta = (fpD && fpD.ganchoAutoCresta) ? fpD.ganchoAutoCresta(phiCm)
-      : Math.max(10 * phiCm, 7.5) + 3 * phiCm;
-    function ganchoAutoDe(k) { return ganchoCresta - dC(k); }
-
-    // AQUÍ VIVÍA EL 'AUTO' DE LA PIEZA DE SECCIÓN (`ejesCadenaSeccion` +
-    // `autosCadenaSeccion`), RETIRADO EL 24-ago CON SU RAMA. Entraba con
-    // `comp._rol === 'estribo'` —o sea con el chip ES/EC/ESC— y resolvía los lados
-    // contra el ANCHO y el ALTO de la sección. Ésa era la tercera rama por tipología:
-    // MEDIDO en el muro 600×250×20 rec 2.5, φ8, misma pose {lateral, 1, x} y todo en
-    // auto, un 103B daba B = 595 con MH y B = 11 con EC; un 102A, 595 y 244; una
-    // 101A, 595 y 14. Hoy TODA figura con lado dominante resuelve su 'auto' por el
-    // bloque de abajo —el universal por dirección-en-pose—: el dominante se estira a
-    // lo largo de la cara con la que hizo match y los lados 'v' cruzan por la cara
-    // contigua. Lo único que sigue midiendo contra el ancho y el alto de la sección es
-    // el CONTORNO CERRADO, que no tiene lado que recorrer y lo resuelve `autoDeLado`
-    // con la regla del rectángulo (A/C = ancho · B/D = alto) y `dimsEstriboGanchos`.
-    // AUTO UNIVERSAL DEL LONGITUDINAL (feedback de raíz 13-ago): el lado de un
-    // cabezal que corre PERPENDICULAR al dominante cruza la PROFUNDIDAD de la
-    // pieza (en un muro, el espesor): su 'auto' es la profundidad ÚTIL eje a
-    // eje — la fórmula del estribo —, no el gancho. Diagonales y retornos
-    // paralelos siguen al gancho normativo. Es la misma cuenta exacta del
-    // 'auto' de sección (fpD.autoProfundidadLong reusa _intervaloCabe sobre el
-    // trazo arqueado), medida en el marco del dominante.
-    var ejesLong = null, autoProf = null;
-    if (comp._rol === 'cabezal' && fpD && fpD.ejesCadenaLong) {
-      ejesLong = fpD.ejesCadenaLong(comp.figura, domOvr, angOvr);
-      var tieneV = false, kk;
-      if (ejesLong) {
-        for (kk in ejesLong) {
-          if (Object.prototype.hasOwnProperty.call(ejesLong, kk) && ejesLong[kk] === 'v' &&
-              g[kk] && g[kk].modo !== 'fija') { tieneV = true; break; }
-        }
-      }
-      if (tieneV && fpD.autoProfundidadLong) {
-        var baseLong = {};
-        Object.keys(g).forEach(function (k2) {
-          var d2 = g[k2];
-          if (d2 && d2.modo === 'fija') baseLong[k2] = fijaVert(k2, d2.valor);
-          else if (k2 === ladoLong) baseLong[k2] = 1000;         // placeholder: sólo mueve u
-          else if (ejesLong[k2] !== 'v') baseLong[k2] = ganchoAutoDe(k2);
-        });
-        // Profundidad útil de la POSE: de la cara de anclaje a la opuesta, entre
-        // pilas (marcoUtilNivel), eje a eje (−φ). caraLocal lateral = local z
-        // (anchoUtil, p.ej. el espesor del muro); sup/inf = local y (altoUtil).
-        var phiL = Number(comp.diam) / 10 || 0;
-        var caraL = derivarPose(poseDe(comp)).caraLocal;
-        // …MENOS LO QUE LA CAPA YA SE COMIÓ. La capa k de un longitudinal entra
-        // k·gap hacia el núcleo: desde ahí a la cara opuesta hay k·gap menos, y el
-        // 'auto' de un lado ⊥ es justo esa distancia. Sin esto la profundidad se
-        // resolvía SIEMPRE contra el marco de la capa 1 y la capa k salía por el
-        // otro lado — el usuario no fijó esa medida, la eligió el motor.
-        var profUtil = ((caraL === 'lateral') ? mk.anchoUtil : mk.altoUtil) - phiL -
-          (Number(profConsumida) || 0);
-        autoProf = fpD.autoProfundidadLong(comp.figura, baseLong, profUtil, phiL, domOvr, angOvr);
-      }
-    }
+    var X = _ctxDims(comp, host, nivel);
+    _autoProfundidadCabezal(X, profConsumida);
     // ROMBO DE SECCIÓN (106A y familia, fix 13-ago): el MARCO manda la forma —
     // el trazado va pegado al recubrimiento (como el 104D) y las dims que se
     // LISTAN se derivan de esa geometría (medir = dibujar).
-    var dimsRomboVals = (comp._rol === 'estribo' && fpD && fpD.esEstriboConGanchos &&
-      fpD.esEstriboConGanchos(comp.figura) && fpD.dimsEstriboGanchos)
-      ? fpD.dimsEstriboGanchos(comp.figura, mk.anchoUtil, mk.altoUtil, Number(comp.diam) / 10 || 0)
-      : null;
+    X.dimsRomboVals = _dimsRomboDe(X);
     // HACIA DÓNDE REDONDEA CADA 'AUTO' (20-ago, decisión del usuario). El redondeo
     // al centímetro no puede ir siempre en la misma dirección: hay dos clases de
     // lado derivado y quieren cosas opuestas.
@@ -4308,63 +4302,16 @@
     //              recubrimiento.
     // Se anota AQUÍ, donde se sabe de dónde salió el número; el redondeo se aplica
     // al final, sobre la medida de cresta.
-    var dirRed = {};
+    X.dirRed = {};
     // Las patas DECLARADAS de un marco cerrado (106x A y F) son mínimo normativo
     // igual que cualquier otra pata; el resto de sus lados los fija el marco.
-    var gTerm = (fpD && fpD.ganchosTerminales) ? fpD.ganchosTerminales(comp.figura, comp._rol) : null;
-    function autoDeLado(k) {
-      if (dimsRomboVals && dimsRomboVals[k] != null) {
-        dirRed[k] = (gTerm && (gTerm.ini === k || gTerm.fin === k)) ? 'arriba' : 'abajo';
-        return dimsRomboVals[k];
-      }
-      dirRed[k] = 'abajo';
-      if (comp._rol === 'estribo') return (k === 'A' || k === 'C') ? mk.anchoUtil : mk.altoUtil;
-      return mk.altoUtil;   // (sin rol traba en el motor, acá solo llega el estribo)
-    }
+    X.gTerm = (X.fpD && X.fpD.ganchosTerminales) ? X.fpD.ganchosTerminales(comp.figura, comp._rol) : null;
     // DOS PASADAS: el longitudinal se resuelve AL FINAL porque su reserva (los
     // SOBRES de las puntas inclinadas) depende de las dims de los DEMÁS lados
     // ya resueltos — en una sola pasada la B se calculaba antes que la C y la
     // reserva del extremo final salía con un largo placebo.
-    Object.keys(g).forEach(function (k) {
-      var d = g[k];
-      if (d && d.modo === 'fija') { dims[k] = fijaVert(k, d.valor); return; }
-      // ESPEJO: este lado sigue a su par. Lo que hereda es el CRECIMIENTO sobre el
-      // 'auto' (ver _fijasEspejo), no el número: así los dos empujan el marco lo
-      // mismo y el contorno cierra aunque sus 'auto' no coincidan (106A: 19 y 24).
-      if (fijEsp[k]) {
-        var Lo = fijEsp[k].de;
-        dims[k] = autoDeLado(k) + (fijaVert(Lo, g[Lo].valor) - autoDeLado(Lo));
-        return;
-      }
-      if (k === ladoLong) return;   // 2ª pasada
-      // AUTO: deriva según la DIRECCIÓN del lado en la pose (regla universal);
-      // sin clasificación (figura sin tramos), cae al gancho de siempre.
-      if (comp._rol === 'cabezal') {
-        var esProf = (ejesLong && ejesLong[k] === 'v' && autoProf != null);
-        dirRed[k] = esProf ? 'abajo' : 'arriba';   // profundidad = hormigón · resto = pata
-        dims[k] = esProf ? autoProf : ganchoAutoDe(k);
-      } else {
-        dims[k] = autoDeLado(k);
-      }
-    });
-    if (ladoLong != null && g[ladoLong] && g[ladoLong].modo !== 'fija' && dims[ladoLong] == null) {
-      if (comp._rol === 'cabezal') {
-        // El LONGITUDINAL de una CADENA reserva los SOBRES de sus extremos
-        // (proyección horizontal de las puntas inclinadas — hallazgo del
-        // verificador de la Tanda F: 19/36 cadenas con doblez de 45° salían del
-        // hormigón pata·cos45 − recub por lado). Si la reserva deja el largo
-        // ≤ 0, el valor va tal cual (dato honesto: la figura no cabe y se VE;
-        // el backend además la rechaza) — nada de clamps.
-        var fpS = _fp();
-        var sob = (fpS && fpS.sobresCadena)
-          ? fpS.sobresCadena(comp.figura, dims, ladoLong, Number(comp.diam) / 10 || 0, angOvr)
-          : { ini: 0, fin: 0 };
-        dirRed[ladoLong] = 'abajo';   // el largo lo fija la luz útil del hormigón
-        dims[ladoLong] = mk.largoUtil - (sob.ini || 0) - (sob.fin || 0);
-      } else {
-        dims[ladoLong] = autoDeLado(ladoLong);
-      }
-    }
+    Object.keys(X.g).forEach(function (k) { _ladoPrimeraPasada(X, dims, k); });
+    _ladoLongSegundaPasada(X, dims);
     // -------------------------------------------------------------------------
     // DE VÉRTICE A CRESTA, Y REDONDEO AL CENTÍMETRO — ANTES DE LA GEOMETRÍA
     // -------------------------------------------------------------------------
@@ -4389,34 +4336,14 @@
     // el sobre a cada lado puede hacer que un contorno cerrado deje de cerrar por unos
     // milímetros, y eso cambiaría qué lado es el longitudinal y quién recibe el empalme.
     var dimsVert = {}; Object.keys(dims).forEach(function (kv) { dimsVert[kv] = dims[kv]; });
-    var _lados = Object.keys(dims), _i, _k, _dd, _v;
-    for (_i = 0; _i < _lados.length; _i++) {
-      _k = _lados[_i]; _dd = g[_k];
-      if (_dd && _dd.modo === 'fija') { dims[_k] = Number(_dd.valor); continue; }
-      _v = Number(dims[_k]) + dC(_k);
-      if (!isFinite(_v)) { dims[_k] = _v; continue; }
-      if (dirRed[_k] === 'arriba') _v = Math.ceil(_v - 1e-9);
-      else if (dirRed[_k] === 'abajo') _v = Math.floor(_v + 1e-9);
-      dims[_k] = _v;
-    }
+    _verticeACresta(X, dims);
     // AVISO UNIVERSAL DEL LADO ≤ 0 (15-ago). El único aviso de "no construible"
     // vivía DENTRO del bucle del Δ: una fija negativa, o un AUTO que resuelve
     // negativo por la pose (medido: 103B girada en una viga angosta → B = −20.03),
     // llegaban MUDOS al payload — kg negativos sin una palabra. Acá se barre el
     // RESULTADO, venga de donde venga; si el Δ ya avisó de ese lado (su mensaje
     // nombra «lado X»), no se repite.
-    if (avisos) {
-      Object.keys(dims).forEach(function (kNeg) {
-        var vNeg = Number(dims[kNeg]);
-        if (!isFinite(vNeg) || vNeg > 0) return;
-        var ya = avisos.some(function (a) { return String(a).indexOf('lado ' + kNeg) >= 0; });
-        if (!ya) {
-          avisos.push('El lado ' + kNeg + ' queda en ' + (Math.round(vNeg * 100) / 100) +
-            ' cm: esa barra no es construible (revisa la medida, el Δ o la pose). ' +
-            'El despiece la va a rechazar.');
-        }
-      });
-    }
+    if (avisos) _avisarLadosNoPositivos(dims, avisos);
     // -------------------------------------------------------------------------
     // MEDIO DIÁMETRO CONTRA FIERRO — BLOQUE RETIRADO (13-ago), Y POR QUÉ
     // -------------------------------------------------------------------------
@@ -4461,11 +4388,8 @@
     // cadena, `_ladoLongitudinal` decide con ellas si la figura CIERRA, y una
     // cerrada devuelve null = no hay lado que empalmar. Con las de VÉRTICE: son
     // las que trazan el contorno.
-    var lado = _ladoLongitudinal((comp.figura || '').toUpperCase(), dimsVert, domOvr);
-    if (comp._rol === 'cabezal') {
-      var empTot = _empalmeTotalCm(comp, Number(comp.diam) / 10);
-      if (empTot > 0 && dims[lado] != null) dims[lado] = Number(dims[lado]) + empTot;
-    }
+    var lado = _ladoLongitudinal((comp.figura || '').toUpperCase(), dimsVert, X.domOvr);
+    _sumarEmpalmeLong(comp, dims, lado);
     // -------------------------------------------------------------------------
     // Δ POR DIMENSIÓN — SE APLICA AL FINAL, SOBRE EL LARGO YA RESUELTO
     // -------------------------------------------------------------------------
@@ -4486,19 +4410,7 @@
     // en el 3D— y se AVISA. Aplastarlo escondería una receta imposible detrás de
     // una barra de aspecto normal, que es exactamente el patrón que trajo los
     // defectos de las tandas anteriores.
-    var deltas = _deltasEfectivos(comp), kD, antes;
-    for (kD in deltas) {
-      if (!Object.prototype.hasOwnProperty.call(deltas, kD)) continue;
-      if (dims[kD] == null) continue;        // lado que esta figura no resuelve
-      antes = Number(dims[kD]);
-      dims[kD] = antes + deltas[kD].delta;
-      if (!(dims[kD] > 0)) {
-        _avisarEn(avisos, 'Δ ' + _num2(deltas[kD].delta) + ' cm en el lado ' + kD +
-          (deltas[kD].origen === 'espejo' ? ' (espejo de ' + deltas[kD].de + ')' : '') +
-          ': lo deja en ' + _num2(dims[kD]) + ' cm (medía ' + _num2(antes) + '). ' +
-          'Se genera igual —el dato tiene que verse— pero esa barra no es construible.');
-      }
-    }
+    _aplicarDeltasDims(comp, dims, avisos);
     // -------------------------------------------------------------------------
     // ¿Y CABE A LO LARGO? — EL LÍMITE QUE EL AUTO-LARGO NO ESTABA PONIENDO (21-ago)
     // -------------------------------------------------------------------------
@@ -4518,21 +4430,267 @@
     // (Δ y empalme ya sumados, que es lo que se dibuja) y se DICE con el número que
     // lo causó: qué lado, cuánto ocupa y cuánto hay. El aviso genérico de «fierro
     // fuera del hormigón» sigue saliendo detrás; éste es el que nombra la causa.
-    if (avisos && comp._rol === 'cabezal') {
-      var fpC = _fp();
-      var noCabe = (fpC && fpC.largoCadenaNoCabe)
-        ? fpC.largoCadenaNoCabe(comp.figura, comp._rol, dims, lado,
-            Number(comp.diam) / 10 || 0, mk.largoUtil, angOvr)
-        : null;
-      if (noCabe) {
-        _avisarEn(avisos, 'El lado ' + noCabe.lados.join('+') + ' ocupa ' +
-          _num2(noCabe.ocupa) + ' cm sobre el eje en que corre la pieza, y ahí hay ' +
-          _num2(noCabe.util) + ' cm útiles: ningún largo del lado ' + lado +
-          ' lo arregla. Se genera igual —el dato tiene que verse— pero hay que ' +
-          'acortar ese lado o girar la pieza para que corra por donde sí cabe.');
+    if (avisos && comp._rol === 'cabezal') _avisarLargoNoCabe(X, dims, lado, avisos);
+    return dims;
+  }
+
+  // Lo que _dimsEfectivas resuelve UNA vez por componente y comparten todos sus lados.
+  function _ctxDims(comp, host, nivel) {
+    var X = { comp: comp };
+    // DECLARACIÓN CANÓNICA, no `comp.dims` crudo: acá entran recetas del Template
+    // Editor ({modo,valor}) y del ENFIERRADOR (número plano), y las dos tienen que
+    // leerse igual. Antes un número plano no matcheaba `d.modo === 'fija'` y la dim
+    // fijada por el usuario se resolvía como 'auto' — el valor se perdía en silencio.
+    X.g = _dimsDecl(comp);
+    // Medidas fijas HEREDADAS del par espejo (ver _fijasEspejo): el lado opuesto de
+    // un marco cerrado mide lo mismo, así que se resuelve con el número escrito en
+    // su par y no con el 'auto' del hormigón. Vacío ({}) en todo lo que no sea un
+    // lado del marco de una pieza de sección → el resto queda byte-idéntico.
+    X.fijEsp = _fijasEspejo(comp);
+    X.mk = marcoUtilNivel(null, host, (nivel !== undefined) ? nivel : null);
+    // Lado LONGITUDINAL del cabezal (B en 10x con patas, A en 101/102): es el
+    // ÚNICO que se estira al largo útil. Las PATAS en 'auto' toman la extensión
+    // de gancho NORMATIVA (10φ, mín 7.5 más su doblez — la misma regla del motor), NO el largo
+    // útil: antes una 105A/106A con todo en auto salía 592+592+… = 29.6 m y
+    // 46.7 kg FANTASMA que validar_geometria aceptaba (hallazgo D2 del
+    // verificador de la Tanda 2).
+    // DOMINANTE ELEGIDO por el componente (validado). Se resuelve UNA vez y se pasa
+    // a TODOS los caminos que preguntan por el dominante: el que estira el auto
+    // (_ladoLongitudinal), el que clasifica u/v/d (ejesCadenaLong), el que resuelve
+    // la profundidad (autoProfundidadLong) y el que dibuja (anchorBase.ladoDominante).
+    // Si uno solo se lo saltara, la barra se mediría con un dominante y se dibujaría
+    // con otro — que es exactamente el defecto D1 que ya costó 11 cm de fierro fuera
+    // del hormigón cuando medir y dibujar leyeron dos trazos distintos.
+    X.domOvr = _domElegido(comp);
+    // ÁNGULO POR BARRA — se resuelve UNA vez y va a TODAS las medidas que dependen
+    // de la DIRECCIÓN de los tramos (la clasificación u/v/d, el 'auto' de sección,
+    // la profundidad del longitudinal, los sobres) y al anchor que dibuja. El motivo
+    // es el mismo que el del dominante elegido: si una sola de esas rutas leyera el
+    // ángulo del catálogo mientras el resto usa el del componente, la barra se
+    // mediría con una figura y se dibujaría con otra.
+    X.angOvr = _angOvr(comp);
+    X.ladoLong = _ladoLongitudinal(comp.figura, X.g, X.domOvr);
+    X.fpD = _fp();
+    // -------------------------------------------------------------------------
+    // DOS MARCOS DE MEDIDA, UNA SOLA VERDAD (20-ago)
+    // -------------------------------------------------------------------------
+    // Esta función resuelve los 'auto' contra el HORMIGÓN, y para eso trabaja en el
+    // marco del TRAZO: la cadena de VÉRTICES, que es lo que miden marcoUtilNivel,
+    // los solvers de sección/profundidad y sobresCadena. Pero la dim que se LISTA y
+    // se CORTA es la de CRESTA (figura_puntos.sobresCresta: lado = tramo recto +
+    // R + φ por doblez, definición del usuario). Así que todo el cuerpo de abajo
+    // sigue en vértices —sin tocar una sola cuenta— y la conversión ocurre AL
+    // FINAL, junto con el redondeo, ANTES de que las dims salgan a dibujar.
+    // `dC(k)` = cuánto hay que sumarle al vértice para tener la cresta.
+    X.phiCm = Number(comp.diam) / 10;
+    X.sobCresta = (X.fpD && X.fpD.sobresCresta)
+      ? X.fpD.sobresCresta(comp.figura, comp._rol, X.phiCm, X.angOvr) : {};
+    // La pata en 'auto' vale la extensión libre de norma MÁS su doblez (10φ + R + φ,
+    // `A = L + R + φ`); en vértices es eso menos su propio sobre, que para un gancho
+    // de más de 90° devuelve exactamente la extensión libre (trazo intacto) y para
+    // uno de 90° la deja por fin completa (antes el fillet se comía el setback).
+    X.ganchoCresta = (X.fpD && X.fpD.ganchoAutoCresta) ? X.fpD.ganchoAutoCresta(X.phiCm)
+      : Math.max(10 * X.phiCm, 7.5) + 3 * X.phiCm;
+    return X;
+  }
+
+  // `_dC(X, k)` = cuánto hay que sumarle al vértice del lado k para tener la cresta.
+  function _dC(X, k) { var v = Number(X.sobCresta[k]); return isFinite(v) ? v : 0; }
+  // Lo que el usuario ESCRIBIÓ es una medida de cresta: a los solvers entra en
+  // vértices, y al final vuelve a salir con el número exacto que escribió.
+  function _fijaVert(X, k, valor) { return Number(valor) - _dC(X, k); }
+  function _ganchoAutoDe(X, k) { return X.ganchoCresta - _dC(X, k); }
+
+  // AQUÍ VIVÍA EL 'AUTO' DE LA PIEZA DE SECCIÓN (`ejesCadenaSeccion` +
+  // `autosCadenaSeccion`), RETIRADO EL 24-ago CON SU RAMA. Entraba con
+  // `comp._rol === 'estribo'` —o sea con el chip ES/EC/ESC— y resolvía los lados
+  // contra el ANCHO y el ALTO de la sección. Ésa era la tercera rama por tipología:
+  // MEDIDO en el muro 600×250×20 rec 2.5, φ8, misma pose {lateral, 1, x} y todo en
+  // auto, un 103B daba B = 595 con MH y B = 11 con EC; un 102A, 595 y 244; una
+  // 101A, 595 y 14. Hoy TODA figura con lado dominante resuelve su 'auto' por el
+  // bloque de abajo —el universal por dirección-en-pose—: el dominante se estira a
+  // lo largo de la cara con la que hizo match y los lados 'v' cruzan por la cara
+  // contigua. Lo único que sigue midiendo contra el ancho y el alto de la sección es
+  // el CONTORNO CERRADO, que no tiene lado que recorrer y lo resuelve `autoDeLado`
+  // con la regla del rectángulo (A/C = ancho · B/D = alto) y `dimsEstriboGanchos`.
+  // AUTO UNIVERSAL DEL LONGITUDINAL (feedback de raíz 13-ago): el lado de un
+  // cabezal que corre PERPENDICULAR al dominante cruza la PROFUNDIDAD de la
+  // pieza (en un muro, el espesor): su 'auto' es la profundidad ÚTIL eje a
+  // eje — la fórmula del estribo —, no el gancho. Diagonales y retornos
+  // paralelos siguen al gancho normativo. Es la misma cuenta exacta del
+  // 'auto' de sección (fpD.autoProfundidadLong reusa _intervaloCabe sobre el
+  // trazo arqueado), medida en el marco del dominante.
+  function _autoProfundidadCabezal(X, profConsumida) {
+    var comp = X.comp, fpD = X.fpD;
+    X.ejesLong = null; X.autoProf = null;
+    if (!(comp._rol === 'cabezal' && fpD && fpD.ejesCadenaLong)) return;
+    X.ejesLong = fpD.ejesCadenaLong(comp.figura, X.domOvr, X.angOvr);
+    if (!(_hayLadoVAuto(X.ejesLong, X.g) && fpD.autoProfundidadLong)) return;
+    var baseLong = _baseLongProfundidad(X);
+    // Profundidad útil de la POSE: de la cara de anclaje a la opuesta, entre
+    // pilas (marcoUtilNivel), eje a eje (−φ). caraLocal lateral = local z
+    // (anchoUtil, p.ej. el espesor del muro); sup/inf = local y (altoUtil).
+    var phiL = Number(comp.diam) / 10 || 0;
+    var caraL = derivarPose(poseDe(comp)).caraLocal;
+    // …MENOS LO QUE LA CAPA YA SE COMIÓ. La capa k de un longitudinal entra
+    // k·gap hacia el núcleo: desde ahí a la cara opuesta hay k·gap menos, y el
+    // 'auto' de un lado ⊥ es justo esa distancia. Sin esto la profundidad se
+    // resolvía SIEMPRE contra el marco de la capa 1 y la capa k salía por el
+    // otro lado — el usuario no fijó esa medida, la eligió el motor.
+    var profUtil = ((caraL === 'lateral') ? X.mk.anchoUtil : X.mk.altoUtil) - phiL -
+      (Number(profConsumida) || 0);
+    X.autoProf = fpD.autoProfundidadLong(comp.figura, baseLong, profUtil, phiL, X.domOvr, X.angOvr);
+  }
+
+  // ¿Algún lado 'v' (cruza la profundidad) que no esté fijo?
+  function _hayLadoVAuto(ejesLong, g) {
+    if (!ejesLong) return false;
+    for (var kk in ejesLong) {
+      if (Object.prototype.hasOwnProperty.call(ejesLong, kk) && ejesLong[kk] === 'v' &&
+          g[kk] && g[kk].modo !== 'fija') return true;
+    }
+    return false;
+  }
+
+  function _baseLongProfundidad(X) {
+    var baseLong = {};
+    Object.keys(X.g).forEach(function (k2) {
+      var d2 = X.g[k2];
+      if (d2 && d2.modo === 'fija') baseLong[k2] = _fijaVert(X, k2, d2.valor);
+      else if (k2 === X.ladoLong) baseLong[k2] = 1000;         // placeholder: sólo mueve u
+      else if (X.ejesLong[k2] !== 'v') baseLong[k2] = _ganchoAutoDe(X, k2);
+    });
+    return baseLong;
+  }
+
+  function _dimsRomboDe(X) {
+    var comp = X.comp, fpD = X.fpD;
+    return (comp._rol === 'estribo' && fpD && fpD.esEstriboConGanchos &&
+      fpD.esEstriboConGanchos(comp.figura) && fpD.dimsEstriboGanchos)
+      ? fpD.dimsEstriboGanchos(comp.figura, X.mk.anchoUtil, X.mk.altoUtil, Number(comp.diam) / 10 || 0)
+      : null;
+  }
+
+  function _autoDeLado(X, k) {
+    if (X.dimsRomboVals && X.dimsRomboVals[k] != null) {
+      X.dirRed[k] = (X.gTerm && (X.gTerm.ini === k || X.gTerm.fin === k)) ? 'arriba' : 'abajo';
+      return X.dimsRomboVals[k];
+    }
+    X.dirRed[k] = 'abajo';
+    if (X.comp._rol === 'estribo') return (k === 'A' || k === 'C') ? X.mk.anchoUtil : X.mk.altoUtil;
+    return X.mk.altoUtil;   // (sin rol traba en el motor, acá solo llega el estribo)
+  }
+
+  // 1ª PASADA: todos los lados menos el longitudinal.
+  function _ladoPrimeraPasada(X, dims, k) {
+    var d = X.g[k];
+    if (d && d.modo === 'fija') { dims[k] = _fijaVert(X, k, d.valor); return; }
+    // ESPEJO: este lado sigue a su par. Lo que hereda es el CRECIMIENTO sobre el
+    // 'auto' (ver _fijasEspejo), no el número: así los dos empujan el marco lo
+    // mismo y el contorno cierra aunque sus 'auto' no coincidan (106A: 19 y 24).
+    if (X.fijEsp[k]) {
+      var Lo = X.fijEsp[k].de;
+      dims[k] = _autoDeLado(X, k) + (_fijaVert(X, Lo, X.g[Lo].valor) - _autoDeLado(X, Lo));
+      return;
+    }
+    if (k === X.ladoLong) return;   // 2ª pasada
+    // AUTO: deriva según la DIRECCIÓN del lado en la pose (regla universal);
+    // sin clasificación (figura sin tramos), cae al gancho de siempre.
+    if (X.comp._rol === 'cabezal') {
+      var esProf = (X.ejesLong && X.ejesLong[k] === 'v' && X.autoProf != null);
+      X.dirRed[k] = esProf ? 'abajo' : 'arriba';   // profundidad = hormigón · resto = pata
+      dims[k] = esProf ? X.autoProf : _ganchoAutoDe(X, k);
+    } else {
+      dims[k] = _autoDeLado(X, k);
+    }
+  }
+
+  // 2ª PASADA: el longitudinal.
+  function _ladoLongSegundaPasada(X, dims) {
+    var L = X.ladoLong;
+    if (!(L != null && X.g[L] && X.g[L].modo !== 'fija' && dims[L] == null)) return;
+    if (X.comp._rol !== 'cabezal') { dims[L] = _autoDeLado(X, L); return; }
+    // El LONGITUDINAL de una CADENA reserva los SOBRES de sus extremos
+    // (proyección horizontal de las puntas inclinadas — hallazgo del
+    // verificador de la Tanda F: 19/36 cadenas con doblez de 45° salían del
+    // hormigón pata·cos45 − recub por lado). Si la reserva deja el largo
+    // ≤ 0, el valor va tal cual (dato honesto: la figura no cabe y se VE;
+    // el backend además la rechaza) — nada de clamps.
+    var sob = _sobresDeCadena(X, dims, L);
+    X.dirRed[L] = 'abajo';   // el largo lo fija la luz útil del hormigón
+    dims[L] = X.mk.largoUtil - (sob.ini || 0) - (sob.fin || 0);
+  }
+
+  function _sobresDeCadena(X, dims, L) {
+    var fpS = _fp(), comp = X.comp;
+    return (fpS && fpS.sobresCadena)
+      ? fpS.sobresCadena(comp.figura, dims, L, Number(comp.diam) / 10 || 0, X.angOvr)
+      : { ini: 0, fin: 0 };
+  }
+
+  // De vértice a cresta y redondeo al centímetro (ver la nota en _dimsEfectivas).
+  function _verticeACresta(X, dims) {
+    var _lados = Object.keys(dims), _i, _k, _dd, _v;
+    for (_i = 0; _i < _lados.length; _i++) {
+      _k = _lados[_i]; _dd = X.g[_k];
+      if (_dd && _dd.modo === 'fija') { dims[_k] = Number(_dd.valor); continue; }
+      _v = Number(dims[_k]) + _dC(X, _k);
+      if (!isFinite(_v)) { dims[_k] = _v; continue; }
+      if (X.dirRed[_k] === 'arriba') _v = Math.ceil(_v - 1e-9);
+      else if (X.dirRed[_k] === 'abajo') _v = Math.floor(_v + 1e-9);
+      dims[_k] = _v;
+    }
+  }
+
+  function _avisarLadosNoPositivos(dims, avisos) {
+    Object.keys(dims).forEach(function (kNeg) {
+      var vNeg = Number(dims[kNeg]);
+      if (!isFinite(vNeg) || vNeg > 0) return;
+      var ya = avisos.some(function (a) { return String(a).indexOf('lado ' + kNeg) >= 0; });
+      if (!ya) {
+        avisos.push('El lado ' + kNeg + ' queda en ' + (Math.round(vNeg * 100) / 100) +
+          ' cm: esa barra no es construible (revisa la medida, el Δ o la pose). ' +
+          'El despiece la va a rechazar.');
+      }
+    });
+  }
+
+  function _sumarEmpalmeLong(comp, dims, lado) {
+    if (comp._rol !== 'cabezal') return;
+    var empTot = _empalmeTotalCm(comp, Number(comp.diam) / 10);
+    if (empTot > 0 && dims[lado] != null) dims[lado] = Number(dims[lado]) + empTot;
+  }
+
+  function _aplicarDeltasDims(comp, dims, avisos) {
+    var deltas = _deltasEfectivos(comp), kD, antes;
+    for (kD in deltas) {
+      if (!Object.prototype.hasOwnProperty.call(deltas, kD)) continue;
+      if (dims[kD] == null) continue;        // lado que esta figura no resuelve
+      antes = Number(dims[kD]);
+      dims[kD] = antes + deltas[kD].delta;
+      if (!(dims[kD] > 0)) {
+        _avisarEn(avisos, 'Δ ' + _num2(deltas[kD].delta) + ' cm en el lado ' + kD +
+          (deltas[kD].origen === 'espejo' ? ' (espejo de ' + deltas[kD].de + ')' : '') +
+          ': lo deja en ' + _num2(dims[kD]) + ' cm (medía ' + _num2(antes) + '). ' +
+          'Se genera igual —el dato tiene que verse— pero esa barra no es construible.');
       }
     }
-    return dims;
+  }
+
+  function _avisarLargoNoCabe(X, dims, lado, avisos) {
+    var comp = X.comp;
+    var fpC = _fp();
+    var noCabe = (fpC && fpC.largoCadenaNoCabe)
+      ? fpC.largoCadenaNoCabe(comp.figura, comp._rol, dims, lado,
+          Number(comp.diam) / 10 || 0, X.mk.largoUtil, X.angOvr)
+      : null;
+    if (noCabe) {
+      _avisarEn(avisos, 'El lado ' + noCabe.lados.join('+') + ' ocupa ' +
+        _num2(noCabe.ocupa) + ' cm sobre el eje en que corre la pieza, y ahí hay ' +
+        _num2(noCabe.util) + ' cm útiles: ningún largo del lado ' + lado +
+        ' lo arregla. Se genera igual —el dato tiene que verse— pero hay que ' +
+        'acortar ese lado o girar la pieza para que corra por donde sí cabe.');
+    }
   }
 
   // Número corto para los textos de aviso (2 decimales, sin ceros de relleno).
@@ -4975,19 +5133,97 @@
     // cruda del componente sino que se DERIVA de la pose (que para una receta vieja
     // devuelve el mismo valor que tenía el campo).
     var pz = derivarPose(poseDe(comp));
-    var rSup = _recubDeCara(host, 'sup');
-    var rInf = _recubDeCara(host, 'inf');
-    var rLat = _recubDeCara(host, 'lat');
-    var ovr = (comp.recub_override != null) ? Number(comp.recub_override) : null;
+    var R = _recubsDeBase(comp, host, pz);
+    var diamCm = Number(comp.diam) / 10;   // mm → cm
+    var E = _empalmeDeBase(comp, diamCm);
+    // AVISOS de esta pasada. Se crea ANTES del literal `base` porque las dims —que
+    // se resuelven dentro del propio literal— ya pueden tener algo que decir (un Δ
+    // que deja un lado en cero). Después es la misma lista de siempre: `base.avisos`
+    // la apunta y expandirComponente la cosecha en comp._avisos.
+    var avisosBase = [];
+    // LADO DOMINANTE ELEGIDO POR EL USUARIO (comp.lado_dominante) — se valida UNA
+    // vez acá y desde acá se reparte. Un valor que no sirve NO se aproxima ni se
+    // corrige a algo parecido: se IGNORA (manda la figura) y se dice por qué, con
+    // el motivo que da figura_puntos.validarLadoDominante.
+    var fpDom = _fp();
+    var domElegido = _domElegido(comp);
+    _avisarDominanteIgnorado(comp, domElegido, fpDom, avisosBase);
+    // ÁNGULO POR BARRA — se valida UNA vez acá (mismo sitio y mismo criterio que el
+    // lado dominante) y desde acá viaja al trazado. Un valor fuera del rango de SU
+    // doblez NO se recorta al tope ni se aproxima: se ignora —queda el del
+    // catálogo— y se dice por qué, con el motivo que da figura_puntos.validarAngulo.
+    var angEfectivos = _angOvr(comp);
+    _avisarAngulosIgnorados(comp, fpDom, avisosBase);
+    _avisarAnguloSinTrazo(comp, angEfectivos, fpDom, avisosBase);
+    var base = {
+      figura: comp.figura, diam: diamCm,
+      // RECETA VIVA: el componente y el host contra los que se resolvieron las
+      // dims. Los necesita distribuidorLayered para RE-RESOLVER el 'auto' de una
+      // capa (ver ahí): el 'auto' es una respuesta a un marco, y cada capa tiene
+      // el suyo. Van con `_` porque son referencia interna del motor, no dato del
+      // placement (nada los serializa: `base` no viaja al backend).
+      _comp: comp,
+      tipologia: comp.tipologia, suf: comp.suf_tipo || '',
+      comp_id: _oNull(comp.comp_id),
+      prioridad: _oNull(comp.prioridad),
+      // Nivel DECLARADO ('no' | 1,2,3… | null = auto → default por rol). Gobierna
+      // el anclaje (vía _profNivel, que le aplica el default) y el marco útil
+      // de las dims 'auto' (sólo si está declarado).
+      jerarquia: nivelJerarquia(comp.jerarquia),
+      dims: _dimsEfectivas(comp, host, nivelJerarquia(comp.jerarquia), undefined, avisosBase),
+      angulos: comp.angulos || null,
+      rol: comp._rol,
+      // Lo que el motor NO pudo generar (capas anidadas omitidas). Lo llena
+      // _avisar desde los distribuidores; expandirComponente lo pasa al comp.
+      avisos: avisosBase,
+      anchorBase: _anchorBaseInicial(host, opts, pz, R, domElegido, angEfectivos, E)
+    };
+    if (E.ignorado) {
+      _avisar(base, 'Empalme ignorado en ' + (comp.tipologia || base.rol) +
+        ': un ' + base.rol + ' no se empalma (sumaba kg sin mover el dibujo).');
+    }
+    _canalesDeltaAlTrazo(comp, base, host, domElegido);
+    // Un longitudinal vive PEGADO A SU CARA y, por defecto, al centro del reparto
+    // de esa cara. Las dos coordenadas salen del MARCO DE CARA (fuente única, vale
+    // igual para sup/inf y para la cara CORTINA lateral).
+    // Una pieza de SECCIÓN no se pega a ninguna cara: su pose natural es el CENTRO
+    // de su marco de núcleo, y por eso el anchorBase no le escribe y/z — sin
+    // coordenada, el constructor de sección se centra en su marco
+    // (figura_puntos._estriboPerimetral). Lo que sí le escriben los distribuidores es
+    // la coordenada del REPARTO, y ésa la respeta tal cual: son coordenadas del host,
+    // nunca desplazamientos.
+    if (base.rol === 'cabezal') _pegarCabezalASuCara(base, host, pz);
+    // JERARQUÍA: los roles con marco (estribo/traba) reciben su profundidad de
+    // nivel por el anchor (el marco la suma a recub + φ/2). Son TRES pilas, una
+    // por frontera del marco — sup, inf y lat — porque las tres son
+    // INDEPENDIENTES: un nivel 2 con φ16 arriba y φ18 abajo deja huecos distintos.
+    // (Antes se mandaba una sola pila vertical, la de la cara del anchor, para
+    // arriba Y abajo: la figura se dibujaba con un desfase de pilaSup − pilaInf
+    // respecto de su propia dim declarada.) Los cabezales lo resuelven en
+    // _marcoCara (no usan marco de núcleo).
+    // Se escriben LAS TRES o NINGUNA: _marcoNucleo cae de insetInf/insetLat a
+    // inset cuando faltan, así que dejar una sola daría un marco equivocado.
+    if (base.rol === 'estribo') _pilasDelMarco(base, host);
+    return base;
+  }
+
+  function _oNull(v) { return v != null ? v : null; }
+
+  function _recubsDeBase(comp, host, pz) {
+    var R = { rSup: _recubDeCara(host, 'sup'), rInf: _recubDeCara(host, 'inf'), rLat: _recubDeCara(host, 'lat') };
+    R.ovr = (comp.recub_override != null) ? Number(comp.recub_override) : null;
     // RECUB DE LA CARA DEL ANCLAJE. Un longitudinal de cara LATERAL (cortina) se
     // mide contra recub_lat, no contra el vertical. Estribo/traba declaran cara
     // 'lateral' por convención de la receta pero encuadran el marco entero (y
     // reciben recubSup/recubInf/recubLat por separado): para ellos no cambia nada.
     var caraAnc = _caraAncla(pz.caraLocal);
-    var recub = (ovr != null) ? ovr
-      : ((comp._rol === 'cabezal' && caraAnc === 'lat') ? rLat
-        : (caraAnc === 'inf' ? rInf : rSup));
-    var diamCm = Number(comp.diam) / 10;   // mm → cm
+    R.recub = (R.ovr != null) ? R.ovr
+      : ((comp._rol === 'cabezal' && caraAnc === 'lat') ? R.rLat
+        : (caraAnc === 'inf' ? R.rInf : R.rSup));
+    return R;
+  }
+
+  function _empalmeDeBase(comp, diamCm) {
     // Empalme resuelto (cm POR EXTREMO, independientes) para que figura_puntos
     // asome la barra fuera del hormigón lo suyo en cada punta (dato geométrico; el
     // largo/peso ya los cubre la dim alargada en _dimsEfectivas).
@@ -5003,17 +5239,10 @@
     // del anchor); los números que manda figura_puntos son ini/fin.
     var empExtremo = !empHay ? null
       : (empEx.ini > 0 ? (empEx.fin > 0 ? 'ambos' : 'inicio') : 'fin');
-    // AVISOS de esta pasada. Se crea ANTES del literal `base` porque las dims —que
-    // se resuelven dentro del propio literal— ya pueden tener algo que decir (un Δ
-    // que deja un lado en cero). Después es la misma lista de siempre: `base.avisos`
-    // la apunta y expandirComponente la cosecha en comp._avisos.
-    var avisosBase = [];
-    // LADO DOMINANTE ELEGIDO POR EL USUARIO (comp.lado_dominante) — se valida UNA
-    // vez acá y desde acá se reparte. Un valor que no sirve NO se aproxima ni se
-    // corrige a algo parecido: se IGNORA (manda la figura) y se dice por qué, con
-    // el motivo que da figura_puntos.validarLadoDominante.
-    var fpDom = _fp();
-    var domElegido = _domElegido(comp);
+    return { ex: empEx, ignorado: empIgnorado, hay: empHay, extremo: empExtremo };
+  }
+
+  function _avisarDominanteIgnorado(comp, domElegido, fpDom, avisosBase) {
     if (comp.lado_dominante != null && String(comp.lado_dominante).trim() !== '' &&
         !domElegido && fpDom && fpDom.validarLadoDominante) {
       var vDom = fpDom.validarLadoDominante(comp.figura, comp.lado_dominante);
@@ -5021,106 +5250,91 @@
         ' ignorado: ' + vDom.motivo + '. Manda el de la figura (' +
         (fpDom.ladoDominanteFigura(comp.figura) || '—') + ').');
     }
-    // ÁNGULO POR BARRA — se valida UNA vez acá (mismo sitio y mismo criterio que el
-    // lado dominante) y desde acá viaja al trazado. Un valor fuera del rango de SU
-    // doblez NO se recorta al tope ni se aproxima: se ignora —queda el del
-    // catálogo— y se dice por qué, con el motivo que da figura_puntos.validarAngulo.
-    var angEfectivos = _angOvr(comp);
-    if (fpDom && fpDom.validarAngulo && comp.angulos && comp.angulos.length) {
-      for (var iA = 0; iA < comp.angulos.length; iA++) {
-        var vA = fpDom.validarAngulo(comp.figura, iA, comp.angulos[iA]);
-        if (vA.ok || vA.vacio || !vA.motivo) continue;
-        _avisarEn(avisosBase, 'Ángulo ' + (iA + 1) + ' ignorado: ' + vA.motivo +
-          '. Manda el del catálogo' + (vA.base != null ? ' (' + vA.base + '°)' : '') + '.');
-      }
+  }
+
+  function _avisarAngulosIgnorados(comp, fpDom, avisosBase) {
+    if (!(fpDom && fpDom.validarAngulo && comp.angulos && comp.angulos.length)) return;
+    for (var iA = 0; iA < comp.angulos.length; iA++) {
+      var vA = fpDom.validarAngulo(comp.figura, iA, comp.angulos[iA]);
+      if (vA.ok || vA.vacio || !vA.motivo) continue;
+      _avisarEn(avisosBase, 'Ángulo ' + (iA + 1) + ' ignorado: ' + vA.motivo +
+        '. Manda el del catálogo' + (vA.base != null ? ' (' + vA.base + '°)' : '') + '.');
     }
-    // …y un override que el TRAZO no puede honrar tampoco se calla. El marco cerrado,
-    // el rombo y la traba clásica derivan su forma del MARCO de núcleo (su gancho es
-    // el arco sísmico calibrado), así que ahí el ángulo mueve el dato del despiece
-    // pero NO la barra dibujada. Decirlo es la mitad que faltaba de "medir = dibujar".
+  }
+
+  // …y un override que el TRAZO no puede honrar tampoco se calla. El marco cerrado,
+  // el rombo y la traba clásica derivan su forma del MARCO de núcleo (su gancho es
+  // el arco sísmico calibrado), así que ahí el ángulo mueve el dato del despiece
+  // pero NO la barra dibujada. Decirlo es la mitad que faltaba de "medir = dibujar".
+  function _avisarAnguloSinTrazo(comp, angEfectivos, fpDom, avisosBase) {
     if (angEfectivos && fpDom && fpDom.trazoLeeAngulos &&
         !fpDom.trazoLeeAngulos(comp.figura, comp._rol)) {
       _avisarEn(avisosBase, 'Ángulo del componente: la figura ' + comp.figura +
         ' se dibuja desde el MARCO de la sección (su gancho es el arco de norma), ' +
         'así que el ángulo viaja al despiece pero NO mueve el trazo 3D.');
     }
-    var base = {
-      figura: comp.figura, diam: diamCm,
-      // RECETA VIVA: el componente y el host contra los que se resolvieron las
-      // dims. Los necesita distribuidorLayered para RE-RESOLVER el 'auto' de una
-      // capa (ver ahí): el 'auto' es una respuesta a un marco, y cada capa tiene
-      // el suyo. Van con `_` porque son referencia interna del motor, no dato del
-      // placement (nada los serializa: `base` no viaja al backend).
-      _comp: comp,
-      tipologia: comp.tipologia, suf: comp.suf_tipo || '',
-      comp_id: (comp.comp_id != null ? comp.comp_id : null),
-      prioridad: comp.prioridad != null ? comp.prioridad : null,
-      // Nivel DECLARADO ('no' | 1,2,3… | null = auto → default por rol). Gobierna
-      // el anclaje (vía _profNivel, que le aplica el default) y el marco útil
-      // de las dims 'auto' (sólo si está declarado).
-      jerarquia: nivelJerarquia(comp.jerarquia),
-      dims: _dimsEfectivas(comp, host, nivelJerarquia(comp.jerarquia), undefined, avisosBase),
-      angulos: comp.angulos || null,
-      rol: comp._rol,
-      // Lo que el motor NO pudo generar (capas anidadas omitidas). Lo llena
-      // _avisar desde los distribuidores; expandirComponente lo pasa al comp.
-      avisos: avisosBase,
-      anchorBase: {
-        cara: pz.caraLocal, recub: recub,
-        // DOMINANTE ELEGIDO → al TRAZADOR. Es el mismo valor con el que se acaban
-        // de resolver las dims, así que dibujo y medida no pueden divergir.
-        // undefined cuando no hay elección: el anchor queda como el de siempre.
-        ladoDominante: domElegido || undefined,
-        // ÁNGULOS EFECTIVOS → al TRAZADOR (y, desde acá, al anidado de las capas).
-        // Sólo viaja cuando CAMBIA algo respecto del catálogo: sin override el
-        // anchor queda byte-idéntico al de antes de esta tanda.
-        angulos: angEfectivos || undefined,
-        // ESPEJO de la pose: lo consume figura_puntos invirtiendo el eje U del
-        // plano de trabajo de la figura (ver _planoTrabajo). Sólo viaja cuando es
-        // true → el anchor de una receta sin espejo queda idéntico al de siempre.
-        espejo: pz.pose.espejo || undefined,
-        // El marco de estribo/traba abarca las DOS caras verticales, así que
-        // necesita el recub de CADA una: usar el de la cara del anchor arriba Y
-        // abajo dibujaba la pieza fuera del recub inferior cuando recub_sup ≠
-        // recub_inf (y carasOcupadas dejaba de detectar 'inf').
-        recubSup: (ovr != null) ? ovr : rSup,
-        recubInf: (ovr != null) ? ovr : rInf,
-        recubLat: _recubDeCara(host, 'lat'),
-        recubExtremo: (opts && opts.recubExtremo != null) ? Number(opts.recubExtremo)
-          : (ovr != null ? ovr : _recubDeCara(host, 'ext')),
-        // POSE NATURAL del anclaje (el distribuidor sólo OVERRIDEA los ejes que
-        // reparte). Sin ella, un distribuidor que no fija un eje dejaba el anchor
-        // incompleto y la polilínea salía con coordenadas undefined → NaN al
-        // sumarle el pos_hint (rompía 3D/2D/hit-testing).
-        x: 0,
-        empalme: empHay
-          ? { extremo: empExtremo, valor: Math.max(empEx.ini, empEx.fin), ini: empEx.ini, fin: empEx.fin }
-          : null
-      }
+  }
+
+  function _anchorBaseInicial(host, opts, pz, R, domElegido, angEfectivos, E) {
+    var ovr = R.ovr;
+    return {
+      cara: pz.caraLocal, recub: R.recub,
+      // DOMINANTE ELEGIDO → al TRAZADOR. Es el mismo valor con el que se acaban
+      // de resolver las dims, así que dibujo y medida no pueden divergir.
+      // undefined cuando no hay elección: el anchor queda como el de siempre.
+      ladoDominante: domElegido || undefined,
+      // ÁNGULOS EFECTIVOS → al TRAZADOR (y, desde acá, al anidado de las capas).
+      // Sólo viaja cuando CAMBIA algo respecto del catálogo: sin override el
+      // anchor queda byte-idéntico al de antes de esta tanda.
+      angulos: angEfectivos || undefined,
+      // ESPEJO de la pose: lo consume figura_puntos invirtiendo el eje U del
+      // plano de trabajo de la figura (ver _planoTrabajo). Sólo viaja cuando es
+      // true → el anchor de una receta sin espejo queda idéntico al de siempre.
+      espejo: pz.pose.espejo || undefined,
+      // El marco de estribo/traba abarca las DOS caras verticales, así que
+      // necesita el recub de CADA una: usar el de la cara del anchor arriba Y
+      // abajo dibujaba la pieza fuera del recub inferior cuando recub_sup ≠
+      // recub_inf (y carasOcupadas dejaba de detectar 'inf').
+      recubSup: (ovr != null) ? ovr : R.rSup,
+      recubInf: (ovr != null) ? ovr : R.rInf,
+      recubLat: _recubDeCara(host, 'lat'),
+      recubExtremo: _recubExtremo(host, opts, ovr),
+      // POSE NATURAL del anclaje (el distribuidor sólo OVERRIDEA los ejes que
+      // reparte). Sin ella, un distribuidor que no fija un eje dejaba el anchor
+      // incompleto y la polilínea salía con coordenadas undefined → NaN al
+      // sumarle el pos_hint (rompía 3D/2D/hit-testing).
+      x: 0,
+      empalme: E.hay
+        ? { extremo: E.extremo, valor: Math.max(E.ex.ini, E.ex.fin), ini: E.ex.ini, fin: E.ex.fin }
+        : null
     };
-    if (empIgnorado) {
-      _avisar(base, 'Empalme ignorado en ' + (comp.tipologia || base.rol) +
-        ': un ' + base.rol + ' no se empalma (sumaba kg sin mover el dibujo).');
-    }
-    // -------------------------------------------------------------------------
-    // Δ DEL DOMINANTE → POR QUÉ PUNTA ASOMA (anchorBase.delta)
-    // -------------------------------------------------------------------------
-    // La dim del lado dominante YA trae el Δ sumado, así que el trazo ya es más
-    // largo. Lo que queda por decir es hacia dónde creció, y sólo hay un sitio del
-    // motor donde una pieza NO se centra a ciegas: el sesgo por extremo del
-    // longitudinal (figura_puntos._empalmeDeAnchor → _normalizarCadena /
-    // _cabezalLongitudinal). Sin esto el Δ se repartiría mitad y mitad, que es
-    // responder otra pregunta.
-    //
-    // SÓLO EL LONGITUDINAL Y SÓLO SU DOMINANTE, y no por pereza:
-    //   · una pieza de SECCIÓN (estribo / traba / cadena de sección) se centra en
-    //     su marco de núcleo por construcción y no lee este canal — pero es que
-    //     además NO LO NECESITA: sus figuras son contornos CERRADOS, donde el Δ va
-    //     siempre en PAREJA (B con D, C con E) y el crecimiento es simétrico por
-    //     definición. Un 'extremo' ahí describiría un movimiento que no existe.
-    //   · un Δ en una PATA desplaza la punta libre de esa pata; el resto de la
-    //     cadena la acompaña y el bbox se re-centra igual que hoy. La punta se
-    //     mueve — que es lo que el usuario pidió — pero el conjunto no se sesga.
+  }
+
+  function _recubExtremo(host, opts, ovr) {
+    return (opts && opts.recubExtremo != null) ? Number(opts.recubExtremo)
+      : (ovr != null ? ovr : _recubDeCara(host, 'ext'));
+  }
+
+  // -------------------------------------------------------------------------
+  // Δ DEL DOMINANTE → POR QUÉ PUNTA ASOMA (anchorBase.delta)
+  // -------------------------------------------------------------------------
+  // La dim del lado dominante YA trae el Δ sumado, así que el trazo ya es más
+  // largo. Lo que queda por decir es hacia dónde creció, y sólo hay un sitio del
+  // motor donde una pieza NO se centra a ciegas: el sesgo por extremo del
+  // longitudinal (figura_puntos._empalmeDeAnchor → _normalizarCadena /
+  // _cabezalLongitudinal). Sin esto el Δ se repartiría mitad y mitad, que es
+  // responder otra pregunta.
+  //
+  // SÓLO EL LONGITUDINAL Y SÓLO SU DOMINANTE, y no por pereza:
+  //   · una pieza de SECCIÓN (estribo / traba / cadena de sección) se centra en
+  //     su marco de núcleo por construcción y no lee este canal — pero es que
+  //     además NO LO NECESITA: sus figuras son contornos CERRADOS, donde el Δ va
+  //     siempre en PAREJA (B con D, C con E) y el crecimiento es simétrico por
+  //     definición. Un 'extremo' ahí describiría un movimiento que no existe.
+  //   · un Δ en una PATA desplaza la punta libre de esa pata; el resto de la
+  //     cadena la acompaña y el bbox se re-centra igual que hoy. La punta se
+  //     mueve — que es lo que el usuario pidió — pero el conjunto no se sesga.
+  function _canalesDeltaAlTrazo(comp, base, host, domElegido) {
     var dlDom = _deltaDelDominante(comp, base.dims, domElegido);
     if (dlDom) base.anchorBase.delta = dlDom;
     // …y el mismo Δ en una pieza de SECCIÓN crece su MARCO (que es lo que la
@@ -5141,58 +5355,40 @@
     // correcto, el que miente es el 3D, y callarlo es la clase de defecto que esta
     // tanda existe para cerrar.
     _avisarDimsMudas(comp, base.dims, base.avisos);
-    // Un longitudinal vive PEGADO A SU CARA y, por defecto, al centro del reparto
-    // de esa cara. Las dos coordenadas salen del MARCO DE CARA (fuente única, vale
-    // igual para sup/inf y para la cara CORTINA lateral).
-    // Una pieza de SECCIÓN no se pega a ninguna cara: su pose natural es el CENTRO
-    // de su marco de núcleo, y por eso el anchorBase no le escribe y/z — sin
-    // coordenada, el constructor de sección se centra en su marco
-    // (figura_puntos._estriboPerimetral). Lo que sí le escriben los distribuidores es
-    // la coordenada del REPARTO, y ésa la respeta tal cual: son coordenadas del host,
-    // nunca desplazamientos.
-    if (base.rol === 'cabezal') {
-      // LADO de la cara lateral (z+ / z−) = DATO PROPIO del componente (`comp.lado`,
-      // 1 | −1, default 1). Sólo pinta en cara lateral; las patas se espejan solas
-      // porque _marcoCara devuelve `sentido = −lado` (la normal hacia el núcleo).
-      //
-      // ANTES lo elegía el SIGNO de pos_hint.z, y eso era un doble movimiento: el
-      // pos_hint decidía el lado Y ADEMÁS se sumaba entero en _aplicarPostTransform.
-      // Como la UI escribe pos_hint como delta ACUMULADO del arrastre, al cruzar
-      // z = 0 arrastrando la barra SALTABA 2·zHi (22.4 cm en una viga de 30 con
-      // recub 3 y φ16) porque el ancla se iba al otro lado a mitad del gesto.
-      // Ahora pos_hint es TRASLACIÓN PURA y continua: no participa en la elección.
-      // TANDA P: el lado sale de la POSE (pose.lado → signo de la normal), que para
-      // una receta vieja es exactamente `comp.lado`.
-      base.ladoCara = pz.ladoLocal;
-      var mc = _marcoCara(base, host);
-      base.anchorBase[mc.eje] = mc.ancla;
-      base.anchorBase[mc.ejeReparto] = _posReparto(mc, 0, 1);
-      // NORMAL de la cara: por ahí salen las patas del gancho (figura_puntos).
-      base.anchorBase.ejeCara = mc.eje;
-      base.anchorBase.sentidoCara = mc.sentido;
+  }
+
+  function _pegarCabezalASuCara(base, host, pz) {
+    // LADO de la cara lateral (z+ / z−) = DATO PROPIO del componente (`comp.lado`,
+    // 1 | −1, default 1). Sólo pinta en cara lateral; las patas se espejan solas
+    // porque _marcoCara devuelve `sentido = −lado` (la normal hacia el núcleo).
+    //
+    // ANTES lo elegía el SIGNO de pos_hint.z, y eso era un doble movimiento: el
+    // pos_hint decidía el lado Y ADEMÁS se sumaba entero en _aplicarPostTransform.
+    // Como la UI escribe pos_hint como delta ACUMULADO del arrastre, al cruzar
+    // z = 0 arrastrando la barra SALTABA 2·zHi (22.4 cm en una viga de 30 con
+    // recub 3 y φ16) porque el ancla se iba al otro lado a mitad del gesto.
+    // Ahora pos_hint es TRASLACIÓN PURA y continua: no participa en la elección.
+    // TANDA P: el lado sale de la POSE (pose.lado → signo de la normal), que para
+    // una receta vieja es exactamente `comp.lado`.
+    base.ladoCara = pz.ladoLocal;
+    var mc = _marcoCara(base, host);
+    base.anchorBase[mc.eje] = mc.ancla;
+    base.anchorBase[mc.ejeReparto] = _posReparto(mc, 0, 1);
+    // NORMAL de la cara: por ahí salen las patas del gancho (figura_puntos).
+    base.anchorBase.ejeCara = mc.eje;
+    base.anchorBase.sentidoCara = mc.sentido;
+  }
+
+  function _pilasDelMarco(base, host) {
+    var nivelEf = _nivelDeBase(base);
+    var insetS = _sumaPila(host, 'sup', nivelEf);
+    var insetI = _sumaPila(host, 'inf', nivelEf);
+    var insetL = _sumaPila(host, 'lat', nivelEf);
+    if (insetS > 0 || insetI > 0 || insetL > 0) {
+      base.anchorBase.inset = insetS;
+      base.anchorBase.insetInf = insetI;
+      base.anchorBase.insetLat = insetL;
     }
-    // JERARQUÍA: los roles con marco (estribo/traba) reciben su profundidad de
-    // nivel por el anchor (el marco la suma a recub + φ/2). Son TRES pilas, una
-    // por frontera del marco — sup, inf y lat — porque las tres son
-    // INDEPENDIENTES: un nivel 2 con φ16 arriba y φ18 abajo deja huecos distintos.
-    // (Antes se mandaba una sola pila vertical, la de la cara del anchor, para
-    // arriba Y abajo: la figura se dibujaba con un desfase de pilaSup − pilaInf
-    // respecto de su propia dim declarada.) Los cabezales lo resuelven en
-    // _marcoCara (no usan marco de núcleo).
-    // Se escriben LAS TRES o NINGUNA: _marcoNucleo cae de insetInf/insetLat a
-    // inset cuando faltan, así que dejar una sola daría un marco equivocado.
-    if (base.rol === 'estribo') {
-      var nivelEf = _nivelDeBase(base);
-      var insetS = _sumaPila(host, 'sup', nivelEf);
-      var insetI = _sumaPila(host, 'inf', nivelEf);
-      var insetL = _sumaPila(host, 'lat', nivelEf);
-      if (insetS > 0 || insetI > 0 || insetL > 0) {
-        base.anchorBase.inset = insetS;
-        base.anchorBase.insetInf = insetI;
-        base.anchorBase.insetLat = insetL;
-      }
-    }
-    return base;
   }
 
   // Insets de una CAPA ANIDADA: la figura cerrada se encoge δ por los CUATRO
