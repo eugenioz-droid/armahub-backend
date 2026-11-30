@@ -441,6 +441,21 @@ def validar_geometria(fuente, codigo_figura: str, valores: dict) -> dict:
     usa_radio = fig["radio"]
     slots_faltan, slots_sobran = [], []
 
+    # Las funciones de apoyo van ADENTRO (no al módulo): test_muros_estructuras extrae
+    # esta función por nombre y la ejecuta con lo justo (_SLOT_A_DIM, _tiene_valor_real…).
+    def _clasificar(usa, tiene, col):
+        """Slot que la figura usa y viene vacío → falta; que no usa y viene con valor → sobra."""
+        if usa and not tiene:
+            slots_faltan.append(col)
+        elif not usa and tiene:
+            slots_sobran.append(col)
+
+    def _es_negativo(v):
+        try:
+            return float(str(v).strip()) < 0
+        except (ValueError, TypeError):
+            return False
+
     # Dims. NEGATIVAS (15-ago): una medida negativa NO es una barra real — antes
     # pasaba (_tiene_valor_real(-452) es True porque solo pregunta ≠ 0) y aguas
     # abajo largo_desde_lados la sumaba tal cual: quedaban barras con largo y PESO
@@ -449,36 +464,19 @@ def validar_geometria(fuente, codigo_figura: str, valores: dict) -> dict:
     # (dato honesto, con aviso); persistirlo en la facturación, jamás.
     slots_negativos = []
     for letra, dim_col in _SLOT_A_DIM.items():
-        usa = letra in usados
         v = valores.get(dim_col)
         tiene = _tiene_valor_real(v)
-        if tiene:
-            try:
-                if float(str(v).strip()) < 0:
-                    slots_negativos.append(dim_col)
-                    continue
-            except (ValueError, TypeError):
-                pass
-        if usa and not tiene:
-            slots_faltan.append(dim_col)
-        elif not usa and tiene:
-            slots_sobran.append(dim_col)
+        if tiene and _es_negativo(v):
+            slots_negativos.append(dim_col)
+            continue
+        _clasificar(letra in usados, tiene, dim_col)
 
     # Ángulos: los primeros n_ang deben tener valor; el resto vacío.
     for i, ang_col in enumerate(_ANG_COLS):
-        usa = i < n_ang
-        tiene = _tiene_valor_real(valores.get(ang_col))
-        if usa and not tiene:
-            slots_faltan.append(ang_col)
-        elif not usa and tiene:
-            slots_sobran.append(ang_col)
+        _clasificar(i < n_ang, _tiene_valor_real(valores.get(ang_col)), ang_col)
 
     # Radio
-    tiene_r = _tiene_valor_real(valores.get("radio"))
-    if usa_radio and not tiene_r:
-        slots_faltan.append("radio")
-    elif not usa_radio and tiene_r:
-        slots_sobran.append("radio")
+    _clasificar(usa_radio, _tiene_valor_real(valores.get("radio")), "radio")
 
     def _lbl(col):
         if col.startswith("dim_"):
@@ -919,24 +917,7 @@ def catalogo_asa_figuras(user=Depends(get_current_user)):
                              "diam": float(r[5] or 0)} for r in cur.fetchall()}
             cur.execute("SELECT codigo FROM figuras_catalogo WHERE geometria IS NOT NULL")
             propias = {r[0] for r in cur.fetchall()}
-    figuras = []
-    for (codigo, tipo, generica, descr, puntos, lados, td, importado, fuente, cotas) in filas:
-        puntos = puntos or []
-        lados = lados or []
-        v = vistas.get(codigo) or {}
-        figuras.append({
-            "codigo": codigo, "tipo": tipo, "generica": bool(generica),
-            "descripcion": descr, "puntos": puntos, "lados": lados,
-            # LAS COTAS CON QUE aSa DIBUJA LA FIGURA (altura, ancho, angulos). Viajan
-            # aparte del trazo porque son otra cosa: el trazo es la barra, la cota es lo
-            # que aSa escribe encima. La pantalla las puede apagar.
-            "cotas": cotas or [],
-            "tridimensional": bool(td), "cadena_rota": len(puntos) != len(lados) + 1,
-            "barras": v.get("barras") or 0, "cc": v.get("cc"), "marca": v.get("marca"),
-            "obra": v.get("obra"), "diam": v.get("diam") or 0,
-            "en_catalogo": codigo in propias,
-            "importado": importado.isoformat() if importado else None, "fuente": fuente,
-        })
+    figuras = [_ficha_figura_asa(fila, vistas, propias) for fila in filas]
     # Las que vimos en barras y NO están en el catálogo exportado: casi siempre figuras
     # creadas dentro de una obra. No se esconden — son justo las que nadie más conoce.
     sueltas = sorted(set(vistas) - {f["codigo"] for f in figuras})
@@ -945,3 +926,24 @@ def catalogo_asa_figuras(user=Depends(get_current_user)):
             "en_catalogo": sum(1 for f in figuras if f["en_catalogo"]),
             "con_problema": sum(1 for f in figuras if f["cadena_rota"]),
             "fuera_del_catalogo": sueltas}
+
+
+def _ficha_figura_asa(fila, vistas: dict, propias: set) -> dict:
+    """Una figura del catálogo de aSa con lo que sabemos de ella (ver catalogo_asa_figuras)."""
+    codigo, tipo, generica, descr, puntos, lados, td, importado, fuente, cotas = fila
+    puntos = puntos or []
+    lados = lados or []
+    v = vistas.get(codigo) or {}
+    return {
+        "codigo": codigo, "tipo": tipo, "generica": bool(generica),
+        "descripcion": descr, "puntos": puntos, "lados": lados,
+        # LAS COTAS CON QUE aSa DIBUJA LA FIGURA (altura, ancho, angulos). Viajan
+        # aparte del trazo porque son otra cosa: el trazo es la barra, la cota es lo
+        # que aSa escribe encima. La pantalla las puede apagar.
+        "cotas": cotas or [],
+        "tridimensional": bool(td), "cadena_rota": len(puntos) != len(lados) + 1,
+        "barras": v.get("barras") or 0, "cc": v.get("cc"), "marca": v.get("marca"),
+        "obra": v.get("obra"), "diam": v.get("diam") or 0,
+        "en_catalogo": codigo in propias,
+        "importado": importado.isoformat() if importado else None, "fuente": fuente,
+    }

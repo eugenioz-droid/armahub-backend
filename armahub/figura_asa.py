@@ -182,19 +182,30 @@ def _vectores(shapedims):
     por_letra = {}
     orden = []
     for d in datos:
-        if (d.get("ElemType") or "") == "WR" or (d.get("LegName") or "") == "R":
+        if _es_entrada_de_radio(d):
             radio = _num(d.get("MMLength")) or radio
         if d.get("LegNum") is None or (d.get("ElemType") or "") not in TIPOS_LADO:
             continue
-        v = str(d.get("SlopingVector") or "").split(",")
-        vx, vy = (_num(v[0]), _num(v[1])) if len(v) >= 2 else (0.0, 0.0)
-        vz = _num(v[2]) if len(v) >= 3 else 0.0
         letra = d.get("LegName") or ""
-        por_letra[letra] = {"vx": vx, "vy": vy, "vz": vz, "gancho": bool(d.get("IsHook")),
-                            "tipo": d.get("ElemType") or "", "largo": _num(d.get("MMLength")),
-                            "barrido": _num(d.get("XAngleInRads"), -1.0), "n": int(_num(d.get("LegNum")))}
+        por_letra[letra] = _vector_de_lado(d)
         orden.append(letra)
     return por_letra, radio, orden
+
+
+def _es_entrada_de_radio(d) -> bool:
+    """El radio del tramo curvo viene en una entrada aparte (`WR` / `R`)."""
+    return (d.get("ElemType") or "") == "WR" or (d.get("LegName") or "") == "R"
+
+
+def _vector_de_lado(d) -> dict:
+    """Una entrada de lado de ShapeDims: su vector (x, y, z), si es gancho, tipo, largo,
+    barrido y número de lado."""
+    v = str(d.get("SlopingVector") or "").split(",")
+    vx, vy = (_num(v[0]), _num(v[1])) if len(v) >= 2 else (0.0, 0.0)
+    vz = _num(v[2]) if len(v) >= 3 else 0.0
+    return {"vx": vx, "vy": vy, "vz": vz, "gancho": bool(d.get("IsHook")),
+            "tipo": d.get("ElemType") or "", "largo": _num(d.get("MMLength")),
+            "barrido": _num(d.get("XAngleInRads"), -1.0), "n": int(_num(d.get("LegNum")))}
 
 
 def _legs(legangle: Optional[str], shapedims):
@@ -205,32 +216,58 @@ def _legs(legangle: Optional[str], shapedims):
     cps = re.findall(r"<cp>(.*?)</cp>", str(legangle or ""))
     legs = []
     for i, cp in enumerate(cps):
-        l = re.search(r"<l>([-\d.]+)</l>", cp)
-        if not l or _num(l.group(1)) <= 0:
-            continue
-        nombre = (re.search(r"<ln>(.*?)</ln>", cp) or [None, ""])[1] or LETRAS[i:i + 1] or str(i + 1)
-        tipo = (re.search(r"<t>(.*?)</t>", cp) or [None, "STD"])[1]
-        a = re.search(r"<a>([-\d.]+)</a>", cp)
-        s = re.search(r"<s>([-\d.]+)</s>", cp)
-        r = re.search(r"<r>([-\d.]+)</r>", cp)
-        v = vec.get(nombre, {})
-        barrido = _num(s.group(1)) if s else (math.degrees(v["barrido"]) if v.get("barrido", -1.0) > 0 else None)
-        legs.append({"nombre": nombre, "largo": _num(l.group(1)), "tipo": tipo,
-                     "angulo": _num(a.group(1)) if a else None,
-                     "arco": tipo == "RB" or v.get("tipo") == "RB",
-                     "radio": _num(r.group(1)) if r else radio, "barrido": barrido,
-                     "gancho": tipo.startswith("H") or bool(v.get("gancho")),
-                     "vx": v.get("vx", 0.0), "vy": v.get("vy", 0.0), "vz": v.get("vz", 0.0)})
+        leg = _leg_de_cp(i, cp, vec, radio)
+        if leg is not None:
+            legs.append(leg)
     if not legs and orden_sd:
-        for letra in sorted(orden_sd, key=lambda k: vec[k]["n"]):
-            v = vec[letra]
-            if v["largo"] <= 0:
-                continue
-            legs.append({"nombre": letra, "largo": v["largo"], "tipo": v["tipo"], "angulo": None,
-                         "arco": v["tipo"] == "RB", "radio": radio,
-                         "barrido": math.degrees(v["barrido"]) if v["barrido"] > 0 else None,
-                         "gancho": v["gancho"], "vx": v["vx"], "vy": v["vy"], "vz": v["vz"]})
+        legs = _legs_de_shapedims(vec, radio, orden_sd)
     return legs, radio
+
+
+def _leg_de_cp(i, cp, vec, radio):
+    """El lado que describe un `<cp>` del XML (con el vector de ShapeDims si lo hay), o
+    None si no tiene largo."""
+    l = re.search(r"<l>([-\d.]+)</l>", cp)
+    if not l or _num(l.group(1)) <= 0:
+        return None
+    nombre = _nombre_de_cp(i, cp)
+    tipo = (re.search(r"<t>(.*?)</t>", cp) or [None, "STD"])[1]
+    a = re.search(r"<a>([-\d.]+)</a>", cp)
+    r = re.search(r"<r>([-\d.]+)</r>", cp)
+    v = vec.get(nombre, {})
+    return {"nombre": nombre, "largo": _num(l.group(1)), "tipo": tipo,
+            "angulo": _num(a.group(1)) if a else None,
+            "arco": tipo == "RB" or v.get("tipo") == "RB",
+            "radio": _num(r.group(1)) if r else radio, "barrido": _barrido_de_cp(cp, v),
+            "gancho": tipo.startswith("H") or bool(v.get("gancho")),
+            "vx": v.get("vx", 0.0), "vy": v.get("vy", 0.0), "vz": v.get("vz", 0.0)}
+
+
+def _nombre_de_cp(i, cp) -> str:
+    """La letra del lado: la del `<ln>`; si no viene, la de su posición; si tampoco, el número."""
+    return (re.search(r"<ln>(.*?)</ln>", cp) or [None, ""])[1] or LETRAS[i:i + 1] or str(i + 1)
+
+
+def _barrido_de_cp(cp, v):
+    """El barrido del lado curvo en grados: el `<s>` del XML, o el de ShapeDims (en rad)."""
+    s = re.search(r"<s>([-\d.]+)</s>", cp)
+    if s:
+        return _num(s.group(1))
+    return math.degrees(v["barrido"]) if v.get("barrido", -1.0) > 0 else None
+
+
+def _legs_de_shapedims(vec, radio, orden_sd) -> list:
+    """Sin XML: los lados en el orden de ShapeDims (por número de lado)."""
+    legs = []
+    for letra in sorted(orden_sd, key=lambda k: vec[k]["n"]):
+        v = vec[letra]
+        if v["largo"] <= 0:
+            continue
+        legs.append({"nombre": letra, "largo": v["largo"], "tipo": v["tipo"], "angulo": None,
+                     "arco": v["tipo"] == "RB", "radio": radio,
+                     "barrido": math.degrees(v["barrido"]) if v["barrido"] > 0 else None,
+                     "gancho": v["gancho"], "vx": v["vx"], "vy": v["vy"], "vz": v["vz"]})
+    return legs
 
 
 def _es_tridimensional(legs) -> bool:
@@ -329,18 +366,23 @@ def _direcciones(legs):
         if d is None and i == 0:
             # Sin vector propio: el del primer lado que tenga, girado hacia atrás por los
             # ángulos de por medio (si están todos).
-            for k in range(1, n):
-                dk = vector(k)
-                if dk and all(legs[j]["angulo"] is not None for j in range(1, k + 1)):
-                    for j in range(k, 0, -1):
-                        dk = _rot(dk, -legs[j]["angulo"])
-                    d = dk
-                    break
-            d = d or (1.0, 0.0)
+            d = _direccion_hacia_atras(legs, vector) or (1.0, 0.0)
         elif d is None:
             d = _rot(dirs[-1], leg["angulo"]) if (leg["angulo"] is not None and dirs[-1]) else dirs[-1]
         dirs.append(d)
     return dirs
+
+
+def _direccion_hacia_atras(legs, vector):
+    """La dirección del primer lado sacada del primer lado que trae vector, girada hacia
+    atrás por los ángulos de por medio; None si ninguno sirve."""
+    for k in range(1, len(legs)):
+        dk = vector(k)
+        if dk and all(legs[j]["angulo"] is not None for j in range(1, k + 1)):
+            for j in range(k, 0, -1):
+                dk = _rot(dk, -legs[j]["angulo"])
+            return dk
+    return None
 
 
 def _giro(d1, d2):
@@ -411,60 +453,86 @@ def _trazar(legs, dirs, radio_codo, pasos):
         recorte = 0.0   # lo que un lado del cuerpo deja de recorrer recto tras el gancho
         # El doblez con el lado anterior: si pasa de 90°, un arco propio antes del lado.
         if i > 0 and radio_codo > 0 and not leg["arco"] and not legs[i - 1]["arco"]:
-            giro = _giro(dirs[i - 1], d)
-            if abs(giro) > GIRO_ARCO:
-                signo = 1.0 if giro > 0 else -1.0
-                dp = dirs[i - 1]
-                R = radio_codo
-                gancho = _es_doblez_de_gancho(legs[i - 1], leg, giro, R)
-                esquina = None
-                if gancho and not legs[i - 1]["gancho"]:
-                    # CUERPO → GANCHO. El recto del cuerpo llegó entero a su esquina: se
-                    # devuelve R, que es donde arranca el codo (ver la cabecera). La esquina
-                    # queda escrita para saber si la figura cierra.
-                    esquina = [x, y]
-                    x, y = x - dp[0] * R, y - dp[1] * R
-                    puntos[-1] = (x, y)
-                    muestra[-1] = (x, y)
-                centro = (x - dp[1] * signo * R, y + dp[0] * signo * R)
-                a0 = math.atan2(y - centro[1], x - centro[0])
-                pts_arco = _arco(centro, R, a0, math.radians(giro), pasos)
-                n_arco = len(tramos)
-                x, y = _emitir_arco(puntos, muestra, tramos, pts_arco, R, signo, "", None)
-                if gancho:
-                    if esquina is None:
-                        # GANCHO → CUERPO. El arco termina en la tangencia; la esquina está
-                        # R más atrás sobre la línea del cuerpo, y el cuerpo arranca ahí.
-                        esquina = [x - d[0] * R, y - d[1] * R]
-                        recorte = R
-                    # Con los dos ganchos de un estribo en la misma esquina (el mismo
-                    # centro) se sabe que la figura cierra.
-                    tramos[n_arco]["esquina"] = esquina
+            x, y, recorte = _codo_con_el_anterior(legs, dirs, i, radio_codo, pasos, (x, y), (puntos, muestra, tramos))
         desde = len(puntos) - 1
         if leg["arco"] and leg["radio"] and leg["radio"] > 0:
-            r = leg["radio"]
-            barrido = math.radians(leg["barrido"]) if leg["barrido"] else (leg["largo"] / r)
-            signo = 1.0 if barrido >= 0 else -1.0
-            barrido = abs(barrido)
-            # La tangente inicial: la dirección del lado anterior si lo hay. Si el arco es
-            # TODA la barra, se arranca girado medio barrido para que la cuerda quede
-            # horizontal, que es como aSa mide su envolvente — comprobado: con la tangente
-            # en el eje X la flecha daba 3.874 y aSa declara 1.007, que es R(1−cos(θ/2)).
-            ang = math.atan2(d[1], d[0]) if i > 0 else (-signo * barrido / 2.0)
-            centro = (x - math.sin(ang) * signo * r, y + math.cos(ang) * signo * r)
-            a0 = math.atan2(y - centro[1], x - centro[0])
-            pasos_rb = max(pasos * 2, int(math.ceil(math.degrees(barrido) / 10.0)))
-            pts_arco = _arco(centro, r, a0, signo * barrido, pasos_rb)
-            x, y = _emitir_arco(puntos, muestra, tramos, pts_arco, r, signo, leg["nombre"], round(leg["largo"]))
+            x, y = _lado_curvo(leg, d, i, (x, y), pasos, (puntos, muestra, tramos))
         else:
-            x += d[0] * (leg["largo"] - recorte)
-            y += d[1] * (leg["largo"] - recorte)
-            puntos.append((x, y))
-            muestra.append((x, y))
-            tramos.append({"tipo": "recto", "radio": 0, "sweep": None, "lado": leg["nombre"],
-                           "largo": round(leg["largo"]), "gancho": leg["gancho"],
-                           "desde": desde, "hasta": len(puntos) - 1})
+            x, y = _lado_recto(leg, d, (x, y), recorte, desde, (puntos, muestra, tramos))
     return puntos, tramos, muestra
+
+
+def _codo_con_el_anterior(legs, dirs, i, R, pasos, xy, salida):
+    """El doblez entre el lado i-1 y el i, si gira más de 90°: un arco propio de radio R
+    antes del lado (y la geometría de esquina si es el de un gancho, ver la cabecera).
+    `salida` = (puntos, muestra, tramos), que se completan acá. Devuelve (x, y, recorte)."""
+    puntos, muestra, tramos = salida
+    x, y = xy
+    d, leg = dirs[i], legs[i]
+    giro = _giro(dirs[i - 1], d)
+    if not abs(giro) > GIRO_ARCO:
+        return x, y, 0.0
+    recorte = 0.0
+    signo = 1.0 if giro > 0 else -1.0
+    dp = dirs[i - 1]
+    gancho = _es_doblez_de_gancho(legs[i - 1], leg, giro, R)
+    esquina = None
+    if gancho and not legs[i - 1]["gancho"]:
+        # CUERPO → GANCHO. El recto del cuerpo llegó entero a su esquina: se
+        # devuelve R, que es donde arranca el codo (ver la cabecera). La esquina
+        # queda escrita para saber si la figura cierra.
+        esquina = [x, y]
+        x, y = x - dp[0] * R, y - dp[1] * R
+        puntos[-1] = (x, y)
+        muestra[-1] = (x, y)
+    centro = (x - dp[1] * signo * R, y + dp[0] * signo * R)
+    a0 = math.atan2(y - centro[1], x - centro[0])
+    pts_arco = _arco(centro, R, a0, math.radians(giro), pasos)
+    n_arco = len(tramos)
+    x, y = _emitir_arco(puntos, muestra, tramos, pts_arco, R, signo, "", None)
+    if gancho:
+        if esquina is None:
+            # GANCHO → CUERPO. El arco termina en la tangencia; la esquina está
+            # R más atrás sobre la línea del cuerpo, y el cuerpo arranca ahí.
+            esquina = [x - d[0] * R, y - d[1] * R]
+            recorte = R
+        # Con los dos ganchos de un estribo en la misma esquina (el mismo
+        # centro) se sabe que la figura cierra.
+        tramos[n_arco]["esquina"] = esquina
+    return x, y, recorte
+
+
+def _lado_curvo(leg, d, i, xy, pasos, salida):
+    """Un lado RB: arco de su radio y su largo (o barrido). Devuelve el punto final."""
+    puntos, muestra, tramos = salida
+    x, y = xy
+    r = leg["radio"]
+    barrido = math.radians(leg["barrido"]) if leg["barrido"] else (leg["largo"] / r)
+    signo = 1.0 if barrido >= 0 else -1.0
+    barrido = abs(barrido)
+    # La tangente inicial: la dirección del lado anterior si lo hay. Si el arco es
+    # TODA la barra, se arranca girado medio barrido para que la cuerda quede
+    # horizontal, que es como aSa mide su envolvente — comprobado: con la tangente
+    # en el eje X la flecha daba 3.874 y aSa declara 1.007, que es R(1−cos(θ/2)).
+    ang = math.atan2(d[1], d[0]) if i > 0 else (-signo * barrido / 2.0)
+    centro = (x - math.sin(ang) * signo * r, y + math.cos(ang) * signo * r)
+    a0 = math.atan2(y - centro[1], x - centro[0])
+    pasos_rb = max(pasos * 2, int(math.ceil(math.degrees(barrido) / 10.0)))
+    pts_arco = _arco(centro, r, a0, signo * barrido, pasos_rb)
+    return _emitir_arco(puntos, muestra, tramos, pts_arco, r, signo, leg["nombre"], round(leg["largo"]))
+
+
+def _lado_recto(leg, d, xy, recorte, desde, salida):
+    """Un lado recto (menos lo que el gancho anterior ya recorrió). Devuelve el punto final."""
+    puntos, muestra, tramos = salida
+    x = xy[0] + d[0] * (leg["largo"] - recorte)
+    y = xy[1] + d[1] * (leg["largo"] - recorte)
+    puntos.append((x, y))
+    muestra.append((x, y))
+    tramos.append({"tipo": "recto", "radio": 0, "sweep": None, "lado": leg["nombre"],
+                   "largo": round(leg["largo"]), "gancho": leg["gancho"],
+                   "desde": desde, "hasta": len(puntos) - 1})
+    return x, y
 
 
 def _cierra(tramos) -> bool:
@@ -510,10 +578,7 @@ def _orientar(puntos, tramos, muestra):
     """Gira la figura para que su lado recto más largo quede horizontal, y la espeja si
     hace falta para que el resto quede hacia arriba. Un espejo invierte el sentido de
     los arcos (sweep)."""
-    largo = None
-    for t in tramos:
-        if t["tipo"] == "recto" and (largo is None or t["largo"] > largo["largo"]):
-            largo = t
+    largo = _recto_mas_largo(tramos)
     if largo is None:
         return puntos, tramos, muestra
     a, b = puntos[largo["desde"]], puntos[largo["hasta"]]
@@ -538,6 +603,15 @@ def _orientar(puntos, tramos, muestra):
         tramos = [con_esquina(dict(t, sweep=(None if t["sweep"] is None else 1 - t["sweep"])),
                               lambda e: [e[0], -e[1]]) for t in tramos]
     return puntos, tramos, muestra
+
+
+def _recto_mas_largo(tramos):
+    """El tramo recto más largo (el primero, si empatan); None si no hay rectos."""
+    largo = None
+    for t in tramos:
+        if t["tipo"] == "recto" and (largo is None or t["largo"] > largo["largo"]):
+            largo = t
+    return largo
 
 
 def _policurva(legs, dirs, radio_codo, pasos):
@@ -567,15 +641,7 @@ def figura_de_lados(lados, pin_diam: float = 0.0, diam_mm: float = 0.0, pasos_ar
     el anterior. Devuelve `{ok, cerrada, puntos, tramos, ancho, alto, muestra}` como
     figura_de; `muestra` trae los arcos desplegados, para medir sobre ella (la altura de un
     arco no está en sus nodos)."""
-    legs = []
-    for i, l in enumerate(lados):
-        giro = float(l[2]) if len(l) > 2 and l[2] is not None else None
-        gancho = bool(l[3]) if len(l) > 3 else False
-        radio = float(l[4]) if len(l) > 4 and l[4] else None
-        legs.append({"nombre": str(l[0]), "largo": float(l[1]),
-                     "tipo": "RB" if radio else (GANCHO_135 if gancho else "STD"),
-                     "angulo": giro if i > 0 else None, "arco": bool(radio), "radio": radio, "barrido": None,
-                     "gancho": gancho, "vx": 0.0, "vy": 0.0, "vz": 0.0})
+    legs = [_leg_escrito(i, l) for i, l in enumerate(lados)]
     if not legs:
         return {"ok": False, "motivo": "sin lados", "puntos": [], "tramos": []}
     dirs = _direcciones(legs)
@@ -589,6 +655,17 @@ def figura_de_lados(lados, pin_diam: float = 0.0, diam_mm: float = 0.0, pasos_ar
             "puntos": [[round(p[0], 1), round(p[1], 1)] for p in puntos], "tramos": tramos,
             "muestra": [[round(p[0], 1), round(p[1], 1)] for p in muestra],
             "ancho": round(max(xs) - min(xs)), "alto": round(max(ys) - min(ys))}
+
+
+def _leg_escrito(i, l) -> dict:
+    """Un lado escrito a mano `(nombre, largo, giro, gancho, radio)` como los que arma _legs."""
+    giro = float(l[2]) if len(l) > 2 and l[2] is not None else None
+    gancho = bool(l[3]) if len(l) > 3 else False
+    radio = float(l[4]) if len(l) > 4 and l[4] else None
+    return {"nombre": str(l[0]), "largo": float(l[1]),
+            "tipo": "RB" if radio else (GANCHO_135 if gancho else "STD"),
+            "angulo": giro if i > 0 else None, "arco": bool(radio), "radio": radio, "barrido": None,
+            "gancho": gancho, "vx": 0.0, "vy": 0.0, "vz": 0.0}
 
 
 # LA CÁMARA ISOMÉTRICA DEL CATÁLOGO: azimut 45°, elevación 30°, Z arriba. Es la de
@@ -659,26 +736,11 @@ def figura_de(shapedims, legangle: Optional[str] = None, pin_diam: float = 0.0,
                 "puntos": [], "tramos": [], "mbr": mbr}
     tridimensional = _es_tridimensional(legs)
 
-    medido = _recortar_por_doblado(muestra, pin / 2.0)
-    xs = [p[0] for p in medido]
-    ys = [p[1] for p in medido]
-    ancho, alto = max(xs) - min(xs), max(ys) - min(ys)
-
-    ok, motivo = True, ""
-    if mbr and (mbr[0] or mbr[1]):
-        # Lo construido tiene que medir lo que aSa dice que mide —en el eje que sea: aSa
-        # gira algunas figuras—, salvo lo que un codo por lado puede mover.
-        def cuadra(a, b):
-            for dibujado, declarado in ((a, mbr[0]), (b, mbr[1])):
-                if abs(dibujado - declarado) > max(max(declarado, 1.0) * TOLERANCIA, 2 * pin):
-                    return False
-            return True
-        if not (cuadra(ancho, alto) or cuadra(alto, ancho)):
-            motivo = ("la envolvente no cuadra: construida %d × %d, aSa dice %d × %d"
-                      % (round(ancho), round(alto), round(mbr[0]), round(mbr[1])))
-            ok = False
-    else:
-        ok, motivo = (ancho > 0 or alto > 0), "sin envolvente para comprobar"
+    ancho, alto = _caja(_recortar_por_doblado(muestra, pin / 2.0))
+    # Lo construido tiene que medir lo que aSa dice que mide —en el eje que sea: aSa
+    # gira algunas figuras—, salvo lo que un codo por lado puede mover.
+    ok, motivo = _veredicto_envolvente(ancho, alto, mbr, pin,
+                                       "la envolvente no cuadra: construida %d × %d, aSa dice %d × %d")
     puntos3d, lados3d = [], []
     if tridimensional:
         # SE DIBUJA EN EL ESPACIO (4-nov). Hasta hoy iba la proyección en planta con un
@@ -695,6 +757,32 @@ def figura_de(shapedims, legangle: Optional[str] = None, pin_diam: float = 0.0,
             "puntos3d": puntos3d, "lados3d": lados3d,
             "tramos": tramos, "ancho": round(ancho), "alto": round(alto), "mbr": mbr,
             "radio": round(radio_curvo) if radio_curvo else None}
+
+
+def _caja(puntos):
+    """(ancho, alto) de la caja que envuelve los puntos."""
+    xs = [p[0] for p in puntos]
+    ys = [p[1] for p in puntos]
+    return max(xs) - min(xs), max(ys) - min(ys)
+
+
+def _cuadra_con(mbr, pin, a, b) -> bool:
+    """¿(a, b) mide lo que declara aSa (mbr), salvo la tolerancia y lo que mueve un codo?"""
+    for dibujado, declarado in ((a, mbr[0]), (b, mbr[1])):
+        if abs(dibujado - declarado) > max(max(declarado, 1.0) * TOLERANCIA, 2 * pin):
+            return False
+    return True
+
+
+def _veredicto_envolvente(ancho, alto, mbr, pin, plantilla):
+    """(ok, motivo) de comparar lo construido con la envolvente que declara aSa, en
+    cualquiera de los dos ejes. Sin envolvente, vale si mide algo. `plantilla` arma el
+    motivo cuando no cuadra (construido ancho × alto, declarado X × Y)."""
+    if not (mbr and (mbr[0] or mbr[1])):
+        return (ancho > 0 or alto > 0), "sin envolvente para comprobar"
+    if _cuadra_con(mbr, pin, ancho, alto) or _cuadra_con(mbr, pin, alto, ancho):
+        return True, ""
+    return False, plantilla % (round(ancho), round(alto), round(mbr[0]), round(mbr[1]))
 
 
 def trazo_de_catalogo(trazo, dims, legangle: Optional[str] = None,
@@ -723,6 +811,34 @@ def trazo_de_catalogo(trazo, dims, legangle: Optional[str] = None,
     lados = (trazo or {}).get("lados") or []
     if len(puntos_esquema) < 2 or len(lados) != len(puntos_esquema) - 1:
         return None
+    reales = _lados_con_medida(lados, dims)
+    if reales is None:
+        return None
+    estirado = _estirar_esquema(puntos_esquema, reales)
+    if estirado is None:
+        return None
+    puntos, tramos = estirado
+
+    # LA ENVOLVENTE SE MIDE ANTES DE GIRAR. aSa declara su `mbr` en la orientación en que
+    # ella tiene la figura; `_orientar` la gira para que se vea derecha en la pantalla, y si
+    # el lado más largo es uno inclinado ese giro es de un ángulo cualquiera, que cambia la
+    # caja. Medido en 104X: sin girar da 745 × 370 contra los 783 × 348 que declara aSa
+    # —cuadra—, y girada da 695 × 592, que no cuadra con nada.
+    pin = _num(pin_diam)
+    mbr = envolvente_declarada(legangle)
+    ancho, alto = _caja(_recortar_por_doblado(puntos, pin / 2.0))
+    ok, motivo = _veredicto_envolvente(ancho, alto, mbr, pin,
+                                       "el trazo de aSa estirado no cuadra: %d × %d, aSa dice %d × %d")
+    puntos, tramos, _ = _orientar(puntos, tramos, list(puntos))
+    return {"ok": ok, "motivo": motivo, "tridimensional": False, "fuente": "catalogo_asa",
+            "puntos": [[round(p[0], 1), round(p[1], 1)] for p in puntos],
+            "tramos": tramos, "ancho": round(ancho), "alto": round(alto), "mbr": mbr,
+            "radio": None}
+
+
+def _lados_con_medida(lados, dims):
+    """[(nombre, medida, tipo)] de cada lado del trazo con la medida de la barra; None si
+    a alguno le falta."""
     reales = []
     for lado in lados:
         nombre = str((lado or {}).get("nombre") or "").upper()
@@ -731,6 +847,12 @@ def trazo_de_catalogo(trazo, dims, legangle: Optional[str] = None,
         if medida <= 0:
             return None
         reales.append((nombre, medida, str((lado or {}).get("tipo") or "")))
+    return reales
+
+
+def _estirar_esquema(puntos_esquema, reales):
+    """El esquema con cada tramo estirado a su medida real: (puntos, tramos), o None si
+    algún tramo del esquema no tiene largo."""
     puntos = [(0.0, 0.0)]
     tramos = []
     for i, (nombre, medida, _tipo) in enumerate(reales):
@@ -744,33 +866,4 @@ def trazo_de_catalogo(trazo, dims, legangle: Optional[str] = None,
         tramos.append({"tipo": "recto", "radio": 0, "sweep": None, "lado": nombre,
                        "largo": round(medida), "gancho": False,
                        "desde": i, "hasta": i + 1})
-
-    # LA ENVOLVENTE SE MIDE ANTES DE GIRAR. aSa declara su `mbr` en la orientación en que
-    # ella tiene la figura; `_orientar` la gira para que se vea derecha en la pantalla, y si
-    # el lado más largo es uno inclinado ese giro es de un ángulo cualquiera, que cambia la
-    # caja. Medido en 104X: sin girar da 745 × 370 contra los 783 × 348 que declara aSa
-    # —cuadra—, y girada da 695 × 592, que no cuadra con nada.
-    pin = _num(pin_diam)
-    mbr = envolvente_declarada(legangle)
-    medido = _recortar_por_doblado(puntos, pin / 2.0)
-    xs = [p[0] for p in medido]
-    ys = [p[1] for p in medido]
-    ancho, alto = max(xs) - min(xs), max(ys) - min(ys)
-    ok, motivo = True, ""
-    if mbr and (mbr[0] or mbr[1]):
-        def cuadra(a, b):
-            for dibujado, declarado in ((a, mbr[0]), (b, mbr[1])):
-                if abs(dibujado - declarado) > max(max(declarado, 1.0) * TOLERANCIA, 2 * pin):
-                    return False
-            return True
-        if not (cuadra(ancho, alto) or cuadra(alto, ancho)):
-            ok = False
-            motivo = ("el trazo de aSa estirado no cuadra: %d × %d, aSa dice %d × %d"
-                      % (round(ancho), round(alto), round(mbr[0]), round(mbr[1])))
-    else:
-        ok, motivo = (ancho > 0 or alto > 0), "sin envolvente para comprobar"
-    puntos, tramos, _ = _orientar(puntos, tramos, list(puntos))
-    return {"ok": ok, "motivo": motivo, "tridimensional": False, "fuente": "catalogo_asa",
-            "puntos": [[round(p[0], 1), round(p[1], 1)] for p in puntos],
-            "tramos": tramos, "ancho": round(ancho), "alto": round(alto), "mbr": mbr,
-            "radio": None}
+    return puntos, tramos
