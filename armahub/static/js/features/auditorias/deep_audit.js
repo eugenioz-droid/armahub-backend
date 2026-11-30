@@ -17,7 +17,10 @@
   var FAMILIAS = [['N1', 'Nombres'], ['N2', 'Marcas'], ['D1', 'Duplicados'], ['D2', 'Doble pedido'],
                   ['E1', 'Open estancados'], ['E2', 'Cambios tras confirmar'], ['E3', 'Borrados de aSa'],
                   ['O1', 'Despacho fuera de secuencia'],
-                  ['F1', 'Figuras'], ['K1', 'Peso fuera de rango'], ['R1', 'Reprocesos'], ['Q1', 'Reclamos']];
+                  ['F1', 'Figuras'], ['K1', 'Peso fuera de rango'], ['R1', 'Reprocesos'], ['Q1', 'Reclamos'],
+                  ['C1', 'Cubicación']];
+  // «Qué cambió desde la corrida anterior» (§16.3): dos filtros más, al lado de las familias.
+  var NUEVOS = '+nuevos', RESUELTOS = '+resueltos';
   var ESTADO = { Open: '#9CA3AF', Processed: '#D97706', Shipped: '#7EBA27', reciente: '#2E7D0F' };
   var ESTADO_TXT = [['Open', 'Open'], ['Processed', 'Processed'], ['Shipped', 'Shipped'], ['reciente', 'Shipped últimas 3 semanas']];
   var GRAVEDAD = { alta: '#DC2626', media: '#D97706', aviso: '#687582', ninguno: '#D9DDE3' };
@@ -87,6 +90,26 @@
     }).filter(function (f) { return f.n; });
   }
 
+  // Si un hallazgo entra en el filtro de la derecha: todas, una familia o los nuevos.
+  function coincide(h, filtro) {
+    if (!filtro) return true;
+    return filtro === NUEVOS ? !!h.nuevo : h.regla === filtro;
+  }
+
+  // Los CC con algo resuelto desde la corrida anterior.
+  function ccResueltos(cambios) {
+    var out = {};
+    ((cambios && cambios.resueltos) || []).forEach(function (h) { if (h.cc) out[h.cc] = 1; });
+    return out;
+  }
+
+  // Una ficha se apaga si no tiene nada del filtro elegido.
+  function apagada(c, lista, filtro, cambios) {
+    if (!filtro) return false;
+    if (filtro === RESUELTOS) return !ccResueltos(cambios)[c.cc];
+    return !lista.some(function (h) { return coincide(h, filtro); });
+  }
+
   function colorCubicador(foto) {
     var nombres = {};
     foto.forEach(function (c) { nombres[c.cubicador || '—'] = 1; });
@@ -131,9 +154,9 @@
   }
 
   function ficha(c, hs, cubs) {
-    var lista = hs[c.cc] || [], apagada = DPA.familia && !lista.some(function (h) { return h.regla === DPA.familia; });
+    var lista = hs[c.cc] || [], apaga = apagada(c, lista, DPA.familia, DPA.corrida.cambios);
     var col = colorDe(c, DPA.color, lista, cubs);
-    return '<button type="button" class="dpa-ficha' + (apagada ? ' apagada' : '') + '" data-cc="' + esc(c.cc) + '"' +
+    return '<button type="button" class="dpa-ficha' + (apaga ? ' apagada' : '') + '" data-cc="' + esc(c.cc) + '"' +
            ' style="border-left-color:' + col + ';background:' + col + '22" title="' + esc(c.descr) + '">' +
            '<b>' + esc(c.cc) + '</b>' + (lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '') +
            '<small>' + esc(c.descr) + ' · ' + num(c.kg) + ' kg</small></button>';
@@ -196,28 +219,44 @@
     chips('dpaColor', COLORES, DPA.color, function (v) { DPA.color = v; pintarEdificio(); });
   }
 
+  function botonFam(valor, nombre, cuenta) {
+    return '<button type="button" class="dpa-fam' + (DPA.familia === valor ? ' on' : '') + '" data-fam="' + esc(valor) + '">' +
+           esc(nombre) + '<span>' + cuenta + '</span></button>';
+  }
+
+  // QUÉ CAMBIÓ DESDE LA CORRIDA ANTERIOR (§16.3): los hallazgos nuevos y los resueltos, como dos
+  // filtros más. La primera corrida de una obra no tiene con qué compararse.
+  function pintarCambios(cambios) {
+    if (!cambios) return '';
+    return '<div class="dpa-sub dpa-primero">Desde DA-' + cambios.anterior.id + ' · ' + dia(cambios.anterior.creado_el) +
+      '</div>' + botonFam(NUEVOS, 'Nuevos', cambios.nuevos) + botonFam(RESUELTOS, 'Resueltos', cambios.resueltos.length) +
+      '<div class="dpa-sub">Por familia</div>';
+  }
+
   function pintarFamilias() {
     var fs = familias(DPA.corrida.hallazgos);
-    $('dpaFamilias').innerHTML = '<button type="button" class="dpa-fam' + (DPA.familia ? '' : ' on') + '" data-fam="">Todas' +
-      '<span>' + DPA.corrida.hallazgos.length + '</span></button>' + fs.map(function (f) {
-        return '<button type="button" class="dpa-fam' + (DPA.familia === f.regla ? ' on' : '') + '" data-fam="' + f.regla + '">' +
-               esc(f.nombre) + '<span>' + f.n + (f.pendientes < f.n ? ' · ' + (f.n - f.pendientes) + ' revisados' : '') + '</span></button>';
+    $('dpaFamilias').innerHTML = pintarCambios(DPA.corrida.cambios) + botonFam('', 'Todas', DPA.corrida.hallazgos.length) +
+      fs.map(function (f) {
+        return botonFam(f.regla, f.nombre, f.n + (f.pendientes < f.n ? ' · ' + (f.n - f.pendientes) + ' revisados' : ''));
       }).join('');
     pintarSueltos();
   }
 
-  // Los hallazgos de la familia elegida que no tienen ficha: de la obra entera (peso, reclamos)
-  // o de CC que ya no están en aSa.
+  function lineaSuelta(h) {
+    return '<div class="dpa-suelto"><span class="dpa-g dpa-' + h.gravedad + '">' + esc(h.gravedad) + '</span> ' +
+           (h.cc ? '<b>' + esc(h.cc) + '</b> · ' : '') + esc(h.titulo) + '</div>';
+  }
+
+  // Los hallazgos del filtro elegido que no tienen ficha: de la obra entera (peso, reclamos)
+  // o de CC que ya no están en aSa. Con «Resueltos», todos los resueltos.
   function pintarSueltos() {
-    var enFoto = {};
+    var enFoto = {}, resueltos = DPA.familia === RESUELTOS;
     DPA.corrida.foto.forEach(function (c) { enFoto[c.cc] = 1; });
-    var lista = DPA.corrida.hallazgos.filter(function (h) {
-      return (!h.cc || !enFoto[h.cc]) && (!DPA.familia || h.regla === DPA.familia);
+    var lista = resueltos ? DPA.corrida.cambios.resueltos : DPA.corrida.hallazgos.filter(function (h) {
+      return (!h.cc || !enFoto[h.cc]) && coincide(h, DPA.familia);
     });
-    $('dpaSueltos').innerHTML = lista.length ? '<div class="dpa-sub">De la obra</div>' + lista.map(function (h) {
-      return '<div class="dpa-suelto"><span class="dpa-g dpa-' + h.gravedad + '">' + esc(h.gravedad) + '</span> ' +
-             (h.cc ? '<b>' + esc(h.cc) + '</b> · ' : '') + esc(h.titulo) + '</div>';
-    }).join('') : '';
+    $('dpaSueltos').innerHTML = lista.length
+      ? '<div class="dpa-sub">' + (resueltos ? 'Resueltos' : 'De la obra') + '</div>' + lista.map(lineaSuelta).join('') : '';
   }
 
   // ── LA ENTRADA: INDICADORES Y LA LISTA DE AUDITORÍAS ──────────────────────────────
@@ -264,6 +303,7 @@
     $('dpaVolver').style.display = enLista ? 'none' : '';
     $('dpaCorridasTit').style.display = enLista ? 'none' : '';
     $('dpaCorridas').style.display = enLista ? 'none' : '';
+    ['dpaExcel', 'dpaPdf'].forEach(function (id) { $(id).style.display = !enLista && DPA.corrida ? '' : 'none'; });
     if (enLista) {
       $('dpaVacio').style.display = 'none';
       $('dpaCuerpo').style.display = 'none';
@@ -320,6 +360,7 @@
         '<button type="button" class="dpa-bt" data-val="descartado" data-h="' + h.id + '">Descartar</button>'
       : '<button type="button" class="dpa-bt" data-val="pendiente" data-h="' + h.id + '">Reabrir</button>';
     return '<div class="dpa-hall"><span class="dpa-g dpa-' + h.gravedad + '">' + esc(h.gravedad) + '</span>' +
+           (h.nuevo ? '<span class="dpa-g dpa-nuevo">nuevo</span>' : '') +
            '<div class="dpa-hall__txt"><b>' + esc(NOMBRE_REGLA[h.regla] || h.regla) + '</b> ' + esc(h.titulo) +
            (h.kg ? ' · ' + num(h.kg) + ' kg' : '') +
            '<div class="dpa-quien">' + (h.estado === 'pendiente' ? 'Por revisar' : esc(h.estado)) + quien + '</div></div>' +
@@ -367,11 +408,33 @@
     chips('dpaModalTabs', [['hall', 'Hallazgos (' + hs.length + ')'], ['barras', 'Barras']], m.tab, function (v) {
       m.tab = v; pintarModal(); if (v === 'barras' && !m.barras) cargarBarras(); });
     if (m.tab === 'hall') {
-      $('dpaModalCuerpo').innerHTML = hs.length ? hs.map(filaHallazgo).join('') : '<div class="dpa-vacio">Sin hallazgos.</div>';
+      $('dpaModalCuerpo').innerHTML = (hs.length ? hs.map(filaHallazgo).join('') : '<div class="dpa-vacio">Sin hallazgos.</div>') +
+        resueltosDe(c.cc, DPA.corrida.cambios);
     } else {
       $('dpaModalCuerpo').innerHTML = m.barras ? '<div class="dpa-hoja">' + pintarBarras(m.barras, hs) + '</div>'
         : '<div class="dpa-vacio">Leyendo ' + esc(c.cc) + ' en aSa…</div>';
     }
+  }
+
+  // Lo del CC que estaba en la corrida anterior y ya no está.
+  function resueltosDe(cc, cambios) {
+    var l = ((cambios && cambios.resueltos) || []).filter(function (h) { return h.cc === cc; });
+    return l.length ? '<div class="dpa-sub">Resueltos desde DA-' + cambios.anterior.id + '</div>' + l.map(lineaSuelta).join('') : '';
+  }
+
+  // Excel e informe de cierre: con fetch y no con un enlace, porque el token va en la cabecera.
+  async function descargar(tipo) {
+    if (!DPA.corrida) return;
+    var res = await fetch(global.apiUrl('/deep-audit/corridas/' + DPA.corrida.id + '/' + tipo), { headers: global.authHeaders() });
+    if (!res.ok) { aviso(tipo === 'pdf' ? 'No se pudo generar el informe.' : 'No se pudo generar el Excel.'); return; }
+    var url = URL.createObjectURL(await res.blob());
+    if (tipo === 'pdf') { global.open(url, '_blank'); return; }
+    var a = document.createElement('a'), m = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') || '');
+    a.href = url;
+    a.download = m ? decodeURIComponent(m[1]) : 'Deep Audit DA-' + DPA.corrida.id + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   // Lo que aSa dice del despacho: con remito, la fecha y los remitos; sin remito, lo programado.
@@ -468,6 +531,8 @@
     var d = await global.apiGet('/deep-audit/corridas/' + id);
     if (!d) { aviso('No se pudo cargar la corrida.'); return; }
     DPA.corrida = d;
+    // Nuevos y Resueltos son de una corrida con anterior: otra corrida sin ella vuelve a Todas.
+    if (!d.cambios && DPA.familia.charAt(0) === '+') DPA.familia = '';
     pintarVista();
   }
 
@@ -505,6 +570,8 @@
     $('audSubDeep').addEventListener('click', clic);
     $('dpaAuditar').addEventListener('click', auditar);
     $('dpaVolver').addEventListener('click', volver);
+    $('dpaExcel').addEventListener('click', function () { descargar('excel'); });
+    $('dpaPdf').addEventListener('click', function () { descargar('pdf'); });
     $('dpaCerrar').addEventListener('click', cerrarModal);
     var m = $('dpaModal'), desde = null;
     m.addEventListener('mousedown', function (e) { desde = e.target; });
@@ -525,5 +592,6 @@
                              colorCubicador: colorCubicador, ficha: ficha, filaHallazgo: filaHallazgo, filaBarra: filaBarra,
                              ESTADO: ESTADO, GRAVEDAD: GRAVEDAD, cargarCorridas: cargarCorridas, abrirCc: abrirCc,
                              filaLista: filaLista, estadoRevision: estadoRevision, barraGravedad: barraGravedad,
-                             grupoFuera: grupoFuera, listaFuera: listaFuera, despacho: despacho };
+                             grupoFuera: grupoFuera, listaFuera: listaFuera, despacho: despacho,
+                             coincide: coincide, apagada: apagada, pintarCambios: pintarCambios, resueltosDe: resueltosDe };
 })(window);

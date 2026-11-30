@@ -30,7 +30,8 @@ def main(args):
     try:
         with conn.cursor() as cur:
             if probar:
-                cur.execute(open(os.path.join(RAIZ, "armahub", "migrations", "186_deep_audit.sql"), encoding="utf-8").read())
+                for m in ("186_deep_audit.sql", "188_deep_audit_items.sql"):
+                    cur.execute(open(os.path.join(RAIZ, "armahub", "migrations", m), encoding="utf-8").read())
             corrida = deep_audit.auditar(cur, jobs, os.environ.get("DEEP_AUDIT_POR", "deep-audit@local"), leido)
         conn.rollback() if probar else conn.commit()
     except Exception:
@@ -38,9 +39,8 @@ def main(args):
         raise
     finally:
         conn.close()
-    # Con el número de la corrida: no choca con el Excel de otra corrida abierto en pantalla.
-    nombre = "Deep Audit %s %s DA-%s%s.xlsx" % (corrida["obra"].replace("/", "-"), date.today().isoformat(), corrida["id"],
-                                                 " (prueba)" if probar else "")
+    nombre = deep_audit_excel.nombre_archivo(corrida["obra"], date.today().isoformat(),
+                                             str(corrida["id"]) + (" (prueba)" if probar else ""))
     destino = os.path.join(RAIZ, "entrada", "deep_audit", nombre)
     os.makedirs(os.path.dirname(destino), exist_ok=True)
     deep_audit_excel.libro(corrida).save(destino)

@@ -44,6 +44,7 @@ from .asa_barras import es_barra as _es_barra
 from .auth import get_current_user
 from .orden import sql_tipologia_order
 from .db import get_conn, audit
+from .hoja_pdf import HojaPDF
 
 router = APIRouter()
 
@@ -4112,69 +4113,30 @@ def resumen_informe(cuadros: list) -> tuple:
     return por, total
 
 
-class _InformePDF:
+class _InformePDF(HojaPDF):
     """EL INFORME DE AUDITORÍA, REHECHO (12-nov). El de antes seguía el orden de la ISO 19011
     en párrafos —alcance, resultado, hallazgos, acciones, cobertura, conclusión— y el usuario
     lo encontró «súper cochino, no se entiende nada». Ahora es: la ficha en cuatro líneas, un
     CUADRO POR CÓDIGO con una TEJA por hallazgo (ítem · observación · resolución, y lo que
     dijo aSa), tres tejas por fila, y al final el resumen de lo que aplicó y lo que no, por
     cubicador. Una hoja cuando cabe. Maquetado y aprobado antes de programarlo.
-    Mismo motor que el informe de reclamos (fpdf2, fuentes integradas)."""
+    Mismo motor que el informe de reclamos (fpdf2, fuentes integradas); la hoja (colores, pie,
+    título, línea y dato) es hoja_pdf.HojaPDF, la misma del informe de cierre de Deep Audit."""
 
-    # Los colores son los tokens del Sistema de Diseño Armacero (tokens.json).
-    TXT, GRIS, BORDE, FONDO = (41, 45, 50), (104, 117, 130), (217, 221, 227), (243, 244, 246)
-    VERDE, ROJO, AMBAR, AZUL = (36, 132, 71), (220, 38, 38), (217, 119, 6), (16, 79, 158)
     CHIP = {"Resuelto": ((36, 132, 71), (232, 245, 236)), "No aplica": ((104, 117, 130), (236, 239, 241)),
             "Pendiente": ((217, 119, 6), (255, 244, 230))}
     # «Información» de tokens.json: los comentarios del auditor, al final, en azul.
     INFO, INFO_FONDO = (23, 105, 194), (227, 242, 253)
-    X0, W = 12, 186
     PIE = 277                     # hasta dónde se escribe: lo de abajo es del pie
     COLS = 3                      # tejas por fila (el usuario: «queda más compacto»)
     PAD, GAP, TI, LH, ETQ = 2.0, 2.5, 2.0, 3.4, 9.0
 
     def __init__(self, aud):
-        from fpdf import FPDF
+        super().__init__()
         self.a = aud
-        s, borde, gris = self._s, self.BORDE, self.GRIS
-        hoy = datetime.now(timezone.utc).strftime("%d-%m-%Y")
-
-        class _Hoja(FPDF):
-            def footer(hoja):
-                hoja.set_y(-16)
-                hoja.set_draw_color(*borde)
-                hoja.line(12, hoja.get_y(), 198, hoja.get_y())
-                hoja.set_font("Helvetica", "", 6.5)
-                hoja.set_text_color(*gris)
-                hoja.cell(0, 5, s("Generado por ArmaHub el %s · página %d de {nb}" % (hoy, hoja.page_no())))
-
-        self.pdf = _Hoja(orientation="P", unit="mm", format="A4")
-        self.pdf.set_margins(12, 12, 12)
-        self.pdf.set_auto_page_break(False)
-        self.pdf.add_page()
         self.tw = (self.W - 2 * self.PAD - (self.COLS - 1) * self.GAP) / self.COLS
 
-    @staticmethod
-    def _s(t):
-        """Las fuentes integradas de fpdf2 son Latin-1: lo que no entra se reemplaza en vez
-        de reventar el informe."""
-        if t is None:
-            return ""
-        t = str(t)
-        for a, b in (("→", "->"), ("—", "-"), ("–", "-"), ("…", "..."), ("↱", "(gancho)"),
-                     ("’", "'"), ("φ", "ø")):
-            t = t.replace(a, b)
-        return t.encode("latin-1", "replace").decode("latin-1")
-
-    @staticmethod
-    def _fecha(iso):
-        if not iso:
-            return "-"
-        y, m, d = str(iso)[:10].split("-")
-        return "%s-%s-%s" % (d, m, y)
-
     def build(self) -> bytes:
-        import io
         cuadros, sin = tejas_informe(self.a)
         self._encabezado()
         self._titulo("Hallazgos por código")
@@ -4187,24 +4149,7 @@ class _InformePDF:
         self._resumen(cuadros)
         self._causas(cuadros)
         self._comentarios(comentarios_informe(self.a))
-        buf = io.BytesIO()
-        self.pdf.output(buf)
-        buf.seek(0)
-        return buf.read()
-
-    def _titulo(self, texto):
-        p = self.pdf
-        p.set_font("Helvetica", "B", 10)
-        p.set_text_color(*self.AZUL)
-        p.cell(0, 5, self._s(texto), new_x="LMARGIN", new_y="NEXT")
-        p.ln(1)
-
-    def _linea(self, texto, estilo="", color=None):
-        p = self.pdf
-        p.set_font("Helvetica", estilo, 7.5)
-        p.set_text_color(*(color or self.TXT))
-        p.multi_cell(self.W, 3.8, self._s(texto), align="L", new_x="LMARGIN", new_y="NEXT")
-        p.ln(2)
+        return self._bytes()
 
     def _encabezado(self):
         p, a, s = self.pdf, self.a, self._s
@@ -4237,18 +4182,6 @@ class _InformePDF:
         p.set_draw_color(*self.BORDE)
         p.line(self.X0, p.get_y() + 1, self.X0 + self.W, p.get_y() + 1)
         p.set_xy(self.X0, p.get_y() + 4)
-
-    def _dato(self, k, v, ancho, multi=False):
-        p = self.pdf
-        p.set_font("Helvetica", "B", 8)
-        p.set_text_color(*self.GRIS)
-        p.cell(17, 5, self._s(k))
-        p.set_font("Helvetica", "", 8)
-        p.set_text_color(*self.TXT)
-        if multi:
-            p.multi_cell(ancho, 5, self._s(v), align="L", new_x="LMARGIN", new_y="NEXT")
-        else:
-            p.cell(ancho, 5, self._s(v))
 
     # ── El cuadro de un código y sus tejas ──────────────────────────────────────────────
     def _lineas(self, txt, tam=7.5):

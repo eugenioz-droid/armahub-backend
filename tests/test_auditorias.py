@@ -439,8 +439,9 @@ check("y la lista dice de qué origen salió cada auditoría",
 
 print("\n5e. El informe y los indicadores")
 check("hay informe PDF, con el mismo motor que el de reclamos",
-      '@router.get("/auditorias/{auditoria_id}/pdf")' in SRC and "class _InformePDF" in SRC
-      and "from fpdf import FPDF" in SRC)
+      '@router.get("/auditorias/{auditoria_id}/pdf")' in SRC and "class _InformePDF(HojaPDF)" in SRC
+      # La hoja (fpdf2, pie, colores) es común con el informe de cierre de Deep Audit (30-nov).
+      and "from fpdf import FPDF" in open(os.path.join(ROOT, "armahub", "hoja_pdf.py"), encoding="utf-8").read())
 # REHECHO EL 12-NOV. El de las seis secciones de la ISO, en párrafos, el usuario lo encontró
 # «súper cochino, no se entiende nada». Ahora: ficha, un cuadro por código con una teja por
 # hallazgo, y el resumen. Ver la sección «El informe en tejas» al final.

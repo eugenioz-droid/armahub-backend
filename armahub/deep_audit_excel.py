@@ -2,8 +2,9 @@
 """
 DEEP AUDIT › EL EXCEL DE UNA CORRIDA (26-nov, SPECS §16.4, fase 1).
 
-Para trabajar con la auditoría mientras llega la pantalla. Sale de la misma corrida que se
-guarda (deep_audit.auditar), así que no hay dos verdades:
+Sale de la misma corrida que se guarda, así que no hay dos verdades: recién corrida
+(deep_audit.auditar, el script) o leída de la base (deep_audit.corrida_completa, el botón
+«Excel» de la pantalla, que además trae la validación de cada hallazgo):
   · Mapa: pisos en filas (la torre arriba, la fundación abajo), ciclos en columnas, un CC por
     celda con el color de su estado y la marca de sus hallazgos; el clic lleva a sus hallazgos.
   · Hallazgos: uno por fila, para filtrar y validar.
@@ -21,6 +22,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 
+from .deep_audit import NOMBRE_REGLA as REGLAS
 from .deep_audit import POR_MINUSCULA, clasificar_marca
 
 F = "Arial"
@@ -32,9 +34,6 @@ GRIS = PatternFill("solid", start_color="F3F4F6")
 # Shipped en las últimas 3 semanas verde intenso.
 COLOR_ESTADO = {"Open": "E5E7EB", "Processed": "FBD38D", "Shipped": "D9EDC2", "reciente": "7EBA27"}
 COLOR_GRAVEDAD = {"alta": "FDE2E2", "media": "FEF0D9", "aviso": "F3F4F6"}
-REGLAS = {"N1": "Nombre", "N2": "Marcas", "D1": "Duplicado", "D2": "Doble pedido", "E1": "Open estancado",
-          "E2": "Cambio tras confirmar", "E3": "Borrado de aSa", "O1": "Despacho fuera de secuencia", "F1": "Figuras", "K1": "Peso fuera de rango", "R1": "Reproceso",
-          "Q1": "Reclamo"}
 TON = '#,##0'
 
 
@@ -116,7 +115,8 @@ def hoja_hallazgos(wb, ccs: list, hs: list) -> dict:
         c = por.get(h["cc"]) or {}
         primera.setdefault(h["cc"], i)
         vals = [h["cc"], fila_piso(c) if c else None, c.get("ciclo"), c.get("descr"), c.get("estado"), c.get("cubicador"),
-                "%s %s" % (h["regla"], REGLAS.get(h["regla"], "")), h["gravedad"], h["titulo"], h["kg"], None, None]
+                "%s %s" % (h["regla"], REGLAS.get(h["regla"], "")), h["gravedad"], h["titulo"], h["kg"],
+                h.get("estado") if h.get("estado") in ("confirmado", "descartado") else None, h.get("nota")]
         for j, v in enumerate(vals, 1):
             _cel(ws, i, j, v, fmt=TON if j == 10 else None, envolver=(j == 9),
                  relleno=COLOR_GRAVEDAD.get(h["gravedad"]) if j == 8 else None)
@@ -261,6 +261,11 @@ def hoja_mapa(ws, corrida: dict, enlaces: dict, n_cc: int):
     _fuera(ws, fila + 1, corrida["ccs"], enlaces)
     ws.column_dimensions["A"].width = 11
     ws.freeze_panes = "B7"
+
+
+def nombre_archivo(obra: str, fecha: str, audit_id) -> str:
+    """Con el número de la corrida: no choca con el Excel de otra corrida ya abierto."""
+    return "Deep Audit %s %s DA-%s.xlsx" % (str(obra or "").replace("/", "-"), fecha, audit_id)
 
 
 def libro(corrida: dict) -> Workbook:

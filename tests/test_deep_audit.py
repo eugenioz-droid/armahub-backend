@@ -6,7 +6,9 @@ Lo que se congela:
     letra de ciclo la define el cliente (Z en OPERA) y se reporta usar dos letras en la obra;
   · las marcas: el modelo de A Detailer y su orden dentro de cada elemento (MH … CB en muros);
   · duplicados y doble pedido; Open estancado; peso fuera de rango; reprocesos;
-  · el Excel: el mapa con un CC por celda, su color y el enlace a sus hallazgos.
+  · el Excel: el mapa con un CC por celda, su color y el enlace a sus hallazgos;
+  · fase 3 (30-nov): qué cambió desde la corrida anterior (la llave de un hallazgo), el Excel y
+    el informe de cierre desde la pantalla, y la regla C1 (muro con mallas y sin cabezal).
 
 Correr con: python tests/test_deep_audit.py
 """
@@ -137,6 +139,71 @@ celdas = [c for fila in wb["Mapa"].iter_rows() for c in fila if isinstance(c.val
 check("un CC por celda, con su color de estado y el enlace a sus hallazgos",
       len(celdas) == 1 and celdas[0].hyperlink is not None and "Hallazgos" in celdas[0].hyperlink.location
       and celdas[0].fill.start_color.rgb.endswith(X.COLOR_ESTADO["Open"]) and "⚠2" in celdas[0].value)
+
+print("C1 · Muro con mallas y sin cabezal")
+def it(el, marca, kg=10.0):
+    return {"ElementID": el, "Notes": marca, "LineWeight": kg}
+
+
+p1, p1b, p2 = cc("SV01", "ELEV P1 Z1"), cc("SV02", "ELEV P1 Z1 PARTE 2"), cc("SV03", "ELEV P2 Z1")
+its_c1 = {"SV01": [it("13-B", "MH", 30), it("13-B", "MV", 20), it("13-O", "mh"), it("13-O", "CB"), it("13-K", "MH"),
+                   it("13-P", "MV"), it("13-P", "CB SUP")],
+          "SV02": [it("13-K", "EC")],
+          "SV03": [it("13-B", "MH")]}
+c1 = D.regla_c1([p1, p1b, p2], its_c1)
+check("el muro con MH y MV sin CB, EC ni TC se reporta, con sus kilos",
+      [(h["cc"], h["detalle"]["elementos"]) for h in c1] == [("SV01", ["13-B"]), ("SV03", ["13-B"])]
+      and c1[0]["kg"] == 50.0 and c1[0]["regla"] == "C1")
+check("el cabezal en otro CC del mismo piso y ciclo (parte 2) vale; cuentan «mh» y «CB SUP» (OPERA)",
+      all(not {"13-K", "13-O", "13-P"} & set(h["detalle"]["elementos"]) for h in c1))
+check("sólo elevaciones: una losa con mallas no es un muro",
+      D.regla_c1([cc("SV04", "LCIELO P1 Z1")], {"SV04": [it("L1", "MH")]}) == [])
+
+print("Qué cambió desde la corrida anterior")
+ant = [D._h("E1", "media", "SUWP", "Open hace 40 días sin procesarse", {"dias": 40}),
+       D._h("D2", "alta", "SU5L", "1 barra(s) ya pedidas en SU3T", {"ya_en": "SU3T"}),
+       D._h("Q1", "media", "SVIP", "Reclamo 2026-067: faltan cabezales"),
+       D._h("N1", "aviso", "SUQC", "Nombre fuera de norma: minúsculas")]
+hoy_h = [D._h("E1", "media", "SUWP", "Open hace 44 días sin procesarse", {"dias": 44}),
+         D._h("D2", "alta", "SU5L", "1 barra(s) ya pedidas en SU3U", {"ya_en": "SU3U"}),
+         D._h("Q1", "media", None, "Reclamo 2026-067: faltan cabezales en el eje 4"),
+         D._h("C1", "media", "SV01", "Muro con mallas y sin cabezal")]
+cmp = D.comparar(hoy_h, ant, 2)
+check("la llave: regla y CC; el título que cambia (días) no hace un hallazgo nuevo",
+      D.llave(hoy_h[0]) == D.llave(ant[0]) and not hoy_h[0]["nuevo"])
+check("D2 contra otro CC sí es otro hallazgo", hoy_h[1]["nuevo"])
+check("un reclamo es su número, aunque cambien su texto o su CC", not hoy_h[2]["nuevo"])
+check("lo de una regla que la corrida anterior no tenía (C1 desde la versión 3) no es nuevo",
+      not hoy_h[3]["nuevo"] and D.comparar([dict(hoy_h[3])], [], 3)["nuevos"] == 1)
+check("resueltos: lo de antes que hoy no está", cmp["nuevos"] == 1
+      and sorted(h["regla"] for h in cmp["resueltos"]) == ["D2", "N1"])
+
+print("El Excel y el informe de cierre desde la pantalla")
+from armahub import deep_audit_pdf as P  # noqa: E402
+from armahub.chequeos_api import router  # noqa: E402
+rutas = {r.path.replace("/api/v1", "") for r in router.routes}
+check("las rutas del Excel y del informe", {"/deep-audit/corridas/{audit_id}/excel", "/deep-audit/corridas/{audit_id}/pdf"} <= rutas)
+check("el nombre del Excel lleva obra, fecha y corrida", X.nombre_archivo("PL - EDIFICIO OPERA", "2026-11-30", 12)
+      == "Deep Audit PL - EDIFICIO OPERA 2026-11-30 DA-12.xlsx")
+foto = [dict(c, hallazgos=0) for c in ccs + [r]]
+validados = [dict(h, id=i, estado=e, nota=n, revisado_por="ana@x.cl", revisado_nombre="Ana", revisado_el="2026-11-30T10:00:00")
+             for i, (h, e, n) in enumerate([(hs[0], "confirmado", "corregido en aSa"), (hs[1], "descartado", None)], 1)]
+guardada = {"id": 12, "obra": "PL - EDIFICIO OPERA", "creado_el": "2026-11-30T09:00:00", "creado_por": "eugenio.z@x.cl",
+            "creado_nombre": "Eugenio", "kpis": kp, "foto": foto, "ccs": foto, "items": {}, "hallazgos": validados}
+wb = X.libro(guardada)
+val = [(f[6].value, f[10].value, f[11].value) for f in wb["Hallazgos"].iter_rows(min_row=2)]
+check("el Excel de una corrida guardada: la validación y la nota de cada hallazgo",
+      ("N1 Nombre", "confirmado", "corregido en aSa") in val and ("N2 Marcas", "descartado", None) in val)
+check("el estado de la revisión del informe", P.estado_revision(validados) == "cerrada"
+      and P.estado_revision([dict(validados[0], estado="pendiente")]) == "planificada")
+res = {f["regla"]: f for f in P.resumen(validados + [dict(validados[0], regla="C1", estado="pendiente")])}
+check("el resumen por regla: confirmados, descartados y pendientes",
+      (res["N1"]["confirmados"], res["N2"]["descartados"], res["C1"]["pendientes"]) == (1, 1, 1)
+      and [x for x, _ in P.por_regla(validados)] == ["N1", "N2"])
+pdf = P.InformeCierre(guardada).build()
+check("el informe de cierre sale en PDF", pdf[:5] == b"%PDF-" and len(pdf) > 1500)
+check("...también sin nada confirmado", P.InformeCierre(dict(guardada, hallazgos=[]))
+      .build()[:5] == b"%PDF-")
 
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)

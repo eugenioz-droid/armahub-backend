@@ -28,7 +28,7 @@ import time
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from . import cc_confirmados, deep_audit
@@ -1836,6 +1836,46 @@ def deep_audit_corrida(audit_id: int, user=Depends(get_current_user)):
     if not c:
         raise HTTPException(status_code=404, detail="Esa corrida no existe.")
     return c
+
+
+def _corrida_completa(audit_id: int) -> dict:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            c = deep_audit.corrida_completa(cur, audit_id)
+    if not c:
+        raise HTTPException(status_code=404, detail="Esa corrida no existe.")
+    return c
+
+
+def _descarga(contenido: bytes, tipo: str, nombre: str, adjunto: bool) -> Response:
+    """El nombre en ASCII (la cabecera es Latin-1) y, completo, en filename* (RFC 5987)."""
+    from urllib.parse import quote
+    plano = nombre.encode("ascii", "replace").decode("ascii").replace('"', "'")
+    return Response(content=contenido, media_type=tipo, headers={"Content-Disposition": '%s; filename="%s"; filename*=UTF-8\'\'%s'
+                                                                 % ("attachment" if adjunto else "inline", plano, quote(nombre))})
+
+
+@router.get("/deep-audit/corridas/{audit_id}/excel")
+def deep_audit_excel_corrida(audit_id: int, user=Depends(get_current_user)):
+    """El Excel de la corrida (el mismo libro del script), con la validación de cada hallazgo."""
+    import io
+    from . import deep_audit_excel
+    _puede_ver(user)
+    c = _corrida_completa(audit_id)
+    buf = io.BytesIO()
+    deep_audit_excel.libro(c).save(buf)
+    return _descarga(buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     deep_audit_excel.nombre_archivo(c["obra"], c["creado_el"][:10], c["id"]), True)
+
+
+@router.get("/deep-audit/corridas/{audit_id}/pdf")
+def deep_audit_pdf_corrida(audit_id: int, user=Depends(get_current_user)):
+    """El informe de cierre: los hallazgos confirmados de la corrida (fase 3)."""
+    from .deep_audit_pdf import InformeCierre
+    _puede_ver(user)
+    c = _corrida_completa(audit_id)
+    audit(user.get("email", "?"), "deep_audit_pdf", c["obra"], "deep_audit", str(audit_id))
+    return _descarga(InformeCierre(c).build(), "application/pdf", "Informe de cierre DA-%s.pdf" % audit_id, False)
 
 
 @router.post("/deep-audit/auditar")

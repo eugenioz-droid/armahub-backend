@@ -10,7 +10,8 @@ LAS REGLAS (SPECS §16.2):
   N1 nombre fuera de norma · N2 marcas fuera del modelo o del orden de A Detailer ·
   D1 CC duplicado · D2 doble pedido · E1 Open estancado · E2 cambios tras confirmar ·
   E3 CC borrado de aSa que ArmaHub sigue mostrando · O1 despacho fuera de secuencia ·
-  F1 señales de la Revisión de barras · K1 peso fuera de rango · R1 reprocesos · Q1 reclamos.
+  F1 señales de la Revisión de barras · K1 peso fuera de rango · R1 reprocesos · Q1 reclamos ·
+  C1 reglas de cubicador sacadas de los reclamos (fase 3: muro con mallas y sin cabezal).
 
 EL ESTÁNDAR DEL NOMBRE es el que exporta ArmaHub (export.py): «SECTOR PISO CICLO» en mayúsculas,
 con SECTOR = ELEV · LCIELO · VCIELO · FUND. La letra del ciclo la puede definir el cliente (en
@@ -31,7 +32,14 @@ from statistics import median
 from typing import Optional
 
 log = logging.getLogger("armahub.deep_audit")
-VERSION_REGLAS = 2   # 2 (26-nov): O1 y el despacho desde aSa en vivo
+VERSION_REGLAS = 3   # 2 (26-nov): O1 y el despacho desde aSa en vivo · 3 (30-nov): C1
+# Desde qué versión existe cada regla: frente a una corrida anterior, lo de una regla que todavía
+# no existía no es «nuevo» en la obra.
+REGLA_DESDE = {"O1": 2, "C1": 3}
+NOMBRE_REGLA = {"N1": "Nombre", "N2": "Marcas", "D1": "Duplicado", "D2": "Doble pedido", "E1": "Open estancado",
+                "E2": "Cambio tras confirmar", "E3": "Borrado de aSa", "O1": "Despacho fuera de secuencia",
+                "F1": "Figuras", "K1": "Peso fuera de rango", "R1": "Reproceso", "Q1": "Reclamo",
+                "C1": "Cubicación"}
 SECTORES = ("ELEV", "LCIELO", "VCIELO", "FUND")
 # Cómo se escriben los sectores fuera de norma (para decir cuál debió ser).
 ABREVIADOS = {"LC": "LCIELO", "VC": "VCIELO", "ELEVACION": "ELEV", "ELEVACIONES": "ELEV",
@@ -428,6 +436,66 @@ def regla_q1(cur, jobs: list, codigos: list) -> list:
 
 
 # ---------------------------------------------------------------------------
+# C1 · Reglas de cubicador, sacadas de los reclamos (fase 3)
+# ---------------------------------------------------------------------------
+MALLAS, CABEZALES = {"MH", "MV"}, {"CB", "EC", "TC"}
+
+
+def _elemento(it: dict) -> str:
+    return str(it.get("ElementID") or "").strip().upper()
+
+
+def marcas_por_elemento(its: list) -> dict:
+    """{elemento: {marcas}}, con la marca escrita como en el modelo («mh» es MH) y sin agregados
+    («CB INF» es CB: en OPERA los cabezales van así). Sin elemento no cuenta."""
+    out = {}
+    for it in its:
+        m = (str(it.get("Notes") or "").split() or [""])[0]
+        if _elemento(it):
+            out.setdefault(_elemento(it), set()).add(POR_MINUSCULA.get(m.lower(), m))
+    return out
+
+
+def _grupos_elev(ccs: list) -> list:
+    """Los CC de elevación que van juntos: los del mismo piso y ciclo («parte 2» incluida); el que no
+    dice piso o ciclo va solo."""
+    grupos = {}
+    for c in ccs:
+        if c["tipo"] == "normal" and c["sector"] == "ELEV":
+            clave = (c["piso"], c["ciclo"]) if c["piso"] and c["ciclo"] else ("cc", c["cc"])
+            grupos.setdefault(clave, []).append(c)
+    return list(grupos.values())
+
+
+def _c1(c: dict, sin: list, its: list) -> dict:
+    kg = sum(float(it.get("LineWeight") or 0) for it in its if _elemento(it) in sin)
+    return _h("C1", "media", c["cc"], "Muro con mallas y sin cabezal: %d elemento(s), p. ej. %s" % (len(sin), sin[0]),
+              {"elementos": sin[:30], "cubicador": c.get("cubicador")}, kg)
+
+
+def _c1_grupo(lista: list, items: dict) -> list:
+    por_cc = {c["cc"]: marcas_por_elemento(items.get(c["cc"]) or []) for c in lista}
+    juntos = {}
+    for marcas in por_cc.values():
+        for el, ms in marcas.items():
+            juntos.setdefault(el, set()).update(ms)
+    out = []
+    for c in lista:
+        sin = sorted(el for el, ms in por_cc[c["cc"]].items() if ms & MALLAS and not juntos[el] & CABEZALES)
+        if sin:
+            out.append(_c1(c, sin, items.get(c["cc"]) or []))
+    return out
+
+
+def regla_c1(ccs: list, items: dict) -> list:
+    """MURO CON MALLAS Y SIN CABEZAL (SPECS §16.2, C1; de los reclamos: «no se consideraron los
+    cabezales», «se omitió considerar 2 cabezales del eje N»). Un elemento de elevación con MH o MV
+    y sin CB, EC ni TC. El cabezal puede venir en otro CC del mismo piso y ciclo: se mira el
+    elemento en todos ellos."""
+    return [h for lista in _grupos_elev(ccs) for h in _c1_grupo(lista, items)]
+
+
+# ---------------------------------------------------------------------------
 # La foto de la obra y la corrida
 # ---------------------------------------------------------------------------
 def tipo_de(descr: str) -> str:
@@ -449,7 +517,7 @@ def hallazgos(cur, ccs: list, items: dict, jobs: list, hoy: date) -> list:
     d1 = regla_d1(ccs, items)
     return (regla_n1(ccs) + regla_n2(ccs, items) + d1 + regla_d2(ccs, items, {h["cc"] for h in d1})
             + regla_e1(ccs, hoy) + regla_e2(cur, ccs) + regla_e3(cur, jobs, ccs) + regla_o1(ccs) + regla_f1(cur, jobs) + regla_k1(ccs) + regla_r1(ccs)
-            + regla_q1(cur, jobs, [c["cc"] for c in ccs]))
+            + regla_q1(cur, jobs, [c["cc"] for c in ccs]) + regla_c1(ccs, items))
 
 
 def por_cubicador(ccs: list, hs: list) -> dict:
@@ -481,7 +549,7 @@ def kpis(ccs: list, hs: list) -> dict:
             "cubicadores": por_cubicador(ccs, hs)}
 
 
-def guardar(cur, obra: str, jobs: list, email: str, ccs: list, hs: list) -> int:
+def guardar(cur, obra: str, jobs: list, email: str, ccs: list, hs: list, items: Optional[dict] = None) -> int:
     n_por_cc = {}
     for h in hs:
         n_por_cc[h["cc"]] = n_por_cc.get(h["cc"], 0) + 1
@@ -490,10 +558,12 @@ def guardar(cur, obra: str, jobs: list, email: str, ccs: list, hs: list) -> int:
             for c in ccs]
     for f in foto:
         f["hallazgos"] = n_por_cc.get(f["cc"], 0)
-    cur.execute("""INSERT INTO deep_audit (obra, jobs, creado_por, version, kpis, foto)
-                   VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+    # Las barras quedan con la corrida (migración 188): el Excel de la pantalla es el de ese día.
+    barras = {cc: [{k: it.get(k) for k in CAMPOS_ITEM} for it in its] for cc, its in (items or {}).items()}
+    cur.execute("""INSERT INTO deep_audit (obra, jobs, creado_por, version, kpis, foto, items)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                 (obra, jobs, email, VERSION_REGLAS, json.dumps(kpis(ccs, hs), ensure_ascii=False),
-                 json.dumps(foto, ensure_ascii=False)))
+                 json.dumps(foto, ensure_ascii=False), json.dumps(barras, ensure_ascii=False, default=str)))
     audit_id = cur.fetchone()[0]
     for h in hs:
         cur.execute("""INSERT INTO deep_audit_hallazgo (audit_id, regla, gravedad, cc, titulo, detalle, kg)
@@ -568,7 +638,7 @@ def auditar(cur, jobs: list, email: str, leido: tuple, hoy: Optional[date] = Non
     obra, crudos, items = leido
     ccs = [ficha_cc(c, hoy) for c in crudos]
     hs = hallazgos(cur, ccs, items, jobs, hoy)
-    audit_id = guardar(cur, obra, jobs, email, ccs, hs)
+    audit_id = guardar(cur, obra, jobs, email, ccs, hs, items)
     return {"id": audit_id, "obra": obra, "ccs": ccs, "hallazgos": hs, "items": items, "kpis": kpis(ccs, hs)}
 
 
@@ -619,6 +689,7 @@ def _hallazgo(r, nombres) -> dict:
 
 
 def corrida(cur, audit_id: int) -> Optional[dict]:
+    """Una corrida con sus hallazgos y lo que cambió desde la anterior de la misma obra."""
     from .material import nombre_de
     cur.execute("SELECT id, obra, jobs, creado_el, creado_por, %s, version, kpis, foto FROM deep_audit d WHERE id = %%s"
                 % nombre_de("d.creado_por"), (audit_id,))
@@ -630,9 +701,64 @@ def corrida(cur, audit_id: int) -> Optional[dict]:
                 % nombre_de("h.revisado_por"), (audit_id,))
     filas = cur.fetchall()
     nombres = {f[8]: f[11] for f in filas if f[8]}
-    return {"id": r[0], "obra": r[1], "jobs": r[2], "creado_el": r[3].isoformat(), "creado_por": r[4],
-            "creado_nombre": r[5], "version": r[6], "kpis": r[7], "foto": r[8],
-            "hallazgos": [_hallazgo(f[:11], nombres) for f in filas]}
+    out = {"id": r[0], "obra": r[1], "jobs": r[2], "creado_el": r[3].isoformat(), "creado_por": r[4],
+           "creado_nombre": r[5], "version": r[6], "kpis": r[7], "foto": r[8],
+           "hallazgos": [_hallazgo(f[:11], nombres) for f in filas]}
+    out["cambios"] = _cambios(cur, r[2][0], r[3], out)
+    return out
+
+
+def corrida_completa(cur, audit_id: int) -> Optional[dict]:
+    """La corrida como la piden el Excel y el informe: la foto como CC y las barras guardadas (las
+    corridas de antes de la migración 188 no las tienen: su hoja Barras sale vacía)."""
+    c = corrida(cur, audit_id)
+    if not c:
+        return None
+    cur.execute("SELECT items FROM deep_audit WHERE id = %s", (audit_id,))
+    c["ccs"], c["items"] = c["foto"], cur.fetchone()[0] or {}
+    return c
+
+
+# ---------------------------------------------------------------------------
+# Qué cambió desde la corrida anterior (§16.3)
+# ---------------------------------------------------------------------------
+# Las reglas que dan más de un hallazgo por CC, y lo que los separa.
+_LLAVE_DETALLE = {"D2": ("ya_en",), "E2": ("modificado_el",), "K1": ("sector", "piso", "ciclo")}
+
+
+def llave(h: dict) -> tuple:
+    """LO QUE IDENTIFICA UN HALLAZGO ENTRE CORRIDAS: la regla y el CC; en D2 además el otro CC, en E2
+    la fecha del cambio y en K1 (sin CC) el sector, piso y ciclo. Un reclamo (Q1) es su número, que
+    va en el título. El resto del título no entra: cambia sin que cambie el hallazgo («Open hace 31
+    días» pasa a «32»)."""
+    if h["regla"] == "Q1":
+        return ("Q1", str(h.get("titulo") or "").split(":")[0])
+    d = h.get("detalle") or {}
+    return (h["regla"], h.get("cc") or "") + tuple(str(d.get(k) or "") for k in _LLAVE_DETALLE.get(h["regla"], ()))
+
+
+def comparar(actuales: list, anteriores: list, version_anterior: int = VERSION_REGLAS) -> dict:
+    """Marca cada hallazgo de hoy como nuevo o no (h["nuevo"]) y devuelve los resueltos: los de la
+    corrida anterior que hoy no están. Lo de una regla que la corrida anterior no tenía no es nuevo."""
+    antes, ahora = {llave(h) for h in anteriores}, {llave(h) for h in actuales}
+    for h in actuales:
+        h["nuevo"] = llave(h) not in antes and REGLA_DESDE.get(h["regla"], 1) <= version_anterior
+    resueltos = [dict(h, kg=float(h["kg"]) if h.get("kg") is not None else None)
+                 for h in anteriores if llave(h) not in ahora]
+    return {"nuevos": sum(1 for h in actuales if h["nuevo"]), "resueltos": resueltos}
+
+
+def _cambios(cur, job: str, creado_el, actual: dict) -> Optional[dict]:
+    """Frente a la corrida anterior de la misma obra; None si es la primera."""
+    cur.execute("""SELECT id, creado_el, version FROM deep_audit WHERE jobs[1] = %s AND creado_el < %s
+                    ORDER BY creado_el DESC LIMIT 1""", (job, creado_el))
+    ant = cur.fetchone()
+    if not ant:
+        return None
+    cur.execute("SELECT regla, gravedad, cc, titulo, detalle, kg, estado FROM deep_audit_hallazgo WHERE audit_id = %s",
+                (ant[0],))
+    anteriores = [dict(zip(("regla", "gravedad", "cc", "titulo", "detalle", "kg", "estado"), f)) for f in cur.fetchall()]
+    return dict(comparar(actual["hallazgos"], anteriores, ant[2]), anterior={"id": ant[0], "creado_el": ant[1].isoformat()})
 
 
 def validar(cur, hallazgo_id: int, estado: str, nota: Optional[str], email: str) -> Optional[dict]:

@@ -57,7 +57,7 @@ check('por estado, y verde intenso si salió las últimas 3 semanas',
       T.colorDe(foto[1], 'estado', [], cubs) === T.ESTADO.Open && T.colorDe(foto[3], 'estado', [], cubs) === T.ESTADO.reciente);
 check('por hallazgos: la peor gravedad', T.colorDe(foto[1], 'hallazgos', pc.SVIP, cubs) === T.GRAVEDAD.alta);
 check('por cubicador', T.colorDe(foto[0], 'cubicador', [], cubs) === cubs.hmondaca);
-T.DPA.color = 'estado'; T.DPA.familia = 'D2';
+T.DPA.color = 'estado'; T.DPA.familia = 'D2'; T.DPA.corrida = { cambios: null };
 check('con una familia elegida, el CC sin ella se apaga y el que la tiene no',
       T.ficha(foto[2], pc, cubs).includes('apagada') && !T.ficha(foto[1], pc, cubs).includes('apagada'));
 T.DPA.familia = '';
@@ -106,6 +106,26 @@ check('el estado de la revisión', T.estadoRevision(corrida)[1] === 'Por revisar
       && T.estadoRevision(Object.assign({}, corrida, { revisados: 75 }))[1] === 'Revisada');
 check('la barrita de gravedad (alta, media, aviso)', T.barraGravedad(corrida).includes(T.GRAVEDAD.alta)
       && T.barraGravedad(corrida).includes('Alta 2'));
+
+console.log('Qué cambió desde la corrida anterior');
+const cambios = { anterior: { id: 7, creado_el: '2026-11-26T15:47:00+00:00' }, nuevos: 1,
+                  resueltos: [{ regla: 'E1', gravedad: 'media', cc: 'SUWP', titulo: 'Open hace 40 días sin procesarse' }] };
+const hn = Object.assign({}, hs[0], { nuevo: true });
+check('el filtro Nuevos deja sólo los nuevos; una familia, su regla', T.coincide(hn, '+nuevos') && !T.coincide(hs[1], '+nuevos')
+      && T.coincide(hs[1], 'N1') && T.coincide(hs[1], ''));
+check('con Nuevos se apaga el CC sin nada nuevo', T.apagada(foto[2], [hs[2]], '+nuevos', cambios)
+      && !T.apagada(foto[1], [hn], '+nuevos', cambios));
+check('con Resueltos se ilumina el CC que tuvo algo resuelto', !T.apagada(foto[2], [], '+resueltos', cambios)
+      && T.apagada(foto[1], [hn], '+resueltos', cambios));
+T.DPA.familia = '';
+const pcm = T.pintarCambios(cambios);
+check('la cabecera dice contra qué corrida y cuenta nuevos y resueltos', pcm.includes('Desde DA-7 · 26-11')
+      && pcm.includes('data-fam="+nuevos"') && pcm.includes('Nuevos<span>1</span>') && pcm.includes('Resueltos<span>1</span>'));
+check('la primera corrida de una obra no muestra el bloque', T.pintarCambios(null) === '');
+check('en la ventana del CC: la marca de nuevo y lo resuelto de ese CC', T.filaHallazgo(hn).includes('dpa-nuevo')
+      && !T.filaHallazgo(hs[0]).includes('dpa-nuevo') && T.resueltosDe('SUWP', cambios).includes('Open hace 40 días')
+      && T.resueltosDe('SVIP', cambios) === '');
+check('la familia nueva C1 (Cubicación) tiene nombre', T.familias([{ regla: 'C1', estado: 'pendiente' }])[0].nombre === 'Cubicación');
 
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTodo OK');
 process.exit(fallos ? 1 : 0);
