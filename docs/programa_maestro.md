@@ -215,3 +215,14 @@ END $$;
 Después: probar la web (login, listados, guardar barra). Revertir = mismo bloque con DISABLE.
 Hacerlo en un momento tranquilo (no mientras un cubicador trabaja) y ANTES de la reunión de
 infosec (~20-ago). Alternativa equivalente: Settings → API → quitar `public` de "Exposed schemas".
+
+### T4 · [REGLA DE DATOS] Una barra sin peso no debe existir: frenarla en el origen
+Reportado 30-nov (al refactorizar export.py se vio que si PesoKg viene vacío el export a aSa escribe
+una celda vacía, mientras las demás columnas numéricas escriben 0). Decisión del usuario: **no se
+permite una barra sin peso**; hay que frenarla donde nace y avisar, no taparla en el export.
+Puntos de entrada a revisar: importación de A Detailer (`importer.py`), alta manual en Despiece
+(`lotes.py`), edición en Bar Manager (`barras.py`), pedidos (`pedidos.py`: con peso_unitario 0
+deja peso_total en None) y lo que venga de aSa. En cada uno: rechazar o marcar la fila con un
+mensaje claro («falta el peso: revisa diámetro y largo»). Además: consulta para encontrar las
+barras sin peso que ya existen en producción (sólo lectura) y decidir con el usuario qué hacer con
+ellas. El export sólo debería encontrarse con barras válidas. Dejar prueba por cada entrada.
