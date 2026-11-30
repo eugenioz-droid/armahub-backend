@@ -2291,7 +2291,7 @@ regla de ArmaHub (figura_asa); tablas de barras con la hoja estándar (hoja_barr
 
 ---
 
-## 16. AUDITORÍAS › DEEP AUDIT (validado 26-nov; fases 1 y 2 hechas)
+## 16. AUDITORÍAS › DEEP AUDIT (validado 26-nov; fases 1 y 2 hechas, fase 3 en curso)
 
 **Para qué.** Una foto de la obra que de un golpe de vista diga cómo va, y una auditoría a fondo
 para detener errores. Cada corrida queda guardada: con el tiempo cuenta la historia de la obra y
@@ -2306,7 +2306,8 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   revisión, Revisada · barrita de gravedad). Una fila abre su corrida; «← Todas las
   auditorías» vuelve.
 - Arriba: obra (campo desplegable) · «Auditar» · corridas anteriores (fecha · quién · hallazgos)
-  · «Excel». Indicadores (4): kilos de la obra por estado · CC con hallazgos · reprocesos
+  · «Descargar Excel» (el libro de la fase 1, con la validación de cada hallazgo) · «Informe PDF»
+  (el informe de cierre, §16.4). Indicadores (4): kilos de la obra por estado · CC con hallazgos · reprocesos
   (REP + ADICIONAL, % de los kilos) · reclamos abiertos.
 - Centro: **el edificio en corte.** Los pisos apilados como la obra: fundación abajo, los
   subterráneos bajo la línea de terreno, la torre arriba; los ciclos en columnas. Cada CC es una
@@ -2318,12 +2319,15 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   Shipped en las últimas 3 semanas verde intenso) · **Cubicador** (un color estable por persona:
   quién cubicó qué) · **Hallazgos** (por gravedad).
 - Derecha: **los hallazgos por familia** (Nombres · Marcas · Duplicados · Estancados · Cambios
-  tras confirmar · Figuras · Peso · Reprocesos · Reclamos), con su cantidad. Un clic en una
-  familia ilumina en el edificio los CC afectados y apaga los demás: del concepto al lugar.
+  tras confirmar · Figuras · Peso · Reprocesos · Reclamos · Cubicación), con su cantidad. Un
+  clic en una familia ilumina en el edificio los CC afectados y apaga los demás: del concepto al
+  lugar. Encima, si la obra tiene una corrida anterior: «Desde DA-n · fecha» con **Nuevos** y
+  **Resueltos** (§16.3), dos filtros más que iluminan igual; Resueltos lista lo que ya no está.
 - Clic en un CC → **ventana del CC**: cabecera (CC, descripción, estado, cubicador, kg, fechas)
   y tres pestañas: Barras (la hoja estándar, con las filas observadas marcadas) · Hallazgos
-  (cada uno se confirma o se descarta, con quién y cuándo) · Historia (cambios tras confirmar,
-  reclamos, material disponible).
+  (cada uno se confirma o se descarta, con quién y cuándo; los nuevos llevan la etiqueta «nuevo»
+  y debajo va lo resuelto de ese CC) · Historia (cambios tras confirmar, reclamos, material
+  disponible).
 
 ### 16.2 Las reglas (código · qué mira)
 - **N1 Nombre fuera de norma.** El estándar es el que exporta ArmaHub: «SECTOR PISO CICLO» en
@@ -2359,8 +2363,17 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
 - **R1 Reprocesos.** REP y ADICIONAL: kilos, % de la obra y a qué sector apuntan.
 - **Q1 Reclamos.** Los reclamos de la obra, con su CC y su causa.
 - **C1 Reglas de cubicador** (fase 3). Salen de estudiar los 654 reclamos registrados (causa,
-  descripción, cubicador): por ejemplo, muros con mallas (MH, MV) y sin cabezal (CB, EC, TC)
-  en el mismo elemento.
+  descripción, cubicador). Hecha (30-nov): **muro con mallas (MH, MV) y sin cabezal (CB, EC,
+  TC) en el mismo elemento**, mirando el elemento en todos los CC de su piso y ciclo («parte 2»)
+  y leyendo la marca sin agregados («CB INF» es CB). Respaldo: 26 reclamos que hablan de
+  cabezales faltantes. En OPERA marca 5 de 152 muros con mallas, todos en SVIP.
+  Candidatas (conteo por texto de los 654; ninguna hecha): trabas faltantes (23: muro o
+  fundación con mallas y sin TR/TRF) · estribos faltantes (31: viga con CBS/CBI y sin ES,
+  columna con CB y sin ESC) · mallas faltantes (26: muro con cabezal y sin MH o sin MV) ·
+  diámetro distinto (43: la misma marca del mismo elemento con otro φ en otro piso o ciclo) ·
+  elemento faltante (165: un elemento que está en el piso de arriba y en el de abajo del mismo
+  sector y ciclo, y no en este) · suples de losa (15: losa con Fi/Fs y sin SP) · estribos de
+  medidas distintas en un mismo elemento (11).
 
 Cada hallazgo: código de la regla, gravedad (alta · media · aviso), CC, detalle y kilos.
 
@@ -2370,7 +2383,13 @@ Cada hallazgo: código de la regla, gravedad (alta · media · aviso), CC, detal
 - `deep_audit_hallazgo`: cada hallazgo de la corrida, con su validación (pendiente ·
   confirmado · descartado, quién, cuándo, nota).
 - Una corrida nueva no borra las anteriores; la pantalla dice qué cambió desde la última
-  (hallazgos nuevos, resueltos).
+  (hallazgos nuevos, resueltos). **La llave de un hallazgo** entre corridas (30-nov): regla + CC;
+  en D2 además el otro CC, en E2 la fecha del cambio, en K1 (sin CC) sector, piso y ciclo, y un
+  reclamo (Q1) es su número. El resto del título no cuenta («Open hace 31 días» → «32» es el
+  mismo). Lo de una regla que la corrida anterior todavía no tenía (C1 desde la versión 3) no
+  es «nuevo». La anterior es la última corrida de la misma obra (su primer job).
+- Desde la migración 188 la corrida guarda también sus barras (`items`), para que su Excel salga
+  igual desde la pantalla; las corridas de antes sacan la hoja Barras vacía.
 
 ### 16.4 Fases
 1. ☑ **Motor y primera corrida** (26-nov). `deep_audit.py` (las reglas, sin rutas; lee aSa
@@ -2384,10 +2403,15 @@ Cada hallazgo: código de la regla, gravedad (alta · media · aviso), CC, detal
    y las rutas `/deep-audit/…` en chequeos_api.py (obras · corridas de una obra · una corrida ·
    auditar en segundo plano, con la pantalla preguntando hasta que aparece · validar un
    hallazgo · barras de un CC). La ventana del CC tiene dos pestañas, Hallazgos y Barras; la
-   historia (fechas) va en su cabecera. Pendiente: «qué cambió desde la corrida anterior» y
-   exportar el Excel desde la pantalla (hoy, `scripts/deep_audit_correr.py`).
+   historia (fechas) va en su cabecera. ☑ (30-nov) «Qué cambió desde la corrida anterior»
+   (Nuevos y Resueltos, §16.3) y «Descargar Excel» (`/deep-audit/corridas/{id}/excel`, el mismo
+   `deep_audit_excel.libro` del script, con la validación y la nota de cada hallazgo).
 3. **Reglas desde los reclamos (C1)** e **informe de cierre** (PDF) con los hallazgos
-   validados.
+   validados. ☑ (30-nov) Informe de cierre: «Informe PDF» (`/deep-audit/corridas/{id}/pdf`,
+   `deep_audit_pdf.py`): ficha de la corrida, los hallazgos confirmados por familia (CC ·
+   descripción · hallazgo y nota · kg · quién validó) y el resumen por regla. Misma hoja que el
+   informe de auditoría (`hoja_pdf.HojaPDF`, que ahora comparten). ☑ C1 muro con mallas y sin
+   cabezal (`regla_c1`, versión de reglas 3). Pendiente: las demás C1 candidatas (§16.2).
 
 ---
 
