@@ -605,6 +605,10 @@ NOMBRES_A_MANO = {
 LOGINS_TAL_CUAL = {"rmc", "admin", "asaadmin"}
 
 
+def _login_no_es_persona(l: str) -> bool:
+    return not l or "@" in l or " " in l or l.lower() in LOGINS_TAL_CUAL or not l.isalpha()
+
+
 def nombre_de_login(login: str) -> str:
     """El login de aSa, escrito como se lee: `jsanchez` → «J Sanchez», `Turtubia` →
     «T Urtubia», `FiorellaB` → «Fiorella B». Esto NO inventa datos: sólo separa lo que ya
@@ -613,7 +617,7 @@ def nombre_de_login(login: str) -> str:
     l = (login or "").strip()
     if l in NOMBRES_A_MANO:
         return NOMBRES_A_MANO[l]
-    if not l or "@" in l or " " in l or l.lower() in LOGINS_TAL_CUAL or not l.isalpha():
+    if _login_no_es_persona(l):
         return l
     # Una mayúscula en medio parte el login: `CManriquez`, `FiorellaB`, `MDIAZ` no.
     corte = next((i for i in range(1, len(l)) if l[i].isupper() and not l[i - 1].isupper()), 0)
@@ -746,49 +750,62 @@ _RE_PISO = re.compile(r"(?<![A-Z0-9])(?:(P|S)(\d{1,2})|(PB))(?![A-Z0-9°])"
 _RE_CICLO = re.compile(r"(?<![A-Z0-9])(?:C(\d{1,2})(?![A-Z0-9°])|CICLO\s*([A-Z]?\d{1,2})\b)")
 
 
+def _sector_de_familia(texto: str) -> str:
+    """La familia de sector (ELEV, LCIELO, VCIELO, FUND) que calza entera con el texto."""
+    for sec, patron in _FAMILIAS_SECTOR:
+        if texto and patron.match(texto):
+            return sec
+    return ""
+
+
+def _sector_desde_nombre(descr_u: str, estr_u: str) -> str:
+    # El tipo: primero el ElementDesc entero («L Fund»), después los tokens del nombre.
+    sector = _sector_de_familia(estr_u.strip()) if estr_u else ""
+    if sector:
+        return sector
+    for token in re.split(r"[\s,;/()\-]+", descr_u):
+        sector = _sector_de_familia(token)
+        if sector:
+            return sector
+    return ""
+
+
+def _piso_desde_texto(texto: str) -> str:
+    m = _RE_PISO.search(texto)
+    if not m:
+        return ""
+    if m.group(3):
+        return "PB"
+    if m.group(1):
+        return m.group(1) + m.group(2)
+    numero = m.group(4) or m.group(6)
+    palabra = m.group(5) or m.group(7)
+    return ("S" if palabra.startswith("S") else "P") + numero
+
+
+def _ciclo_desde_texto(texto: str) -> str:
+    m = _RE_CICLO.search(texto)
+    if not m:
+        return ""
+    bruto = m.group(1) or m.group(2)
+    return ("C" + bruto) if bruto.isdigit() else bruto
+
+
 def _ubicacion_desde_nombre(descr: Optional[str], estructura: Optional[str]) -> dict:
     """{sector, piso, ciclo} leídos del nombre del código y del ElementDesc; vacío lo que
     no se reconoce con certeza. Nunca adivina: «VIGAS+LOSAS» no es ni viga ni losa."""
     descr_u = (descr or "").upper().replace("_", " ")
     estr_u = (estructura or "").upper().replace("_", " ")
-    sector = ""
-    # El tipo: primero el ElementDesc entero («L Fund»), después los tokens del nombre.
-    for sec, patron in _FAMILIAS_SECTOR:
-        if estr_u and patron.match(estr_u.strip()):
-            sector = sec
-            break
-    if not sector:
-        for token in re.split(r"[\s,;/()\-]+", descr_u):
-            for sec, patron in _FAMILIAS_SECTOR:
-                if token and patron.match(token):
-                    sector = sec
-                    break
-            if sector:
-                break
     piso = ciclo = ""
     for texto in (descr_u, estr_u):
-        if not piso:
-            m = _RE_PISO.search(texto)
-            if m:
-                if m.group(3):
-                    piso = "PB"
-                elif m.group(1):
-                    piso = m.group(1) + m.group(2)
-                else:
-                    numero = m.group(4) or m.group(6)
-                    palabra = m.group(5) or m.group(7)
-                    piso = ("S" if palabra.startswith("S") else "P") + numero
-        if not ciclo:
-            m = _RE_CICLO.search(texto)
-            if m:
-                bruto = m.group(1) or m.group(2)
-                ciclo = ("C" + bruto) if bruto.isdigit() else bruto
-    return {"sector": sector, "piso": piso, "ciclo": ciclo}
+        piso = piso or _piso_desde_texto(texto)
+        ciclo = ciclo or _ciclo_desde_texto(texto)
+    return {"sector": _sector_desde_nombre(descr_u, estr_u), "piso": piso, "ciclo": ciclo}
 
 
-def _elementos_de_items(items, cc: str, descr: str, cubico: Optional[str]):
-    """Agrupa los ítems de un CC por elemento. Un CC puede traer uno o veintidós. La línea
-    del elemento (ver _es_barra) sólo aporta el nombre si ninguna barra lo trae."""
+def _agrupar_items_por_elemento(items, cc: str, descr: str, cubico: Optional[str]) -> dict:
+    """Un elemento por ElementID, con sus barras y kilos. La línea del elemento (ver
+    _es_barra) no cuenta como barra."""
     por: dict = {}
     for it in items:
         eid = (it.get("ElementID") or "").strip()
@@ -804,6 +821,13 @@ def _elementos_de_items(items, cc: str, descr: str, cubico: Optional[str]):
             continue
         e["barras"] += 1
         e["kg"] += float(it.get("LineWeight") or 0)
+    return por
+
+
+def _elementos_de_items(items, cc: str, descr: str, cubico: Optional[str]):
+    """Agrupa los ítems de un CC por elemento. Un CC puede traer uno o veintidós. La línea
+    del elemento (ver _es_barra) sólo aporta el nombre si ninguna barra lo trae."""
+    por = _agrupar_items_por_elemento(items, cc, descr, cubico)
     for clave, e in por.items():
         # EL NOMBRE ES SÓLO DEL ELEMENTO. El código de control y su descripción tienen sus
         # propias columnas: pegarlos acá daba «SUP4 · INF · FUN C17», que además repite el
@@ -1189,14 +1213,19 @@ def listar(id_proyecto: str = "", auditor: str = "", estado: str = "", limite: i
     return {"auditorias": filas}
 
 
+def _iso(fecha) -> Optional[str]:
+    """La fecha como texto ISO, o None si no hay."""
+    return fecha.isoformat() if fecha else None
+
+
 def _fila_lista(r):
     return {"id": r[0], "codigo": r[1], "obra": r[2], "id_proyecto": r[3], "auditor": r[4],
             "sectores": r[5] or [], "pisos": r[6] or [], "ciclos": r[7] or [],
             "n": r[8], "total_rango": r[9], "estado": r[10],
-            "creada": r[11].isoformat() if r[11] else None,
-            "plazo": r[12].isoformat() if r[12] else None,
-            "inicio": r[13].isoformat() if r[13] else None,
-            "cierre": r[14].isoformat() if r[14] else None,
+            "creada": _iso(r[11]),
+            "plazo": _iso(r[12]),
+            "inicio": _iso(r[13]),
+            "cierre": _iso(r[14]),
             "semilla": r[15], "origen": r[16], "ccs": r[17] or [], "revisados": r[18],
             "resultado": {"conforme": r[19], "observacion": r[20], "hallazgo": r[21]},
             "acciones_abiertas": r[22], "kg": float(r[23] or 0),
@@ -1204,7 +1233,7 @@ def _fila_lista(r):
             # y no puede accionar sobre ella. Las columnas 24-30 son las MISMAS en la lista
             # y en el detalle, a propósito: las dos consultas pasan por acá y si cada una
             # pusiera lo suyo en otra posición, esto leería un campo por otro.
-            "enviada": r[24].isoformat() if r[24] else None,
+            "enviada": _iso(r[24]),
             "enviada_por": r[25],
             "cerrada_a_mano": bool(r[26]),
             "cerrada_motivo": r[27],
@@ -1407,256 +1436,293 @@ def cobertura(id_proyecto: str, origen: str = "armahub", user=Depends(get_curren
             "filas": filas}
 
 
-@router.get("/auditorias/{auditoria_id}")
-def detalle(auditoria_id: int, user=Depends(get_current_user)):
-    """La auditoría con su muestra, elemento por elemento y con su hallazgo."""
-    _puede_ver(user)
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """SELECT a.id, a.codigo, a.obra, a.id_proyecto, a.auditor, a.sectores, a.pisos, a.ciclos,
-                          a.n, a.total_rango, a.estado, a.creada_fecha, a.plazo_fecha, a.inicio_fecha,
-                          a.cierre_fecha, a.semilla, a.origen, a.ccs,
-                          COUNT(e.id) FILTER (WHERE e.hallazgo IS NOT NULL),
-                          COUNT(e.id) FILTER (WHERE e.hallazgo = 'conforme'),
-                          COUNT(e.id) FILTER (WHERE e.hallazgo = 'observacion'),
-                          COUNT(e.id) FILTER (WHERE e.hallazgo = 'hallazgo'),
-                          COUNT(e.id) FILTER (WHERE e.accion_estado = 'pendiente'),
-                          COALESCE(SUM(e.kg), 0),
-                          -- 24-30: lo mismo que la lista y en el mismo orden, porque las
-                          -- dos filas las arma `_fila_lista`. Lo propio del detalle va
-                          -- DESPUÉS, no en el medio.
-                          a.enviada_el, a.enviada_por, a.cerrada_a_mano, a.cerrada_motivo,
-                          (SELECT COUNT(*) FROM auditoria_items i
-                            JOIN auditoria_elementos e2 ON e2.id = i.elemento_id
-                           WHERE e2.auditoria_id = a.id AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'),
-                          (SELECT COUNT(*) FROM auditoria_items i
-                            JOIN auditoria_elementos e2 ON e2.id = i.elemento_id
-                           WHERE e2.auditoria_id = a.id AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'
-                             AND (i.desestimado OR i.verificado = 'ok')),
-                          (SELECT COUNT(*) FROM auditoria_items i
-                            JOIN auditoria_elementos e2 ON e2.id = i.elemento_id
-                           WHERE e2.auditoria_id = a.id AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'
-                             AND i.desestimado),
-                          a.notas, a.creada_por, a.cerrada_por,
-                          -- 34-35: lo que aSa dijo al cerrar y quién cerró, para la
-                          -- pantalla de la auditoría cerrada.
-                          a.cierre_chequeo, a.cierre_tipo
-                     FROM auditorias a
-                     LEFT JOIN auditoria_elementos e ON e.auditoria_id = a.id
-                    WHERE a.id = %s GROUP BY a.id""", (auditoria_id,))
-            r = cur.fetchone()
-            if not r:
-                raise HTTPException(status_code=404, detail="Auditoría no encontrada.")
-            aud = _fila_lista(r)
-            aud["notas"] = r[31]
-            aud["creada_por"] = r[32]
-            aud["cerrada_por"] = r[33]
-            aud["cierre_chequeo"] = r[34]
-            aud["cierre_tipo"] = r[35]
-            # ANTES DEL ENVÍO, LOS HALLAZGOS SON DEL AUDITOR (21-oct). Quien no audita puede
-            # abrirla —la lista es para todo el equipo— y ve el encabezado y las cuentas,
-            # pero no las barras ni los comentarios: están a medio revisar y el auditado
-            # «debe ver sólo lo de abajo una vez enviada». Se los entrega el envío.
-            _yo = user.get("email", "?")
-            ve_hallazgos = bool(aud.get("enviada") or user.get("role") in ROLES_ADMINISTRAN
-                                or _yo == aud.get("auditor") or _yo == aud.get("creada_por"))
-            # INDEPENDENCIA (4-nov): el auditor es un correo y quien cubicó es un login de
-            # aSa; compararlos directo nunca daba conflicto. Se pasa por los alias.
-            auditor_alias = set(alias_cubicador(cur, aud.get("auditor") or ""))
-            cur.execute(
-                """SELECT e.id, e.sector, e.piso, e.ciclo, e.eje, e.nombre, e.estructura, e.barras,
-                          e.kg, e.cubicado_por, e.hallazgo, e.texto, e.causa, e.revisado_por,
-                          e.revisado_el, e.accion_estado, e.accion_por, e.accion_el, e.accion_nota, e.cc,
-                          (SELECT COUNT(*) FROM auditoria_items i WHERE i.elemento_id = e.id),
-                          (SELECT COUNT(*) FROM auditoria_items i
-                            WHERE i.elemento_id = e.id AND i.conforme IS FALSE),
-                          e.ref_origen, e.ubicado_por, e.ubicado_el, e.descr_cc,
-                          -- De dónde salió la causa, para que el RCA del comentario de
-                          -- elemento abra la matriz con lo elegido ya marcado.
-                          e.causa_categoria, e.causa_texto,
-                          -- EL ESTADO DEL CÓDIGO, HOY. La muestra se sortea entre los que
-                          -- NO están despachados, pero el estado cambia después: un
-                          -- código Open el lunes sale el jueves y la auditoría ya estaba
-                          -- creada. Auditar algo despachado llega tarde —lo que vale es
-                          -- revisar antes de que salga— así que el auditor tiene que
-                          -- verlo en la lista, no descubrirlo al abrir el elemento.
-                          p.estado, p.proj_ship_date,
-                          -- 30: dónde quedó resuelto el comentario, si fue en otro código.
-                          e.accion_cc_nuevo,
-                          -- 31-32: la nota del elemento, comentario o tratamiento (12-nov).
-                          e.nota_trato, e.nota_estado
-                     FROM auditoria_elementos e
-                     LEFT JOIN asa_pedidos p ON p.control_code = e.cc
-                    WHERE e.auditoria_id = %s ORDER BY e.id""", (auditoria_id,))
-            aud["elementos"] = [
-                {"id": e[0], "cc": e[19], "sector": e[1], "piso": e[2], "ciclo": e[3], "eje": e[4], "nombre": e[5],
-                 "estructura": e[6], "barras": e[7], "kg": float(e[8] or 0), "cubicado_por": e[9],
-                 "tipo": SECTORES.get(e[1] or "", e[1]),
-                 "hallazgo": e[10], "texto": e[11], "causa": e[12],
-                 "revisado_por": e[13], "revisado_el": e[14].isoformat() if e[14] else None,
-                 "accion_estado": e[15], "accion_por": e[16],
-                 "accion_el": e[17].isoformat() if e[17] else None, "accion_nota": e[18],
-                 "items": e[20], "items_malos": e[21],
-                 # La referencia en aSa (con ella se piden las barras) viaja aparte del
-                 # `eje`, que es la etiqueta y el auditor puede corregir.
-                 "ref_origen": e[22], "ubicado_por": e[23],
-                 "ubicado_el": e[24].isoformat() if e[24] else None,
-                 # El código de control y su descripción son columnas, no parte del nombre.
-                 "descr_cc": e[25],
-                 "causa_categoria": e[26], "causa_texto": e[27],
-                 "estado_cc": e[28],
-                 "despacho_cc": e[29].isoformat() if e[29] else None,
-                 "despachado": (e[28] or "") == ESTADO_DESPACHADO,
-                 # EN FABRICACIÓN: lo urgente. Un código Processed con una barra mal es el
-                 # único caso del módulo que no puede esperar al flujo.
-                 "fabricando": (e[28] or "") == ESTADO_FABRICANDO,
-                 # La gravedad del hallazgo, calculada: no se le pregunta a nadie.
-                 "gravedad": gravedad_de(e[10], e[28]),
-                 "gravedad_txt": GRAVEDAD.get(gravedad_de(e[10], e[28]) or "", ""),
-                 # INDEPENDENCIA: no se bloquea, se avisa. Bloquear sería inútil en una
-                 # obra que cubicó una sola persona; lo que importa es que se vea.
-                 "conflicto": (e[9] or "").strip() in auditor_alias,
-                 "accion_cc_nuevo": e[30],
-                 "nota_trato": e[31], "nota_estado": e[32]}
-                for e in cur.fetchall()]
-            # LO QUE SE ENCONTRÓ EN CADA BARRA, por su nombre. Va aparte de `texto` —que es
-            # la observación del elemento entero— porque son dos cosas distintas y
-            # mezclarlas dejaba el informe ilegible. Sólo las no conformes: las conformes
-            # no tienen nada que contar.
-            cur.execute(
-                """SELECT i.elemento_id, i.ref, i.marca, i.observacion, i.corregido,
-                          i.causa, i.causa_texto, i.esperado, i.verificado,
-                          i.desestimado, i.desestimado_motivo, i.desestimado_por,
-                          i.tipo_correccion, i.cc_nuevo, i.item_nuevo, i.nota_correccion,
-                          i.id, i.objecion, i.causa_categoria, i.corregido_por, i.causa_por,
-                          i.desestimado_tipo,
-                          -- LA FOTO DE LA BARRA AL AUDITARLA y lo que dijo aSa al comparar:
-                          -- la tabla muestra marca, figura, lados y ángulos como la
-                          -- revisión de barras, y al lado si la barra se editó en aSa.
-                          i.dato_original, i.verificado_dato, i.desestimado_el, i.corregido_el
-                     FROM auditoria_items i
-                     JOIN auditoria_elementos e ON e.id = i.elemento_id
-                    WHERE e.auditoria_id = %s AND i.conforme IS FALSE
-                    ORDER BY i.elemento_id, i.ref""", (auditoria_id,))
-            por_elemento = {}
-            for fila_b in cur.fetchall():
-                (eid, ref, marca, obs, corr, ca, ca_txt, esp, ver,
-                 des, des_mot, des_por, tipo_c, cc_n, item_n, nota_c,
-                 item_id_b, objec, ca_cat, corr_por, ca_por, des_tipo,
-                 orig, vdato, des_el, corr_el) = fila_b
-                por_elemento.setdefault(eid, []).append(
-                    {"ref": ref, "marca": marca, "observacion": obs,
-                     "corregido": bool(corr), "causa": ca, "causa_texto": ca_txt,
-                     "esperado": esp or {}, "verificado": ver,
-                     "desestimado": bool(des), "desestimado_motivo": des_mot,
-                     "desestimado_por": des_por, "tipo_correccion": tipo_c,
-                     "cc_nuevo": cc_n, "item_nuevo": item_n, "nota_correccion": nota_c,
-                     # El id de la barra viaja para que el auditor pueda objetar su
-                     # descarte desde la tabla de lo que salió de la auditoría.
-                     "item_id": item_id_b, "objecion": objec,
-                     # La categoría viaja para que el modal del Ishikawa abra con la
-                     # causa ya elegida marcada, en vez de en blanco.
-                     "causa_categoria": ca_cat, "corregido_por": corr_por, "causa_por": ca_por,
-                     "desestimado_tipo": des_tipo,
-                     "original": orig or {},
-                     "verificado_porque": (vdato or {}).get("porque") if vdato else None,
-                     # Qué cambió, con sus números: la fila lo dice bajo «Editada en aSa».
-                     "verificado_cambios": cambios_en_asa(orig, (vdato or {}).get("real"))
-                                           if ver == "ok" else [],
-                     "desestimado_el": des_el.isoformat() if des_el else None,
-                     "corregido_el": corr_el.isoformat() if corr_el else None})
-            # QUIÉN PUEDE QUÉ, DICHO POR EL BACKEND. El front no puede deducirlo: saber si
-            # una barra es «mía» exige comparar el login de aSa de quien cubicó con mi
-            # correo, y esa equivalencia la resuelve `alias_cubicador` acá. Deducirla en el
-            # navegador es tener la regla escrita dos veces, y la copia se queda atrás.
-            mios = set(alias_cubicador(cur, user.get("email", "?")))
-            soy_admin = user.get("role") in ROLES_ADMINISTRAN
-            soy_auditor = user.get("email", "?") == aud.get("auditor") or soy_admin
-            aud["soy_auditor"] = soy_auditor
-            # Editar lo que marcó el auditor: sólo él, y sólo mientras no la haya enviado.
-            # La fecha de envío viaja como `enviada` (la arma `_fila_lista`), no como
-            # `enviada_el`: con el nombre equivocado esto daba True sobre una auditoría ya
-            # enviada, la pantalla abría el formulario y el guardado moría en un 409.
-            aud["puedo_editar"] = bool(soy_auditor and not aud.get("enviada"))
-            # CUALQUIER CUBICADOR PUEDE RESOLVER (21-oct); al dueño le llega aviso. Sólo
-            # el cliente externo queda fuera, que no resuelve nada de nadie.
-            # ...PERO NO EL AUDITOR SOBRE LO QUE ÉL MISMO MARCÓ (28-oct): sería juez y parte.
-            # Él ve el Resumen como lo va resolviendo el auditado y conserva su réplica —«No
-            # lo acepto»— sobre un descarte. Administración sí puede, porque ya era auditor.
-            aud["puedo_actuar"] = (user.get("role") != "cliente"
-                                   and (soy_admin or user.get("email", "?") != aud.get("auditor")))
-            aud["motivos"] = MOTIVOS_NO_APLICA_AUD
-            # QUIÉN LO RESOLVIÓ EN LUGAR DEL DUEÑO, para que la fila lo diga. El dueño es un
-            # login de aSa y quien actuó es un correo: se cruzan con `alias_cubicador`, una
-            # vez por persona que actuó, no por barra.
-            _logins_de = {}
+def _leer_cabecera_detalle(cur, auditoria_id: int) -> dict:
+    """La fila de la auditoría (con sus cuentas) armada como la lista, más lo propio del detalle."""
+    cur.execute(
+        """SELECT a.id, a.codigo, a.obra, a.id_proyecto, a.auditor, a.sectores, a.pisos, a.ciclos,
+                  a.n, a.total_rango, a.estado, a.creada_fecha, a.plazo_fecha, a.inicio_fecha,
+                  a.cierre_fecha, a.semilla, a.origen, a.ccs,
+                  COUNT(e.id) FILTER (WHERE e.hallazgo IS NOT NULL),
+                  COUNT(e.id) FILTER (WHERE e.hallazgo = 'conforme'),
+                  COUNT(e.id) FILTER (WHERE e.hallazgo = 'observacion'),
+                  COUNT(e.id) FILTER (WHERE e.hallazgo = 'hallazgo'),
+                  COUNT(e.id) FILTER (WHERE e.accion_estado = 'pendiente'),
+                  COALESCE(SUM(e.kg), 0),
+                  -- 24-30: lo mismo que la lista y en el mismo orden, porque las
+                  -- dos filas las arma `_fila_lista`. Lo propio del detalle va
+                  -- DESPUÉS, no en el medio.
+                  a.enviada_el, a.enviada_por, a.cerrada_a_mano, a.cerrada_motivo,
+                  (SELECT COUNT(*) FROM auditoria_items i
+                    JOIN auditoria_elementos e2 ON e2.id = i.elemento_id
+                   WHERE e2.auditoria_id = a.id AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'),
+                  (SELECT COUNT(*) FROM auditoria_items i
+                    JOIN auditoria_elementos e2 ON e2.id = i.elemento_id
+                   WHERE e2.auditoria_id = a.id AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'
+                     AND (i.desestimado OR i.verificado = 'ok')),
+                  (SELECT COUNT(*) FROM auditoria_items i
+                    JOIN auditoria_elementos e2 ON e2.id = i.elemento_id
+                   WHERE e2.auditoria_id = a.id AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'
+                     AND i.desestimado),
+                  a.notas, a.creada_por, a.cerrada_por,
+                  -- 34-35: lo que aSa dijo al cerrar y quién cerró, para la
+                  -- pantalla de la auditoría cerrada.
+                  a.cierre_chequeo, a.cierre_tipo
+             FROM auditorias a
+             LEFT JOIN auditoria_elementos e ON e.auditoria_id = a.id
+            WHERE a.id = %s GROUP BY a.id""", (auditoria_id,))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(status_code=404, detail="Auditoría no encontrada.")
+    aud = _fila_lista(r)
+    aud["notas"] = r[31]
+    aud["creada_por"] = r[32]
+    aud["cerrada_por"] = r[33]
+    aud["cierre_chequeo"] = r[34]
+    aud["cierre_tipo"] = r[35]
+    return aud
 
-            def _es_ajeno(actor, dueno):
-                d = (dueno or "").strip()
-                if not actor or not d:
-                    return False
-                if actor not in _logins_de:
-                    _logins_de[actor] = set(alias_cubicador(cur, actor))
-                return d not in _logins_de[actor]
-            tengo_barras = False
-            cur.execute("SELECT email FROM users WHERE role IN ('admin', 'admin_calidad')")
-            admins = {r[0] for r in cur.fetchall()}
-            for e in aud["elementos"]:
-                e["barras_malas"] = por_elemento.get(e["id"], []) if ve_hallazgos else []
-                if not ve_hallazgos:
-                    e["texto"] = None
-                e["mio"] = bool(soy_admin or
-                                ((e.get("cubicado_por") or "").strip() in mios
-                                 and (e.get("cubicado_por") or "").strip()))
-                # UN VEREDICTO QUE NO ES DEL AUDITOR SE VE (15-oct). El 11-oct el auditado de
-                # Zañartu guardó cuatro elementos como «conforme» desde el formulario del
-                # auditor y nadie lo notó hasta que la auditoría se cerró «sin hallazgos».
-                # El backend ya no lo deja (b3f108a) y la migración 153 anuló lo escrito;
-                # esto es para que, si alguna vez vuelve a pasar por el camino que sea, no
-                # pase en silencio.
-                rp = e.get("revisado_por")
-                e["revisado_por_ajeno"] = bool(rp and rp != aud.get("auditor") and rp not in admins)
-                # LA NOTA QUE REQUIERE TRATAMIENTO (12-nov; antes «comentario suelto»,
-                # 15-oct). Lo que no es de ninguna barra —«falta trabas de muro»: la barra
-                # que falta no está— el auditor lo escribe en la nota del elemento, y elige
-                # si es un comentario o si requiere tratamiento. Si lo requiere, es una
-                # línea más del trabajo del auditado, tenga o no barras marcadas el
-                # elemento. Lo dice el backend y no el front, igual que el resto de
-                # quién-puede-qué.
-                e["nota_tratamiento"] = nota_se_trata(e)
-                for b in e["barras_malas"]:
-                    actor = b.get("corregido_por") or b.get("desestimado_por") or b.get("causa_por")
-                    b["resuelto_por_otro"] = actor if _es_ajeno(actor, e.get("cubicado_por")) else None
-                e["resuelto_por_otro"] = (e.get("accion_por")
-                                          if e["nota_tratamiento"]
-                                          and _es_ajeno(e.get("accion_por"), e.get("cubicado_por"))
-                                          else None)
-                if (e["barras_malas"] or e["nota_tratamiento"]) and (e["mio"] or soy_admin):
-                    tengo_barras = True
-            # PUEDO CERRAR: lo dice el backend con la misma regla que valida el endpoint,
-            # para que el botón no ofrezca algo que va a dar 400. Cierra quien respondió,
-            # y sólo cuando no queda ninguna barra pendiente.
-            # SÓLO LO QUE ABRE ACCIÓN (3-nov): una barra no conforme en un elemento marcado
-            # observación no es trabajo del auditado ni sale en el panel. Contarla acá
-            # dejaba un «quedan N» imposible de bajar y la auditoría no cerraba.
-            todas = [b for e in aud["elementos"] if e.get("accion_estado") for b in e["barras_malas"]]
-            pendientes = [b for b in todas if not b["corregido"] and not b["desestimado"]]
-            # Las notas que requieren tratamiento cuentan igual que una barra: son trabajo
-            # del auditado y, si quedan pendientes, la auditoría no está resuelta.
-            notas = [e for e in aud["elementos"] if e.get("nota_tratamiento")]
-            notas_pend = [e for e in notas if (e.get("nota_estado") or "pendiente") == "pendiente"]
-            aud["barras_pendientes"] = len(pendientes) + len(notas_pend)
-            aud["puedo_cerrar"] = bool(aud.get("enviada") and aud.get("estado") != "cerrada"
-                                       and (todas or notas)
-                                       and not pendientes and not notas_pend and tengo_barras)
-    # TRES CUENTAS EN VEZ DE LA COBERTURA (20-oct). Acá iba «cobertura de la obra», con
-    # porcentajes sobre dos denominadores que se movían solos —lo auditable cambia cada vez
-    # que un código se despacha— y que el usuario no podía interpretar: «están un poco
-    # raros los indicadores y no se entiende sobre qué se están tomando los porcentajes…
-    # mejor mostrar cantidad de elementos auditados, cantidad de ítems auditados, cantidad
-    # de hallazgos». Las tres salen de lo que el detalle ya tiene en la mano: ni una
-    # consulta más, y se fue la que pedía la obra entera código a código.
+
+def _elemento_de_fila(e, auditor_alias: set) -> dict:
+    """Un elemento de la muestra, tal como lo ve el detalle."""
+    return {"id": e[0], "cc": e[19], "sector": e[1], "piso": e[2], "ciclo": e[3], "eje": e[4], "nombre": e[5],
+            "estructura": e[6], "barras": e[7], "kg": float(e[8] or 0), "cubicado_por": e[9],
+            "tipo": SECTORES.get(e[1] or "", e[1]),
+            "hallazgo": e[10], "texto": e[11], "causa": e[12],
+            "revisado_por": e[13], "revisado_el": _iso(e[14]),
+            "accion_estado": e[15], "accion_por": e[16],
+            "accion_el": _iso(e[17]), "accion_nota": e[18],
+            "items": e[20], "items_malos": e[21],
+            # La referencia en aSa (con ella se piden las barras) viaja aparte del
+            # `eje`, que es la etiqueta y el auditor puede corregir.
+            "ref_origen": e[22], "ubicado_por": e[23],
+            "ubicado_el": _iso(e[24]),
+            # El código de control y su descripción son columnas, no parte del nombre.
+            "descr_cc": e[25],
+            "causa_categoria": e[26], "causa_texto": e[27],
+            "estado_cc": e[28],
+            "despacho_cc": _iso(e[29]),
+            "despachado": (e[28] or "") == ESTADO_DESPACHADO,
+            # EN FABRICACIÓN: lo urgente. Un código Processed con una barra mal es el
+            # único caso del módulo que no puede esperar al flujo.
+            "fabricando": (e[28] or "") == ESTADO_FABRICANDO,
+            # La gravedad del hallazgo, calculada: no se le pregunta a nadie.
+            "gravedad": gravedad_de(e[10], e[28]),
+            "gravedad_txt": GRAVEDAD.get(gravedad_de(e[10], e[28]) or "", ""),
+            # INDEPENDENCIA: no se bloquea, se avisa. Bloquear sería inútil en una
+            # obra que cubicó una sola persona; lo que importa es que se vea.
+            "conflicto": (e[9] or "").strip() in auditor_alias,
+            "accion_cc_nuevo": e[30],
+            "nota_trato": e[31], "nota_estado": e[32]}
+
+
+def _leer_elementos_detalle(cur, auditoria_id: int, auditor_alias: set) -> list:
+    cur.execute(
+        """SELECT e.id, e.sector, e.piso, e.ciclo, e.eje, e.nombre, e.estructura, e.barras,
+                  e.kg, e.cubicado_por, e.hallazgo, e.texto, e.causa, e.revisado_por,
+                  e.revisado_el, e.accion_estado, e.accion_por, e.accion_el, e.accion_nota, e.cc,
+                  (SELECT COUNT(*) FROM auditoria_items i WHERE i.elemento_id = e.id),
+                  (SELECT COUNT(*) FROM auditoria_items i
+                    WHERE i.elemento_id = e.id AND i.conforme IS FALSE),
+                  e.ref_origen, e.ubicado_por, e.ubicado_el, e.descr_cc,
+                  -- De dónde salió la causa, para que el RCA del comentario de
+                  -- elemento abra la matriz con lo elegido ya marcado.
+                  e.causa_categoria, e.causa_texto,
+                  -- EL ESTADO DEL CÓDIGO, HOY. La muestra se sortea entre los que
+                  -- NO están despachados, pero el estado cambia después: un
+                  -- código Open el lunes sale el jueves y la auditoría ya estaba
+                  -- creada. Auditar algo despachado llega tarde —lo que vale es
+                  -- revisar antes de que salga— así que el auditor tiene que
+                  -- verlo en la lista, no descubrirlo al abrir el elemento.
+                  p.estado, p.proj_ship_date,
+                  -- 30: dónde quedó resuelto el comentario, si fue en otro código.
+                  e.accion_cc_nuevo,
+                  -- 31-32: la nota del elemento, comentario o tratamiento (12-nov).
+                  e.nota_trato, e.nota_estado
+             FROM auditoria_elementos e
+             LEFT JOIN asa_pedidos p ON p.control_code = e.cc
+            WHERE e.auditoria_id = %s ORDER BY e.id""", (auditoria_id,))
+    return [_elemento_de_fila(fila, auditor_alias) for fila in cur.fetchall()]
+
+
+def _barra_mala_de_fila(fila_b) -> tuple:
+    """(id del elemento, la barra no conforme como la ve el detalle)."""
+    (eid, ref, marca, obs, corr, ca, ca_txt, esp, ver,
+     des, des_mot, des_por, tipo_c, cc_n, item_n, nota_c,
+     item_id_b, objec, ca_cat, corr_por, ca_por, des_tipo,
+     orig, vdato, des_el, corr_el) = fila_b
+    return eid, {"ref": ref, "marca": marca, "observacion": obs,
+                 "corregido": bool(corr), "causa": ca, "causa_texto": ca_txt,
+                 "esperado": esp or {}, "verificado": ver,
+                 "desestimado": bool(des), "desestimado_motivo": des_mot,
+                 "desestimado_por": des_por, "tipo_correccion": tipo_c,
+                 "cc_nuevo": cc_n, "item_nuevo": item_n, "nota_correccion": nota_c,
+                 # El id de la barra viaja para que el auditor pueda objetar su
+                 # descarte desde la tabla de lo que salió de la auditoría.
+                 "item_id": item_id_b, "objecion": objec,
+                 # La categoría viaja para que el modal del Ishikawa abra con la
+                 # causa ya elegida marcada, en vez de en blanco.
+                 "causa_categoria": ca_cat, "corregido_por": corr_por, "causa_por": ca_por,
+                 "desestimado_tipo": des_tipo,
+                 "original": orig or {},
+                 "verificado_porque": (vdato or {}).get("porque") if vdato else None,
+                 # Qué cambió, con sus números: la fila lo dice bajo «Editada en aSa».
+                 "verificado_cambios": cambios_en_asa(orig, (vdato or {}).get("real"))
+                                       if ver == "ok" else [],
+                 "desestimado_el": _iso(des_el),
+                 "corregido_el": _iso(corr_el)}
+
+
+def _leer_barras_malas(cur, auditoria_id: int) -> dict:
+    """LO QUE SE ENCONTRÓ EN CADA BARRA, por su nombre. Va aparte de `texto` —la
+    observación del elemento entero— porque son dos cosas distintas y mezclarlas dejaba el
+    informe ilegible. Sólo las no conformes: las conformes no tienen nada que contar."""
+    cur.execute(
+        """SELECT i.elemento_id, i.ref, i.marca, i.observacion, i.corregido,
+                  i.causa, i.causa_texto, i.esperado, i.verificado,
+                  i.desestimado, i.desestimado_motivo, i.desestimado_por,
+                  i.tipo_correccion, i.cc_nuevo, i.item_nuevo, i.nota_correccion,
+                  i.id, i.objecion, i.causa_categoria, i.corregido_por, i.causa_por,
+                  i.desestimado_tipo,
+                  -- LA FOTO DE LA BARRA AL AUDITARLA y lo que dijo aSa al comparar:
+                  -- la tabla muestra marca, figura, lados y ángulos como la
+                  -- revisión de barras, y al lado si la barra se editó en aSa.
+                  i.dato_original, i.verificado_dato, i.desestimado_el, i.corregido_el
+             FROM auditoria_items i
+             JOIN auditoria_elementos e ON e.id = i.elemento_id
+            WHERE e.auditoria_id = %s AND i.conforme IS FALSE
+            ORDER BY i.elemento_id, i.ref""", (auditoria_id,))
+    por_elemento = {}
+    for fila_b in cur.fetchall():
+        eid, barra = _barra_mala_de_fila(fila_b)
+        por_elemento.setdefault(eid, []).append(barra)
+    return por_elemento
+
+
+def _ve_los_hallazgos(user: dict, aud: dict) -> bool:
+    """ANTES DEL ENVÍO, LOS HALLAZGOS SON DEL AUDITOR (21-oct). Quien no audita puede
+    abrirla —la lista es para todo el equipo— y ve el encabezado y las cuentas, pero no las
+    barras ni los comentarios: están a medio revisar y el auditado «debe ver sólo lo de
+    abajo una vez enviada». Se los entrega el envío."""
+    _yo = user.get("email", "?")
+    return bool(aud.get("enviada") or user.get("role") in ROLES_ADMINISTRAN
+                or _yo == aud.get("auditor") or _yo == aud.get("creada_por"))
+
+
+def _marca_como_mio(e: dict, mios: set, soy_admin: bool) -> bool:
+    quien = (e.get("cubicado_por") or "").strip()
+    return bool(soy_admin or (quien in mios and quien))
+
+
+def _es_ajeno(cur, logins_de: dict, actor, dueno) -> bool:
+    """QUIÉN LO RESOLVIÓ EN LUGAR DEL DUEÑO, para que la fila lo diga. El dueño es un login
+    de aSa y quien actuó es un correo: se cruzan con `alias_cubicador`, una vez por persona
+    que actuó, no por barra."""
+    d = (dueno or "").strip()
+    if not actor or not d:
+        return False
+    if actor not in logins_de:
+        logins_de[actor] = set(alias_cubicador(cur, actor))
+    return d not in logins_de[actor]
+
+
+def _anotar_quien_resolvio(cur, e: dict, logins_de: dict) -> None:
+    for b in e["barras_malas"]:
+        actor = b.get("corregido_por") or b.get("desestimado_por") or b.get("causa_por")
+        b["resuelto_por_otro"] = actor if _es_ajeno(cur, logins_de, actor, e.get("cubicado_por")) else None
+    e["resuelto_por_otro"] = (e.get("accion_por")
+                              if e["nota_tratamiento"]
+                              and _es_ajeno(cur, logins_de, e.get("accion_por"), e.get("cubicado_por"))
+                              else None)
+
+
+def _anotar_elemento_detalle(cur, e: dict, aud: dict, ctx: dict) -> bool:
+    """Lo que el backend le dice al front de cada elemento: sus barras malas (si se pueden
+    ver), si es mío, si el veredicto no es del auditor y quién resolvió. Devuelve si tiene
+    algo que hacer para quien pregunta (`tengo_barras`)."""
+    ve_hallazgos, soy_admin = ctx["ve_hallazgos"], ctx["soy_admin"]
+    por_elemento, admins = ctx["por_elemento"], ctx["admins"]
+    e["barras_malas"] = por_elemento.get(e["id"], []) if ve_hallazgos else []
+    if not ve_hallazgos:
+        e["texto"] = None
+    e["mio"] = _marca_como_mio(e, ctx["mios"], soy_admin)
+    # UN VEREDICTO QUE NO ES DEL AUDITOR SE VE (15-oct). El 11-oct el auditado de
+    # Zañartu guardó cuatro elementos como «conforme» desde el formulario del
+    # auditor y nadie lo notó hasta que la auditoría se cerró «sin hallazgos».
+    # El backend ya no lo deja (b3f108a) y la migración 153 anuló lo escrito;
+    # esto es para que, si alguna vez vuelve a pasar por el camino que sea, no
+    # pase en silencio.
+    rp = e.get("revisado_por")
+    e["revisado_por_ajeno"] = bool(rp and rp != aud.get("auditor") and rp not in admins)
+    # LA NOTA QUE REQUIERE TRATAMIENTO (12-nov; antes «comentario suelto»,
+    # 15-oct). Lo que no es de ninguna barra —«falta trabas de muro»: la barra
+    # que falta no está— el auditor lo escribe en la nota del elemento, y elige
+    # si es un comentario o si requiere tratamiento. Si lo requiere, es una
+    # línea más del trabajo del auditado, tenga o no barras marcadas el
+    # elemento. Lo dice el backend y no el front, igual que el resto de
+    # quién-puede-qué.
+    e["nota_tratamiento"] = nota_se_trata(e)
+    _anotar_quien_resolvio(cur, e, ctx["logins_de"])
+    return bool((e["barras_malas"] or e["nota_tratamiento"]) and (e["mio"] or soy_admin))
+
+
+def _poner_permisos_del_detalle(cur, user: dict, aud: dict) -> tuple:
+    """QUIÉN PUEDE QUÉ, DICHO POR EL BACKEND. El front no puede deducirlo: saber si una barra
+    es «mía» exige comparar el login de aSa de quien cubicó con mi correo, y esa equivalencia
+    la resuelve `alias_cubicador` acá. Deducirla en el navegador es tener la regla escrita
+    dos veces, y la copia se queda atrás. Devuelve (si soy administración, mis nombres)."""
+    mios = set(alias_cubicador(cur, user.get("email", "?")))
+    soy_admin = user.get("role") in ROLES_ADMINISTRAN
+    soy_auditor = user.get("email", "?") == aud.get("auditor") or soy_admin
+    aud["soy_auditor"] = soy_auditor
+    # Editar lo que marcó el auditor: sólo él, y sólo mientras no la haya enviado.
+    # La fecha de envío viaja como `enviada` (la arma `_fila_lista`), no como
+    # `enviada_el`: con el nombre equivocado esto daba True sobre una auditoría ya
+    # enviada, la pantalla abría el formulario y el guardado moría en un 409.
+    aud["puedo_editar"] = bool(soy_auditor and not aud.get("enviada"))
+    # CUALQUIER CUBICADOR PUEDE RESOLVER (21-oct); al dueño le llega aviso. Sólo
+    # el cliente externo queda fuera, que no resuelve nada de nadie.
+    # ...PERO NO EL AUDITOR SOBRE LO QUE ÉL MISMO MARCÓ (28-oct): sería juez y parte.
+    # Él ve el Resumen como lo va resolviendo el auditado y conserva su réplica —«No
+    # lo acepto»— sobre un descarte. Administración sí puede, porque ya era auditor.
+    aud["puedo_actuar"] = (user.get("role") != "cliente"
+                           and (soy_admin or user.get("email", "?") != aud.get("auditor")))
+    aud["motivos"] = MOTIVOS_NO_APLICA_AUD
+    return soy_admin, mios
+
+
+def _pendientes_del_detalle(aud: dict) -> tuple:
+    """(barras con acción, las pendientes, notas a tratar, las pendientes). SÓLO LO QUE ABRE
+    ACCIÓN (3-nov): una barra no conforme en un elemento marcado observación no es trabajo
+    del auditado ni sale en el panel. Contarla acá dejaba un «quedan N» imposible de bajar
+    y la auditoría no cerraba."""
+    todas = [b for e in aud["elementos"] if e.get("accion_estado") for b in e["barras_malas"]]
+    pendientes = [b for b in todas if not b["corregido"] and not b["desestimado"]]
+    # Las notas que requieren tratamiento cuentan igual que una barra: son trabajo
+    # del auditado y, si quedan pendientes, la auditoría no está resuelta.
+    notas = [e for e in aud["elementos"] if e.get("nota_tratamiento")]
+    notas_pend = [e for e in notas if (e.get("nota_estado") or "pendiente") == "pendiente"]
+    return todas, pendientes, notas, notas_pend
+
+
+def _poner_cierre_del_detalle(aud: dict, tengo_barras: bool) -> None:
+    """PUEDO CERRAR: lo dice el backend con la misma regla que valida el endpoint, para que
+    el botón no ofrezca algo que va a dar 400. Cierra quien respondió, y sólo cuando no
+    queda ninguna barra pendiente."""
+    todas, pendientes, notas, notas_pend = _pendientes_del_detalle(aud)
+    aud["barras_pendientes"] = len(pendientes) + len(notas_pend)
+    aud["puedo_cerrar"] = bool(aud.get("enviada") and aud.get("estado") != "cerrada"
+                               and (todas or notas)
+                               and not pendientes and not notas_pend and tengo_barras)
+
+
+def _poner_resumen_del_detalle(aud: dict) -> None:
+    """TRES CUENTAS EN VEZ DE LA COBERTURA (20-oct). Acá iba «cobertura de la obra», con
+    porcentajes sobre dos denominadores que se movían solos —lo auditable cambia cada vez
+    que un código se despacha— y que el usuario no podía interpretar: «están un poco
+    raros los indicadores y no se entiende sobre qué se están tomando los porcentajes…
+    mejor mostrar cantidad de elementos auditados, cantidad de ítems auditados, cantidad
+    de hallazgos». Las tres salen de lo que el detalle ya tiene en la mano: ni una
+    consulta más, y se fue la que pedía la obra entera código a código."""
     elementos = aud.get("elementos") or []
     con_veredicto = [e for e in elementos if e.get("hallazgo")]
     aud["resumen"] = {
@@ -1669,6 +1735,32 @@ def detalle(auditoria_id: int, user=Depends(get_current_user)):
         "hallazgos": sum(int(e.get("items_malos") or 0) for e in elementos)
                      + len([e for e in elementos if e.get("nota_tratamiento")]),
     }
+
+
+@router.get("/auditorias/{auditoria_id}")
+def detalle(auditoria_id: int, user=Depends(get_current_user)):
+    """La auditoría con su muestra, elemento por elemento y con su hallazgo."""
+    _puede_ver(user)
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            aud = _leer_cabecera_detalle(cur, auditoria_id)
+            ve_hallazgos = _ve_los_hallazgos(user, aud)
+            # INDEPENDENCIA (4-nov): el auditor es un correo y quien cubicó es un login de
+            # aSa; compararlos directo nunca daba conflicto. Se pasa por los alias.
+            auditor_alias = set(alias_cubicador(cur, aud.get("auditor") or ""))
+            aud["elementos"] = _leer_elementos_detalle(cur, auditoria_id, auditor_alias)
+            por_elemento = _leer_barras_malas(cur, auditoria_id)
+            soy_admin, mios = _poner_permisos_del_detalle(cur, user, aud)
+            cur.execute("SELECT email FROM users WHERE role IN ('admin', 'admin_calidad')")
+            ctx = {"ve_hallazgos": ve_hallazgos, "soy_admin": soy_admin, "mios": mios,
+                   "por_elemento": por_elemento,
+                   "admins": {r[0] for r in cur.fetchall()}, "logins_de": {}}
+            tengo_barras = False
+            for e in aud["elementos"]:
+                if _anotar_elemento_detalle(cur, e, aud, ctx):
+                    tengo_barras = True
+            _poner_cierre_del_detalle(aud, tengo_barras)
+    _poner_resumen_del_detalle(aud)
     return aud
 
 
@@ -1688,11 +1780,7 @@ def registrar_hallazgo(auditoria_id: int, elemento_id: int, body: HallazgoBody,
     Después recalcula el estado y las fechas de la auditoría: nadie las escribe."""
     _puede_auditar(user)
     email = user.get("email", "?")
-    if body.hallazgo not in HALLAZGOS:
-        raise HTTPException(status_code=422, detail="Hallazgo no válido: " + " / ".join(HALLAZGOS))
-    texto = (body.texto or "").strip()
-    if body.hallazgo != "conforme" and not texto:
-        raise HTTPException(status_code=400, detail="Di qué encontraste: un hallazgo sin texto no es evidencia.")
+    texto = _texto_del_hallazgo(body)
     es_nc = body.hallazgo in ("hallazgo",)
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -1730,7 +1818,24 @@ def registrar_hallazgo(auditoria_id: int, elemento_id: int, body: HallazgoBody,
     return aud
 
 
+def _texto_del_hallazgo(body: HallazgoBody) -> str:
+    """Valida el hallazgo declarado y devuelve su texto. Si no es conforme exige decir qué
+    se encontró: un hallazgo sin texto no sirve de evidencia."""
+    if body.hallazgo not in HALLAZGOS:
+        raise HTTPException(status_code=422, detail="Hallazgo no válido: " + " / ".join(HALLAZGOS))
+    texto = (body.texto or "").strip()
+    if body.hallazgo != "conforme" and not texto:
+        raise HTTPException(status_code=400, detail="Di qué encontraste: un hallazgo sin texto no es evidencia.")
+    return texto
+
+
 _NOMBRE = {"conforme": "Conforme", "observacion": "Observación", "hallazgo": "Hallazgo"}
+
+
+def _lo_de_una_barra(b: dict) -> str:
+    """«ref: observación» de una barra, o vacío si no escribieron nada."""
+    obs = (b.get("observacion") or "").strip()
+    return "%s: %s" % (b.get("ref") or b.get("marca") or "barra", obs) if obs else ""
 
 
 def que_se_encontro(elemento, tope: int = 0) -> str:
@@ -1740,15 +1845,9 @@ def que_se_encontro(elemento, tope: int = 0) -> str:
     Esto se arma AL ESCRIBIR y no al guardar (8-oct). Antes la concatenación se guardaba en
     `texto` y pisaba el campo de la observación general, así que en el informe no se podía
     saber si una frase era del elemento o de una barra. Función pura."""
-    partes = []
-    general = (elemento.get("texto") or "").strip()
-    if general:
-        partes.append(general)
-    for b in (elemento.get("barras_malas") or []):
-        obs = (b.get("observacion") or "").strip()
-        if obs:
-            partes.append("%s: %s" % (b.get("ref") or b.get("marca") or "barra", obs))
-    txt = " · ".join(partes)
+    partes = [(elemento.get("texto") or "").strip()]
+    partes += [_lo_de_una_barra(b) for b in (elemento.get("barras_malas") or [])]
+    txt = " · ".join(p for p in partes if p)
     return (txt[:tope - 1] + "…") if (tope and len(txt) > tope) else txt
 
 # LA GRAVEDAD NO SE OPINA, SE MIRA. Un hallazgo atajado antes de que el código saliera no
@@ -1805,6 +1904,32 @@ def ubicar_elemento(auditoria_id: int, elemento_id: int, body: UbicacionBody,
     """
     _puede_auditar(user)
     email = user.get("email", "?")
+    campos = _campos_de_ubicacion(body)
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT a.origen, a.codigo, e.nombre, e.ref_origen, e.eje
+                     FROM auditoria_elementos e JOIN auditorias a ON a.id = e.auditoria_id
+                    WHERE e.id = %s AND e.auditoria_id = %s""", (elemento_id, auditoria_id))
+            el = cur.fetchone()
+            if not el:
+                raise HTTPException(status_code=404, detail="Ese elemento no es de esta auditoría.")
+            origen, codigo, nombre, ref, eje_actual = el
+            # NI ESTO SE TOCA DESPUÉS DEL ENVÍO (15-oct). La ubicación sale impresa en el
+            # informe, debajo del hallazgo: cambiarla después de enviada cambia lo que el
+            # auditado ya leyó y lo que el PDF dice. Si está mal, se reabre.
+            _solo_antes_de_enviar(cur, auditoria_id, user)
+            _exigir_ubicacion_editable(origen, campos)
+            _escribir_ubicacion(cur, elemento_id, campos, email)
+            audit(email, "auditoria_ubicar",
+                  "%s · %s: %s" % (codigo, nombre,
+                                   ", ".join("%s=%s" % (k, v or "—") for k, v in campos.items())),
+                  "auditoria", str(auditoria_id))
+    return detalle(auditoria_id, user)
+
+
+def _campos_de_ubicacion(body: UbicacionBody) -> dict:
+    """Lo que llegó para escribir, ya limpio y validado. Sin nada, es un 400."""
     campos = {}
     if body.sector is not None:
         s = (body.sector or "").strip()
@@ -1822,47 +1947,35 @@ def ubicar_elemento(auditoria_id: int, elemento_id: int, body: UbicacionBody,
         campos[nombre] = v
     if not campos:
         raise HTTPException(status_code=400, detail="No llegó ningún campo que escribir.")
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """SELECT a.origen, a.codigo, e.nombre, e.ref_origen, e.eje
-                     FROM auditoria_elementos e JOIN auditorias a ON a.id = e.auditoria_id
-                    WHERE e.id = %s AND e.auditoria_id = %s""", (elemento_id, auditoria_id))
-            el = cur.fetchone()
-            if not el:
-                raise HTTPException(status_code=404, detail="Ese elemento no es de esta auditoría.")
-            origen, codigo, nombre, ref, eje_actual = el
-            # NI ESTO SE TOCA DESPUÉS DEL ENVÍO (15-oct). La ubicación sale impresa en el
-            # informe, debajo del hallazgo: cambiarla después de enviada cambia lo que el
-            # auditado ya leyó y lo que el PDF dice. Si está mal, se reabre.
-            _solo_antes_de_enviar(cur, auditoria_id, user)
-            if origen != "asa":
-                raise HTTPException(
-                    status_code=400,
-                    detail="En una obra de ArmaHub el tipo, el piso, el ciclo y el eje salen de "
-                           "la cubicación y son la clave del elemento. Se corrigen en la "
-                           "cubicación, no en la auditoría.")
-            if "eje" in campos and not campos["eje"]:
-                raise HTTPException(status_code=400,
-                                    detail="El eje no puede quedar vacío: es cómo se nombra el elemento.")
-            # Los nombres de columna salen de una lista cerrada (sector/piso/ciclo/eje), no
-            # de lo que mande el navegador; los valores van como parámetros.
-            sets = ", ".join(c + " = %s" for c in campos)
-            try:
-                cur.execute(
-                    "UPDATE auditoria_elementos SET " + sets +
-                    ", ubicado_por = %s, ubicado_el = now() WHERE id = %s",
-                    list(campos.values()) + [email, elemento_id])
-            except UniqueViolation:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Esa ubicación ya la tiene otro elemento de esta auditoría. "
-                           "Dos elementos distintos no pueden llamarse igual.")
-            audit(email, "auditoria_ubicar",
-                  "%s · %s: %s" % (codigo, nombre,
-                                   ", ".join("%s=%s" % (k, v or "—") for k, v in campos.items())),
-                  "auditoria", str(auditoria_id))
-    return detalle(auditoria_id, user)
+    return campos
+
+
+def _exigir_ubicacion_editable(origen: str, campos: dict) -> None:
+    if origen != "asa":
+        raise HTTPException(
+            status_code=400,
+            detail="En una obra de ArmaHub el tipo, el piso, el ciclo y el eje salen de "
+                   "la cubicación y son la clave del elemento. Se corrigen en la "
+                   "cubicación, no en la auditoría.")
+    if "eje" in campos and not campos["eje"]:
+        raise HTTPException(status_code=400,
+                            detail="El eje no puede quedar vacío: es cómo se nombra el elemento.")
+
+
+def _escribir_ubicacion(cur, elemento_id: int, campos: dict, email: str) -> None:
+    # Los nombres de columna salen de una lista cerrada (sector/piso/ciclo/eje), no
+    # de lo que mande el navegador; los valores van como parámetros.
+    sets = ", ".join(c + " = %s" for c in campos)
+    try:
+        cur.execute(
+            "UPDATE auditoria_elementos SET " + sets +
+            ", ubicado_por = %s, ubicado_el = now() WHERE id = %s",
+            list(campos.values()) + [email, elemento_id])
+    except UniqueViolation:
+        raise HTTPException(
+            status_code=400,
+            detail="Esa ubicación ya la tiene otro elemento de esta auditoría. "
+                   "Dos elementos distintos no pueden llamarse igual.")
 
 
 # CÓMO SE NOMBRA A LA GENTE Y A LAS COSAS EN LOS CORREOS (7-oct). Tres reglas del
@@ -2503,94 +2616,16 @@ def cerrar_resueltas(auditoria_id: int, request: Request, user=Depends(get_curre
     email = user.get("email", "?")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT codigo, auditor, enviada_el, estado FROM auditorias WHERE id = %s",
-                        (auditoria_id,))
-            fila = cur.fetchone()
-            if not fila:
-                raise HTTPException(status_code=404, detail="Auditoría no encontrada.")
-            codigo, auditor, enviada_el, estado = fila
-            if not enviada_el:
-                raise HTTPException(status_code=400,
-                                    detail="Primero hay que enviarla: no se cierra lo que nadie vio.")
-            if estado == "cerrada":
-                raise HTTPException(status_code=400, detail="Esta auditoría ya está cerrada.")
-            # QUIÉN: alguien que tenga barras acá (el auditado) o administración. El auditor
-            # tiene su propio camino —«cerrar a mano», con motivo— porque cerrar lo que él
-            # mismo observó sin que nadie responda es otra cosa y tiene que quedar dicho.
-            mios = alias_cubicador(cur, email)
-            cur.execute(
-                """SELECT COUNT(*) FILTER (WHERE NOT i.corregido AND NOT i.desestimado),
-                          COUNT(*),
-                          COUNT(*) FILTER (WHERE TRIM(COALESCE(e.cubicado_por, '')) = ANY(%s))
-                     FROM auditoria_items i
-                     JOIN auditoria_elementos e ON e.id = i.elemento_id
-                    WHERE e.auditoria_id = %s AND """ + SQL_BARRA_CON_ACCION + """""",
-                (mios, auditoria_id))
-            pendientes, total, mias = cur.fetchone()
-            # LAS NOTAS QUE REQUIEREN TRATAMIENTO CUENTAN IGUAL (15-oct; 12-nov con o sin
-            # barras). Un hallazgo que no es de ninguna barra se resuelve en el elemento, y
-            # si queda pendiente la auditoría tampoco está resuelta: cerrarla dejaría la
-            # nota sin respuesta.
-            cur.execute(
-                """SELECT COUNT(*) FILTER (WHERE COALESCE(e.nota_estado, 'pendiente') = 'pendiente'),
-                          COUNT(*),
-                          COUNT(*) FILTER (WHERE TRIM(COALESCE(e.cubicado_por, '')) = ANY(%s))
-                     FROM auditoria_elementos e
-                    WHERE e.auditoria_id = %s AND """ + SQL_NOTA_SE_TRATA,
-                (mios, auditoria_id))
-            notas_pend, notas, notas_mias = cur.fetchone()
-            total = (total or 0) + (notas or 0)
-            # También cierra quien resolvió algo acá en lugar del dueño (21-oct): si pudo
-            # resolver, puede firmar que terminó. El registro guarda quién cerró.
-            cur.execute(
-                """SELECT COUNT(*) FROM auditoria_items i JOIN auditoria_elementos e ON e.id = i.elemento_id
-                    WHERE e.auditoria_id = %s AND (i.corregido_por = %s OR i.desestimado_por = %s)""",
-                (auditoria_id, email, email))
-            resolvi = cur.fetchone()[0]
-            # Y quien respondió una nota a tratar (12-nov), que es un hallazgo igual que una barra.
-            cur.execute(
-                """SELECT COUNT(*) FROM auditoria_elementos e
-                    WHERE e.auditoria_id = %s AND e.accion_por = %s AND """ + SQL_NOTA_SE_TRATA,
-                (auditoria_id, email))
-            resolvi += cur.fetchone()[0]
-            if user.get("role") not in ROLES_ADMINISTRAN and not mias and not notas_mias and not resolvi:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Cierra quien tuvo barras que corregir en esta auditoría, o quien las resolvió.")
-            if pendientes or notas_pend:
-                falta = []
-                if pendientes:
-                    falta.append("%d barra(s)" % pendientes)
-                if notas_pend:
-                    falta.append("%d nota(s) de elemento" % notas_pend)
-                raise HTTPException(
-                    status_code=400,
-                    detail="Todavía quedan %s sin resolver: cada uno tiene que quedar "
-                           "corregido o sin efecto antes de cerrar." % " y ".join(falta))
+            codigo, auditor = _auditoria_para_cerrar(cur, auditoria_id)
+            cuentas = _cuentas_para_cerrar(cur, auditoria_id, email)
+            total = cuentas["total"]
+            _exigir_que_se_pueda_cerrar(user, cuentas)
             # LO QUE DICE aSa AHORA MISMO sobre lo que se declaró resuelto. Es una lectura
             # por código (1 a 2 segundos cada uno) y se hace una sola vez en la vida de la
             # auditoría: acá.
             chequeo = _chequear_lo_resuelto(cur, auditoria_id)
-            if chequeo["siguen_igual"]:
-                # 409: la petición está bien, la auditoría todavía no. El detalle lleva la
-                # lista para que la pantalla diga cuáles son. Lo que aSa dijo ya quedó en
-                # cada barra (`verificado`), así que la tabla lo muestra al repintar.
-                raise HTTPException(
-                    status_code=409,
-                    detail={"motivo": "sigue_igual",
-                            "mensaje": "No se puede cerrar: en aSa %d barra(s) siguen idénticas "
-                                       "a cuando se auditaron. Corrígelas en aSa, o márcalas "
-                                       "«No aplica» con su explicación."
-                                       % len(chequeo["siguen_igual"]),
-                            "barras": chequeo["siguen_igual"]})
-            motivo = "Cerrada por quien respondió: las %d barra(s) quedaron resueltas." % (total or 0)
-            if chequeo["cumplen"]:
-                motivo += " aSa confirmó %d." % len(chequeo["cumplen"])
-            if chequeo["sin_leer"]:
-                # No es culpa de nadie y no bloquea, pero el registro tiene que decirlo: un
-                # cierre «comprobado» con cero barras leídas no está comprobado.
-                motivo += (" %d no se pudieron comprobar (rehechas en otro código, sin "
-                           "registro de cómo estaban, o aSa no contestó)." % len(chequeo["sin_leer"]))
+            _exigir_que_ninguna_siga_igual(chequeo)
+            motivo = _motivo_del_cierre_del_auditado(total, chequeo)
             cur.execute(
                 """UPDATE auditorias
                       SET cerrada_a_mano = TRUE, cerrada_por = %s, cerrada_motivo = %s,
@@ -2613,6 +2648,115 @@ def cerrar_resueltas(auditoria_id: int, request: Request, user=Depends(get_curre
             _avisar(auditor, "Auditoría %s: %s cerró sus correcciones."
                     % (codigo, email.split("@")[0]))
     return aud
+
+
+def _auditoria_para_cerrar(cur, auditoria_id: int) -> tuple:
+    """(código, auditor) de una auditoría enviada y todavía abierta; si no, 404 o 400."""
+    cur.execute("SELECT codigo, auditor, enviada_el, estado FROM auditorias WHERE id = %s",
+                (auditoria_id,))
+    fila = cur.fetchone()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Auditoría no encontrada.")
+    codigo, auditor, enviada_el, estado = fila
+    if not enviada_el:
+        raise HTTPException(status_code=400,
+                            detail="Primero hay que enviarla: no se cierra lo que nadie vio.")
+    if estado == "cerrada":
+        raise HTTPException(status_code=400, detail="Esta auditoría ya está cerrada.")
+    return codigo, auditor
+
+
+def _cuentas_para_cerrar(cur, auditoria_id: int, email: str) -> dict:
+    """Lo que falta y de quién es, para decidir si quien pregunta puede cerrar: barras y
+    notas pendientes, cuántas son suyas y cuántas resolvió él."""
+    # QUIÉN: alguien que tenga barras acá (el auditado) o administración. El auditor
+    # tiene su propio camino —«cerrar a mano», con motivo— porque cerrar lo que él
+    # mismo observó sin que nadie responda es otra cosa y tiene que quedar dicho.
+    mios = alias_cubicador(cur, email)
+    cur.execute(
+        """SELECT COUNT(*) FILTER (WHERE NOT i.corregido AND NOT i.desestimado),
+                  COUNT(*),
+                  COUNT(*) FILTER (WHERE TRIM(COALESCE(e.cubicado_por, '')) = ANY(%s))
+             FROM auditoria_items i
+             JOIN auditoria_elementos e ON e.id = i.elemento_id
+            WHERE e.auditoria_id = %s AND """ + SQL_BARRA_CON_ACCION + """""",
+        (mios, auditoria_id))
+    pendientes, total, mias = cur.fetchone()
+    # LAS NOTAS QUE REQUIEREN TRATAMIENTO CUENTAN IGUAL (15-oct; 12-nov con o sin
+    # barras). Un hallazgo que no es de ninguna barra se resuelve en el elemento, y
+    # si queda pendiente la auditoría tampoco está resuelta: cerrarla dejaría la
+    # nota sin respuesta.
+    cur.execute(
+        """SELECT COUNT(*) FILTER (WHERE COALESCE(e.nota_estado, 'pendiente') = 'pendiente'),
+                  COUNT(*),
+                  COUNT(*) FILTER (WHERE TRIM(COALESCE(e.cubicado_por, '')) = ANY(%s))
+             FROM auditoria_elementos e
+            WHERE e.auditoria_id = %s AND """ + SQL_NOTA_SE_TRATA,
+        (mios, auditoria_id))
+    notas_pend, notas, notas_mias = cur.fetchone()
+    total = (total or 0) + (notas or 0)
+    # También cierra quien resolvió algo acá en lugar del dueño (21-oct): si pudo
+    # resolver, puede firmar que terminó. El registro guarda quién cerró.
+    cur.execute(
+        """SELECT COUNT(*) FROM auditoria_items i JOIN auditoria_elementos e ON e.id = i.elemento_id
+            WHERE e.auditoria_id = %s AND (i.corregido_por = %s OR i.desestimado_por = %s)""",
+        (auditoria_id, email, email))
+    resolvi = cur.fetchone()[0]
+    # Y quien respondió una nota a tratar (12-nov), que es un hallazgo igual que una barra.
+    cur.execute(
+        """SELECT COUNT(*) FROM auditoria_elementos e
+            WHERE e.auditoria_id = %s AND e.accion_por = %s AND """ + SQL_NOTA_SE_TRATA,
+        (auditoria_id, email))
+    resolvi += cur.fetchone()[0]
+    return {"pendientes": pendientes, "total": total, "mias": mias, "notas_pend": notas_pend,
+            "notas_mias": notas_mias, "resolvi": resolvi}
+
+
+def _exigir_que_se_pueda_cerrar(user: dict, c: dict) -> None:
+    """Cierra quien tuvo barras o notas que corregir, o las resolvió, o administración; y
+    sólo cuando no queda nada pendiente."""
+    if (user.get("role") not in ROLES_ADMINISTRAN
+            and not c["mias"] and not c["notas_mias"] and not c["resolvi"]):
+        raise HTTPException(
+            status_code=403,
+            detail="Cierra quien tuvo barras que corregir en esta auditoría, o quien las resolvió.")
+    if c["pendientes"] or c["notas_pend"]:
+        falta = []
+        if c["pendientes"]:
+            falta.append("%d barra(s)" % c["pendientes"])
+        if c["notas_pend"]:
+            falta.append("%d nota(s) de elemento" % c["notas_pend"])
+        raise HTTPException(
+            status_code=400,
+            detail="Todavía quedan %s sin resolver: cada uno tiene que quedar "
+                   "corregido o sin efecto antes de cerrar." % " y ".join(falta))
+
+
+def _exigir_que_ninguna_siga_igual(chequeo: dict) -> None:
+    if chequeo["siguen_igual"]:
+        # 409: la petición está bien, la auditoría todavía no. El detalle lleva la
+        # lista para que la pantalla diga cuáles son. Lo que aSa dijo ya quedó en
+        # cada barra (`verificado`), así que la tabla lo muestra al repintar.
+        raise HTTPException(
+            status_code=409,
+            detail={"motivo": "sigue_igual",
+                    "mensaje": "No se puede cerrar: en aSa %d barra(s) siguen idénticas "
+                               "a cuando se auditaron. Corrígelas en aSa, o márcalas "
+                               "«No aplica» con su explicación."
+                               % len(chequeo["siguen_igual"]),
+                    "barras": chequeo["siguen_igual"]})
+
+
+def _motivo_del_cierre_del_auditado(total, chequeo: dict) -> str:
+    motivo = "Cerrada por quien respondió: las %d barra(s) quedaron resueltas." % (total or 0)
+    if chequeo["cumplen"]:
+        motivo += " aSa confirmó %d." % len(chequeo["cumplen"])
+    if chequeo["sin_leer"]:
+        # No es culpa de nadie y no bloquea, pero el registro tiene que decirlo: un
+        # cierre «comprobado» con cero barras leídas no está comprobado.
+        motivo += (" %d no se pudieron comprobar (rehechas en otro código, sin "
+                   "registro de cómo estaban, o aSa no contestó)." % len(chequeo["sin_leer"]))
+    return motivo
 
 
 class CierreBody(BaseModel):
@@ -2774,46 +2918,98 @@ NOMBRE_CAMPO = {"diam": "diámetro", "cant": "cantidad", "largo": "largo", "figu
                 "lados": "lados", "angulos": "ángulos", "radio": "mandril"}
 
 
-def _igual(esperado, real, campo: str) -> bool:
-    """Si el valor real ya es el que el auditor dijo que tenía que ser. Función pura."""
-    if esperado is None or esperado == "":
-        return True                      # el auditor no tocó este campo
-    if campo in ("figura",):
-        return str(esperado).strip().upper() == str(real or "").strip().upper()
-    if campo in ("diam", "cant"):
-        try:
-            return abs(float(esperado) - float(real or 0)) < 0.01
-        except (TypeError, ValueError):
+def _igual_figura(esperado, real) -> bool:
+    return str(esperado).strip().upper() == str(real or "").strip().upper()
+
+
+def _igual_cantidad(esperado, real) -> bool:
+    """Diámetro y cantidad: casi exactos (0,01), no la tolerancia de mm de los largos."""
+    try:
+        return abs(float(esperado) - float(real or 0)) < 0.01
+    except (TypeError, ValueError):
+        return False
+
+
+def _igual_angulos(esperado, real) -> bool:
+    # La lista de ángulos entre lados, en el orden de aSa. Otro largo es otra figura.
+    if not isinstance(esperado, list) or not isinstance(real, list) or len(esperado) != len(real):
+        return False
+    try:
+        return all(abs(float(a) - float(b)) <= TOLERANCIA_GRADOS for a, b in zip(esperado, real))
+    except (TypeError, ValueError):
+        return False
+
+
+def _lado_coincide(valor, actual) -> bool:
+    if actual is None:
+        return False
+    try:
+        return abs(float(valor) - float(actual)) <= TOLERANCIA_MM
+    except (TypeError, ValueError):
+        return False
+
+
+def _igual_lados(esperado, real) -> bool:
+    # Un dict {A: 120, C: 45}: cada lado que el auditor corrigió, comparado con el
+    # que tiene la barra ahora. Un lado que la barra ya no tiene NO coincide.
+    if not isinstance(esperado, dict):
+        return False
+    for letra, valor in esperado.items():
+        if valor in (None, ""):
+            continue
+        if not _lado_coincide(valor, (real or {}).get(str(letra).upper())):
             return False
-    if campo == "angulos":
-        # La lista de ángulos entre lados, en el orden de aSa. Otro largo es otra figura.
-        if not isinstance(esperado, list) or not isinstance(real, list) or len(esperado) != len(real):
-            return False
-        try:
-            return all(abs(float(a) - float(b)) <= TOLERANCIA_GRADOS for a, b in zip(esperado, real))
-        except (TypeError, ValueError):
-            return False
-    if campo == "lados":
-        # Un dict {A: 120, C: 45}: cada lado que el auditor corrigió, comparado con el
-        # que tiene la barra ahora. Un lado que la barra ya no tiene NO coincide.
-        if not isinstance(esperado, dict):
-            return False
-        for letra, valor in esperado.items():
-            if valor in (None, ""):
-                continue
-            actual = (real or {}).get(str(letra).upper())
-            if actual is None:
-                return False
-            try:
-                if abs(float(valor) - float(actual)) > TOLERANCIA_MM:
-                    return False
-            except (TypeError, ValueError):
-                return False
-        return True
+    return True
+
+
+def _igual_largo(esperado, real) -> bool:
     try:
         return abs(float(esperado) - float(real or 0)) <= TOLERANCIA_MM
     except (TypeError, ValueError):
         return str(esperado).strip() == str(real or "").strip()
+
+
+# Cómo se compara cada campo; el que no está se compara como un largo.
+_IGUAL_POR_CAMPO = {"figura": _igual_figura, "diam": _igual_cantidad, "cant": _igual_cantidad,
+                    "angulos": _igual_angulos, "lados": _igual_lados}
+
+
+def _igual(esperado, real, campo: str) -> bool:
+    """Si el valor real ya es el que el auditor dijo que tenía que ser. Función pura."""
+    if esperado is None or esperado == "":
+        return True                      # el auditor no tocó este campo
+    return _IGUAL_POR_CAMPO.get(campo, _igual_largo)(esperado, real)
+
+
+def _campos_dichos(campos) -> str:
+    return ", ".join(NOMBRE_CAMPO.get(k, k) for k in sorted(campos))
+
+
+def _veredicto_sin_barra(tipo: str) -> tuple:
+    # LA BARRA QUE YA NO ESTÁ SE EDITÓ (6-nov), salvo en un código NUEVO.
+    if tipo == "nuevo":
+        return "no_aplica", ("Esa marca no está en el código nuevo: revisa el código y la "
+                             "marca que escribiste.")
+    return "ok", "La barra ya no está en su código: se cambió o se sacó en aSa."
+
+
+def _veredicto_contra_lo_pedido(pedidos: dict, real: dict) -> tuple:
+    malos = [k for k, v in pedidos.items() if not _igual(v, real.get(k), k)]
+    if not malos:
+        return "ok", "Coincide con lo que el auditor pidió: " + _campos_dichos(pedidos)
+    return "sigue_igual", "Todavía no coincide en: " + _campos_dichos(malos)
+
+
+def _veredicto_contra_el_original(original: dict, real: dict) -> tuple:
+    # SIN VALOR ESPERADO: lo único que se puede decir es si cambió.
+    if not original:
+        return "no_aplica", ("Se auditó sin registrar cómo estaba la barra ni qué debía "
+                             "decir, así que no hay con qué comparar.")
+    campos = [c for c in CAMPOS_COMPARABLES if c in original or c in real]
+    distintos = [c for c in campos if not _igual(original.get(c), real.get(c), c)]
+    if distintos:
+        return "ok", "La barra cambió en: " + _campos_dichos(distintos)
+    return "sigue_igual", "La barra está idéntica a cuando se auditó."
 
 
 def comparar(esperado: dict, original: dict, real: dict, tipo: str = "item") -> tuple:
@@ -2828,27 +3024,13 @@ def comparar(esperado: dict, original: dict, real: dict, tipo: str = "item") -> 
     cosa: ahí la marca la escribió quien resolvió, y no encontrarla es un dato mal escrito,
     no una corrección."""
     if not real:
-        if tipo == "nuevo":
-            return "no_aplica", ("Esa marca no está en el código nuevo: revisa el código y la "
-                                 "marca que escribiste.")
-        return "ok", "La barra ya no está en su código: se cambió o se sacó en aSa."
+        return _veredicto_sin_barra(tipo)
     esperado = esperado or {}
     pedidos = {k: v for k, v in esperado.items()
                if k in CAMPOS_COMPARABLES and v not in (None, "")}
     if pedidos:
-        malos = [k for k, v in pedidos.items() if not _igual(v, real.get(k), k)]
-        if not malos:
-            return "ok", "Coincide con lo que el auditor pidió: " + ", ".join(NOMBRE_CAMPO.get(k, k) for k in sorted(pedidos))
-        return "sigue_igual", "Todavía no coincide en: " + ", ".join(NOMBRE_CAMPO.get(k, k) for k in sorted(malos))
-    # SIN VALOR ESPERADO: lo único que se puede decir es si cambió.
-    if not original:
-        return "no_aplica", ("Se auditó sin registrar cómo estaba la barra ni qué debía "
-                             "decir, así que no hay con qué comparar.")
-    campos = [c for c in CAMPOS_COMPARABLES if c in original or c in real]
-    distintos = [c for c in campos if not _igual(original.get(c), real.get(c), c)]
-    if distintos:
-        return "ok", "La barra cambió en: " + ", ".join(NOMBRE_CAMPO.get(c, c) for c in sorted(distintos))
-    return "sigue_igual", "La barra está idéntica a cuando se auditó."
+        return _veredicto_contra_lo_pedido(pedidos, real)
+    return _veredicto_contra_el_original(original, real)
 
 
 def _num(v) -> str:
@@ -2857,6 +3039,44 @@ def _num(v) -> str:
         return "%g" % round(float(v), 1)
     except (TypeError, ValueError):
         return str(v)
+
+
+def _cambio_de_lado(letra, a, b) -> Optional[str]:
+    """Un lado que cambió, en cm; None si sigue igual."""
+    if a is not None and b is not None:
+        if _igual(a, b, "largo"):
+            return None
+        return "%s %s → %s cm" % (letra, _num(float(a) / 10), _num(float(b) / 10))
+    # el lado apareció o se fue
+    return "%s %s → %s" % (letra, "—" if a is None else _num(float(a) / 10) + " cm",
+                           "—" if b is None else _num(float(b) / 10) + " cm")
+
+
+def _cambios_de_lados(antes, ahora) -> list:
+    if not isinstance(antes, dict):
+        return []
+    ahora = ahora or {}
+    cambios = [_cambio_de_lado(letra, antes.get(letra), ahora.get(letra))
+               for letra in sorted(set(antes) | set(ahora))]
+    return [c for c in cambios if c]
+
+
+def _texto_de_angulos(angulos) -> str:
+    return ", ".join(_num(x) + "°" for x in angulos or []) or "—"
+
+
+def _texto_del_cambio(campo: str, antes, ahora) -> str:
+    if campo == "cant":
+        return "cantidad %s → %s" % (_num(antes), _num(ahora))
+    if campo == "diam":
+        return "φ%s → φ%s" % (_num(antes), _num(ahora))
+    if campo == "largo":
+        return "largo %s → %s cm" % (_num(float(antes) / 10), _num(float(ahora or 0) / 10))
+    if campo == "angulos":
+        return "ángulos %s → %s" % (_texto_de_angulos(antes), _texto_de_angulos(ahora))
+    if campo == "radio":
+        return "mandril %s → %s mm" % (_num(antes), _num(ahora))
+    return "%s %s → %s" % (NOMBRE_CAMPO.get(campo, campo), antes, ahora or "—")
 
 
 def cambios_en_asa(original: Optional[dict], real: Optional[dict]) -> list:
@@ -2877,35 +3097,41 @@ def cambios_en_asa(original: Optional[dict], real: Optional[dict]) -> list:
         if antes is None or antes == "":
             continue
         if campo == "lados":
-            if not isinstance(antes, dict):
-                continue
-            ahora = ahora or {}
-            for letra in sorted(set(antes) | set(ahora)):
-                a, b = antes.get(letra), ahora.get(letra)
-                if a is not None and b is not None and _igual(a, b, "largo"):
-                    continue
-                if a is not None and b is not None:
-                    out.append("%s %s → %s cm" % (letra, _num(float(a) / 10), _num(float(b) / 10)))
-                else:   # el lado apareció o se fue
-                    out.append("%s %s → %s" % (letra, "—" if a is None else _num(float(a) / 10) + " cm",
-                                               "—" if b is None else _num(float(b) / 10) + " cm"))
-            continue
-        if _igual(antes, ahora, campo):
-            continue
-        if campo == "cant":
-            out.append("cantidad %s → %s" % (_num(antes), _num(ahora)))
-        elif campo == "diam":
-            out.append("φ%s → φ%s" % (_num(antes), _num(ahora)))
-        elif campo == "largo":
-            out.append("largo %s → %s cm" % (_num(float(antes) / 10), _num(float(ahora or 0) / 10)))
-        elif campo == "angulos":
-            out.append("ángulos %s → %s" % (", ".join(_num(x) + "°" for x in antes or []) or "—",
-                                            ", ".join(_num(x) + "°" for x in ahora or []) or "—"))
-        elif campo == "radio":
-            out.append("mandril %s → %s mm" % (_num(antes), _num(ahora)))
-        else:
-            out.append("%s %s → %s" % (NOMBRE_CAMPO.get(campo, campo), antes, ahora or "—"))
+            out.extend(_cambios_de_lados(antes, ahora))
+        elif not _igual(antes, ahora, campo):
+            out.append(_texto_del_cambio(campo, antes, ahora))
     return out
+
+
+def _items_del_codigo(cc: str, cache: Optional[dict]) -> list:
+    """Los ítems de un código, con UNA lectura por código aunque se comprueben varias
+    barras de él (lote, cierre) cuando hay caché."""
+    if cache is None:
+        return _items_de(cc) or []
+    if cc not in cache:
+        cache[cc] = _items_de(cc) or []
+    return cache[cc]
+
+
+def _barra_comparable(it: dict, base: str) -> Optional[dict]:
+    """El ítem de aSa como barra comparable (mm), si es la de esa marca y se pudo leer."""
+    if str(it.get("BarMark") or "").strip() != base:
+        return None
+    from .chequeos import normalizar_asa
+    n = normalizar_asa(it, base)
+    if not n:
+        return None
+    lados = {}
+    for l in (n.get("lados") or []):
+        nombre = str(l.get("nombre") or "").strip().upper()
+        if nombre:
+            lados[nombre] = l.get("largo")
+    return {"diam": n.get("diam"), "cant": n.get("cant"), "largo": n.get("largo"),
+            "figura": n.get("figura"), "lados": lados,
+            # Con la MISMA función que arma la foto (`elemento-asa` → `lados_de_legangle`), para
+            # que la lista se compare contra una lista hecha igual.
+            "angulos": lados_de_legangle(it.get("LegAngle"))["angulos"],
+            "radio": it.get("PinDiam")}
 
 
 def _barra_hoy(cc: str, marca: str, cache: Optional[dict] = None) -> Optional[dict]:
@@ -2919,31 +3145,41 @@ def _barra_hoy(cc: str, marca: str, cache: Optional[dict] = None) -> Optional[di
     if not cc or not base:
         return None
     # UNA LECTURA POR CÓDIGO aunque se comprueben varias barras de él (lote, cierre).
-    if cache is not None:
-        if cc not in cache:
-            cache[cc] = _items_de(cc) or []
-        items = cache[cc]
-    else:
-        items = _items_de(cc) or []
-    for it in items:
-        if str(it.get("BarMark") or "").strip() != base:
-            continue
-        from .chequeos import normalizar_asa
-        n = normalizar_asa(it, base)
-        if not n:
-            continue
-        lados = {}
-        for l in (n.get("lados") or []):
-            nombre = str(l.get("nombre") or "").strip().upper()
-            if nombre:
-                lados[nombre] = l.get("largo")
-        return {"diam": n.get("diam"), "cant": n.get("cant"), "largo": n.get("largo"),
-                "figura": n.get("figura"), "lados": lados,
-                # Con la MISMA función que arma la foto (`elemento-asa` → `lados_de_legangle`), para
-                # que la lista se compare contra una lista hecha igual.
-                "angulos": lados_de_legangle(it.get("LegAngle"))["angulos"],
-                "radio": it.get("PinDiam")}
+    for it in _items_del_codigo(cc, cache):
+        barra = _barra_comparable(it, base)
+        if barra:
+            return barra
     return None
+
+
+def _por_que_no_se_comprueba(item_id: int, origen, desest, corregido) -> Optional[dict]:
+    """Los tres casos en que no hay nada que mirar en aSa; None si hay que comprobar."""
+    if origen != "asa":
+        # La barra de una obra de ArmaHub no vive en aSa: se corrige en la cubicación de
+        # acá. Comprobarla es otro trabajo —mirar la tabla `barras`— y mientras no exista,
+        # se dice en vez de devolver un «sigue igual» que no significaría nada.
+        return {"item_id": item_id, "resultado": "no_aplica",
+                "porque": "Es una barra de ArmaHub: la comprobación automática hoy sólo "
+                          "mira las obras de aSa."}
+    if desest:
+        return {"item_id": item_id, "resultado": "no_aplica",
+                "porque": "Desestimada por quien cubicó: no hay nada que comprobar."}
+    if not corregido:
+        return {"item_id": item_id, "resultado": "no_aplica",
+                "porque": "Todavía no se declaró corregida."}
+    return None
+
+
+def _donde_y_cual(tipo, cc_nuevo, item_nuevo, marca, ref, cc) -> tuple:
+    """(código, marca) donde mirar: el nuevo si se rehízo, el mismo si se corrigió."""
+    if tipo == "nuevo":
+        return (cc_nuevo or "").strip(), (item_nuevo or marca or ref or "").strip()
+    return (cc or "").strip(), (marca or ref or "").strip()
+
+
+def _comparar_con_lo_declarado(esperado, original, real, tipo) -> tuple:
+    return comparar(esperado or {}, original or {}, real or {},
+                    "nuevo" if tipo == "nuevo" else "item")
 
 
 def comprobar_item(cur, item_id: int, cache: Optional[dict] = None) -> dict:
@@ -2965,23 +3201,10 @@ def comprobar_item(cur, item_id: int, cache: Optional[dict] = None) -> dict:
         return {"item_id": item_id, "resultado": "no_aplica", "porque": "La barra no existe."}
     (esperado, original, tipo, cc_nuevo, item_nuevo, ref, marca, cc,
      corregido, desest, origen) = fila
-    if origen != "asa":
-        # La barra de una obra de ArmaHub no vive en aSa: se corrige en la cubicación de
-        # acá. Comprobarla es otro trabajo —mirar la tabla `barras`— y mientras no exista,
-        # se dice en vez de devolver un «sigue igual» que no significaría nada.
-        return {"item_id": item_id, "resultado": "no_aplica",
-                "porque": "Es una barra de ArmaHub: la comprobación automática hoy sólo "
-                          "mira las obras de aSa."}
-    if desest:
-        return {"item_id": item_id, "resultado": "no_aplica",
-                "porque": "Desestimada por quien cubicó: no hay nada que comprobar."}
-    if not corregido:
-        return {"item_id": item_id, "resultado": "no_aplica",
-                "porque": "Todavía no se declaró corregida."}
-    if tipo == "nuevo":
-        donde, cual = (cc_nuevo or "").strip(), (item_nuevo or marca or ref or "").strip()
-    else:
-        donde, cual = (cc or "").strip(), (marca or ref or "").strip()
+    nada_que_mirar = _por_que_no_se_comprueba(item_id, origen, desest, corregido)
+    if nada_que_mirar:
+        return nada_que_mirar
+    donde, cual = _donde_y_cual(tipo, cc_nuevo, item_nuevo, marca, ref, cc)
     try:
         real = _barra_hoy(donde, cual, cache)
     except HTTPException as e:
@@ -2990,8 +3213,7 @@ def comprobar_item(cur, item_id: int, cache: Optional[dict] = None) -> dict:
         return {"item_id": item_id, "resultado": "no_aplica",
                 "porque": "aSa no respondió por el código %s." % donde,
                 "reintentable": True, "detalle": str(getattr(e, "detail", e))[:200]}
-    resultado, porque = comparar(esperado or {}, original or {}, real or {},
-                                 "nuevo" if tipo == "nuevo" else "item")
+    resultado, porque = _comparar_con_lo_declarado(esperado, original, real, tipo)
     cur.execute(
         """UPDATE auditoria_items
               SET verificado = %s, verificado_el = now(), verificado_dato = %s
@@ -3093,39 +3315,7 @@ def guardar_revision(auditoria_id: int, elemento_id: int, body: RevisionBody,
     no sabría qué corregir."""
     _puede_auditar(user)
     email = user.get("email", "?")
-    for it in body.items:
-        if not it.conforme and not (it.observacion or "").strip():
-            raise HTTPException(status_code=400,
-                                detail="La barra %s está marcada no conforme: di qué tiene." % it.ref)
-    hallazgo = severidad_derivada(body.items, body.hallazgo)
-    if hallazgo not in HALLAZGOS:
-        raise HTTPException(status_code=422, detail="Hallazgo no válido: " + " / ".join(HALLAZGOS))
-    malas = [it for it in body.items if not it.conforme]
-    # CADA COSA EN SU CAMPO (8-oct). Antes, si el auditor no escribía una observación
-    # general, acá se le metía la concatenación de lo que había dicho barra por barra. El
-    # resultado era que en el informe «10mmA34: cantidad debe ser 103 · 10mmA5: cantidad
-    # debe ser 103» aparecía en la misma columna que un comentario del elemento entero, y
-    # no había forma de distinguir uno de otro. Lo cazó el usuario leyendo el resumen.
-    #
-    # Son dos cosas distintas y se guardan distinto: lo de cada barra vive en su fila de
-    # `auditoria_items` —que es donde dice a qué barra le pasa—, y `texto` es sólo lo que
-    # el auditor escribió del elemento. Quien arma el informe las junta al mostrarlas.
-    texto = (body.texto or "").strip()
-    # La evidencia no se pierde por esto: toda barra no conforme está obligada a decir qué
-    # tiene (se valida arriba). Sólo hace falta pedir un texto cuando no hay barra alguna
-    # que lo explique, que es el caso de un elemento marcado sin revisar sus barras.
-    if hallazgo != "conforme" and not texto and not malas:
-        raise HTTPException(status_code=400, detail="Di qué encontraste: un hallazgo sin texto no es evidencia.")
-    # LA NOTA: COMENTARIO O TRATAMIENTO (12-nov). La elige el auditor, y si escribió nota es
-    # obligatorio elegir: sin eso el auditado no sabe si tiene que responderla. Si requiere
-    # tratamiento es un hallazgo del elemento aunque todas sus barras estén bien: «falta un
-    # cabezal» no se puede marcar en ninguna barra, porque la que falta no está.
-    trato = ((body.nota_trato or "").strip() or None) if texto else None
-    if texto and trato not in NOTA_TRATOS:
-        raise HTTPException(status_code=400,
-                            detail="Elige si la nota del elemento es un Comentario o Requiere tratamiento.")
-    if trato == NOTA_TRATAMIENTO:
-        hallazgo = HALLAZGO_ABRE_ACCION
+    hallazgo, malas, texto, trato = _validar_revision(body)
     es_nc = hallazgo in ("hallazgo",)
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -3142,23 +3332,7 @@ def guardar_revision(auditoria_id: int, elemento_id: int, body: RevisionBody,
             # o el cubicador no sabe en cuál de sus veinte códigos mirar.
             nombre = " · ".join(x for x in (cc, nombre) if x)
             if body.items:
-                cur.executemany(
-                    """INSERT INTO auditoria_items (elemento_id, ref, marca, conforme, observacion,
-                                                    esperado, dato_original, revisado_por, revisado_el)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now())
-                       ON CONFLICT (elemento_id, ref) DO UPDATE SET
-                           marca = EXCLUDED.marca, conforme = EXCLUDED.conforme,
-                           observacion = EXCLUDED.observacion, esperado = EXCLUDED.esperado,
-                           -- EL ANTES NO SE PISA si ya estaba: es la foto del momento en
-                           -- que se auditó, y volver a guardar la revisión más tarde
-                           -- traería una barra que puede haber cambiado en el medio.
-                           dato_original = COALESCE(auditoria_items.dato_original, EXCLUDED.dato_original),
-                           revisado_por = EXCLUDED.revisado_por, revisado_el = now()""",
-                    [(elemento_id, it.ref, it.marca, it.conforme,
-                      (it.observacion or "").strip() or None,
-                      _json(it.esperado) if it.esperado else None,
-                      _json(it.original) if it.original else None, email)
-                     for it in body.items])
+                _guardar_barras_de_la_revision(cur, elemento_id, body.items, email)
             # `causa` no se toca: el auditor dejó de escribirla, y la columna se conserva
             # porque las auditorías viejas la tienen y borrarla sería perder lo clasificado.
             # La nota que pasa a requerir tratamiento parte pendiente; si vuelve a ser
@@ -3188,6 +3362,77 @@ def guardar_revision(auditoria_id: int, elemento_id: int, body: RevisionBody,
     return aud
 
 
+def _exigir_observacion_en_las_malas(items) -> None:
+    """Una barra NO conforme EXIGE decir qué tiene: sin eso no es evidencia."""
+    for it in items:
+        if not it.conforme and not (it.observacion or "").strip():
+            raise HTTPException(status_code=400,
+                                detail="La barra %s está marcada no conforme: di qué tiene." % it.ref)
+
+
+def _trato_de_la_nota(body: RevisionBody, texto: str) -> Optional[str]:
+    """LA NOTA: COMENTARIO O TRATAMIENTO (12-nov). La elige el auditor, y si escribió nota es
+    obligatorio elegir: sin eso el auditado no sabe si tiene que responderla."""
+    trato = ((body.nota_trato or "").strip() or None) if texto else None
+    if texto and trato not in NOTA_TRATOS:
+        raise HTTPException(status_code=400,
+                            detail="Elige si la nota del elemento es un Comentario o Requiere tratamiento.")
+    return trato
+
+
+def _validar_revision(body: RevisionBody) -> tuple:
+    """Todo lo que se comprueba de la revisión ANTES de tocar la base. Devuelve
+    (hallazgo del elemento, barras no conformes, texto, trato de la nota)."""
+    _exigir_observacion_en_las_malas(body.items)
+    hallazgo = severidad_derivada(body.items, body.hallazgo)
+    if hallazgo not in HALLAZGOS:
+        raise HTTPException(status_code=422, detail="Hallazgo no válido: " + " / ".join(HALLAZGOS))
+    malas = [it for it in body.items if not it.conforme]
+    # CADA COSA EN SU CAMPO (8-oct). Antes, si el auditor no escribía una observación
+    # general, acá se le metía la concatenación de lo que había dicho barra por barra. El
+    # resultado era que en el informe «10mmA34: cantidad debe ser 103 · 10mmA5: cantidad
+    # debe ser 103» aparecía en la misma columna que un comentario del elemento entero, y
+    # no había forma de distinguir uno de otro. Lo cazó el usuario leyendo el resumen.
+    #
+    # Son dos cosas distintas y se guardan distinto: lo de cada barra vive en su fila de
+    # `auditoria_items` —que es donde dice a qué barra le pasa—, y `texto` es sólo lo que
+    # el auditor escribió del elemento. Quien arma el informe las junta al mostrarlas.
+    texto = (body.texto or "").strip()
+    # La evidencia no se pierde por esto: toda barra no conforme está obligada a decir qué
+    # tiene (se valida arriba). Sólo hace falta pedir un texto cuando no hay barra alguna
+    # que lo explique, que es el caso de un elemento marcado sin revisar sus barras.
+    if hallazgo != "conforme" and not texto and not malas:
+        raise HTTPException(status_code=400, detail="Di qué encontraste: un hallazgo sin texto no es evidencia.")
+    # Si la nota requiere tratamiento es un hallazgo del elemento aunque todas sus barras
+    # estén bien: «falta un cabezal» no se puede marcar en ninguna barra, porque la que
+    # falta no está.
+    trato = _trato_de_la_nota(body, texto)
+    if trato == NOTA_TRATAMIENTO:
+        hallazgo = HALLAZGO_ABRE_ACCION
+    return hallazgo, malas, texto, trato
+
+
+def _guardar_barras_de_la_revision(cur, elemento_id: int, items, email: str) -> None:
+    """Una fila por barra revisada; si ya estaba, se actualiza el veredicto."""
+    cur.executemany(
+        """INSERT INTO auditoria_items (elemento_id, ref, marca, conforme, observacion,
+                                        esperado, dato_original, revisado_por, revisado_el)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now())
+           ON CONFLICT (elemento_id, ref) DO UPDATE SET
+               marca = EXCLUDED.marca, conforme = EXCLUDED.conforme,
+               observacion = EXCLUDED.observacion, esperado = EXCLUDED.esperado,
+               -- EL ANTES NO SE PISA si ya estaba: es la foto del momento en
+               -- que se auditó, y volver a guardar la revisión más tarde
+               -- traería una barra que puede haber cambiado en el medio.
+               dato_original = COALESCE(auditoria_items.dato_original, EXCLUDED.dato_original),
+               revisado_por = EXCLUDED.revisado_por, revisado_el = now()""",
+        [(elemento_id, it.ref, it.marca, it.conforme,
+          (it.observacion or "").strip() or None,
+          _json(it.esperado) if it.esperado else None,
+          _json(it.original) if it.original else None, email)
+         for it in items])
+
+
 @router.put("/auditorias/{auditoria_id}/elementos/{elemento_id}/accion")
 def mover_accion(auditoria_id: int, elemento_id: int, body: AccionBody, user=Depends(get_current_user)):
     """Mueve a mano el estado de la acción de un elemento.
@@ -3213,17 +3458,7 @@ def mover_accion(auditoria_id: int, elemento_id: int, body: AccionBody, user=Dep
             actual, cubico, nombre, auditor, codigo = fila
             if actual is None:
                 raise HTTPException(status_code=400, detail="Ese elemento no tiene una no conformidad.")
-            es_admin = user.get("role") in ("admin", "admin_calidad")
-            # QUIÉN PUEDE EMPUJAR ESTO (15-oct). No lo llama ninguna pantalla, pero es un
-            # PUT abierto: sin esta puerta cualquier usuario con sesión podía dejar sus
-            # propias no conformidades en «corregida» por la API, sin RCA y sin pasar por
-            # sus barras. Queda para el auditor, administración y el cubicado.
-            if email != auditor and not es_admin and email != cubico:
-                raise HTTPException(status_code=403,
-                                    detail="Esa acción es del auditor, del cubicador auditado o de "
-                                           "administración.")
-            if body.estado == "verificada" and email != auditor and not es_admin:
-                raise HTTPException(status_code=403, detail="Verificar es del auditor de esta auditoría.")
+            _exigir_quien_mueve_la_accion(user, body, cubico, auditor)
             cur.execute(
                 """UPDATE auditoria_elementos SET accion_estado = %s, accion_por = %s,
                           accion_el = now(), accion_nota = %s WHERE id = %s""",
@@ -3232,6 +3467,21 @@ def mover_accion(auditoria_id: int, elemento_id: int, body: AccionBody, user=Dep
     if body.estado == "corregida" and auditor:
         _avisar(auditor, f"Auditoría {codigo}: {nombre} fue corregida. Falta verificar.")
     return detalle(auditoria_id, user)
+
+
+def _exigir_quien_mueve_la_accion(user: dict, body: AccionBody, cubico, auditor) -> None:
+    """QUIÉN PUEDE EMPUJAR ESTO (15-oct). No lo llama ninguna pantalla, pero es un
+    PUT abierto: sin esta puerta cualquier usuario con sesión podía dejar sus
+    propias no conformidades en «corregida» por la API, sin RCA y sin pasar por
+    sus barras. Queda para el auditor, administración y el cubicado."""
+    email = user.get("email", "?")
+    es_admin = user.get("role") in ("admin", "admin_calidad")
+    if email != auditor and not es_admin and email != cubico:
+        raise HTTPException(status_code=403,
+                            detail="Esa acción es del auditor, del cubicador auditado o de "
+                                   "administración.")
+    if body.estado == "verificada" and email != auditor and not es_admin:
+        raise HTTPException(status_code=403, detail="Verificar es del auditor de esta auditoría.")
 
 
 class CorreccionBody(BaseModel):
@@ -3373,41 +3623,11 @@ def resolver_comentario(auditoria_id: int, elemento_id: int, body: ResolucionBod
     with get_conn() as conn:
         with conn.cursor() as cur:
             fila = _elemento_del_auditado(cur, auditoria_id, elemento_id, user)
-            nombre, causa_hoy, codigo, auditor = fila[1], fila[4], fila[6], fila[7]
+            nombre, causa_hoy, codigo = fila[1], fila[4], fila[6]
             _solo_si_enviada(cur, auditoria_id)
             causa = (body.causa or "").strip() or causa_hoy
             nota = (body.nota or "").strip() or None
-            if not body.aplica:
-                # NO APLICA. Igual que la barra desestimada: no traba el elemento, pero
-                # pide el motivo —sin motivo, «no aplica» es borrar el hallazgo— y queda
-                # escrito quién lo dijo, para que el auditor lo pueda objetar.
-                if not nota:
-                    raise HTTPException(status_code=400,
-                                        detail="Si no aplica, di por qué: sin motivo esto "
-                                               "es borrar el hallazgo.")
-                estado = "desestimada"
-                # EL RCA SE VA (20-oct). Lo pidió el usuario: «al presionar no aplica no se
-                # debe ingresar RCA, este se borra o queda sin efecto, para que no
-                # distorsione data». Y tiene razón de fondo: el indicador de causas de la
-                # auditoría —interno de este módulo; NO es el Pareto de los reclamos y no se
-                # mezcla con él— cuenta por qué pasaron los errores, y un hallazgo que no
-                # correspondía no es un error: dejarle su causa le daría peso a una causa que
-                # nunca existió. Cuál era queda en el registro, abajo.
-                causa = None
-                body.causa_categoria = body.causa_texto = None
-            elif body.corregido:
-                if not causa:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Antes de darlo por corregido, clasifica por qué pasó (RCA).")
-                if len(nota or "") < MIN_NOTA:
-                    raise HTTPException(status_code=400, detail=FALTA_NOTA)
-                if body.tipo == "nuevo" and not (body.cc_nuevo or "").strip():
-                    raise HTTPException(status_code=400,
-                                        detail="Si quedó en un código nuevo, di cuál.")
-                estado = "corregida"
-            else:
-                estado = "pendiente"
+            estado, causa = _estado_de_la_resolucion(body, causa, nota)
             cur.execute(
                 """UPDATE auditoria_elementos
                       SET causa = %s, causa_categoria = %s, causa_texto = %s,
@@ -3416,26 +3636,78 @@ def resolver_comentario(auditoria_id: int, elemento_id: int, body: ResolucionBod
                     WHERE id = %s""",
                 (causa, (body.causa_categoria or "").strip() or None,
                  (body.causa_texto or "").strip() or None, estado, nota, email,
-                 (body.cc_nuevo or "").strip() or None
-                 if estado == "corregida" and body.tipo == "nuevo" else None,
-                 elemento_id))
+                 _cc_nuevo_de_la_resolucion(body, estado), elemento_id))
             # El estado del ELEMENTO se deriva (12-nov): la nota y, si tiene, sus barras.
             cur.execute("UPDATE auditoria_elementos SET accion_estado = %s WHERE id = %s",
                         (_accion_de_items(cur, elemento_id), elemento_id))
             _recalcular(cur, auditoria_id)
             audit(email, "auditoria_resolucion",
                   "%s · %s: %s%s" % (codigo, nombre, estado,
-                                     (" (%s)" % causa) if causa else
-                                     (" — se quitó el RCA %s" % causa_hoy) if causa_hoy and not body.aplica
-                                     else ""),
+                                     _rca_en_el_registro(causa, causa_hoy, body.aplica)),
                   "auditoria", str(auditoria_id))
+    _avisar_de_la_resolucion(user, email, fila, estado)
+    return detalle(auditoria_id, user)
+
+
+def _estado_de_la_resolucion(body: ResolucionBody, causa, nota) -> tuple:
+    """(estado de la nota, causa que queda) según lo que respondió el auditado."""
+    if not body.aplica:
+        # NO APLICA. Igual que la barra desestimada: no traba el elemento, pero
+        # pide el motivo —sin motivo, «no aplica» es borrar el hallazgo— y queda
+        # escrito quién lo dijo, para que el auditor lo pueda objetar.
+        if not nota:
+            raise HTTPException(status_code=400,
+                                detail="Si no aplica, di por qué: sin motivo esto "
+                                       "es borrar el hallazgo.")
+        # EL RCA SE VA (20-oct). Lo pidió el usuario: «al presionar no aplica no se
+        # debe ingresar RCA, este se borra o queda sin efecto, para que no
+        # distorsione data». Y tiene razón de fondo: el indicador de causas de la
+        # auditoría —interno de este módulo; NO es el Pareto de los reclamos y no se
+        # mezcla con él— cuenta por qué pasaron los errores, y un hallazgo que no
+        # correspondía no es un error: dejarle su causa le daría peso a una causa que
+        # nunca existió. Cuál era queda en el registro, abajo.
+        causa = None
+        body.causa_categoria = body.causa_texto = None
+        return "desestimada", causa
+    if body.corregido:
+        if not causa:
+            raise HTTPException(
+                status_code=400,
+                detail="Antes de darlo por corregido, clasifica por qué pasó (RCA).")
+        if len(nota or "") < MIN_NOTA:
+            raise HTTPException(status_code=400, detail=FALTA_NOTA)
+        if body.tipo == "nuevo" and not (body.cc_nuevo or "").strip():
+            raise HTTPException(status_code=400,
+                                detail="Si quedó en un código nuevo, di cuál.")
+        return "corregida", causa
+    return "pendiente", causa
+
+
+def _cc_nuevo_de_la_resolucion(body: ResolucionBody, estado: str) -> Optional[str]:
+    """El código donde quedó resuelto, sólo si se resolvió en uno nuevo."""
+    if estado == "corregida" and body.tipo == "nuevo":
+        return (body.cc_nuevo or "").strip() or None
+    return None
+
+
+def _rca_en_el_registro(causa, causa_hoy, aplica: bool) -> str:
+    """Lo que el registro dice del RCA: el elegido, o cuál se quitó al dejarlo sin efecto."""
+    if causa:
+        return " (%s)" % causa
+    if causa_hoy and not aplica:
+        return " — se quitó el RCA %s" % causa_hoy
+    return ""
+
+
+def _avisar_de_la_resolucion(user: dict, email: str, fila, estado: str) -> None:
+    """Al auditor, si quedó resuelto o sin efecto; y al dueño del elemento, si lo resolvió otro."""
+    nombre, codigo, auditor = fila[1], fila[6], fila[7]
     if estado in ("corregida", "desestimada") and auditor:
         _avisar(auditor, "Auditoría %s: %s — el comentario del elemento quedó %s."
                 % (codigo, nombre, "sin efecto" if estado == "desestimada" else "resuelto"))
     _avisar_si_ajeno(user, fila[0], "Auditoría %s · %s: %s dejó el comentario del elemento %s en tu lugar."
                      % (codigo, nombre, email.split("@")[0],
                         {"corregida": "resuelto", "desestimada": "sin efecto"}.get(estado, "por resolver")))
-    return detalle(auditoria_id, user)
 
 
 class CausaBody(BaseModel):
@@ -3504,34 +3776,14 @@ def corregir_item(auditoria_id: int, item_id: int, body: CorreccionBody,
     por eso se guardan en campos distintos."""
     _puede_ver(user)
     email = user.get("email", "?")
-    if body.tipo not in ("item", "nuevo"):
-        raise HTTPException(status_code=422, detail="Tipo no válido: item / nuevo.")
-    if body.corregido and body.tipo == "nuevo" and not (body.cc_nuevo or "").strip():
-        raise HTTPException(status_code=400,
-                            detail="Si se hizo un código nuevo, hay que decir cuál: sin eso "
-                                   "nadie puede ir a buscarlo después.")
-    if body.corregido and len((body.nota or "").strip()) < MIN_NOTA:
-        raise HTTPException(status_code=400, detail=FALTA_NOTA)
+    _validar_correccion(body)
     with get_conn() as conn:
         with conn.cursor() as cur:
             elemento_id, _, ref, cubico, nombre, codigo, auditor = \
                 _barra_del_auditado(cur, auditoria_id, item_id, user)
             _solo_si_enviada(cur, auditoria_id)
-            # SIN CAUSA NO SE DA POR CORREGIDA. Lo fijó el usuario (13-oct): «no se puede
-            # presionar resuelto si no se clasifica el Ishikawa».
-            #
-            # Y no es burocracia: una corrección sin causa arregla la barra y deja el
-            # problema vivo. El Pareto de causas es lo único que dice si el error se repite
-            # por el plano, por la figura o por la digitación, y se llena acá o no se llena.
-            # Dejar sin efecto NO la pide: ahí no hubo error que explicar, y su motivo ya
-            # va escrito y firmado.
             if body.corregido:
-                cur.execute("SELECT causa FROM auditoria_items WHERE id = %s", (item_id,))
-                if not (cur.fetchone() or [None])[0]:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Antes de darla por corregida, clasifica por qué pasó (RCA). "
-                               "Sin eso se arregla la barra y el problema queda vivo.")
+                _exigir_causa_antes_de_corregir(cur, item_id)
             cur.execute(
                 """UPDATE auditoria_items
                       SET corregido = %s, corregido_por = %s,
@@ -3542,12 +3794,7 @@ def corregir_item(auditoria_id: int, item_id: int, body: CorreccionBody,
                           -- si esto es una corrección nueva se vuelve a comprobar abajo.
                           verificado = NULL, verificado_el = NULL, verificado_dato = NULL
                     WHERE id = %s""",
-                (body.corregido, email if body.corregido else None, body.corregido,
-                 (body.nota or "").strip() or None,
-                 body.tipo if body.corregido else None,
-                 (body.cc_nuevo or "").strip() or None if body.corregido else None,
-                 (body.item_nuevo or "").strip() or None if body.corregido else None,
-                 item_id))
+                _params_de_correccion(body, email, item_id))
             # SE COMPRUEBA AL MARCAR, NO DE NOCHE (6-nov). La fila dice en el acto si la
             # barra se editó en aSa; esperar a la noche era dejar al cubicador sin poder
             # cerrar hasta el día siguiente. Una lectura del código a aSa.
@@ -3560,12 +3807,60 @@ def corregir_item(auditoria_id: int, item_id: int, body: CorreccionBody,
                   "%s · %s · %s: %s" % (codigo, nombre, ref,
                                         "corregida" if body.corregido else "reabierta"),
                   "auditoria", str(auditoria_id))
+    _avisar_de_la_correccion(user, email, body, (codigo, nombre, ref, auditor, cubico))
+    return detalle(auditoria_id, user)
+
+
+def _validar_correccion(body: CorreccionBody) -> None:
+    if body.tipo not in ("item", "nuevo"):
+        raise HTTPException(status_code=422, detail="Tipo no válido: item / nuevo.")
+    if body.corregido and body.tipo == "nuevo" and not (body.cc_nuevo or "").strip():
+        raise HTTPException(status_code=400,
+                            detail="Si se hizo un código nuevo, hay que decir cuál: sin eso "
+                                   "nadie puede ir a buscarlo después.")
+    if body.corregido and len((body.nota or "").strip()) < MIN_NOTA:
+        raise HTTPException(status_code=400, detail=FALTA_NOTA)
+
+
+def _exigir_causa_antes_de_corregir(cur, item_id: int) -> None:
+    """SIN CAUSA NO SE DA POR CORREGIDA. Lo fijó el usuario (13-oct): «no se puede
+    presionar resuelto si no se clasifica el Ishikawa».
+
+    Y no es burocracia: una corrección sin causa arregla la barra y deja el
+    problema vivo. El Pareto de causas es lo único que dice si el error se repite
+    por el plano, por la figura o por la digitación, y se llena acá o no se llena.
+    Dejar sin efecto NO la pide: ahí no hubo error que explicar, y su motivo ya
+    va escrito y firmado."""
+    cur.execute("SELECT causa FROM auditoria_items WHERE id = %s", (item_id,))
+    if not (cur.fetchone() or [None])[0]:
+        raise HTTPException(
+            status_code=400,
+            detail="Antes de darla por corregida, clasifica por qué pasó (RCA). "
+                   "Sin eso se arregla la barra y el problema queda vivo.")
+
+
+def _texto_o_none(valor) -> Optional[str]:
+    """El texto sin espacios sobrantes, o None si queda vacío."""
+    return (valor or "").strip() or None
+
+
+def _params_de_correccion(body: CorreccionBody, email: str, item_id: int) -> tuple:
+    return (body.corregido, email if body.corregido else None, body.corregido,
+            _texto_o_none(body.nota),
+            body.tipo if body.corregido else None,
+            _texto_o_none(body.cc_nuevo) if body.corregido else None,
+            _texto_o_none(body.item_nuevo) if body.corregido else None,
+            item_id)
+
+
+def _avisar_de_la_correccion(user: dict, email: str, body: CorreccionBody, datos: tuple) -> None:
+    """Al auditor, si quedó resuelta; y al dueño de la barra, si la resolvió otro."""
+    codigo, nombre, ref, auditor, cubico = datos
     if body.corregido and auditor:
         _avisar(auditor, "Auditoría %s: %s · %s quedó resuelta." % (codigo, nombre, ref))
     _avisar_si_ajeno(user, cubico, "Auditoría %s · %s · %s: %s la marcó %s en tu lugar."
                      % (codigo, nombre, ref, email.split("@")[0],
                         "resuelta" if body.corregido else "por resolver otra vez"))
-    return detalle(auditoria_id, user)
 
 
 # EL TEXTO DE LA LÍNEA (6-nov): el mismo mínimo para Resuelto en CC, Resuelto en nuevo CC
@@ -3617,15 +3912,7 @@ def desestimar_item(auditoria_id: int, item_id: int, body: DesestimarBody,
     de conformidad por decisión propia, y el indicador dejaría de medir nada."""
     _puede_ver(user)
     email = user.get("email", "?")
-    motivo = (body.motivo or "").strip()
-    # LA CATEGORÍA DEJÓ DE PEDIRSE (5-nov): basta la explicación, como en la revisión de
-    # barras. Si llega una, tiene que ser de las conocidas.
-    if body.desestimado and body.motivo_tipo and body.motivo_tipo not in MOTIVOS_NO_APLICA_AUD:
-        raise HTTPException(status_code=400, detail="Motivo de «no aplica» desconocido.")
-    if body.desestimado and len(motivo) < 10:
-        raise HTTPException(
-            status_code=400,
-            detail="Di por qué no corresponde: el auditor lo va a leer y queda en el informe.")
+    motivo = _motivo_de_desestimar(body)
     with get_conn() as conn:
         with conn.cursor() as cur:
             elemento_id, _c, ref, cubico, nombre, codigo, auditor = \
@@ -3641,25 +3928,7 @@ def desestimar_item(auditoria_id: int, item_id: int, body: DesestimarBody,
                     WHERE id = %s""",
                 (body.desestimado, motivo or None, body.desestimado, body.motivo_tipo,
                  body.desestimado, email, body.desestimado, item_id))
-            # Volver a descartar después de una objeción la limpia: si no, la barra
-            # quedaría mostrando a la vez «descartada» y «el auditor no lo aceptó», que no
-            # es el estado en que está. Lo que pasó queda en el registro de auditoría.
-            #
-            # Y SE VA EL RCA (20-oct). El usuario: «al presionar no aplica no se debe
-            # ingresar RCA, este se borra o queda sin efecto, para que no distorsione
-            # data». El indicador de causas de la auditoría —interno de este módulo; NO es
-            # el Pareto de los reclamos y no se mezcla con él— cuenta por qué pasaron los
-            # errores, y un hallazgo que no correspondía no es un error: dejarle su causa le
-            # daría peso a una causa que nunca existió. Cuál era queda en el registro, abajo.
-            quitado = None
-            if body.desestimado:
-                cur.execute("SELECT causa FROM auditoria_items WHERE id = %s", (item_id,))
-                quitado = (cur.fetchone() or [None])[0]
-                cur.execute("""UPDATE auditoria_items
-                                  SET objecion = NULL, objecion_por = NULL, objecion_el = NULL,
-                                      causa = NULL, causa_categoria = NULL, causa_texto = NULL,
-                                      causa_por = NULL, causa_el = NULL
-                                WHERE id = %s""", (item_id,))
+            quitado = _quitar_el_rca_al_desestimar(cur, item_id) if body.desestimado else None
             accion = _accion_de_items(cur, elemento_id)
             cur.execute("UPDATE auditoria_elementos SET accion_estado = %s WHERE id = %s",
                         (accion, elemento_id))
@@ -3669,13 +3938,55 @@ def desestimar_item(auditoria_id: int, item_id: int, body: DesestimarBody,
                                           motivo if body.desestimado else "vuelta a abrir",
                                           (" — se quitó el RCA %s" % quitado) if quitado else ""),
                   "auditoria", str(auditoria_id))
+    _avisar_de_la_desestimacion(user, email, body, motivo, (codigo, nombre, ref, auditor, cubico))
+    return detalle(auditoria_id, user)
+
+
+def _motivo_de_desestimar(body: DesestimarBody) -> str:
+    """Valida lo que llegó y devuelve el motivo, ya sin espacios sobrantes."""
+    motivo = (body.motivo or "").strip()
+    # LA CATEGORÍA DEJÓ DE PEDIRSE (5-nov): basta la explicación, como en la revisión de
+    # barras. Si llega una, tiene que ser de las conocidas.
+    if body.desestimado and body.motivo_tipo and body.motivo_tipo not in MOTIVOS_NO_APLICA_AUD:
+        raise HTTPException(status_code=400, detail="Motivo de «no aplica» desconocido.")
+    if body.desestimado and len(motivo) < 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Di por qué no corresponde: el auditor lo va a leer y queda en el informe.")
+    return motivo
+
+
+def _quitar_el_rca_al_desestimar(cur, item_id: int) -> Optional[str]:
+    """Volver a descartar después de una objeción la limpia: si no, la barra
+    quedaría mostrando a la vez «descartada» y «el auditor no lo aceptó», que no
+    es el estado en que está. Lo que pasó queda en el registro de auditoría.
+
+    Y SE VA EL RCA (20-oct). El usuario: «al presionar no aplica no se debe
+    ingresar RCA, este se borra o queda sin efecto, para que no distorsione
+    data». El indicador de causas de la auditoría —interno de este módulo; NO es
+    el Pareto de los reclamos y no se mezcla con él— cuenta por qué pasaron los
+    errores, y un hallazgo que no correspondía no es un error: dejarle su causa le
+    daría peso a una causa que nunca existió. Cuál era queda en el registro, abajo.
+    Devuelve la causa que había."""
+    cur.execute("SELECT causa FROM auditoria_items WHERE id = %s", (item_id,))
+    quitado = (cur.fetchone() or [None])[0]
+    cur.execute("""UPDATE auditoria_items
+                      SET objecion = NULL, objecion_por = NULL, objecion_el = NULL,
+                          causa = NULL, causa_categoria = NULL, causa_texto = NULL,
+                          causa_por = NULL, causa_el = NULL
+                    WHERE id = %s""", (item_id,))
+    return quitado
+
+
+def _avisar_de_la_desestimacion(user: dict, email: str, body: DesestimarBody, motivo: str, datos: tuple) -> None:
+    """Al auditor, si quedó sin efecto; y al dueño de la barra, si la dejó otro."""
+    codigo, nombre, ref, auditor, cubico = datos
     if body.desestimado and auditor:
         _avisar(auditor, "Auditoría %s: %s · %s quedó SIN EFECTO (%s). %s"
                          % (codigo, nombre, ref, email.split("@")[0], motivo[:120]))
     _avisar_si_ajeno(user, cubico, "Auditoría %s · %s · %s: %s la dejó %s en tu lugar. %s"
                      % (codigo, nombre, ref, email.split("@")[0],
                         "sin efecto" if body.desestimado else "abierta otra vez", motivo[:120]))
-    return detalle(auditoria_id, user)
 
 
 class LoteBody(BaseModel):
@@ -3703,96 +4014,137 @@ def lote_items(auditoria_id: int, body: LoteBody, user=Depends(get_current_user)
     sola escritura y un solo detalle al final. Al dueño de cada barra ajena, UN aviso."""
     _puede_ver(user)
     email = user.get("email", "?")
-    if body.accion not in ("aplica", "no_aplica", "resuelto", "causa"):
-        raise HTTPException(status_code=422,
-                            detail="Acción no válida: aplica / no_aplica / resuelto / causa.")
-    nota = (body.nota or "").strip()
-    if body.accion == "resuelto":
-        if body.tipo not in ("item", "nuevo"):
-            raise HTTPException(status_code=422, detail="Tipo no válido: item / nuevo.")
-        if body.tipo == "nuevo" and not (body.cc_nuevo or "").strip():
-            raise HTTPException(status_code=400, detail="Si quedaron en un código nuevo, di cuál.")
-        if len(nota) < MIN_NOTA:
-            raise HTTPException(status_code=400, detail=FALTA_NOTA)
-    if body.accion == "causa" and not (body.causa or "").strip():
-        raise HTTPException(status_code=400, detail="Elige una causa.")
-    if body.accion == "no_aplica":
-        if body.motivo_tipo and body.motivo_tipo not in MOTIVOS_NO_APLICA_AUD:
-            raise HTTPException(status_code=400, detail="Motivo de «no aplica» desconocido.")
-        if len(nota) < 10:
-            raise HTTPException(
-                status_code=400,
-                detail="Di por qué no corresponde: el auditor lo va a leer y queda en el informe.")
-    ids = list(dict.fromkeys(body.ids or []))
-    if not ids:
-        raise HTTPException(status_code=400, detail="No marcaste ninguna barra.")
+    nota, ids = _validar_lote(body)
     with get_conn() as conn:
         with conn.cursor() as cur:
             _solo_si_enviada(cur, auditoria_id)
-            cur.execute(
-                """SELECT i.id, i.ref, i.causa, i.elemento_id, e.cubicado_por, e.nombre,
-                          a.codigo, a.auditor, a.estado
-                     FROM auditoria_items i
-                     JOIN auditoria_elementos e ON e.id = i.elemento_id
-                     JOIN auditorias a ON a.id = e.auditoria_id
-                    WHERE i.id = ANY(%s) AND e.auditoria_id = %s AND i.conforme IS FALSE""",
-                (ids, auditoria_id))
-            filas = cur.fetchall()
-            if not filas:
-                raise HTTPException(status_code=404, detail="Esas barras no son de esta auditoría.")
-            if filas[0][8] == "cerrada":
-                raise HTTPException(status_code=400, detail="Esta auditoría ya está cerrada.")
+            filas = _leer_barras_del_lote(cur, auditoria_id, ids)
             codigo, auditor = filas[0][6], filas[0][7]
             sel = [f[0] for f in filas]
             if body.accion == "resuelto":
-                sin_rca = [f[1] for f in filas if not f[2]]
-                if sin_rca:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Antes de darlas por resueltas, clasifica por qué pasó (RCA) en: %s."
-                               % ", ".join(sin_rca[:6]))
-                marcas = {str(k): (v or "").strip() for k, v in (body.marcas or {}).items()}
-                nuevo = body.tipo == "nuevo"
-                for item_id in sel:
-                    cur.execute("""UPDATE auditoria_items
-                                      SET corregido = TRUE, corregido_por = %s, corregido_el = now(),
-                                          desestimado = FALSE, tipo_correccion = %s,
-                                          nota_correccion = %s, cc_nuevo = %s, item_nuevo = %s,
-                                          verificado = NULL, verificado_el = NULL,
-                                          verificado_dato = NULL
-                                    WHERE id = %s""",
-                                (email, body.tipo, nota,
-                                 (body.cc_nuevo or "").strip() if nuevo else None,
-                                 (marcas.get(str(item_id)) or None) if nuevo else None, item_id))
-                # Cada una contra aSa, con UNA lectura por código para todas.
-                _comprobar_al_marcar(cur, sel)
+                _lote_resuelto(cur, body, filas, sel, nota, email)
             elif body.accion == "causa":
-                # Sólo las abiertas: lo que no aplica no lleva RCA, y lo resuelto ya lo tiene.
-                cur.execute("""UPDATE auditoria_items
-                                  SET causa = %s, causa_categoria = %s, causa_texto = %s,
-                                      causa_por = %s, causa_el = now()
-                                WHERE id = ANY(%s) AND NOT desestimado AND NOT corregido""",
-                            ((body.causa or "").strip(), (body.causa_categoria or "").strip() or None,
-                             (body.causa_texto or "").strip() or None, email, sel))
+                _lote_causa(cur, body, filas, sel, nota, email)
             elif body.accion == "no_aplica":
-                # El RCA se va con el «no aplica», igual que de a una: un hallazgo que no
-                # correspondía no es un error que clasificar.
-                cur.execute("""UPDATE auditoria_items
-                                  SET desestimado = TRUE, desestimado_motivo = %s, desestimado_tipo = %s,
-                                      desestimado_por = %s, desestimado_el = now(), corregido = FALSE,
-                                      objecion = NULL, objecion_por = NULL, objecion_el = NULL,
-                                      causa = NULL, causa_categoria = NULL, causa_texto = NULL,
-                                      causa_por = NULL, causa_el = NULL
-                                WHERE id = ANY(%s)""", (nota, body.motivo_tipo, email, sel))
+                _lote_no_aplica(cur, body, filas, sel, nota, email)
             else:
-                cur.execute("""UPDATE auditoria_items SET desestimado = FALSE, corregido = FALSE
-                                WHERE id = ANY(%s)""", (sel,))
+                _lote_aplica(cur, body, filas, sel, nota, email)
             for eid in {f[3] for f in filas}:
                 cur.execute("UPDATE auditoria_elementos SET accion_estado = %s WHERE id = %s",
                             (_accion_de_items(cur, eid), eid))
             _recalcular(cur, auditoria_id)
             audit(email, "auditoria_lote", "%s: %d barra(s) → %s" % (codigo, len(filas), body.accion),
                   "auditoria", str(auditoria_id))
+    _avisar_del_lote(user, email, body, nota, codigo, auditor, filas)
+    return detalle(auditoria_id, user)
+
+
+def _validar_lote_resuelto(body: LoteBody, nota: str) -> None:
+    if body.tipo not in ("item", "nuevo"):
+        raise HTTPException(status_code=422, detail="Tipo no válido: item / nuevo.")
+    if body.tipo == "nuevo" and not (body.cc_nuevo or "").strip():
+        raise HTTPException(status_code=400, detail="Si quedaron en un código nuevo, di cuál.")
+    if len(nota) < MIN_NOTA:
+        raise HTTPException(status_code=400, detail=FALTA_NOTA)
+
+
+def _validar_lote_no_aplica(body: LoteBody, nota: str) -> None:
+    if body.motivo_tipo and body.motivo_tipo not in MOTIVOS_NO_APLICA_AUD:
+        raise HTTPException(status_code=400, detail="Motivo de «no aplica» desconocido.")
+    if len(nota) < 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Di por qué no corresponde: el auditor lo va a leer y queda en el informe.")
+
+
+def _validar_lote(body: LoteBody) -> tuple:
+    """Todo lo que se comprueba del lote ANTES de tocar la base: (nota, ids sin repetir)."""
+    if body.accion not in ("aplica", "no_aplica", "resuelto", "causa"):
+        raise HTTPException(status_code=422,
+                            detail="Acción no válida: aplica / no_aplica / resuelto / causa.")
+    nota = (body.nota or "").strip()
+    if body.accion == "resuelto":
+        _validar_lote_resuelto(body, nota)
+    if body.accion == "causa" and not (body.causa or "").strip():
+        raise HTTPException(status_code=400, detail="Elige una causa.")
+    if body.accion == "no_aplica":
+        _validar_lote_no_aplica(body, nota)
+    ids = list(dict.fromkeys(body.ids or []))
+    if not ids:
+        raise HTTPException(status_code=400, detail="No marcaste ninguna barra.")
+    return nota, ids
+
+
+def _leer_barras_del_lote(cur, auditoria_id: int, ids: list) -> list:
+    cur.execute(
+        """SELECT i.id, i.ref, i.causa, i.elemento_id, e.cubicado_por, e.nombre,
+                  a.codigo, a.auditor, a.estado
+             FROM auditoria_items i
+             JOIN auditoria_elementos e ON e.id = i.elemento_id
+             JOIN auditorias a ON a.id = e.auditoria_id
+            WHERE i.id = ANY(%s) AND e.auditoria_id = %s AND i.conforme IS FALSE""",
+        (ids, auditoria_id))
+    filas = cur.fetchall()
+    if not filas:
+        raise HTTPException(status_code=404, detail="Esas barras no son de esta auditoría.")
+    if filas[0][8] == "cerrada":
+        raise HTTPException(status_code=400, detail="Esta auditoría ya está cerrada.")
+    return filas
+
+
+def _lote_resuelto(cur, body: LoteBody, filas: list, sel: list, nota: str, email: str) -> None:
+    sin_rca = [f[1] for f in filas if not f[2]]
+    if sin_rca:
+        raise HTTPException(
+            status_code=400,
+            detail="Antes de darlas por resueltas, clasifica por qué pasó (RCA) en: %s."
+                   % ", ".join(sin_rca[:6]))
+    marcas = {str(k): (v or "").strip() for k, v in (body.marcas or {}).items()}
+    nuevo = body.tipo == "nuevo"
+    for item_id in sel:
+        cur.execute("""UPDATE auditoria_items
+                          SET corregido = TRUE, corregido_por = %s, corregido_el = now(),
+                              desestimado = FALSE, tipo_correccion = %s,
+                              nota_correccion = %s, cc_nuevo = %s, item_nuevo = %s,
+                              verificado = NULL, verificado_el = NULL,
+                              verificado_dato = NULL
+                        WHERE id = %s""",
+                    (email, body.tipo, nota,
+                     (body.cc_nuevo or "").strip() if nuevo else None,
+                     (marcas.get(str(item_id)) or None) if nuevo else None, item_id))
+    # Cada una contra aSa, con UNA lectura por código para todas.
+    _comprobar_al_marcar(cur, sel)
+
+
+def _lote_causa(cur, body: LoteBody, filas: list, sel: list, nota: str, email: str) -> None:
+    # Sólo las abiertas: lo que no aplica no lleva RCA, y lo resuelto ya lo tiene.
+    cur.execute("""UPDATE auditoria_items
+                      SET causa = %s, causa_categoria = %s, causa_texto = %s,
+                          causa_por = %s, causa_el = now()
+                    WHERE id = ANY(%s) AND NOT desestimado AND NOT corregido""",
+                ((body.causa or "").strip(), (body.causa_categoria or "").strip() or None,
+                 (body.causa_texto or "").strip() or None, email, sel))
+
+
+def _lote_no_aplica(cur, body: LoteBody, filas: list, sel: list, nota: str, email: str) -> None:
+    # El RCA se va con el «no aplica», igual que de a una: un hallazgo que no
+    # correspondía no es un error que clasificar.
+    cur.execute("""UPDATE auditoria_items
+                      SET desestimado = TRUE, desestimado_motivo = %s, desestimado_tipo = %s,
+                          desestimado_por = %s, desestimado_el = now(), corregido = FALSE,
+                          objecion = NULL, objecion_por = NULL, objecion_el = NULL,
+                          causa = NULL, causa_categoria = NULL, causa_texto = NULL,
+                          causa_por = NULL, causa_el = NULL
+                    WHERE id = ANY(%s)""", (nota, body.motivo_tipo, email, sel))
+
+
+def _lote_aplica(cur, body: LoteBody, filas: list, sel: list, nota: str, email: str) -> None:
+    cur.execute("""UPDATE auditoria_items SET desestimado = FALSE, corregido = FALSE
+                    WHERE id = ANY(%s)""", (sel,))
+
+
+def _avisar_del_lote(user: dict, email: str, body: LoteBody, nota: str, codigo, auditor, filas: list) -> None:
+    """Al auditor (si el verbo lo amerita) y, UN aviso, al dueño de cada barra ajena."""
     verbo = {"resuelto": "marcó resueltas", "no_aplica": "dejó sin efecto",
              "aplica": "volvió a abrir", "causa": "clasificó (RCA)"}[body.accion]
     if auditor and body.accion not in ("aplica", "causa"):
@@ -3804,7 +4156,6 @@ def lote_items(auditoria_id: int, body: LoteBody, user=Depends(get_current_user)
     for cubico, refs in duenos.items():
         _avisar_si_ajeno(user, cubico, "Auditoría %s: %s %s %d barra(s) tuyas en tu lugar (%s). %s"
                          % (codigo, email.split("@")[0], verbo, len(refs), ", ".join(refs[:5]), nota[:100]))
-    return detalle(auditoria_id, user)
 
 
 class ObjecionBody(BaseModel):
@@ -3989,6 +4340,64 @@ def _quien_corto(correo) -> str:
     return (correo or "").split("@")[0]
 
 
+def _donde_se_resolvio(b: dict) -> str:
+    """«en OTRO · I9: » cuando la barra se rehízo en un código nuevo; vacío si no."""
+    if b.get("tipo_correccion") != "nuevo":
+        return ""
+    return "en %s%s: " % (b.get("cc_nuevo") or "otro código",
+                          (" · " + b["item_nuevo"]) if b.get("item_nuevo") else "")
+
+
+def _asa_de_resuelta(b: dict) -> str:
+    """Lo que dijo aSa al comprobar la barra resuelta, con sus números."""
+    if b.get("verificado") == "ok":
+        cb = b.get("verificado_cambios") or []
+        return ("Editada en aSa: " + "; ".join(cb)) if cb else "Editada en aSa"
+    if b.get("verificado") == "sigue_igual":
+        return "Idéntica en aSa: no se editó"
+    return "Sin comprobar en aSa"
+
+
+def _estado_de_barra(b: dict) -> tuple:
+    """(estado, resolución, lo que dijo aSa) de una barra mala."""
+    if b.get("desestimado"):
+        return "No aplica", b.get("desestimado_motivo") or "", ""
+    if b.get("corregido"):
+        return ("Resuelto", _donde_se_resolvio(b) + (b.get("nota_correccion") or ""),
+                _asa_de_resuelta(b))
+    return "Pendiente", "", ""
+
+
+def _teja_de_barra(e: dict, b: dict) -> dict:
+    est, res, asa = _estado_de_barra(b)
+    return {"item": b.get("ref") or b.get("marca") or "", "el": e.get("nombre") or "",
+            "obs": b.get("observacion") or "", "est": est, "res": res, "asa": asa,
+            "rca": _rca_de(b)}
+
+
+def _teja_de_nota(e: dict) -> dict:
+    """La nota del elemento que requiere tratamiento, como una teja más."""
+    ne = e.get("nota_estado") or "pendiente"
+    est = ("No aplica" if ne == "desestimada"
+           else "Resuelto" if ne in ("corregida", "verificada") else "Pendiente")
+    res = ((("en %s: " % e["accion_cc_nuevo"]) if e.get("accion_cc_nuevo") else "")
+           + (e.get("accion_nota") or "")) if est != "Pendiente" else ""
+    return {"item": "Elemento", "el": e.get("nombre") or "", "obs": e["texto"].strip(),
+            "est": est, "res": res, "asa": "", "rca": _rca_de(e)}
+
+
+def _poner_tejas_en_su_cuadro(cuadros: list, ix: dict, e: dict, tejas: list) -> None:
+    """Las tejas del elemento van al cuadro de su código de control (se crea si no está)."""
+    k = e.get("cc") or "-"
+    if k not in ix:
+        ix[k] = {"cc": k, "descr": e.get("descr_cc") or "", "cubs": [], "tejas": []}
+        cuadros.append(ix[k])
+    c = _quien_corto(e.get("cubicado_por"))
+    if c and c not in ix[k]["cubs"]:
+        ix[k]["cubs"].append(c)
+    ix[k]["tejas"].extend(tejas)
+
+
 def tejas_informe(aud: dict) -> tuple:
     """LOS HALLAZGOS DEL INFORME, POR CÓDIGO (12-nov): ([cuadros], [elementos sin hallazgos]).
 
@@ -4003,49 +4412,13 @@ def tejas_informe(aud: dict) -> tuple:
     como «Comentario · sin respuesta propia» y el usuario no la entendió. Función pura."""
     cuadros, ix, sin = [], {}, []
     for e in aud.get("elementos") or []:
-        tejas = []
-        for b in e.get("barras_malas") or []:
-            asa = ""
-            if b.get("desestimado"):
-                est, res = "No aplica", b.get("desestimado_motivo") or ""
-            elif b.get("corregido"):
-                est = "Resuelto"
-                donde = ""
-                if b.get("tipo_correccion") == "nuevo":
-                    donde = "en %s%s: " % (b.get("cc_nuevo") or "otro código",
-                                            (" · " + b["item_nuevo"]) if b.get("item_nuevo") else "")
-                res = donde + (b.get("nota_correccion") or "")
-                if b.get("verificado") == "ok":
-                    cb = b.get("verificado_cambios") or []
-                    asa = ("Editada en aSa: " + "; ".join(cb)) if cb else "Editada en aSa"
-                elif b.get("verificado") == "sigue_igual":
-                    asa = "Idéntica en aSa: no se editó"
-                else:
-                    asa = "Sin comprobar en aSa"
-            else:
-                est, res = "Pendiente", ""
-            tejas.append({"item": b.get("ref") or b.get("marca") or "", "el": e.get("nombre") or "",
-                          "obs": b.get("observacion") or "", "est": est, "res": res, "asa": asa,
-                          "rca": _rca_de(b)})
+        tejas = [_teja_de_barra(e, b) for b in e.get("barras_malas") or []]
         if e.get("nota_tratamiento"):
-            ne = e.get("nota_estado") or "pendiente"
-            est = ("No aplica" if ne == "desestimada"
-                   else "Resuelto" if ne in ("corregida", "verificada") else "Pendiente")
-            res = ((("en %s: " % e["accion_cc_nuevo"]) if e.get("accion_cc_nuevo") else "")
-                   + (e.get("accion_nota") or "")) if est != "Pendiente" else ""
-            tejas.insert(0, {"item": "Elemento", "el": e.get("nombre") or "", "obs": e["texto"].strip(),
-                             "est": est, "res": res, "asa": "", "rca": _rca_de(e)})
+            tejas.insert(0, _teja_de_nota(e))
         if not tejas:
             sin.append(" · ".join(x for x in (e.get("cc"), e.get("nombre")) if x))
             continue
-        k = e.get("cc") or "-"
-        if k not in ix:
-            ix[k] = {"cc": k, "descr": e.get("descr_cc") or "", "cubs": [], "tejas": []}
-            cuadros.append(ix[k])
-        c = _quien_corto(e.get("cubicado_por"))
-        if c and c not in ix[k]["cubs"]:
-            ix[k]["cubs"].append(c)
-        ix[k]["tejas"].extend(tejas)
+        _poner_tejas_en_su_cuadro(cuadros, ix, e, tejas)
     return cuadros, sin
 
 
@@ -4332,9 +4705,21 @@ class _InformePDF(HojaPDF):
                         tot["pend"], tot["val"], tot["aplica"]))
 
     # ── Las causas (RCA) de lo que aplicó ───────────────────────────────────────────────
-    def _causas(self, cuadros):
+    def _fila_de_causa(self, t, f, total):
+        """Una fila de la tabla de causas: en gris la que no tiene código (Sin RCA)."""
         from fpdf.fonts import FontFace
         from .admin import NOMBRES_CATEGORIAS
+        s = self._s
+        gris = FontFace(color=self.GRIS) if not f["codigo"] else None
+        fila = t.row()
+        fila.cell(s(f["codigo"] or "-"), style=FontFace(emphasis="BOLD") if f["codigo"] else gris)
+        fila.cell(s(f["causa"] or "-"), style=gris)
+        fila.cell(s(NOMBRES_CATEGORIAS.get(f["categoria"], f["categoria"]) or "-"), style=gris)
+        fila.cell(str(f["n"]), style=gris)
+        fila.cell("%d%%" % round(100.0 * f["n"] / total), style=gris)
+
+    def _causas(self, cuadros):
+        from fpdf.fonts import FontFace
         p, s = self.pdf, self._s
         filas = rca_informe(cuadros)
         if not filas:
@@ -4353,13 +4738,7 @@ class _InformePDF(HojaPDF):
             for x in ("Código", "Causa", "Categoría", "Hallazgos", "%"):
                 fila.cell(s(x))
             for f in filas:
-                gris = FontFace(color=self.GRIS) if not f["codigo"] else None
-                fila = t.row()
-                fila.cell(s(f["codigo"] or "-"), style=FontFace(emphasis="BOLD") if f["codigo"] else gris)
-                fila.cell(s(f["causa"] or "-"), style=gris)
-                fila.cell(s(NOMBRES_CATEGORIAS.get(f["categoria"], f["categoria"]) or "-"), style=gris)
-                fila.cell(str(f["n"]), style=gris)
-                fila.cell("%d%%" % round(100.0 * f["n"] / total), style=gris)
+                self._fila_de_causa(t, f, total)
             fila = t.row()
             for x in ("Total", "", "", str(total), "100%"):
                 fila.cell(s(x), style=FontFace(emphasis="BOLD"))

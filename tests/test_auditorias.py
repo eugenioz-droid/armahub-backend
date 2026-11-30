@@ -241,7 +241,7 @@ check("la evidencia no se pierde: toda barra no conforme sigue obligada a decir 
       and 'if hallazgo != "conforme" and not texto and not malas:' in SRC)
 check("...y el correo y el informe muestran las dos cosas, no sólo el campo general",
       "que_se_encontro(e, 200)" in SRC and '"obs": b.get("observacion") or ""' in SRC
-      and 'tejas.insert(0, {"item": "Elemento"' in SRC)
+      and 'tejas.insert(0, _teja_de_nota(e))' in SRC and '{"item": "Elemento"' in SRC)
 # En pantalla lo que se encontró se lee en la tabla de acciones, barra por barra (filaAccion)
 # y el comentario del elemento en su fila (filaComentario). La celda que lo juntaba en un
 # párrafo con lista (celdaQueSeEncontro) quedó sin llamadores y se fue (4-nov).
