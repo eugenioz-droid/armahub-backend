@@ -807,7 +807,8 @@ check("el nombre de la figura se ve siempre, en su columna, haya dibujo o no (4-
       and "render: _celda(i.cc || '', i.ref, i.id)" in JS)
 check("la fila resuelta va verde aunque aSa no la haya confirmado todavia (4-nov: en blanco parecia pendiente)",
       "function _resuelta(i) { return _confirmada(i) || _declarada(i); }" in JS
-      and JS.count("var hecho = _resuelta(i), nap = _noAplica(i);") == 2
+      and "return _resuelta(i) ? 'hecho' : _noAplica(i) ? 'nap' : _enConsulta(i) ? 'consulta' : '';" in JS
+      and JS.count("_claseDeFila(i)") == 3
       and "var hecho = _confirmada(i)" not in JS)
 # «¿Por que el render muestra ganchos de 10 y los parametros A y G muestran 8?» Porque la
 # columna es la medida de cuando salto y el dibujo es aSa de ahora: medido en SU2N, la
@@ -903,7 +904,7 @@ check("...y lo que cambia son los valores: con filtro sólo esa columna lleva n�
       "var apagada = !t.n;" in JS and "' apagada' : ''" in JS
       and "if (F && F !== q) return '<td class=\"' + cls + '\">' + PUNTO + '</td>';" in JS)
 check("la celda por cubicador dice «cerradas de cuántas», y se pinta VERDE si ya no le queda nada",
-      "var cerr = c.cerrados != null ? c.cerrados : (c.no_aplica || 0) + (c.resueltos || 0);" in JS
+      "return c.cerrados != null ? c.cerrados : (c.no_aplica || 0) + (c.resueltos || 0);" in JS
       and "(falta <= 0 ? ' listo' : '')" in JS and "revtick" not in JS and "✓</i>" not in JS
       # «Cerradas de cuántas» también en la matriz: el total solo no decía si alguien lo miraba.
       and "'<b>' + cerr + '</b><span class=\"revde\">/' + c.n + '</span></td>'" in JS
@@ -1018,7 +1019,7 @@ check("los chips de cubicador no se pintan de verde: el color es solo del filtro
       "revcubs button.listo" not in HTM
       and "(falta <= 0 ? 'listo' : '')" not in JS and "(c.pct === 100 ? 'listo' : '')" not in JS)
 check("los chips, la matriz y la hoja escriben el NOMBRE, no el login de aSa",
-      "esc(nomCub(c.q))" in JS and "esc(nomCub(q)) +\n               '<div class=\"revsum\">'" in JS
+      "esc(nomCub(c.q))" in JS and "esc(nomCub(q)) +\n           '<div class=\"revsum\">'" in JS
       and "esc(nomCub(c.cubico))" in JS and "nomCub(REVS.filtro_cub)" in JS
       and "Object.keys(quienes).map(nomCub)" in JS)
 check("...y el mapa se pide antes de pintar; el valor que filtra sigue siendo el login",
@@ -1109,7 +1110,7 @@ check("...guarda de una vez las explicaciones escritas, agrupando las iguales",
 check("...y lleva a aSa SOLO lo marcado resuelto de ese codigo",
       "await cerrarResueltos(false, decl);" in JS
       and "async function cerrarResueltos(confirmar, soloIds)" in JS
-      and "var ids = soloIds || (confirmar && _ultimoCierre) ||" in JS)
+      and "return soloIds || (confirmar && _ultimoCierre) ||" in JS)
 check("una explicacion a medio escribir ya cuenta como decidida: el pie de ESE codigo se entera al teclear",
       "function _notaDe(id) {" in JS and "Object.keys(pies).forEach(_repintarPie);" in JS
       and "function _repintarPie(cc) {" in JS)
@@ -1142,7 +1143,7 @@ print("\nEL ESTADO DE CADA CUBICADOR, BAJO SU NOMBRE (2-nov)")
 # «Podrias ademas abajo del nombre del cubicador agregar una linea adicional que entregue
 # la suma. Con esto tengo inmediatamente el estado por cubicador.»
 check("el encabezado de cada cubicador lleva su suma sobre lo que esta a la vista",
-      "var suma = {};" in JS and "suma[q].cerr += c.cerrados != null ? c.cerrados" in JS
+      "var suma = {};" in JS and "suma[q].cerr += _cerradosDe(c);" in JS
       and "'<div class=\"revsum\">'" in JS and ".revmat th .revsum{" in HTM)
 check("...y con filtro puesto, solo esa persona muestra su suma",
       "var t = suma[q] || { n: 0, cerr: 0 }, mio = !F || F === q;" in JS and "(mio && t.n" in JS)
@@ -1164,8 +1165,8 @@ check("...y la fila de la lista trae su total de cerradas",
       'cerradas = sum(c.get("cerrados", 0) for c in porcub.get(f[0], {}).values())' in API
       and '"viejas": viejas, "cerradas": cerradas,' in API)
 check("la celda de la matriz y la suma del encabezado usan ese dato, no la suma de resueltos",
-      "var cerr = c.cerrados != null ? c.cerrados :" in JS
-      and "suma[q].cerr += c.cerrados != null ? c.cerrados :" in JS)
+      "var cerr = _cerradosDe(c);" in JS and "return c.cerrados != null ? c.cerrados :" in JS
+      and "suma[q].cerr += _cerradosDe(c);" in JS)
 check("en la hoja, la barra sabe si paso por el cierre: el item trae `cerrada_el`",
       '"cerrada_el": f[23].isoformat() if f[23] else None' in API
       and "s.cierre_confirmado_el, s.consulta_desde, s.consulta_por" in API)
@@ -1353,7 +1354,7 @@ check("la fila de la hoja es la tarjeta estandar: regla y grupo, los dos codigos
       and '<span class="elregla ' in JS and "'<span class=\"flecha\">' + (igual ? '=' : '←') + '</span>'" in JS
       and "posible último piso: suele ser distinto" in JS and ".elh{display:grid; grid-template-columns:150px 1fr 330px" in HTM)
 check("...y es una fila de la misma tabla, con los mismos data-*: el lote, el espejo, el pie y Cerrar codigo sirven igual",
-      "'<tr class=\"elfila' + (hecho ? ' hecho' : nap ? ' nap' : _enConsulta(i) ? ' consulta' : '') + '\" data-fila=\"' + i.id + '\">'" in JS
+      "'<tr class=\"elfila' + (clase ? ' ' + clase : '') + '\" data-fila=\"' + i.id + '\">'" in JS
       and "_accionesDe(i, TXT_ELEMENTO)" in JS.split("function _filaElemento(i) {")[1][:4000]
       and "data-resuelto=\"' + i.id + '\"" in JS.split("function _accionesDe(i, t) {")[1][:1200]
       and "data-nota=\"' + i.id + '\"" in JS.split("function _campoNota(i) {")[1][:400]
@@ -1818,7 +1819,7 @@ check("...y la excepción nombra la regla a la que le cambia el límite",
 check("las reglas van con la tinta de siempre; las excepciones en ámbar, banda y letras incluidas",
       "_filaRegla(REV.reglas[k], null)" in JS and "_filaRegla(REV.reglas[k], TINTA_EXC)" in JS
       and "var TINTA_EXC = { trazo: '#d97706', letras: '#b45309' };" in JS and "ROJO_REGLA" not in JS
-      and "color_resalte: color ? color.trazo : null, color_letras: color ? color.letras : null" in JS
+      and "color_resalte: col.trazo, color_letras: col.letras" in JS and "col = color || { trazo: null, letras: null }" in JS
       and "var tinta = opts.color || TINTA;" in DIS and "opts.color_resalte ||" in DIS
       and "(opts.color_letras || tinta)" in DIS and "Object.assign({}, oR, { color: opts.color_letras })" in DIS)
 check("en el nivel de elementos el plegable no aparece",
@@ -1950,7 +1951,7 @@ check("la revisión trae la marca de cada barra",
       and '"consulta_desde": f[24].isoformat() if f[24] else None' in API)
 check("la pantalla: botón en la fila, línea roja, chip «En consulta» y la fecha en la firma",
       "data-consulta=\"' + i.id" in JS and ">En consulta</button>" in JS
-      and "_enConsulta(i) ? 'consulta' : ''" in JS and "_enConsulta(i) ? ' consulta' : ''" in JS
+      and "_enConsulta(i) ? 'consulta' : ''" in JS and "(clase ? ' ' + clase : '')" in JS
       and "'<span class=\"revi consulta\">En consulta</span>'" in JS
       and "var fin = i.declarada_el || i.resuelto_el;" in JS
       and "req('PUT', '/chequeos/consulta', { ids: ids, en_consulta: poner })" in JS

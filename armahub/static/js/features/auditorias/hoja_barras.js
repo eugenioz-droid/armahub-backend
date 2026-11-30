@@ -95,19 +95,8 @@
       th.push('<th' + (clase ? ' class="' + clase + '"' : '') + (title ? ' title="' + esc(title) + '"' : '') +
               '>' + titulo + '</th>');
     }
-    if (cfg.check) col(ANCHO.check, cfg.check.titulo || '', 'hojachk');
-    if (cfg.accion) col(cfg.accion.ancho, cfg.accion.titulo || '', 'hojaacc', cfg.accion.title);
-    col(ANCHO.marca, 'Marca');
-    if (c.notas) col(anchoNotas(c.notas), 'Notes', '', 'El nombre que le puso a la marca quien cubicó (Notes en aSa)');
-    if (c.diam) col(ANCHO.diam, 'φ', 'hojac');
-    col(ANCHO.figura, 'Figura', 'hojac');
-    col(anchoRender(), 'Render', '', tit.render);
-    c.letras.forEach(function (L) { col(ANCHO.lado, esc(L), 'num g', tit.lado ? tit.lado(L) : ''); });
-    for (var k = 0; k < c.nAng; k++) col(ANCHO.ang, 'α' + (k + 1), 'num g');
-    if (c.radio) col(ANCHO.radio, 'R', 'num g');
-    if (c.largo) col(ANCHO.largo, 'Largo', 'num', tit.largo);
-    if (c.cant) col(ANCHO.cant, 'Cant', 'num', tit.cant);
-    if (c.peso) col(ANCHO.peso, 'Peso', 'num');
+    _colsIdentidad(cfg, c, tit, col);
+    _colsMedidas(c, tit, col);
     if (c.elemento) col(ANCHO.elemento, 'Elemento');
     // Las columnas de la barra, para el comentario que las cruza a lo ancho.
     var nBarra = anchos.length - (cfg.check ? 1 : 0) - (cfg.accion ? 1 : 0) - (c.elemento ? 1 : 0);
@@ -121,40 +110,78 @@
     return { html: html, ancho: suma + ANCHO.texto, cols: c };
   }
 
+  // Las columnas de quién es la barra: marcar, acción, marca, Notes, φ, figura y dibujo.
+  function _colsIdentidad(cfg, c, tit, col) {
+    if (cfg.check) col(ANCHO.check, cfg.check.titulo || '', 'hojachk');
+    if (cfg.accion) col(cfg.accion.ancho, cfg.accion.titulo || '', 'hojaacc', cfg.accion.title);
+    col(ANCHO.marca, 'Marca');
+    if (c.notas) col(anchoNotas(c.notas), 'Notes', '', 'El nombre que le puso a la marca quien cubicó (Notes en aSa)');
+    if (c.diam) col(ANCHO.diam, 'φ', 'hojac');
+    col(ANCHO.figura, 'Figura', 'hojac');
+    col(anchoRender(), 'Render', '', tit.render);
+  }
+
+  // Las columnas de lo que mide: un lado por letra, los ángulos, R, largo, cantidad y peso.
+  function _colsMedidas(c, tit, col) {
+    c.letras.forEach(function (L) { col(ANCHO.lado, esc(L), 'num g', tit.lado ? tit.lado(L) : ''); });
+    for (var k = 0; k < c.nAng; k++) col(ANCHO.ang, 'α' + (k + 1), 'num g');
+    if (c.radio) col(ANCHO.radio, 'R', 'num g');
+    if (c.largo) col(ANCHO.largo, 'Largo', 'num', tit.largo);
+    if (c.cant) col(ANCHO.cant, 'Cant', 'num', tit.cant);
+    if (c.peso) col(ANCHO.peso, 'Peso', 'num');
+  }
+
   function fila(f, c, nBarra, cfg) {
     var b = f.barra;
     var td = (cfg.celda && b)
       ? function (campo, valor, clase) { return cfg.celda(f, campo, valor, clase); }
       : function (campo, valor, clase) { return '<td class="' + clase + '">' + valor + '</td>'; };
-    var h = '<tr' + (f.attrs || '') + '>';
-    if (cfg.check) h += '<td class="hojachk">' + (f.check || '') + '</td>';
-    if (cfg.accion) h += '<td class="hojaacc">' + (f.accion || '') + '</td>';
-    if (!b) {
-      h += '<td class="hojasin" colspan="' + nBarra + '">' + (f.sinBarra || '') + '</td>';
-    } else {
-      h += '<td class="hojamarca" title="' + esc(b.marcaTitle || b.marca || '') + '"><span class="audref"' +
-             (b.marcaAttrs || '') + '>' + esc(b.marca || '') + '</span></td>';
-      if (c.notas) h += '<td class="hojanotas">' + (b.notas ? '<span class="audnotas">' + esc(b.notas) + '</span>' : '') + '</td>';
-      if (c.diam) h += td('diam', ent(b.diam), 'hojac');
-      h += td('figura', esc(b.figura || ''), 'hojafig hojac');
-      h += '<td class="audfigcel"' + (b.renderAttrs || '') + '>' + (b.render || '') + '</td>';
-      c.letras.forEach(function (L) {
-        h += td('lado:' + L, cm((b.lados || {})[L]), 'num g' + ((b.malos || {})[L] ? ' mal' : ''));
-      });
-      for (var k = 0; k < c.nAng; k++) h += '<td class="num g">' + ent((b.angulos || [])[k]) + '</td>';
-      if (c.radio) h += '<td class="num g">' + cm(b.radio) + '</td>';
-      if (c.largo) h += '<td class="num"' + (b.largoTitle ? ' title="' + esc(b.largoTitle) + '"' : '') + '>' +
-                        cm(b.largo) + '</td>';
-      if (c.cant) h += td('cant', ent(b.cant), 'num');
-      if (c.peso) h += '<td class="num">' + kg(b.peso) + '</td>';
-    }
-    if (c.elemento) {
-      h += '<td class="hojael" title="' + esc(f.elementoTitle || f.elemento || '') + '">' + esc(f.elemento || '') + '</td>';
-    }
+    var h = '<tr' + (f.attrs || '') + '>' + _celdasMarcarYActuar(f, cfg);
+    h += b ? _celdasBarra(b, c, td) : '<td class="hojasin" colspan="' + nBarra + '">' + (f.sinBarra || '') + '</td>';
+    if (c.elemento) h += _celdaElemento(f);
     (cfg.propias || []).forEach(function (p, i) {
       h += '<td' + (p.clase ? ' class="' + p.clase + '"' : '') + '>' + ((f.propias || [])[i] || '') + '</td>';
     });
     return h + '<td class="hojatxt">' + (f.texto || '') + '</td></tr>';
+  }
+
+  // Las celdas de marcar y de acción, que sólo existen si la pantalla las pidió.
+  function _celdasMarcarYActuar(f, cfg) {
+    return (cfg.check ? '<td class="hojachk">' + (f.check || '') + '</td>' : '') +
+           (cfg.accion ? '<td class="hojaacc">' + (f.accion || '') + '</td>' : '');
+  }
+
+  function _celdaElemento(f) {
+    return '<td class="hojael" title="' + esc(f.elementoTitle || f.elemento || '') + '">' + esc(f.elemento || '') + '</td>';
+  }
+
+  // Las celdas de la barra misma: marca, Notes, φ, figura, dibujo y todo lo que mide.
+  function _celdasBarra(b, c, td) {
+    var h = _celdaMarca(b);
+    if (c.notas) h += '<td class="hojanotas">' + (b.notas ? '<span class="audnotas">' + esc(b.notas) + '</span>' : '') + '</td>';
+    if (c.diam) h += td('diam', ent(b.diam), 'hojac');
+    h += td('figura', esc(b.figura || ''), 'hojafig hojac');
+    h += '<td class="audfigcel"' + (b.renderAttrs || '') + '>' + (b.render || '') + '</td>';
+    return h + _celdasMedidas(b, c, td);
+  }
+
+  function _celdaMarca(b) {
+    return '<td class="hojamarca" title="' + esc(b.marcaTitle || b.marca || '') + '"><span class="audref"' +
+             (b.marcaAttrs || '') + '>' + esc(b.marca || '') + '</span></td>';
+  }
+
+  function _celdasMedidas(b, c, td) {
+    var h = '';
+    c.letras.forEach(function (L) {
+      h += td('lado:' + L, cm((b.lados || {})[L]), 'num g' + ((b.malos || {})[L] ? ' mal' : ''));
+    });
+    for (var k = 0; k < c.nAng; k++) h += '<td class="num g">' + ent((b.angulos || [])[k]) + '</td>';
+    if (c.radio) h += '<td class="num g">' + cm(b.radio) + '</td>';
+    if (c.largo) h += '<td class="num"' + (b.largoTitle ? ' title="' + esc(b.largoTitle) + '"' : '') + '>' +
+                      cm(b.largo) + '</td>';
+    if (c.cant) h += td('cant', ent(b.cant), 'num');
+    if (c.peso) h += '<td class="num">' + kg(b.peso) + '</td>';
+    return h;
   }
 
   // La tabla entera, con su caja que scrollea de lado cuando la pantalla no alcanza.

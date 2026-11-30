@@ -28,19 +28,22 @@
     var res = await fetch(global.apiUrl(url), opts);
     if (res.status === 401) { global.logout(); return null; }
     var data = null; try { data = await res.json(); } catch (e) {}
-    if (!res.ok) {
-      var det = data && data.detail;
-      if (Array.isArray(det)) det = det.map(function (d) { return (d.loc || []).slice(-1) + ': ' + d.msg; }).join(' · ');
-      // El detalle puede ser un objeto (el 409 del cierre trae {motivo, mensaje, barras}):
-      // el mensaje legible va en `message` y el objeto entero viaja en `detalle`, con el
-      // status, para que quien llama pueda decidir qué hacer con él.
-      var err = new Error((det && (det.mensaje || det.msg || (typeof det === 'string' ? det : null)))
-                          || ('Error ' + res.status));
-      err.status = res.status;
-      err.detalle = det;
-      throw err;
-    }
+    if (!res.ok) throw _errorDeRespuesta(res, data);
     return data;
+  }
+
+  // El error de una respuesta que no es 2xx. El detalle puede ser un objeto (el 409 del
+  // cierre trae {motivo, mensaje, barras}): el mensaje legible va en `message` y el objeto
+  // entero viaja en `detalle`, con el status, para que quien llama pueda decidir qué hacer
+  // con él.
+  function _errorDeRespuesta(res, data) {
+    var det = data && data.detail;
+    if (Array.isArray(det)) det = det.map(function (d) { return (d.loc || []).slice(-1) + ': ' + d.msg; }).join(' · ');
+    var err = new Error((det && (det.mensaje || det.msg || (typeof det === 'string' ? det : null)))
+                        || ('Error ' + res.status));
+    err.status = res.status;
+    err.detalle = det;
+    return err;
   }
 
   // ACÁ EL CLIC SIMPLE SUMA. En los filtros de aSa Data el clic deja «sólo ése» porque
@@ -192,9 +195,7 @@
                      .reduce(function (a, c) { return a + c.kg; }, 0);
     $('audCcN').innerHTML = CCS.length
       ? '<b style="color:#1565C0">' + CCS.length + ' elegidos</b> · ' + kg0(kg) + ' kg · ' + vis.length + ' a la vista'
-      : vis.length + ' de ' + CC_LISTA.length + ' códigos' +
-        ((UNIV && UNIV.despachados) ? ' · ' + UNIV.despachados + ' ya despachados (se pueden elegir igual)' : '') +
-        ((UNIV && UNIV.con_auditoria) ? ' · ' + UNIV.con_auditoria + ' ya tienen elementos auditados' : '');
+      : vis.length + ' de ' + CC_LISTA.length + ' códigos' + _avisosUniverso();
     if (!vis.length) {
       $('audCcLista').innerHTML = '<div class="audvacio">' +
         (CC_LISTA.length ? 'Ningún código coincide con el filtro.'
@@ -204,21 +205,8 @@
     $('audCcLista').innerHTML = vis.map(function (c) {
       var on = CCS.indexOf(c.cc) !== -1;
       // El estado va PEGADO al código: es lo que se mira junto, no al final de la línea.
-      // LA FECHA ES LA DEL PEDIDO, PARA TODOS. Es la que ordena la lista, del más nuevo
-      // al más antiguo, así que bajando se va hacia atrás en el tiempo y el usuario corta
-      // donde quiera. Antes los despachados mostraban su fecha de DESPACHO, que es
-      // posterior, y por eso subían a la cabeza de la lista siendo lo más viejo que hay.
-      // La fecha de despacho sigue estando: va en el título, y es la que decide si el
-      // código se pinta por haber salido hace más de un mes.
-      var tit = esc(c.descr) +
-        (c.dias == null ? '' : ' · pedido hace ' + c.dias + ' días') +
-        (c.despachado
-          ? ' · despachado' + (c.despacho ? ' el ' + ddmm(c.despacho) : '') +
-            (c.dias_despacho == null ? '' : ', hace ' + c.dias_despacho + ' días')
-          : '') +
-        (c.auditados ? ' · ' + c.auditados + ' elemento(s) ya auditados' : '');
       return '<label class="audcc' + (on ? ' on' : '') + (c.antiguo ? ' viejo' : '') +
-        '" title="' + tit + '">' +
+        '" title="' + _tituloCc(c) + '">' +
         '<input type="checkbox" data-cc="' + esc(c.cc) + '"' + (on ? ' checked' : '') + '>' +
         '<span class="cod">' + esc(c.cc) + '</span>' +
         '<span class="e' + (c.despachado ? ' desp' : '') + '">' + esc(c.estado) + '</span>' +
@@ -238,6 +226,28 @@
     $('audCcLista').querySelectorAll('input[data-cc]').forEach(function (el) {
       el.addEventListener('change', function () { marcar(CCS, el.dataset.cc); pintarCC(); pintarEstado(); });
     });
+  }
+
+  // Lo que se dice del universo de la obra cuando no hay códigos elegidos.
+  function _avisosUniverso() {
+    return ((UNIV && UNIV.despachados) ? ' · ' + UNIV.despachados + ' ya despachados (se pueden elegir igual)' : '') +
+           ((UNIV && UNIV.con_auditoria) ? ' · ' + UNIV.con_auditoria + ' ya tienen elementos auditados' : '');
+  }
+
+  // EL TÍTULO DE UN CÓDIGO EN LA LISTA. LA FECHA ES LA DEL PEDIDO, PARA TODOS. Es la que
+  // ordena la lista, del más nuevo al más antiguo, así que bajando se va hacia atrás en el
+  // tiempo y el usuario corta donde quiera. Antes los despachados mostraban su fecha de
+  // DESPACHO, que es posterior, y por eso subían a la cabeza de la lista siendo lo más
+  // viejo que hay. La fecha de despacho sigue estando: va en el título, y es la que decide
+  // si el código se pinta por haber salido hace más de un mes.
+  function _tituloCc(c) {
+    return esc(c.descr) +
+      (c.dias == null ? '' : ' · pedido hace ' + c.dias + ' días') +
+      (c.despachado
+        ? ' · despachado' + (c.despacho ? ' el ' + ddmm(c.despacho) : '') +
+          (c.dias_despacho == null ? '' : ', hace ' + c.dias_despacho + ' días')
+        : '') +
+      (c.auditados ? ' · ' + c.auditados + ' elemento(s) ya auditados' : '');
   }
 
   async function elegirObra(item) {
@@ -379,35 +389,46 @@
       var k = await req('GET', '/auditorias/indicadores');
       if (!k || !k.total || !k.total.revisados) { caja.style.display = 'none'; return; }
       caja.style.display = '';
-      var t = k.total, nc = (t.hallazgo || 0);
       $('audKpiN').textContent = '· ' + k.cerradas + ' cerradas';
-      // LOS SEIS QUE PIDIÓ EL USUARIO (20-oct), y fuera el % de conformidad: «no se entiende
-      // sobre qué se están tomando los porcentajes». El único porcentaje que queda es el de
-      // hallazgos sobre lo auditado —«5 de 30»—, que tiene un denominador que se lee.
-      $('audKpiCajas').innerHTML =
-        caj(k.auditorias || 0, 'auditorías') +
-        caj(nc, 'hallazgos', nc ? 'mal' : 'bien') +
-        caj(k.obras_auditadas || 0, 'obras auditadas') +
-        caj(k.cubicadores_auditados || 0, 'cubicadores auditados') +
-        caj(k.acciones.pendiente || 0, 'acciones sin corregir',
-            (k.acciones.pendiente || 0) ? 'mal' : 'bien') +
-        caj(t.pct_hallazgos == null ? '—' : t.pct_hallazgos + '%',
-            'de hallazgos sobre ' + (t.revisados || 0) + ' elementos auditados',
-            t.pct_hallazgos == null ? '' : (t.pct_hallazgos > 30 ? 'mal' : (t.pct_hallazgos <= 10 ? 'bien' : '')));
+      $('audKpiCajas').innerHTML = _cajasIndicadores(k);
       $('audKpiCub').innerHTML = tabla(k.por_cubicador, 'cubicador', function (x) {
         return esc(quien(x.cubicador)); });
-      $('audKpiCausa').innerHTML = k.causas.length
-        ? '<thead><tr><th>Causa</th><th class="num" title="Barras no conformes con esa causa. ' +
-          'La clasifica quien respondió, barra por barra.">Barras</th><th></th></tr></thead><tbody>' +
-          k.causas.map(function (c) {
-            var tope = k.causas[0].n || 1;
-            return '<tr><td title="' + esc(c.causa) + '">' + esc(c.causa) + '</td>' +
-              '<td class="num">' + c.n + '</td>' +
-              '<td><div class="audbar"><i style="width:' + (c.n / tope * 100).toFixed(0) +
-              '%; background:#ef9a9a"></i></div></td></tr>';
-          }).join('') + '</tbody>'
-        : '<tbody><tr><td class="audvacio">Sin hallazgos todavía.</td></tr></tbody>';
+      $('audKpiCausa').innerHTML = _tablaCausas(k.causas);
     } catch (e) { caja.style.display = 'none'; }
+  }
+
+  // LOS SEIS QUE PIDIÓ EL USUARIO (20-oct), y fuera el % de conformidad: «no se entiende
+  // sobre qué se están tomando los porcentajes». El único porcentaje que queda es el de
+  // hallazgos sobre lo auditado —«5 de 30»—, que tiene un denominador que se lee.
+  function _cajasIndicadores(k) {
+    var t = k.total, nc = (t.hallazgo || 0), pend = k.acciones.pendiente || 0;
+    return caj(k.auditorias || 0, 'auditorías') +
+      caj(nc, 'hallazgos', nc ? 'mal' : 'bien') +
+      caj(k.obras_auditadas || 0, 'obras auditadas') +
+      caj(k.cubicadores_auditados || 0, 'cubicadores auditados') +
+      caj(pend, 'acciones sin corregir', pend ? 'mal' : 'bien') +
+      caj(t.pct_hallazgos == null ? '—' : t.pct_hallazgos + '%',
+          'de hallazgos sobre ' + (t.revisados || 0) + ' elementos auditados',
+          _claseTasa(t.pct_hallazgos));
+  }
+
+  // El color del porcentaje de hallazgos: más de 30% mal, hasta 10% bien, en medio sin color.
+  function _claseTasa(pct) {
+    if (pct == null) return '';
+    return pct > 30 ? 'mal' : (pct <= 10 ? 'bien' : '');
+  }
+
+  function _tablaCausas(causas) {
+    if (!causas.length) return '<tbody><tr><td class="audvacio">Sin hallazgos todavía.</td></tr></tbody>';
+    return '<thead><tr><th>Causa</th><th class="num" title="Barras no conformes con esa causa. ' +
+      'La clasifica quien respondió, barra por barra.">Barras</th><th></th></tr></thead><tbody>' +
+      causas.map(function (c) {
+        var tope = causas[0].n || 1;
+        return '<tr><td title="' + esc(c.causa) + '">' + esc(c.causa) + '</td>' +
+          '<td class="num">' + c.n + '</td>' +
+          '<td><div class="audbar"><i style="width:' + (c.n / tope * 100).toFixed(0) +
+          '%; background:#ef9a9a"></i></div></td></tr>';
+      }).join('') + '</tbody>';
   }
 
   function caj(valor, texto, clase) {
@@ -470,10 +491,15 @@
     listo = listo && CCS.length > 0;
     $('audCrear').disabled = !listo;
     $('audNInfo').textContent = UNIV ? ('máx ' + UNIV.maximo) : '';
-    if (!OBRA || !AUDITOR) $('audCrearMsg').textContent = 'Elige obra y quién audita.';
-    else if (!CCS.length) $('audCrearMsg').textContent = 'Marca los códigos de control de los que quieres sacar la muestra.';
-    else if (n > (UNIV.maximo || 20)) $('audCrearMsg').textContent = 'En aSa el máximo es ' + UNIV.maximo + ': cada código se le pide a aSa.';
-    else $('audCrearMsg').textContent = 'Puede tardar: se le piden los elementos a aSa, un código a la vez.';
+    $('audCrearMsg').textContent = _mensajeCrear(n);
+  }
+
+  // Lo que le falta al formulario para poder crear, o lo que va a pasar al crear.
+  function _mensajeCrear(n) {
+    if (!OBRA || !AUDITOR) return 'Elige obra y quién audita.';
+    if (!CCS.length) return 'Marca los códigos de control de los que quieres sacar la muestra.';
+    if (n > (UNIV.maximo || 20)) return 'En aSa el máximo es ' + UNIV.maximo + ': cada código se le pide a aSa.';
+    return 'Puede tardar: se le piden los elementos a aSa, un código a la vez.';
   }
 
   async function crear() {
@@ -505,10 +531,13 @@
   }
 
   function alcanceTxt(a) {
-    if (a.origen === 'asa') {
-      var n = (a.ccs || []).length;
-      return n ? (n + ' código(s): ' + a.ccs.slice(0, 6).join(', ') + (n > 6 ? '…' : '')) : 'códigos de control';
-    }
+    return a.origen === 'asa' ? _alcanceAsa(a) : _alcanceArmahub(a);
+  }
+  function _alcanceAsa(a) {
+    var n = (a.ccs || []).length;
+    return n ? (n + ' código(s): ' + a.ccs.slice(0, 6).join(', ') + (n > 6 ? '…' : '')) : 'códigos de control';
+  }
+  function _alcanceArmahub(a) {
     var tipos = (a.sectores || []).map(function (x) { return (BASE.sectores || {})[x] || x; });
     return [tipos.length ? tipos.join(', ') : 'Todo',
             (a.pisos || []).length ? a.pisos.join(', ') : 'todos los pisos',
@@ -525,6 +554,34 @@
       }).join('') + '</div>';
   }
 
+  // El plazo sólo vence si la auditoría SE ENVIÓ: hasta entonces nadie podía corregir
+  // nada, y marcar en rojo un plazo que no corría culpaba al auditado por adelantado.
+  function _vencida(a) {
+    return a.estado !== 'cerrada' && a.enviada && a.plazo
+        && a.plazo < new Date().toISOString().slice(0, 10);
+  }
+
+  function _celdaEstadoLista(a) {
+    return '<td><span class="audest ' + esc(a.estado) + '">' + esc(ESTADO_TXT[a.estado] || a.estado) + '</span>' +
+      // EL AVANCE DE LA RESOLUCIÓN, para saber si le están respondiendo sin abrirla.
+      // Sólo tiene sentido una vez enviada: antes, las barras no son de nadie todavía.
+      (a.enviada && a.barras_malas
+        ? ' <span class="muted" style="font-size:9px" title="Barras resueltas: ' +
+          'comprobadas en aSa o desestimadas con motivo.">' + (a.barras_resueltas || 0) +
+          '/' + a.barras_malas + '</span>'
+        : (a.acciones_abiertas ? ' <span class="audpend" title="Acciones sin corregir">' + a.acciones_abiertas + '</span>' : '')) + '</td>';
+  }
+
+  // BORRAR. Sin hallazgos, cualquiera que la creó. Con hallazgos, sólo administración:
+  // el backend ya lo permitía y el botón no aparecía, así que mientras se prueba el
+  // módulo no había cómo limpiar. La confirmación dice cuántos hallazgos se pierden.
+  function _celdaBorrar(a) {
+    return '<td>' + ((!a.revisados || esAdmin())
+      ? '<button class="audx" data-borrar="' + a.id + '" data-revisados="' + (a.revisados || 0) + '" title="' +
+        (a.revisados ? 'Borrar (tiene ' + a.revisados + ' hallazgo(s): sólo administración)' : 'Borrar: todavía no tiene hallazgos') + '">✕</button>'
+      : '') + '</td>';
+  }
+
   function pintarLista() {
     $('audListaN').textContent = '· ' + LISTA.length;
     if (!LISTA.length) {
@@ -534,10 +591,7 @@
     var html = '<thead><tr><th>#</th><th>Obra</th><th>Alcance</th><th>Audita</th><th class="num">Muestra</th>' +
       '<th>Creada</th><th>Plazo</th><th>Cierre</th><th>Estado</th><th>Resultado</th><th></th></tr></thead><tbody>';
     LISTA.forEach(function (a) {
-      // El plazo sólo vence si la auditoría SE ENVIÓ: hasta entonces nadie podía corregir
-      // nada, y marcar en rojo un plazo que no corría culpaba al auditado por adelantado.
-      var vencida = a.estado !== 'cerrada' && a.enviada && a.plazo
-                 && a.plazo < new Date().toISOString().slice(0, 10);
+      var vencida = _vencida(a);
       html += '<tr class="fila' + (a.id === ABIERTA ? ' sel' : '') + '" data-id="' + a.id + '">' +
         '<td class="cc">' + esc(a.codigo) + '</td>' +
         '<td title="' + esc(a.obra) + '">' + esc(a.obra) +
@@ -548,22 +602,9 @@
         '<td>' + ddmm(a.creada) + '</td>' +
         '<td' + (vencida ? ' class="venc" title="Pasó el plazo"' : '') + '>' + ddmm(a.plazo) + '</td>' +
         '<td>' + ddmm(a.cierre) + '</td>' +
-        '<td><span class="audest ' + esc(a.estado) + '">' + esc(ESTADO_TXT[a.estado] || a.estado) + '</span>' +
-          // EL AVANCE DE LA RESOLUCIÓN, para saber si le están respondiendo sin abrirla.
-          // Sólo tiene sentido una vez enviada: antes, las barras no son de nadie todavía.
-          (a.enviada && a.barras_malas
-            ? ' <span class="muted" style="font-size:9px" title="Barras resueltas: ' +
-              'comprobadas en aSa o desestimadas con motivo.">' + (a.barras_resueltas || 0) +
-              '/' + a.barras_malas + '</span>'
-            : (a.acciones_abiertas ? ' <span class="audpend" title="Acciones sin corregir">' + a.acciones_abiertas + '</span>' : '')) + '</td>' +
+        _celdaEstadoLista(a) +
         '<td>' + barraResultado(a) + '</td>' +
-        // BORRAR. Sin hallazgos, cualquiera que la creó. Con hallazgos, sólo administración:
-        // el backend ya lo permitía y el botón no aparecía, así que mientras se prueba el
-        // módulo no había cómo limpiar. La confirmación dice cuántos hallazgos se pierden.
-        '<td>' + ((!a.revisados || esAdmin())
-          ? '<button class="audx" data-borrar="' + a.id + '" data-revisados="' + (a.revisados || 0) + '" title="' +
-            (a.revisados ? 'Borrar (tiene ' + a.revisados + ' hallazgo(s): sólo administración)' : 'Borrar: todavía no tiene hallazgos') + '">✕</button>'
-          : '') + '</td></tr>';
+        _celdaBorrar(a) + '</tr>';
     });
     $('audLista').innerHTML = html + '</tbody>';
     $('audLista').querySelectorAll('tr.fila').forEach(function (tr) {
@@ -629,23 +670,31 @@
   // el botón está apagado va acá, en texto, y no en un tooltip que nadie abre.
   function _flujoQue() {
     var falta = (AUD.n || 0) - (AUD.revisados || 0);
-    if (!AUD.enviada) {
-      if (falta > 0) {
-        return '<b>Faltan ' + falta + ' de ' + AUD.n + ' elementos</b> por revisar. ' +
-               'Una auditoría se envía terminada: mientras no se mande, el auditado no la ve.';
-      }
-      var sinElegir = _notasSinElegir();
-      if (sinElegir) {
-        return '<b>' + sinElegir + ' nota(s) de elemento sin elegir</b> si son Comentario o Requieren ' +
-               'tratamiento. Ábrelas (chip «nota: elige») y elige: sin eso no se envía.';
-      }
-      return 'Todo revisado. Al enviarla, quien cubicó recibe sus barras y empieza a correr el plazo.';
-    }
-    var malas = AUD.barras_malas || 0, ok = AUD.barras_resueltas || 0;
-    var des = AUD.barras_desestimadas || 0;
+    if (!AUD.enviada) return _flujoQueBorrador(falta);
     if (AUD.cerrada_a_mano) {
       return 'Cerrada a mano. <span class="muted">' + esc(AUD.cerrada_motivo || '') + '</span>';
     }
+    return _flujoQueEnviada(_cuentaResolucion());
+  }
+
+  // Antes del envío: lo que falta revisar, las notas sin elegir y, si no falta nada, lo que pasa al enviar.
+  function _flujoQueBorrador(falta) {
+    if (falta > 0) {
+      return '<b>Faltan ' + falta + ' de ' + AUD.n + ' elementos</b> por revisar. ' +
+             'Una auditoría se envía terminada: mientras no se mande, el auditado no la ve.';
+    }
+    var sinElegir = _notasSinElegir();
+    if (sinElegir) {
+      return '<b>' + sinElegir + ' nota(s) de elemento sin elegir</b> si son Comentario o Requieren ' +
+             'tratamiento. Ábrelas (chip «nota: elige») y elige: sin eso no se envía.';
+    }
+    return 'Todo revisado. Al enviarla, quien cubicó recibe sus barras y empieza a correr el plazo.';
+  }
+
+  // Cuántos hallazgos hay (barras malas y notas a tratar), cuántos resueltos y cuántos sin efecto.
+  function _cuentaResolucion() {
+    var malas = AUD.barras_malas || 0, ok = AUD.barras_resueltas || 0;
+    var des = AUD.barras_desestimadas || 0;
     // LAS NOTAS QUE REQUIEREN TRATAMIENTO SON HALLAZGOS IGUAL QUE LAS BARRAS (12-nov). Sin
     // contarlas, una auditoría cuyo único hallazgo era una nota decía «sin barras con
     // hallazgo. Se cierra sola», y no se cierra sola: la cierra quien respondió.
@@ -655,10 +704,14 @@
       if ((e.nota_estado || 'pendiente') !== 'pendiente') ok++;
       if (e.nota_estado === 'desestimada') des++;
     });
-    if (!malas) return 'Enviada, sin hallazgos que resolver. Se cierra sola.';
-    var abiertas = malas - ok;
-    return '<b>' + ok + ' de ' + malas + '</b> hallazgo(s) resueltos' +
-      (des ? ' · ' + des + ' sin efecto por quien cubicó' : '') +
+    return { malas: malas, ok: ok, des: des };
+  }
+
+  function _flujoQueEnviada(c) {
+    if (!c.malas) return 'Enviada, sin hallazgos que resolver. Se cierra sola.';
+    var abiertas = c.malas - c.ok;
+    return '<b>' + c.ok + ' de ' + c.malas + '</b> hallazgo(s) resueltos' +
+      (c.des ? ' · ' + c.des + ' sin efecto por quien cubicó' : '') +
       (abiertas > 0
         ? ' · quedan <b>' + abiertas + '</b>. Cuando no quede ninguno, quien respondió la cierra.'
         : ' · sin hallazgos abiertos: quien respondió puede cerrarla.');
@@ -669,23 +722,11 @@
     // igual: esto solo evita ofrecer un boton que iba a dar 403.
     var yo = global.currentUserEmail || '';
     var puedo = esAdmin() || (yo && AUD.auditor === yo);
-    var falta = (AUD.n || 0) - (AUD.revisados || 0);
     // CERRADA SIN HABER SIDO ENVIADA = las de antes del 9-oct, que se cerraron con la regla
     // vieja («se revisó el último elemento»). No hay nada que enviar ahí: ofrecer el botón
     // haría que una auditoría del archivo le apareciera de golpe al auditado.
-    if (AUD.estado === 'cerrada' && !AUD.enviada) {
-      return '<span class="muted" style="font-size:10px">cerrada antes de que existiera el ' +
-             'envío' + (AUD.cerrada_motivo ? ': ' + esc(AUD.cerrada_motivo) : '') + '</span>';
-    }
-    if (!AUD.enviada) {
-      if (!puedo) {
-        return '<span class="muted" style="font-size:10px">la envía ' +
-               esc((AUD.auditor || 'su auditor').split('@')[0]) + ', que es quien la audita</span>';
-      }
-      return '<button class="audenviar" id="audBtnEnviar"' + (falta > 0 || _notasSinElegir() ? ' disabled' : '') +
-             '>Enviar al auditado</button>' +
-             '<span class="audborrador" title="Mientras no se envíe, el auditado no ve nada.">borrador</span>';
-    }
+    if (AUD.estado === 'cerrada' && !AUD.enviada) return _textoCerradaSinEnvio();
+    if (!AUD.enviada) return _botonesBorrador(puedo);
     // «COMPROBAR EN aSa» SE FUE DE ACÁ (20-oct): la comprobación corre sola al cerrar, que
     // es cuando importa, y avisa sin bloquear. Un botón para correrla a mano era un paso
     // más que el usuario no quería: «es menos engorroso».
@@ -706,6 +747,24 @@
                'del panel del auditado. Queda registrado.">Reabrir</button>';
   }
 
+  function _textoCerradaSinEnvio() {
+    return '<span class="muted" style="font-size:10px">cerrada antes de que existiera el ' +
+           'envío' + (AUD.cerrada_motivo ? ': ' + esc(AUD.cerrada_motivo) : '') + '</span>';
+  }
+
+  // Los botones de una auditoría todavía sin enviar: nada para quien no la audita; enviar,
+  // apagado mientras falte revisar o elegir el tipo de una nota.
+  function _botonesBorrador(puedo) {
+    var falta = (AUD.n || 0) - (AUD.revisados || 0);
+    if (!puedo) {
+      return '<span class="muted" style="font-size:10px">la envía ' +
+             esc((AUD.auditor || 'su auditor').split('@')[0]) + ', que es quien la audita</span>';
+    }
+    return '<button class="audenviar" id="audBtnEnviar"' + (falta > 0 || _notasSinElegir() ? ' disabled' : '') +
+           '>Enviar al auditado</button>' +
+           '<span class="audborrador" title="Mientras no se envíe, el auditado no ve nada.">borrador</span>';
+  }
+
   function _flujoBind() {
     var e = $('audBtnEnviar');
     if (e) e.addEventListener('click', pedirEnvio);
@@ -724,15 +783,7 @@
   // listo, no mostrar ese menú verde». Lo que importa decir es a QUIÉN le llega y por
   // CUÁNTO tiempo queda comprometido, y eso cabe en una línea.
   function pedirEnvio() {
-    var porcub = {};
-    // Sólo los elementos con acción: es lo que el auditado tiene que trabajar (3-nov).
-    (AUD.elementos || []).forEach(function (el) {
-      if (!el.accion_estado) return;
-      (el.barras_malas || []).forEach(function () {
-        var q = (el.cubicado_por || '(sin dato)').trim();
-        porcub[q] = (porcub[q] || 0) + 1;
-      });
-    });
+    var porcub = _barrasPorCubicador();
     var gente = Object.keys(porcub).sort();
     var a_quien = gente.length
       ? gente.map(function (q) { return q.split('@')[0] + ' (' + porcub[q] + ' barra' + (porcub[q] === 1 ? '' : 's') + ')'; }).join(', ')
@@ -786,6 +837,20 @@
   }
 
 
+  // Cuántas barras por corregir le tocan a cada cubicador. Sólo cuentan los elementos con
+  // acción: es lo que el auditado tiene que trabajar (3-nov).
+  function _barrasPorCubicador() {
+    var porcub = {};
+    (AUD.elementos || []).forEach(function (el) {
+      if (!el.accion_estado) return;
+      (el.barras_malas || []).forEach(function () {
+        var q = (el.cubicado_por || '(sin dato)').trim();
+        porcub[q] = (porcub[q] || 0) + 1;
+      });
+    });
+    return porcub;
+  }
+
   function pintarDetalle() {
     var caja = $('audDetalle'), lista = $('audVistaLista');
     // O se está mirando la lista, o se está DENTRO de una auditoría. Nunca las dos.
@@ -796,34 +861,58 @@
     }
     caja.style.display = ''; if (lista) lista.style.display = 'none';
     $('audDetTitulo').textContent = AUD.codigo + ' · ' + AUD.obra;
-    $('audDetInfo').innerHTML = 'Audita <b>' + esc((AUD.auditor || '').split('@')[0]) + '</b> · alcance ' +
+    $('audDetInfo').innerHTML = _infoDetalle();
+    var enviadaYa = !!(AUD.enviada || AUD.enviada_el);
+    $('audDetInfo').innerHTML += _barraResumen();
+    var conflicto = (AUD.elementos || []).filter(function (e) { return e.conflicto; }).length;
+    if (conflicto) $('audDetInfo').innerHTML += ' · <b style="color:#c62828">' + conflicto + ' elemento(s) cubicados por quien audita</b>';
+    pintarFlujo();
+    var html = _tablaMuestra(enviadaYa);
+    // ANTES DEL ENVÍO LA LISTA ES DEL AUDITOR: es su herramienta. DESPUÉS LA VEN TODOS
+    // (9-nov), y el clic abre los hallazgos del elemento, no el formulario del auditor: el
+    // auditado resuelve por elemento («mucho más ordenado») y no puede tocar lo que marcó
+    // el auditor, que era el problema del 21-oct.
+    $('audDetElems').innerHTML = (AUD.soy_auditor || enviadaYa)
+      ? html + '</tbody>'
+      : '<tbody><tr><td class="audvacio">La muestra la revisa el auditor. Cuando la envíe, acá ' +
+        'vas a ver los hallazgos de cada elemento.</td></tr></tbody>';
+    _bindFilasMuestra(enviadaYa);
+    _pintarPieDetalle(enviadaYa);
+    pintarAcciones();
+    _sincronizarElemento();
+  }
+
+  function _infoDetalle() {
+    return 'Audita <b>' + esc((AUD.auditor || '').split('@')[0]) + '</b> · alcance ' +
       esc(alcanceTxt(AUD)) + ' · muestra <b>' + AUD.n + '</b> de ' + AUD.total_rango +
       ' · revisados <b>' + AUD.revisados + '/' + AUD.n + '</b> · ' + kg0(AUD.kg) + ' kg' +
       ' · <span class="audest ' + esc(AUD.estado) + '">' + esc(ESTADO_TXT[AUD.estado] || AUD.estado) + '</span>' +
       ' · semilla <code>' + esc(AUD.semilla) + '</code>';
-    // TRES CUENTAS, NO PORCENTAJES (20-oct). Acá abajo iba la «cobertura de la obra», con
-    // porcentajes sobre denominadores que se movían solos y que el usuario no podía leer.
-    // Pidió esto en su lugar: elementos auditados, ítems auditados, hallazgos.
-    // LOS TRES NÚMEROS SON LA BARRA, Y LA MUESTRA SE DESPLIEGA DESDE AHÍ (28-oct). El
-    // usuario: «la barra muestra los KPI cards, pero si se quiere ver el detalle, entonces
-    // se despliega y ahí aparece todo lo de abajo». La muestra es la herramienta del
-    // auditor —diez filas con quince columnas— y hasta que no se abre un elemento no hace
-    // falta tenerla delante.
-    // LA FRANJA, A LO ANCHO (28-oct): lo que salió de la auditoría en una línea —elementos,
-    // ítems, hallazgos, observaciones y a quién le toca cuánto—. Una pantalla por ETAPA, no
-    // por rol: antes del envío debajo va la muestra (la herramienta del auditor); después
-    // la misma lista, para todos, y el clic abre los hallazgos de cada elemento (9-nov).
-    var rs = AUD.resumen || {}, enviadaYa = !!(AUD.enviada || AUD.enviada_el);
+  }
+
+  // El elemento abierto sigue siendo el de la auditoría recién traída; si ya no está, se cierra.
+  function _sincronizarElemento() {
+    if (!ELEM) return;
+    var vivo = (AUD.elementos || []).filter(function (x) { return x.id === ELEM.id; })[0];
+    if (vivo) { ELEM = vivo; pintarRevision(); } else { ELEM = null; mostrarRevision(false); }
+  }
+
+  // TRES CUENTAS, NO PORCENTAJES (20-oct). Acá abajo iba la «cobertura de la obra», con
+  // porcentajes sobre denominadores que se movían solos y que el usuario no podía leer.
+  // Pidió esto en su lugar: elementos auditados, ítems auditados, hallazgos.
+  // LOS TRES NÚMEROS SON LA BARRA, Y LA MUESTRA SE DESPLIEGA DESDE AHÍ (28-oct). El
+  // usuario: «la barra muestra los KPI cards, pero si se quiere ver el detalle, entonces
+  // se despliega y ahí aparece todo lo de abajo». La muestra es la herramienta del
+  // auditor —diez filas con quince columnas— y hasta que no se abre un elemento no hace
+  // falta tenerla delante.
+  // LA FRANJA, A LO ANCHO (28-oct): lo que salió de la auditoría en una línea —elementos,
+  // ítems, hallazgos, observaciones y a quién le toca cuánto—. Una pantalla por ETAPA, no
+  // por rol: antes del envío debajo va la muestra (la herramienta del auditor); después
+  // la misma lista, para todos, y el clic abre los hallazgos de cada elemento (9-nov).
+  function _barraResumen() {
+    var rs = AUD.resumen || {};
     var obsN = (AUD.elementos || []).filter(function (e) { return e.hallazgo === 'observacion'; }).length;
-    var porcub = {};
-    // Sólo los elementos con acción: es lo que el auditado tiene que trabajar (3-nov).
-    (AUD.elementos || []).forEach(function (el) {
-      if (!el.accion_estado) return;
-      (el.barras_malas || []).forEach(function () {
-        var q = (el.cubicado_por || '(sin dato)').trim();
-        porcub[q] = (porcub[q] || 0) + 1;
-      });
-    });
+    var porcub = _barrasPorCubicador();
     // OJO CON EL NOMBRE (4-nov): esto se llamaba `quien`, igual que la función de arriba
     // que escribe el nombre del cubicador, y como `var` se iza a toda la función, la
     // tabla de elementos de más abajo llamaba a un string: «quien is not a function».
@@ -831,9 +920,8 @@
     // el Resumen Hallazgos, que es la mesa de trabajo del auditado.
     var porCubTxt = Object.keys(porcub).sort().map(function (q) {
       return esc(quien(q)) + ': ' + porcub[q]; }).join(' · ');
-    $('audDetInfo').innerHTML += '<div class="audkpis audres3" id="audResBarra">' +
-      caj(rs.elementos_auditados || 0, 'elementos auditados' +
-          (rs.elementos && rs.elementos !== rs.elementos_auditados ? ' de ' + rs.elementos : '')) +
+    return '<div class="audkpis audres3" id="audResBarra">' +
+      caj(rs.elementos_auditados || 0, 'elementos auditados' + _deCuantos(rs)) +
       caj(rs.items_auditados || 0, 'ítems auditados') +
       caj(rs.hallazgos || 0, 'hallazgos', rs.hallazgos ? 'mal' : 'bien') +
       // Las observaciones son de las auditorías anteriores al 9-nov, cuando el elemento
@@ -841,10 +929,14 @@
       (obsN ? caj(obsN, 'observaciones') : '') +
       caj(porCubTxt || '—', 'barras por corregir, por cubicador') +
       '</div>';
-    var conflicto = (AUD.elementos || []).filter(function (e) { return e.conflicto; }).length;
-    if (conflicto) $('audDetInfo').innerHTML += ' · <b style="color:#c62828">' + conflicto + ' elemento(s) cubicados por quien audita</b>';
-    pintarFlujo();
+  }
 
+  function _deCuantos(rs) {
+    return rs.elementos && rs.elementos !== rs.elementos_auditados ? ' de ' + rs.elementos : '';
+  }
+
+  // La tabla de la muestra, sin cerrar el tbody.
+  function _tablaMuestra(enviadaYa) {
     // EN aSa EL ELEMENTO VIVE DENTRO DE UN CÓDIGO DE CONTROL, y son dos cosas distintas:
     // el código con su descripción por un lado, el elemento por otro. Pegados con puntos
     // («SUP4 · INF · FUN C17») quedaba ilegible y encima repetía el eje. Van en columnas
@@ -865,53 +957,74 @@
       '<th class="num">Barras</th><th class="num">Kilos</th><th>Cubicó</th><th>Hallazgo</th><th>Acción</th></tr></thead><tbody>';
     var ncol = html.split('</th>').length - 1;
     (AUD.elementos || []).forEach(function (e) {
-      var abierto = ELEM && ELEM.id === e.id;
-      // Después del envío la fila abre los hallazgos del elemento, si los tiene.
-      var lin = _cuentaLineas(e), conHall = enviadaYa && !!e.accion_estado && lin.total > 0;
-      html += '<tr class="fila' + (abierto ? ' sel' : '') + (enviadaYa && !conHall ? ' nada' : '') +
-        '" data-id="' + e.id + '" title="' +
-        (!enviadaYa ? 'Clic para revisar este elemento'
-                    : conHall ? 'Clic para ver sus hallazgos y resolverlos' : 'Sin hallazgos que resolver') + '">' +
-        (esAsa ? '<td class="cc"><b>' + esc(e.cc || '') + '</b></td>' + celdaEstadoCc(e) : '') +
-        // Lo que ancla la fila va en negrita: en aSa es el código, en ArmaHub el elemento.
-        '<td class="audnom" title="' + esc(e.nombre) + '">' + (esAsa ? esc(e.nombre) : '<b>' + esc(e.nombre) + '</b>') + '</td>' +
-        (esAsa ? '<td class="auddcc" title="' + esc(e.descr_cc || '') + '">' + esc(e.descr_cc || '') + '</td>' : '') +
-        // En la fila ABIERTA de una auditoría de aSa la ubicación se escribe acá mismo.
-        (esAsa && abierto ? celdasUbicacion(e) : celdasUbicacionTexto(e, esAsa)) +
-        '<td class="num" title="' + (e.items || 0) + ' revisada(s)' + (e.items_malos ? ', ' + e.items_malos + ' no conforme(s)' : '') + '">' +
-          (e.items ? '<b>' + e.items + '</b>/' : '') + e.barras + '</td>' +
-        '<td class="num">' + kg0(e.kg) + '</td>' +
-        '<td' + (e.conflicto ? ' class="indep" title="Lo cubicó quien audita: habría que cambiar este elemento"' : '') + '>' +
-          esc(quien(e.cubicado_por)) + (e.conflicto ? ' ⚠' : '') + '</td>' +
-        // EL VEREDICTO, SIN EL TEXTO AL LADO. Arrastrar acá 36 caracteres de lo que se
-        // encontró empujaba la tabla fuera del ancho y la columna de la acción —la última—
-        // quedaba cortada contra el borde. Lo que se encontró se lee entero más abajo, en
-        // la tabla de acciones, que es donde se trabaja; acá va en el title.
-        '<td title="' + esc(queSeEncontro(e)) + '">' + (e.hallazgo
-          ? '<span class="audhz ' + esc(e.hallazgo) + '">' + esc(HALLAZGO_TXT[e.hallazgo]) + '</span>'
-          : '<span class="muted">pendiente</span>') + _chipNota(e) +
-          // UN VEREDICTO QUE NO ES DEL AUDITOR SE MARCA EN ROJO. Pasó el 11-oct: el auditado
-          // guardó cuatro elementos como «conforme» desde este mismo formulario y la
-          // auditoría se cerró «sin hallazgos» sin que nadie lo viera. El backend ya no lo
-          // permite; esto es para que, si vuelve a pasar por donde sea, se vea.
-          (e.revisado_por_ajeno
-            ? ' <span class="audajeno" title="Este veredicto lo guardó ' +
-              esc((e.revisado_por || '').split('@')[0]) + ', que no es quien audita. No vale ' +
-              'como revisión: el auditor tiene que volver a mirarlo.">no es del auditor</span>'
-            : '') + '</td>' +
-        '<td>' + (e.accion_estado ? '<span class="audacc1 ' + esc(e.accion_estado) + '">' + esc(ACCION_TXT[e.accion_estado]) + '</span>' : '') +
-          (conHall ? ' <span class="muted" title="Resueltas y no aplican, sobre las líneas del elemento.">' +
-                     lin.listas + '/' + lin.total + '</span>' : '') + '</td></tr>' +
-        _filaComentario(e, ncol);
+      html += _filaMuestra(e, esAsa, enviadaYa, ncol);
     });
-    // ANTES DEL ENVÍO LA LISTA ES DEL AUDITOR: es su herramienta. DESPUÉS LA VEN TODOS
-    // (9-nov), y el clic abre los hallazgos del elemento, no el formulario del auditor: el
-    // auditado resuelve por elemento («mucho más ordenado») y no puede tocar lo que marcó
-    // el auditor, que era el problema del 21-oct.
-    $('audDetElems').innerHTML = (AUD.soy_auditor || enviadaYa)
-      ? html + '</tbody>'
-      : '<tbody><tr><td class="audvacio">La muestra la revisa el auditor. Cuando la envíe, acá ' +
-        'vas a ver los hallazgos de cada elemento.</td></tr></tbody>';
+    return html;
+  }
+
+  function _filaMuestra(e, esAsa, enviadaYa, ncol) {
+    var abierto = ELEM && ELEM.id === e.id;
+    // Después del envío la fila abre los hallazgos del elemento, si los tiene.
+    var lin = _cuentaLineas(e), conHall = enviadaYa && !!e.accion_estado && lin.total > 0;
+    return '<tr class="fila' + (abierto ? ' sel' : '') + (enviadaYa && !conHall ? ' nada' : '') +
+      '" data-id="' + e.id + '" title="' + _tituloFilaMuestra(enviadaYa, conHall) + '">' +
+      _celdasNombreMuestra(e, esAsa) +
+      // En la fila ABIERTA de una auditoría de aSa la ubicación se escribe acá mismo.
+      (esAsa && abierto ? celdasUbicacion(e) : celdasUbicacionTexto(e, esAsa)) +
+      _celdasConteoMuestra(e) +
+      _celdaHallazgoMuestra(e) +
+      _celdaAccionMuestra(e, conHall, lin) + '</tr>' +
+      _filaComentario(e, ncol);
+  }
+
+  // Código (sólo aSa), elemento y descripción del código.
+  function _celdasNombreMuestra(e, esAsa) {
+    return (esAsa ? '<td class="cc"><b>' + esc(e.cc || '') + '</b></td>' + celdaEstadoCc(e) : '') +
+      // Lo que ancla la fila va en negrita: en aSa es el código, en ArmaHub el elemento.
+      '<td class="audnom" title="' + esc(e.nombre) + '">' + (esAsa ? esc(e.nombre) : '<b>' + esc(e.nombre) + '</b>') + '</td>' +
+      (esAsa ? '<td class="auddcc" title="' + esc(e.descr_cc || '') + '">' + esc(e.descr_cc || '') + '</td>' : '');
+  }
+
+  // Barras revisadas, kilos y quién cubicó.
+  function _celdasConteoMuestra(e) {
+    return '<td class="num" title="' + (e.items || 0) + ' revisada(s)' + (e.items_malos ? ', ' + e.items_malos + ' no conforme(s)' : '') + '">' +
+        (e.items ? '<b>' + e.items + '</b>/' : '') + e.barras + '</td>' +
+      '<td class="num">' + kg0(e.kg) + '</td>' +
+      '<td' + (e.conflicto ? ' class="indep" title="Lo cubicó quien audita: habría que cambiar este elemento"' : '') + '>' +
+        esc(quien(e.cubicado_por)) + (e.conflicto ? ' ⚠' : '') + '</td>';
+  }
+
+  function _tituloFilaMuestra(enviadaYa, conHall) {
+    return !enviadaYa ? 'Clic para revisar este elemento'
+                      : conHall ? 'Clic para ver sus hallazgos y resolverlos' : 'Sin hallazgos que resolver';
+  }
+
+  // EL VEREDICTO, SIN EL TEXTO AL LADO. Arrastrar acá 36 caracteres de lo que se
+  // encontró empujaba la tabla fuera del ancho y la columna de la acción —la última—
+  // quedaba cortada contra el borde. Lo que se encontró se lee entero más abajo, en
+  // la tabla de acciones, que es donde se trabaja; acá va en el title.
+  function _celdaHallazgoMuestra(e) {
+    return '<td title="' + esc(queSeEncontro(e)) + '">' + (e.hallazgo
+      ? '<span class="audhz ' + esc(e.hallazgo) + '">' + esc(HALLAZGO_TXT[e.hallazgo]) + '</span>'
+      : '<span class="muted">pendiente</span>') + _chipNota(e) +
+      // UN VEREDICTO QUE NO ES DEL AUDITOR SE MARCA EN ROJO. Pasó el 11-oct: el auditado
+      // guardó cuatro elementos como «conforme» desde este mismo formulario y la
+      // auditoría se cerró «sin hallazgos» sin que nadie lo viera. El backend ya no lo
+      // permite; esto es para que, si vuelve a pasar por donde sea, se vea.
+      (e.revisado_por_ajeno
+        ? ' <span class="audajeno" title="Este veredicto lo guardó ' +
+          esc((e.revisado_por || '').split('@')[0]) + ', que no es quien audita. No vale ' +
+          'como revisión: el auditor tiene que volver a mirarlo.">no es del auditor</span>'
+        : '') + '</td>';
+  }
+
+  function _celdaAccionMuestra(e, conHall, lin) {
+    return '<td>' + (e.accion_estado ? '<span class="audacc1 ' + esc(e.accion_estado) + '">' + esc(ACCION_TXT[e.accion_estado]) + '</span>' : '') +
+      (conHall ? ' <span class="muted" title="Resueltas y no aplican, sobre las líneas del elemento.">' +
+                 lin.listas + '/' + lin.total + '</span>' : '') + '</td>';
+  }
+
+  function _bindFilasMuestra(enviadaYa) {
     $('audDetElems').querySelectorAll('tr.fila').forEach(function (tr) {
       tr.addEventListener('click', function () {
         var e = (AUD.elementos || []).filter(function (x) { return x.id === Number(tr.dataset.id); })[0];
@@ -929,6 +1042,10 @@
       inp.addEventListener('click', function (ev) { ev.stopPropagation(); });
       inp.addEventListener('change', guardarUbicacion);
     });
+  }
+
+  // El PDF, las columnas y la ayuda de la muestra según la etapa de la auditoría.
+  function _pintarPieDetalle(enviadaYa) {
     // EL INFORME ES DE UNA AUDITORÍA TERMINADA. Lo pidió el usuario: sacarlo a medio
     // camino produce un documento que dice una cosa hoy y otra mañana, y los informes se
     // guardan y se mandan.
@@ -947,11 +1064,6 @@
       ayuda.textContent = enviadaYa
         ? 'Clic en un elemento con hallazgos para ver sus barras y resolverlas.'
         : AUD.soy_auditor ? 'Clic en un elemento para revisar sus barras. Con todos revisados, se envía al auditado.' : '';
-    }
-    pintarAcciones();
-    if (ELEM) {
-      var vivo = (AUD.elementos || []).filter(function (x) { return x.id === ELEM.id; })[0];
-      if (vivo) { ELEM = vivo; pintarRevision(); } else { ELEM = null; mostrarRevision(false); }
     }
   }
 
@@ -999,38 +1111,51 @@
       // Las geometrías del catálogo (para dibujar) se piden a la vez que las barras: la
       // carga es una sola para toda la sesión y la hace el Bar Manager.
       var geos = global._bmCargarGeometrias ? global._bmCargarGeometrias() : null;
-      // De dónde se piden las barras depende del origen: las de ArmaHub están en casa;
-      // las de aSa se piden en vivo por código de control (1 a 11 segundos).
-      // Las barras de aSa se piden por su REFERENCIA EN aSa (el ElementID), no por el
-      // `eje`: ese el auditor lo puede corregir, y si se usara para consultar, corregirlo
-      // dejaría el elemento sin barras.
-      var ref = (e.ref_origen != null && e.ref_origen !== '') ? e.ref_origen : (e.eje || '');
-      var d = AUD.origen === 'asa'
-        ? await req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(e.cc || '') +
-                           '&element=' + encodeURIComponent(ref) + '&elemento_id=' + e.id)
-        : await req('GET', '/auditorias/elemento?id_proyecto=' + encodeURIComponent(AUD.id_proyecto) +
-                           '&sector=' + encodeURIComponent(e.sector || '') + '&piso=' + encodeURIComponent(e.piso || '') +
-                           '&ciclo=' + encodeURIComponent(e.ciclo || '') + '&eje=' + encodeURIComponent(e.eje || '') +
-                           '&elemento_id=' + e.id);
+      var d = await _pedirBarrasElemento(e);
       if (!d) return;
-      $('audRevInfo').textContent = d.n + ' barras · ' + kg0(d.kg) + ' kg · ' +
-        (AUD.origen === 'asa' ? ('CC ' + d.cc + ' · ' + (d.descr || '')) :
-          ('plano ' + (d.planos.join(', ') || '—') + ' · cubicó ' +
-           (d.cubicaron || []).map(function (x) { return x.split('@')[0]; }).join(', ')));
+      $('audRevInfo').textContent = _infoBarrasElemento(d);
       // EL VEREDICTO ES POR BARRA. Lo ya guardado se repinta para poder corregirlo.
       BARRAS = d.barras || [];
-      VERED = {};
-      Object.keys(d.revisados || {}).forEach(function (ref) {
-        var g = d.revisados[ref];
-        VERED[ref] = { conforme: g.conforme, observacion: g.observacion || '',
-                       // Lo que el auditor pidió la vez anterior vuelve a sus celdas: la
-                       // revisión se puede retomar, no sólo escribir de una sentada. Baja
-                       // de mm a cm porque es en lo que se escribió.
-                       esperado: _espAcm(g.esperado) };
-      });
+      VERED = _veredictosGuardados(d.revisados);
       if (geos) await geos;
       pintarBarras();
     } catch (err) { $('audRevInfo').textContent = err.message; }
+  }
+
+  // De dónde se piden las barras depende del origen: las de ArmaHub están en casa;
+  // las de aSa se piden en vivo por código de control (1 a 11 segundos).
+  // Las barras de aSa se piden por su REFERENCIA EN aSa (el ElementID), no por el
+  // `eje`: ese el auditor lo puede corregir, y si se usara para consultar, corregirlo
+  // dejaría el elemento sin barras.
+  function _pedirBarrasElemento(e) {
+    var ref = (e.ref_origen != null && e.ref_origen !== '') ? e.ref_origen : (e.eje || '');
+    return AUD.origen === 'asa'
+      ? req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(e.cc || '') +
+                   '&element=' + encodeURIComponent(ref) + '&elemento_id=' + e.id)
+      : req('GET', '/auditorias/elemento?id_proyecto=' + encodeURIComponent(AUD.id_proyecto) +
+                   '&sector=' + encodeURIComponent(e.sector || '') + '&piso=' + encodeURIComponent(e.piso || '') +
+                   '&ciclo=' + encodeURIComponent(e.ciclo || '') + '&eje=' + encodeURIComponent(e.eje || '') +
+                   '&elemento_id=' + e.id);
+  }
+
+  function _infoBarrasElemento(d) {
+    return d.n + ' barras · ' + kg0(d.kg) + ' kg · ' +
+      (AUD.origen === 'asa' ? ('CC ' + d.cc + ' · ' + (d.descr || '')) :
+        ('plano ' + (d.planos.join(', ') || '—') + ' · cubicó ' +
+         (d.cubicaron || []).map(function (x) { return x.split('@')[0]; }).join(', ')));
+  }
+
+  function _veredictosGuardados(revisados) {
+    var vered = {};
+    Object.keys(revisados || {}).forEach(function (ref) {
+      var g = revisados[ref];
+      vered[ref] = { conforme: g.conforme, observacion: g.observacion || '',
+                     // Lo que el auditor pidió la vez anterior vuelve a sus celdas: la
+                     // revisión se puede retomar, no sólo escribir de una sentada. Baja
+                     // de mm a cm porque es en lo que se escribió.
+                     esperado: _espAcm(g.esperado) };
+    });
+    return vered;
   }
 
   // LA TABLA DE BARRAS, con su veredicto: la misma grilla del Bar Manager —φ, figura, el
@@ -1057,38 +1182,7 @@
       titulos: { largo: 'Suma de los largos parciales, como los suma la plataforma. No es el ' +
                         'largo de corte de aSa, que descuenta el doblez.' },
       celda: function (x, campo, valor, clase) { return celdaEd(x.b, x.v, campo, valor, clase); },
-      filas: BARRAS.map(function (b, i) {
-        var f = filas[i], v = VERED[b.ref];
-        // SIN COLUMNA DE ELEMENTO (9-nov): es uno solo y lo dice la cabecera. El plano de
-        // la barra y el mensaje para el taller (ShopMessage), si lo hay, quedan en el globo
-        // de la marca.
-        var taller = String(b.nota || '').replace(b.notas || '\u0000', '').replace(/^\s*·\s*/, '');
-        return {
-          b: b, v: v,
-          attrs: (v ? (v.conforme ? ' class="bueno"' : ' class="malo"') : '') + ' data-ref="' + esc(b.ref) + '"',
-          accion: '<span class="audvb">' +
-            '<button class="si' + (v && v.conforme ? ' on' : '') + '" data-v="1" data-ref="' + esc(b.ref) + '" title="Conforme">OK</button>' +
-            '<button class="no' + (v && v.conforme === false ? ' on' : '') + '" data-v="0" data-ref="' + esc(b.ref) + '" title="Hay algo que corregir en esta barra">Hallazgo</button>' +
-            '</span>',
-          barra: {
-            marca: b.marca || '', notas: b.notas || '',
-            marcaTitle: [b.ref, b.plano, taller].filter(Boolean).join(' · '),
-            diam: f.diam, figura: b.figura || '',
-            // EL NOMBRE VA EN SU COLUMNA, «Figura»; al lado del dibujo sobraba (6-nov).
-            render: celdaFigura(f, true),
-            // Más lo que aSa muestra además de los lados (altura, cuerda, radio de un arco),
-            // sólo para leer: no entra en el dibujo ni en lo que se corrige (25-nov).
-            lados: Object.assign({}, f.dims, _refCm(b)), angulos: f.angulos, radio: f.radio, largo: f.largo,
-            largoTitle: (f.corte != null && Math.abs(f.corte - f.largo) > 0.5)
-              ? 'Suma de los largos parciales. aSa corta ' + num(f.corte) + ' cm: la diferencia es lo que se come el doblez.'
-              : '',
-            cant: b.cant_total != null ? b.cant_total : b.cant, peso: b.peso_total },
-          texto: v && v.conforme === false
-            ? '<input type="text" class="audobs" data-obs="' + esc(b.ref) + '" placeholder="Qué tiene esta barra (obligatorio)" value="' +
-              esc(v.observacion || '') + '">'
-            : ''
-        };
-      })
+      filas: BARRAS.map(function (b, i) { return _filaPlanilla(b, filas[i], VERED[b.ref]); })
     });
     // Repintar no mueve la planilla: se queda donde la dejó el auditor.
     var caja = $('audRevBarras').parentNode, arriba = caja.scrollTop, lado = caja.scrollLeft;
@@ -1115,6 +1209,47 @@
     });
     _bindEditables();
     pintarRevision();
+  }
+
+  // Una barra como fila de la planilla del auditor: el veredicto, la barra y su observación.
+  function _filaPlanilla(b, f, v) {
+    return {
+      b: b, v: v,
+      attrs: (v ? (v.conforme ? ' class="bueno"' : ' class="malo"') : '') + ' data-ref="' + esc(b.ref) + '"',
+      accion: _botonesVeredicto(b, v),
+      barra: _barraPlanilla(b, f),
+      texto: v && v.conforme === false
+        ? '<input type="text" class="audobs" data-obs="' + esc(b.ref) + '" placeholder="Qué tiene esta barra (obligatorio)" value="' +
+          esc(v.observacion || '') + '">'
+        : ''
+    };
+  }
+
+  function _botonesVeredicto(b, v) {
+    return '<span class="audvb">' +
+      '<button class="si' + (v && v.conforme ? ' on' : '') + '" data-v="1" data-ref="' + esc(b.ref) + '" title="Conforme">OK</button>' +
+      '<button class="no' + (v && v.conforme === false ? ' on' : '') + '" data-v="0" data-ref="' + esc(b.ref) + '" title="Hay algo que corregir en esta barra">Hallazgo</button>' +
+      '</span>';
+  }
+
+  function _barraPlanilla(b, f) {
+    // SIN COLUMNA DE ELEMENTO (9-nov): es uno solo y lo dice la cabecera. El plano de
+    // la barra y el mensaje para el taller (ShopMessage), si lo hay, quedan en el globo
+    // de la marca.
+    var taller = String(b.nota || '').replace(b.notas || '\u0000', '').replace(/^\s*·\s*/, '');
+    return {
+      marca: b.marca || '', notas: b.notas || '',
+      marcaTitle: [b.ref, b.plano, taller].filter(Boolean).join(' · '),
+      diam: f.diam, figura: b.figura || '',
+      // EL NOMBRE VA EN SU COLUMNA, «Figura»; al lado del dibujo sobraba (6-nov).
+      render: celdaFigura(f, true),
+      // Más lo que aSa muestra además de los lados (altura, cuerda, radio de un arco),
+      // sólo para leer: no entra en el dibujo ni en lo que se corrige (25-nov).
+      lados: Object.assign({}, f.dims, _refCm(b)), angulos: f.angulos, radio: f.radio, largo: f.largo,
+      largoTitle: (f.corte != null && Math.abs(f.corte - f.largo) > 0.5)
+        ? 'Suma de los largos parciales. aSa corta ' + num(f.corte) + ' cm: la diferencia es lo que se come el doblez.'
+        : '',
+      cant: b.cant_total != null ? b.cant_total : b.cant, peso: b.peso_total };
   }
 
   // ══════ EL VALOR ESPERADO: EL AUDITOR CORRIGE EL NÚMERO DONDE LO VE ══════
@@ -1236,6 +1371,9 @@
     return Object.keys(vistas).sort();
   }
 
+  // Un largo con su factor de unidad; null si no hay dato.
+  function _conFactor(v, k) { return (v != null && v !== '') ? Number(v) * k : null; }
+
   // UNA BARRA DE CUALQUIERA DE LAS DOS FUENTES, en lo que entienden la grilla y el renderer
   // del Bar Manager: {figura, diam (mm), dims {A: cm}, dim_a… (cm), angulos, radio, largo (cm)}.
   // aSa manda mm y el φ como texto («10mm»); ArmaHub ya viene en cm, con las letras en
@@ -1251,8 +1389,8 @@
               radio: origen === 'asa' ? 0 : (Number(b.radio) || 0),
               // `largo` es la SUMA DE LOS PARCIALES; `corte` es lo que aSa manda a cortar,
               // que descuenta el doblez. Son distintos a propósito.
-              largo: (b.largo != null && b.largo !== '') ? Number(b.largo) * k : null,
-              corte: (b.largo_corte != null && b.largo_corte !== '') ? Number(b.largo_corte) * k : null };
+              largo: _conFactor(b.largo, k),
+              corte: _conFactor(b.largo_corte, k) };
     Object.keys(b.dims || {}).forEach(function (key) {
       var v = Number(b.dims[key]);
       if (!(v > 0)) return;
@@ -1336,8 +1474,18 @@
 
   // `sinNombre`: para la tabla que ya trae el nombre en su propia columna.
   function celdaFigura(f, sinNombre) {
-    // LA FIGURA DOBLADA EN DOS PLANOS VA EN ISOMÉTRICA, antes que cualquier trazo plano:
-    // el del catálogo con ese nombre sería una figura plana con el nombre de una que no lo es.
+    var iso = _celdaIsometrica(f, sinNombre);
+    if (iso) return iso;
+    var svg = global._bmFiguraSvg ? global._bmFiguraSvg(f, FIG_TAM) : '';
+    if (svg) return _conNombre(svg, f, sinNombre);
+    svg = svgEje(f);
+    if (!svg) return '<span class="muted">—</span>';
+    return _celdaDeEje(svg, f, sinNombre);
+  }
+
+  // LA FIGURA DOBLADA EN DOS PLANOS VA EN ISOMÉTRICA, antes que cualquier trazo plano:
+  // el del catálogo con ese nombre sería una figura plana con el nombre de una que no lo es.
+  function _celdaIsometrica(f, sinNombre) {
     if (f.eje && f.eje.tridimensional && (f.eje.puntos3d || []).length > 1) {
       var iso = svgIso(f);
       if (iso) {
@@ -1345,10 +1493,11 @@
           'se dibuja en isométrica (30°, Z hacia arriba) tal como aSa la define, lado por lado.">3D</span>';
       }
     }
-    var svg = global._bmFiguraSvg ? global._bmFiguraSvg(f, FIG_TAM) : '';
-    if (svg) return _conNombre(svg, f, sinNombre);
-    svg = svgEje(f);
-    if (!svg) return '<span class="muted">—</span>';
+    return null;
+  }
+
+  // El dibujo del eje que reconstruyó el backend, con el aviso de dónde salió si no fue lo normal.
+  function _celdaDeEje(svg, f, sinNombre) {
     // DE DÓNDE SALIÓ EL DIBUJO, cuando no salió de donde sale siempre. El backend intenta
     // primero su reconstrucción y, si no cuadra con la envolvente que aSa declara, usa el
     // trazo que aSa misma exportó en su catálogo (ver trazo_de_catalogo). Que una figura se
@@ -1428,20 +1577,32 @@
     for (i = 1; i < pts.length; i++) {
       largos.push(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     }
-    // El mayor se mide sobre los RECTOS: si mandara la cuerda de un arco, el umbral
-    // cambiaría según la curvatura y no según el tamaño de la barra.
+    var minimo = (_mayorRecto(largos, esArco) || Math.max.apply(null, largos)) * MIN_LADO_REL;
+    if (!(minimo > 0) || !_hayRectoCorto(largos, minimo, esArco)) return pts;
+    return _estirarCortos(pts, largos, minimo, esArco);
+  }
+
+  function _hayRectoCorto(largos, minimo, esArco) {
+    for (var i = 0; i < largos.length; i++) {
+      if (!esArco(i) && largos[i] < minimo) return true;
+    }
+    return false;
+  }
+
+  // El mayor se mide sobre los RECTOS: si mandara la cuerda de un arco, el umbral
+  // cambiaría según la curvatura y no según el tamaño de la barra.
+  function _mayorRecto(largos, esArco) {
     var mayor = 0;
-    for (i = 0; i < largos.length; i++) {
+    for (var i = 0; i < largos.length; i++) {
       if (!esArco(i) && largos[i] > mayor) mayor = largos[i];
     }
-    var minimo = (mayor || Math.max.apply(null, largos)) * MIN_LADO_REL;
-    var hayCorto = false;
-    for (i = 0; i < largos.length; i++) {
-      if (!esArco(i) && largos[i] < minimo) { hayCorto = true; break; }
-    }
-    if (!(minimo > 0) || !hayCorto) return pts;
+    return mayor;
+  }
+
+  // Los tramos rectos más cortos que el mínimo se alargan hasta el mínimo; los arcos no.
+  function _estirarCortos(pts, largos, minimo, esArco) {
     var out = [pts[0]];
-    for (i = 1; i < pts.length; i++) {
+    for (var i = 1; i < pts.length; i++) {
       var L = largos[i - 1] || 1;
       var k = esArco(i - 1) ? 1 : Math.max(1, minimo / L);
       out.push({ x: out[i - 1].x + (pts[i].x - pts[i - 1].x) * k,
@@ -1510,6 +1671,13 @@
     // Los tipos van ANTES del mínimo: es lo que le dice cuáles no debe tocar.
     var pts = _conMinimo(eje.puntos.map(function (p) { return { x: p[0] / 10, y: p[1] / 10 }; }), tipos, !!eje.cerrada);
     var completo = tramos.length === pts.length - 1;
+    var opciones = _opcionesDelMotor(tramos, tipos, completo, t, f.diam);
+    try { return M.svgDesdePuntos(pts, opciones); } catch (e) { return ''; }
+  }
+
+  // Lo que se le pide al motor: tamaño y, si la lista de tramos calza con los puntos, el
+  // tipo, el radio, el sentido y el rótulo de cada tramo.
+  function _opcionesDelMotor(tramos, tipos, completo, t, diam) {
     var radios = tramos.map(function (s) { return s.tipo === 'arco' ? (s.radio || 0) / 10 : 0; });
     // El backend dice el sentido en geometría (sweep 1 = antihorario con la Y hacia
     // arriba); el motor toma `sweeps_seg` en la convención del lienzo del Diseñador, que
@@ -1517,13 +1685,11 @@
     // tramos): sin invertirlo, el codo del gancho caía al otro lado de la cuerda.
     var sweeps = tramos.map(function (s) { return s.sweep == null ? 1 : 1 - s.sweep; });
     var labels = tramos.map(function (s) { return (s.tipo === 'recto' && s.largo) ? String(Math.round(s.largo / 10)) : ''; });
-    try {
-      return M.svgDesdePuntos(pts, { width: t.w, height: t.h, pad: 20,
-                                     tipos_seg: completo ? tipos : null, radios_seg: completo ? radios : null,
-                                     sweeps_seg: completo ? sweeps : null, labels: completo ? labels : [],
-                                     labels_auto: completo, angulos: completo, cotas_arco_iso: [],
-                                     diam_mm: f.diam, metrico: true });
-    } catch (e) { return ''; }
+    return { width: t.w, height: t.h, pad: 20,
+             tipos_seg: completo ? tipos : null, radios_seg: completo ? radios : null,
+             sweeps_seg: completo ? sweeps : null, labels: completo ? labels : [],
+             labels_auto: completo, angulos: completo, cotas_arco_iso: [],
+             diam_mm: diam, metrico: true };
   }
 
   // LOS LADOS DE UNA BARRA, EN GRILLA. Lo pidió el usuario así: «por qué no los pones
@@ -1673,6 +1839,20 @@
     // EL FORMULARIO SE BLOQUEA ENTERO, no botón por botón: media docena de campos
     // editables con el guardar apagado invita a escribir para nada.
     var puedo = _puedoEditar();
+    _pintarCandado(puedo);
+    // SIN SEVERIDAD DEL ELEMENTO (9-nov). Se elegía Observación u Hallazgo para el
+    // conjunto, y Observación dejaba sin acción las barras marcadas con Hallazgo. El
+    // usuario: «no me cuadra. Cada barra con su propio tratamiento». Una barra con
+    // Hallazgo abre acción, siempre: el backend lo deriva de las barras.
+    _llenarNotaDelElemento();
+    _pintarNotaTrato(puedo);
+    _pintarCuentaRev();
+    $('audRevMsg').textContent = ELEM.revisado_el
+      ? 'Registrado ' + ddmm(ELEM.revisado_el) + (ELEM.revisado_por ? ' por ' + ELEM.revisado_por.split('@')[0] : '')
+      : '';
+  }
+
+  function _pintarCandado(puedo) {
     var cand = $('audRevCandado');
     if (cand) {
       cand.textContent = puedo ? '' : _porQueNoEdito();
@@ -1682,28 +1862,22 @@
     if (pan) pan.classList.toggle('audsololeer', !puedo);
     if ($('audRevGuardar')) $('audRevGuardar').style.display = puedo ? '' : 'none';
     if ($('audRevTexto')) $('audRevTexto').readOnly = !puedo;
-    // SIN SEVERIDAD DEL ELEMENTO (9-nov). Se elegía Observación u Hallazgo para el
-    // conjunto, y Observación dejaba sin acción las barras marcadas con Hallazgo. El
-    // usuario: «no me cuadra. Cada barra con su propio tratamiento». Una barra con
-    // Hallazgo abre acción, siempre: el backend lo deriva de las barras.
-    // LA NOTA ES DE ESTE ELEMENTO (28-oct). Acá decía «si el textarea está vacío, poné el
-    // texto del elemento» y nada más: al pasar a otro elemento, lo escrito en el anterior
-    // seguía ahí y se guardaba con el siguiente. Así quedó la misma nota pegada en cuatro
-    // elementos de A-2026-012 y las doce observaciones de 406 REV 1 en tres conformes. El
-    // textarea recuerda PARA QUÉ elemento se llenó y se vuelve a llenar sólo al cambiar de
-    // elemento —no en cada repintado, que es cada clic de OK/Hallazgo y borraría lo que
-    // se está escribiendo—.
+  }
+
+  // LA NOTA ES DE ESTE ELEMENTO (28-oct). Acá decía «si el textarea está vacío, poné el
+  // texto del elemento» y nada más: al pasar a otro elemento, lo escrito en el anterior
+  // seguía ahí y se guardaba con el siguiente. Así quedó la misma nota pegada en cuatro
+  // elementos de A-2026-012 y las doce observaciones de 406 REV 1 en tres conformes. El
+  // textarea recuerda PARA QUÉ elemento se llenó y se vuelve a llenar sólo al cambiar de
+  // elemento —no en cada repintado, que es cada clic de OK/Hallazgo y borraría lo que
+  // se está escribiendo—.
+  function _llenarNotaDelElemento() {
     var ta = $('audRevTexto');
     if (ta && ta.dataset.de !== String(ELEM.id)) {
       ta.value = ELEM.texto || '';
       ta.dataset.de = String(ELEM.id);
       NOTA_TRATO = ELEM.nota_trato || null;
     }
-    _pintarNotaTrato(puedo);
-    _pintarCuentaRev();
-    $('audRevMsg').textContent = ELEM.revisado_el
-      ? 'Registrado ' + ddmm(ELEM.revisado_el) + (ELEM.revisado_por ? ' por ' + ELEM.revisado_por.split('@')[0] : '')
-      : '';
   }
 
   // CUÁNTO VA REVISADO, abajo del modal, y si la nota pide respuesta: lo que se va a
@@ -1865,17 +2039,28 @@
   function _vista(cc, b) {
     var o = b.original || {}, v = _barraAsa(cc, b.ref) || {};
     var deFoto = !!(o.lados && Object.keys(o.lados).length);
-    var k = AUD.origen === 'asa' ? 0.1 : 1, lados = {};
+    var k = AUD.origen === 'asa' ? 0.1 : 1;
+    return { lados: _ladosDeVista(o, v, deFoto, k),
+             angulos: Array.isArray(o.angulos) ? o.angulos : (v.angulos || []),
+             figura: _primero(o.figura, v.figura, ''),
+             notas: _primero(o.notas, v.notas, ''),
+             diam: o.diam || null, cant: _primero(o.cant, deFoto ? null : v.cant_total, null),
+             largo: _conFactor(o.largo, k),
+             // El radio de aSa es el mandril, no la R de la plataforma: no se mezclan.
+             radio: _radioVista(o) };
+  }
+
+  // El primero que tenga valor: la foto de la auditoría antes que lo leído de aSa.
+  function _primero(a, b, porDefecto) { return a || b || porDefecto; }
+
+  function _radioVista(o) { return AUD.origen === 'asa' ? null : (o.radio || null); }
+
+  // Los lados por letra mayúscula, en cm: de la foto de la auditoría o, si no hay, de lo leído de aSa.
+  function _ladosDeVista(o, v, deFoto, k) {
+    var lados = {};
     var src = deFoto ? o.lados : (v.dims || {}), kl = deFoto ? k : 0.1;
     Object.keys(src).forEach(function (L) { lados[String(L).toUpperCase()] = Number(src[L]) * kl; });
-    return { lados: lados,
-             angulos: Array.isArray(o.angulos) ? o.angulos : (v.angulos || []),
-             figura: o.figura || v.figura || '',
-             notas: o.notas || v.notas || '',
-             diam: o.diam || null, cant: o.cant || (deFoto ? null : v.cant_total) || null,
-             largo: (o.largo != null && o.largo !== '') ? Number(o.largo) * k : null,
-             // El radio de aSa es el mandril, no la R de la plataforma: no se mezclan.
-             radio: AUD.origen === 'asa' ? null : (o.radio || null) };
+    return lados;
   }
 
   // EL DIBUJO, sin el nombre: el nombre va en su columna, «Figura» (6-nov). Es aSa de
@@ -1975,65 +2160,93 @@
     var enviada = !!(AUD.enviada || AUD.enviada_el);
     var cerrada = AUD.estado === 'cerrada';
     var acc = (AUD.elementos || []).filter(function (e) { return e.accion_estado; });
+    if (avisos) avisos.innerHTML = _avisosAcciones(enviada, acc, cerrada);
+    var e = _elementoConAcciones(enviada, acc);
+    if (!e) { ACC_EL = null; modal.style.display = 'none'; return; }
+    modal.style.display = '';
+    // LO ESCRITO Y NO GUARDADO SOBREVIVE AL REPINTADO, como en la revisión: llegar las
+    // figuras del código o guardar otra línea repinta todo.
+    var abiertas = _lineasAbiertas();
+    var g = _gruposAud([e])[0], c = _cuentaLineas(e);
+    caja.innerHTML = _cabeceraAcciones(e, g, c, cerrada) +
+      _hojaElemento(e, g, c.total > 0 && c.listas >= c.total);
+    _bindCabeceraAcciones(modal);
+    _bindAcciones(caja);
+    _pintarLote();
+    _reabrirLineas(abiertas);
+  }
+
+  // El elemento cuyos hallazgos están a la vista en el modal, si hay y la auditoría se envió.
+  function _elementoConAcciones(enviada, acc) {
+    return (enviada && ACC_EL != null) ? acc.filter(function (x) { return x.id === ACC_EL; })[0] : null;
+  }
+
+  function _bindCabeceraAcciones(modal) {
+    $('audAccCerrar').addEventListener('click', cerrarHallazgos);
+    var ca = $('audAccCerrarAud');
+    if (ca) ca.addEventListener('click', function () { cerrarHallazgos(); cerrarResueltas(); });
+    modal.onclick = function (ev) { if (ev.target === modal) cerrarHallazgos(); };
+  }
+
+  // Lo que pasó con la auditoría como un todo: las barras resueltas que siguen idénticas en
+  // aSa (traban el cierre) y, si ya cerró, lo que dijo aSa al cerrar.
+  function _avisosAcciones(enviada, acc, cerrada) {
+    if (!enviada || !acc.length) return '';
     var identicas = 0;
     acc.forEach(function (e) {
       (e.barras_malas || []).forEach(function (b) {
         if (b.corregido && b.verificado === 'sigue_igual') identicas++;
       });
     });
-    if (avisos) {
-      avisos.innerHTML = (!enviada || !acc.length) ? '' :
-        (identicas && !cerrada
-          ? '<div class="audnota audidem"><b>' + identicas + ' barra(s) resueltas siguen idénticas ' +
-            'en aSa.</b> Corrígelas en aSa o márcalas «No aplica»: así la auditoría no se puede cerrar.</div>'
-          : '') +
-        (cerrada ? _notaCerrada() : '');
-    }
-    var e = (enviada && ACC_EL != null) ? acc.filter(function (x) { return x.id === ACC_EL; })[0] : null;
-    if (!e) { ACC_EL = null; modal.style.display = 'none'; return; }
-    modal.style.display = '';
-    // LO ESCRITO Y NO GUARDADO SOBREVIVE AL REPINTADO, como en la revisión: llegar las
-    // figuras del código o guardar otra línea repinta todo.
-    var abiertas = _lineasAbiertas();
-    var g = _gruposAud([e])[0], fg = AFIGS[g.cc], c = _cuentaLineas(e);
-    caja.innerHTML =
-      // LA CABECERA TE SIGUE: el elemento, el código, quién cubicó y cuánto falta.
-      '<div class="audcab">' +
-        '<div class="audh"><span><b>' + esc(g.cc || '—') + '</b> · ' + esc(e.nombre || '') + _ejeCab(e) + '</span>' +
-          ' <span class="muted">' + esc(g.descr || '') + '</span>' +
-          (e.cubicado_por ? '<span class="revquien">' + esc(quien(e.cubicado_por)) + '</span>' : '') +
-          // LO URGENTE SE DICE EN LA CABECERA: si el código ya entró a fabricación se corrige
-          // ahora; si ya salió, lo que se corrija queda de registro.
-          (g.fabricando ? '<span class="audfab" title="Este código ya entró a fabricación: la barra se ' +
-                          'está cortando.">EN FÁBRICA</span>' : '') +
-          (g.despachado ? '<span class="revido" title="Este código ya se despachó: la corrección llega ' +
-                          'tarde, pero hay que dejarla registrada.">ya despachado</span>' : '') +
-          (g.cc && g.hayBarras && (!fg || fg.estado === 'error')
-            ? '<button class="audmini" data-afigs="' + esc(g.cc) + '" title="Lee este código en aSa y ' +
-              'dibuja sus barras">Ver figuras</button>' : '') +
-          (fg && fg.estado === 'cargando' ? '<span class="muted">leyendo aSa…</span>' : '') +
-          '<span class="dshchips audtam" id="audTam"></span>' +
-          '<div style="flex:1"></div>' +
-          '<span class="revcuenta" title="Resueltas y no aplican, sobre las líneas del elemento."><b>' +
-            c.listas + '</b>/' + c.total + '</span>' +
-          // CUANDO YA NO QUEDA NADA, EL CIERRE SE OFRECE ACÁ (9-nov): el de la franja queda
-          // detrás del modal, y quien termina la última línea no lo veía. Cierra el modal
-          // para que lo que diga el cierre se lea en la página.
-          (AUD.puedo_cerrar ? '<button class="audenviar" id="audAccCerrarAud" title="Compara con aSa lo ' +
-                              'resuelto y cierra la auditoría completa.">Cerrar la auditoría</button>' : '') +
-          '<button class="audmini" id="audAccCerrar" title="Volver a la auditoría">✕</button>' +
-        '</div>' +
-        (cerrada || c.mias ? '' : _notaQuien()) +
-        '<div class="revcubacc" id="audLote" style="display:none"></div>' +
+    return (identicas && !cerrada
+      ? '<div class="audnota audidem"><b>' + identicas + ' barra(s) resueltas siguen idénticas ' +
+        'en aSa.</b> Corrígelas en aSa o márcalas «No aplica»: así la auditoría no se puede cerrar.</div>'
+      : '') +
+      (cerrada ? _notaCerrada() : '');
+  }
+
+  // LA CABECERA TE SIGUE: el elemento, el código, quién cubicó y cuánto falta.
+  function _cabeceraAcciones(e, g, c, cerrada) {
+    var fg = AFIGS[g.cc];
+    return '<div class="audcab">' +
+      '<div class="audh"><span><b>' + esc(g.cc || '—') + '</b> · ' + esc(e.nombre || '') + _ejeCab(e) + '</span>' +
+        ' <span class="muted">' + esc(g.descr || '') + '</span>' +
+        (e.cubicado_por ? '<span class="revquien">' + esc(quien(e.cubicado_por)) + '</span>' : '') +
+        _etiquetasUrgencia(g) + _botonVerFiguras(g, fg) +
+        (fg && fg.estado === 'cargando' ? '<span class="muted">leyendo aSa…</span>' : '') +
+        '<span class="dshchips audtam" id="audTam"></span>' +
+        '<div style="flex:1"></div>' +
+        _cuentaYCierre(c) +
       '</div>' +
-      _hojaElemento(e, g, c.total > 0 && c.listas >= c.total);
-    $('audAccCerrar').addEventListener('click', cerrarHallazgos);
-    var ca = $('audAccCerrarAud');
-    if (ca) ca.addEventListener('click', function () { cerrarHallazgos(); cerrarResueltas(); });
-    modal.onclick = function (ev) { if (ev.target === modal) cerrarHallazgos(); };
-    _bindAcciones(caja);
-    _pintarLote();
-    _reabrirLineas(abiertas);
+      (cerrada || c.mias ? '' : _notaQuien()) +
+      '<div class="revcubacc" id="audLote" style="display:none"></div>' +
+    '</div>';
+  }
+
+  // LO URGENTE SE DICE EN LA CABECERA: si el código ya entró a fabricación se corrige
+  // ahora; si ya salió, lo que se corrija queda de registro.
+  function _etiquetasUrgencia(g) {
+    return (g.fabricando ? '<span class="audfab" title="Este código ya entró a fabricación: la barra se ' +
+                           'está cortando.">EN FÁBRICA</span>' : '') +
+           (g.despachado ? '<span class="revido" title="Este código ya se despachó: la corrección llega ' +
+                           'tarde, pero hay que dejarla registrada.">ya despachado</span>' : '');
+  }
+
+  function _botonVerFiguras(g, fg) {
+    return (g.cc && g.hayBarras && (!fg || fg.estado === 'error')
+      ? '<button class="audmini" data-afigs="' + esc(g.cc) + '" title="Lee este código en aSa y ' +
+        'dibuja sus barras">Ver figuras</button>' : '');
+  }
+
+  function _cuentaYCierre(c) {
+    return '<span class="revcuenta" title="Resueltas y no aplican, sobre las líneas del elemento."><b>' +
+        c.listas + '</b>/' + c.total + '</span>' +
+      // CUANDO YA NO QUEDA NADA, EL CIERRE SE OFRECE ACÁ (9-nov): el de la franja queda
+      // detrás del modal, y quien termina la última línea no lo veía. Cierra el modal
+      // para que lo que diga el cierre se lea en la página.
+      (AUD.puedo_cerrar ? '<button class="audenviar" id="audAccCerrarAud" title="Compara con aSa lo ' +
+                          'resuelto y cierra la auditoría completa.">Cerrar la auditoría</button>' : '') +
+      '<button class="audmini" id="audAccCerrar" title="Volver a la auditoría">✕</button>';
   }
 
   // EL ELEMENTO SE NOMBRA ENTERO EN LA CABECERA (9-nov). En aSa un código tiene varios
@@ -2263,27 +2476,44 @@
   function filaAccion(e, b) {
     var lin = 'i' + b.item_id, v = _vista(e.cc, b);
     var puede = _actuo();
-    var abierta = !b.corregido && !b.desestimado;
-    var malos = {};
-    Object.keys((b.esperado || {}).lados || {}).forEach(function (L) { malos[String(L).toUpperCase()] = 1; });
-    var objetarId = (!puede && b.desestimado && AUD.soy_auditor && AUD.estado !== 'cerrada') ? b.item_id : null;
+    var abierta = !b.corregido && !b.desestimado, resoluble = puede && abierta;
     return {
-      attrs: ' class="' + (b.corregido ? 'hecho' : b.desestimado ? 'nap' : '') + '" data-alin="' + lin + '"',
-      check: (puede && abierta)
-        ? '<input type="checkbox" data-asel="' + b.item_id + '" data-agrp="' + esc(e.cc || '') + '"' +
-          (SEL_AUD[b.item_id] ? ' checked' : '') + ' title="Marcar para resolver varias de una vez">'
-        : '',
-      accion: _accionesAud(lin, abierta, puede, true, objetarId),
+      attrs: ' class="' + _claseHecho(b.corregido, b.desestimado) + '" data-alin="' + lin + '"',
+      check: _checkAccion(b, e, resoluble),
+      accion: _accionesAud(lin, abierta, puede, true, _objetarIdDe(b, puede)),
       barra: { marca: b.ref || b.marca || '', notas: v.notas, diam: v.diam, figura: v.figura,
-               render: _celdaFig(e.cc, b), lados: v.lados, malos: malos, angulos: v.angulos,
+               render: _celdaFig(e.cc, b), lados: v.lados, malos: _malosDeEsperado(b), angulos: v.angulos,
                radio: v.radio, largo: v.largo, cant: v.cant },
       propias: [esc(b.observacion || '') +
                   (_esperadoTxt(b.esperado) ? '<div class="revesp">Debería decir: ' + esc(_esperadoTxt(b.esperado)) + '</div>' : ''),
                 _estadoBarra(b),
-                _celdaRca(b, !!b.corregido, !!b.desestimado, 'data-causa', b.item_id, puede && abierta,
+                _celdaRca(b, !!b.corregido, !!b.desestimado, 'data-causa', b.item_id, resoluble,
                           'darla por resuelta')],
       texto: _textoAud(lin, abierta, puede, true, _firmaBarra(b))
     };
+  }
+
+  // La clase de la fila según su salida: resuelta («hecho»), sin efecto («nap») o abierta.
+  function _claseHecho(hecho, nap) { return hecho ? 'hecho' : nap ? 'nap' : ''; }
+
+  // El descarte de una barra lo puede objetar el auditor mientras la auditoría siga abierta.
+  function _objetarIdDe(b, puede) {
+    return (!puede && b.desestimado && AUD.soy_auditor && AUD.estado !== 'cerrada') ? b.item_id : null;
+  }
+
+  // El check para resolver de a muchas, sólo en las barras que se pueden resolver.
+  function _checkAccion(b, e, resoluble) {
+    return resoluble
+      ? '<input type="checkbox" data-asel="' + b.item_id + '" data-agrp="' + esc(e.cc || '') + '"' +
+        (SEL_AUD[b.item_id] ? ' checked' : '') + ' title="Marcar para resolver varias de una vez">'
+      : '';
+  }
+
+  // Los lados que el auditor corrigió, por letra mayúscula: son los que se marcan en la hoja.
+  function _malosDeEsperado(b) {
+    var malos = {};
+    Object.keys((b.esperado || {}).lados || {}).forEach(function (L) { malos[String(L).toUpperCase()] = 1; });
+    return malos;
   }
 
   // EL COMENTARIO DEL ELEMENTO, cuando el hallazgo no es de ninguna barra. «Falta trabas de
@@ -2299,23 +2529,28 @@
     var abierta = !resuelto && !nap;
     var puede = !!(e.nota_tratamiento && _actuo());
     var lin = 'e' + e.id;
-    var estado = nap
-      ? '<span class="revi aceptada" title="' + esc(e.accion_nota || '') + '">No aplica</span>'
-      : resuelto ? '<span class="revi corregida">Resuelto</span>' : '<span class="revi abierta">Por resolver</span>';
-    var firma = abierta ? '' :
-      (resuelto && e.accion_cc_nuevo ? 'en ' + e.accion_cc_nuevo + ': ' : '') + (e.accion_nota || '') +
-      (e.accion_por ? ' — ' + e.accion_por.split('@')[0] : '');
     return {
-      attrs: ' class="' + (resuelto ? 'hecho' : nap ? 'nap' : '') + '" data-alin="' + lin + '"',
+      attrs: ' class="' + _claseHecho(resuelto, nap) + '" data-alin="' + lin + '"',
       accion: _accionesAud(lin, abierta, puede, false, null),
       barra: null,
       sinBarra: '<span class="audref" title="Este hallazgo no es de una barra en particular: es ' +
                 'del elemento, y el auditor pidió que se responda.">elemento</span> <span class="muted">— ' +
                 'nota del auditor, no es de una barra en particular</span>',
-      propias: [esc(e.texto || ''), estado + _porOtro(e.resuelto_por_otro),
+      propias: [esc(e.texto || ''), _chipEstadoComentario(e, nap, resuelto) + _porOtro(e.resuelto_por_otro),
                 _celdaRca(e, resuelto, nap, 'data-ecausa', e.id, puede && abierta, 'darlo por resuelto')],
-      texto: _textoAud(lin, abierta, puede, false, firma)
+      texto: _textoAud(lin, abierta, puede, false, abierta ? '' : _firmaComentario(e, resuelto))
     };
+  }
+
+  function _chipEstadoComentario(e, nap, resuelto) {
+    return nap
+      ? '<span class="revi aceptada" title="' + esc(e.accion_nota || '') + '">No aplica</span>'
+      : resuelto ? '<span class="revi corregida">Resuelto</span>' : '<span class="revi abierta">Por resolver</span>';
+  }
+
+  function _firmaComentario(e, resuelto) {
+    return (resuelto && e.accion_cc_nuevo ? 'en ' + e.accion_cc_nuevo + ': ' : '') + (e.accion_nota || '') +
+      (e.accion_por ? ' — ' + e.accion_por.split('@')[0] : '');
   }
 
   // LAS FIGURAS DE LA AUDITORÍA. Mismo trato que en la revisión de barras: se piden POR
@@ -2323,32 +2558,42 @@
   // código. Sin lista, todos los que falten.
   async function cargarFigurasAud(boton, lista) {
     var ccs = (lista || []).slice();
-    if (!lista) {
-      (AUD.elementos || []).forEach(function (e) {
-        var c = AFIGS[e.cc];
-        if ((e.barras_malas || []).length && e.cc && (!c || c.estado === 'error') && ccs.indexOf(e.cc) === -1) {
-          ccs.push(e.cc);
-        }
-      });
-    }
+    if (!lista) ccs = _ccsSinLeer();
     if (!ccs.length || !AUD) return;
     if (boton) boton.disabled = true;
     var aud = AUD.id;
     ccs.forEach(function (cc) { AFIGS[cc] = { estado: 'cargando', barras: {} }; });
     pintarAcciones();
     for (var i = 0; i < ccs.length; i++) {
-      try {
-        var d = await req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(ccs[i]));
-        var ix = {};
-        (d.barras || []).forEach(function (b) {
-          if (b.ref) ix[b.ref] = b;
-          if (b.marca && !ix[b.marca]) ix[b.marca] = b;
-        });
-        AFIGS[ccs[i]] = { estado: 'listo', barras: ix };
-      } catch (err) { AFIGS[ccs[i]] = { estado: 'error', barras: {}, msg: err.message }; }
+      AFIGS[ccs[i]] = await _leerCodigoAsa(ccs[i]);
       // Si en el camino se cambió de auditoría, lo leído queda guardado pero no se pinta acá.
       if (AUD && AUD.id === aud) pintarAcciones();
     }
+  }
+
+  // Lee un código de aSa y lo indexa por referencia y por marca; si falla, queda el motivo.
+  async function _leerCodigoAsa(cc) {
+    try {
+      var d = await req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(cc));
+      var ix = {};
+      (d.barras || []).forEach(function (b) {
+        if (b.ref) ix[b.ref] = b;
+        if (b.marca && !ix[b.marca]) ix[b.marca] = b;
+      });
+      return { estado: 'listo', barras: ix };
+    } catch (err) { return { estado: 'error', barras: {}, msg: err.message }; }
+  }
+
+  // Los códigos con barras por resolver que todavía no se leyeron de aSa (o cuya lectura falló).
+  function _ccsSinLeer() {
+    var ccs = [];
+    (AUD.elementos || []).forEach(function (e) {
+      var c = AFIGS[e.cc];
+      if ((e.barras_malas || []).length && e.cc && (!c || c.estado === 'error') && ccs.indexOf(e.cc) === -1) {
+        ccs.push(e.cc);
+      }
+    });
+    return ccs;
   }
 
   // NADA SE PIDE A aSa SOLO (9-nov): las figuras llegan con «Ver figuras», igual que en la
@@ -2463,16 +2708,20 @@
       if (b) b.classList.toggle('eligiendo', m === modo);
     });
     var nota = _q1('input[data-anota="' + l + '"]');
-    var cc = _q1('input[data-accnuevo="' + l + '"]'), mc = _q1('input[data-amarca="' + l + '"]');
     var gb = _q1('button[data-aguardar="' + l + '"]');
     if (gb) gb.style.display = modo ? '' : 'none';
-    if (nota) {
-      nota.style.display = modo ? '' : 'none';
-      if (!modo) nota.value = '';
-      nota.dataset.modo = modo || '';
-      nota.dataset.espejo = (modo && n > 1) ? '1' : '';
-      if (modo) nota.placeholder = MODOS[modo].ph + (n > 1 ? ' (las ' + n + ' marcadas)' : '') + ' … y Enter';
-    }
+    if (nota) _abrirCampoNota(nota, modo, n);
+    _abrirCodigoNuevo(_q1('input[data-accnuevo="' + l + '"]'), _q1('input[data-amarca="' + l + '"]'), modo, n);
+    // Mientras se justifica un «no aplica», la fila esconde el RCA: no se clasifica lo que
+    // no aplica.
+    var tr = _q1('tr[data-alin="' + l + '"]');
+    if (tr) tr.classList.toggle('napabierto', modo === 'nap');
+    // Al elegir «Resuelto» aparece el RCA de la fila (9-nov).
+    if (tr) tr.classList.toggle('resabierto', modo === 'cc' || modo === 'nuevo');
+  }
+
+  // El código y la marca nuevos sólo se ven con «Resuelto en nuevo CC».
+  function _abrirCodigoNuevo(cc, mc, modo, n) {
     if (cc) {
       cc.style.display = modo === 'nuevo' ? '' : 'none';
       if (modo !== 'nuevo') cc.value = '';
@@ -2482,12 +2731,14 @@
       mc.style.display = modo === 'nuevo' ? '' : 'none';
       if (modo !== 'nuevo') mc.value = '';
     }
-    // Mientras se justifica un «no aplica», la fila esconde el RCA: no se clasifica lo que
-    // no aplica.
-    var tr = _q1('tr[data-alin="' + l + '"]');
-    if (tr) tr.classList.toggle('napabierto', modo === 'nap');
-    // Al elegir «Resuelto» aparece el RCA de la fila (9-nov).
-    if (tr) tr.classList.toggle('resabierto', modo === 'cc' || modo === 'nuevo');
+  }
+
+  function _abrirCampoNota(nota, modo, n) {
+    nota.style.display = modo ? '' : 'none';
+    if (!modo) nota.value = '';
+    nota.dataset.modo = modo || '';
+    nota.dataset.espejo = (modo && n > 1) ? '1' : '';
+    if (modo) nota.placeholder = MODOS[modo].ph + (n > 1 ? ' (las ' + n + ' marcadas)' : '') + ' … y Enter';
   }
 
   function cerrarLinea(lin) {
@@ -2532,72 +2783,100 @@
     var modo = nota.dataset.modo, texto = (nota.value || '').trim();
     var lins = _lineasDe(lin);
     if (texto.length < 10) {
-      aviso(modo === 'nap' ? 'Di por qué no aplica: lo va a leer quien auditó.'
-                           : 'Escribe qué hiciste: el texto es obligatorio y lo lee quien auditó.');
+      aviso(_avisoTextoCorto(modo));
       nota.focus();
       return;
     }
-    var cc = '';
-    if (modo === 'nuevo') {
-      var ci = _q1('input[data-accnuevo="' + lin + '"]');
-      cc = ((ci && ci.value) || '').trim();
-      if (!cc) {
-        aviso('Falta el código nuevo: sin él no hay dónde ir a buscarla.');
-        if (ci) ci.focus();
-        return;
-      }
+    var cc = _codigoNuevoDe(lin, modo);
+    if (cc === null) return;
+    if (modo !== 'nap' && _pedirRcaFaltante(lin, lins)) return;
+    var marcas = _marcasNuevas(lins);
+    var boton = _q1('button[data-amodo="' + modo + '"][data-alin="' + lin + '"]');
+    _ocupado(boton, true);
+    try {
+      var p = _pedidoDeLinea(lin, lins, modo, cc, texto, marcas);
+      AUD = await req('PUT', p.url, p.cuerpo);
+      // Lo guardado ya no es «a medio escribir»: que el repintado no lo vuelva a abrir.
+      lins.forEach(function (l) { _abrirLinea(l, null, 1); });
+      // AL GUARDAR SE SUELTA LO MARCADO, como al cerrar un código en la revisión.
+      if (lins.length > 1) SEL_AUD = {};
+      _avisarGuardado(modo, lins);
+      await cargarLista();
+      pintarDetalle();
+    } catch (e) { aviso(e.message); _ocupado(boton, false); }
+  }
+
+  function _avisoTextoCorto(modo) {
+    return modo === 'nap' ? 'Di por qué no aplica: lo va a leer quien auditó.'
+                          : 'Escribe qué hiciste: el texto es obligatorio y lo lee quien auditó.';
+  }
+
+  // Lo que dijo aSa al comparar, en el aviso: en rojo si alguna quedó idéntica.
+  function _avisarGuardado(modo, lins) {
+    var msg = _mensajeGuardado(modo, lins);
+    if (msg.mal) aviso(msg.txt); else ok(msg.txt);
+  }
+
+  // El código nuevo escrito en «Resuelto en nuevo CC» (vacío en las otras salidas). Si falta,
+  // avisa y devuelve null: sin él no hay dónde ir a buscar la barra.
+  function _codigoNuevoDe(lin, modo) {
+    if (modo !== 'nuevo') return '';
+    var ci = _q1('input[data-accnuevo="' + lin + '"]');
+    var cc = ((ci && ci.value) || '').trim();
+    if (!cc) {
+      aviso('Falta el código nuevo: sin él no hay dónde ir a buscarla.');
+      if (ci) ci.focus();
+      return null;
     }
-    // SIN RCA NO SE RESUELVE (lo exige el backend): se abre la matriz, y al elegir la causa
-    // el guardado sigue solo. Con varias marcadas, la causa va para todas.
-    if (modo !== 'nap') {
-      var sinRca = lins.filter(function (l) { return !_causaDe(l); });
-      if (sinRca.length) {
-        TRAS_RCA = lin;
-        if (sinRca[0].charAt(0) === 'i') clasificarItem(sinRca[0].slice(1));
-        else clasificarComentario(sinRca[0].slice(1));
-        return;
-      }
-    }
+    return cc;
+  }
+
+  // SIN RCA NO SE RESUELVE (lo exige el backend): se abre la matriz, y al elegir la causa
+  // el guardado sigue solo. Con varias marcadas, la causa va para todas. Devuelve true si
+  // abrió la matriz (y entonces no se guarda todavía).
+  function _pedirRcaFaltante(lin, lins) {
+    var sinRca = lins.filter(function (l) { return !_causaDe(l); });
+    if (!sinRca.length) return false;
+    TRAS_RCA = lin;
+    if (sinRca[0].charAt(0) === 'i') clasificarItem(sinRca[0].slice(1));
+    else clasificarComentario(sinRca[0].slice(1));
+    return true;
+  }
+
+  // La marca nueva escrita en cada línea (sólo las que la escribieron), por número de línea.
+  function _marcasNuevas(lins) {
     var marcas = {};
     lins.forEach(function (l) {
       var m = _q1('input[data-amarca="' + l + '"]');
       if (m && m.value.trim()) marcas[l.slice(1)] = m.value.trim();
     });
-    var boton = _q1('button[data-amodo="' + modo + '"][data-alin="' + lin + '"]');
-    _ocupado(boton, true);
-    try {
-      var url, cuerpo, tipo = modo === 'nuevo' ? 'nuevo' : 'item';
-      if (lins.length > 1) {
-        url = '/auditorias/' + AUD.id + '/items/lote';
-        cuerpo = { ids: lins.map(function (l) { return Number(l.slice(1)); }),
+    return marcas;
+  }
+
+  // A dónde y con qué cuerpo se guarda: el lote, una barra o el comentario del elemento.
+  function _pedidoDeLinea(lin, lins, modo, cc, texto, marcas) {
+    var tipo = modo === 'nuevo' ? 'nuevo' : 'item';
+    if (lins.length > 1) {
+      var lote = { ids: lins.map(function (l) { return Number(l.slice(1)); }),
                    accion: modo === 'nap' ? 'no_aplica' : 'resuelto', nota: texto };
-        if (modo !== 'nap') cuerpo.tipo = tipo;
-        if (modo === 'nuevo') { cuerpo.cc_nuevo = cc; cuerpo.marcas = marcas; }
-      } else if (lin.charAt(0) === 'i') {
-        var id = lin.slice(1);
-        if (modo === 'nap') {
-          url = '/auditorias/' + AUD.id + '/items/' + id + '/desestimar';
-          cuerpo = { desestimado: true, motivo: texto };
-        } else {
-          url = '/auditorias/' + AUD.id + '/items/' + id + '/correccion';
-          cuerpo = { corregido: true, tipo: tipo, nota: texto };
-          if (modo === 'nuevo') { cuerpo.cc_nuevo = cc; cuerpo.item_nuevo = marcas[id] || null; }
-        }
-      } else {
-        url = '/auditorias/' + AUD.id + '/elementos/' + lin.slice(1) + '/resolucion';
-        cuerpo = modo === 'nap' ? { aplica: false, nota: texto }
-                                : { aplica: true, corregido: true, nota: texto, tipo: tipo, cc_nuevo: cc || null };
-      }
-      AUD = await req('PUT', url, cuerpo);
-      // Lo guardado ya no es «a medio escribir»: que el repintado no lo vuelva a abrir.
-      lins.forEach(function (l) { _abrirLinea(l, null, 1); });
-      // AL GUARDAR SE SUELTA LO MARCADO, como al cerrar un código en la revisión.
-      if (lins.length > 1) SEL_AUD = {};
-      var msg = _mensajeGuardado(modo, lins);
-      if (msg.mal) aviso(msg.txt); else ok(msg.txt);
-      await cargarLista();
-      pintarDetalle();
-    } catch (e) { aviso(e.message); _ocupado(boton, false); }
+      if (modo !== 'nap') lote.tipo = tipo;
+      if (modo === 'nuevo') { lote.cc_nuevo = cc; lote.marcas = marcas; }
+      return { url: '/auditorias/' + AUD.id + '/items/lote', cuerpo: lote };
+    }
+    if (lin.charAt(0) === 'i') return _pedidoDeBarra(lin.slice(1), modo, cc, texto, tipo, marcas);
+    return { url: '/auditorias/' + AUD.id + '/elementos/' + lin.slice(1) + '/resolucion',
+             cuerpo: modo === 'nap' ? { aplica: false, nota: texto }
+                                    : { aplica: true, corregido: true, nota: texto, tipo: tipo, cc_nuevo: cc || null } };
+  }
+
+  function _pedidoDeBarra(id, modo, cc, texto, tipo, marcas) {
+    if (modo === 'nap') {
+      return { url: '/auditorias/' + AUD.id + '/items/' + id + '/desestimar',
+               cuerpo: { desestimado: true, motivo: texto } };
+    }
+    var cuerpo = { corregido: true, tipo: tipo, nota: texto };
+    if (modo === 'nuevo') { cuerpo.cc_nuevo = cc; cuerpo.item_nuevo = marcas[id] || null; }
+    return { url: '/auditorias/' + AUD.id + '/items/' + id + '/correccion', cuerpo: cuerpo };
   }
 
   // La causa que ya tiene una línea: la de la barra o la del comentario del elemento.
@@ -2801,22 +3080,8 @@
     var a = CAUSA_DE;
     if (!a || !sel || !sel.cod_causa) return;
     try {
-      // La misma matriz sirve a la barra y al comentario del elemento: cambia a dónde se
-      // guarda, no qué se pregunta. MANDA LA BARRA (5-nov): las filas de «Mis correcciones»
-      // traen la barra Y su elemento, y preguntar primero por el elemento mandaba la causa
-      // de una barra al comentario del elemento («Ese elemento tiene barras marcadas»), así
-      // que nadie podía clasificar desde ahí ni, por lo tanto, dar nada por corregido.
-      var ruta = a.item_id
-        ? '/auditorias/' + a.auditoria_id + '/items/' + a.item_id + '/causa'
-        : '/auditorias/' + a.auditoria_id + '/elementos/' + a.elemento_id + '/resolucion';
-      var cuerpo = { causa: sel.cod_causa, causa_categoria: sel.categoria, causa_texto: sel.sub_causa };
-      // CON BARRAS MARCADAS, PARA TODAS (6-nov). La selección se mantiene: lo siguiente suele
-      // ser resolverlas juntas.
-      if (a.ids) {
-        ruta = '/auditorias/' + a.auditoria_id + '/items/lote';
-        cuerpo = Object.assign({ ids: a.ids, accion: 'causa' }, cuerpo);
-      }
-      var r = await req('PUT', ruta, cuerpo);
+      var p = _pedidoDeCausa(a, sel);
+      var r = await req('PUT', p.ruta, p.cuerpo);
       ok(a.ids ? 'RCA para las ' + a.ids.length + ' barras marcadas' : 'Causa registrada');
       await cargarIndicadores();
       if (AUD && AUD.id === a.auditoria_id) { AUD = r; pintarDetalle(); }
@@ -2827,6 +3092,25 @@
       if (sigue && _causaDe(sigue)) await guardarLinea(sigue);
     } catch (e) { aviso(e.message); }
   };
+
+  function _pedidoDeCausa(a, sel) {
+    // La misma matriz sirve a la barra y al comentario del elemento: cambia a dónde se
+    // guarda, no qué se pregunta. MANDA LA BARRA (5-nov): las filas de «Mis correcciones»
+    // traen la barra Y su elemento, y preguntar primero por el elemento mandaba la causa
+    // de una barra al comentario del elemento («Ese elemento tiene barras marcadas»), así
+    // que nadie podía clasificar desde ahí ni, por lo tanto, dar nada por corregido.
+    var ruta = a.item_id
+      ? '/auditorias/' + a.auditoria_id + '/items/' + a.item_id + '/causa'
+      : '/auditorias/' + a.auditoria_id + '/elementos/' + a.elemento_id + '/resolucion';
+    var cuerpo = { causa: sel.cod_causa, causa_categoria: sel.categoria, causa_texto: sel.sub_causa };
+    // CON BARRAS MARCADAS, PARA TODAS (6-nov). La selección se mantiene: lo siguiente suele
+    // ser resolverlas juntas.
+    if (a.ids) {
+      ruta = '/auditorias/' + a.auditoria_id + '/items/lote';
+      cuerpo = Object.assign({ ids: a.ids, accion: 'causa' }, cuerpo);
+    }
+    return { ruta: ruta, cuerpo: cuerpo };
+  }
 
   // Expuesto para los tests: lo puro.
   global.__auditoriasTest = { marcar: marcar, HALLAZGO_TXT: HALLAZGO_TXT, ACCION_TXT: ACCION_TXT,

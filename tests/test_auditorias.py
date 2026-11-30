@@ -287,7 +287,7 @@ check("...cerrar con barras marcadas sin guardar pregunta, y guardar cierra",
       and "mostrarRevision(!!ELEM && REV_ABIERTA);" in JS)
 check("al reabrir el elemento vuelve lo ya marcado",
       "def _hallazgos_de_items(" in SRC and '"revisados": revisados' in SRC
-      and "Object.keys(d.revisados || {})" in JS)
+      and "Object.keys(revisados || {})" in JS)
 
 print("\n5b. La acción que nace de la no conformidad")
 check("sólo el hallazgo abre acción, y arranca pendiente",
@@ -1199,7 +1199,7 @@ check("después del envío la lista de elementos la ven todos y el clic abre los
       and "audAccTarjeta" not in HTM and "audAccTarjeta" not in JS
       and "MUESTRA_ABIERTA" not in JS and "audVerMuestra" not in JS)
 check("...el modal es de un elemento: su nombre arriba y sólo sus barras, sin columna Elemento",
-      "var e = (enviada && ACC_EL != null) ? acc.filter(function (x) { return x.id === ACC_EL; })[0] : null;" in JS
+      "return (enviada && ACC_EL != null) ? acc.filter(function (x) { return x.id === ACC_EL; })[0] : null;" in JS
       and "_hojaElemento(e, g, c.total > 0 && c.listas >= c.total)" in JS
       and "elemento:" not in JS.split("function filaAccion(")[1].split("function _bindAcciones(")[0])
 # 9-nov: «El RCA aparece después, ponlo después de estado. Aparece sólo cuando se marca
@@ -1226,7 +1226,7 @@ check("la pantalla no estira las patas de un estribo: el backend le dice que la 
 check("la cabecera del modal nombra el elemento con su eje (en aSa varios se llaman igual)",
       "esc(e.nombre || '') + _ejeCab(e) + '</span>'" in JS and "function _ejeCab(e)" in JS)
 check("sin foto, la cantidad sale de lo leído en aSa en vez de quedar la columna fuera",
-      "cant: o.cant || (deFoto ? null : v.cant_total) || null," in JS
+      "cant: _primero(o.cant, deFoto ? null : v.cant_total, null)," in JS
       and "if (c.cant) col(ANCHO.cant, 'Cant', 'num', tit.cant);" in HOJA)
 # 9-nov: «acá hay 2 hallazgos, pero al imprimir el informe me dice que hay uno». El informe
 # contaba elementos por severidad; la pantalla, barras.
@@ -1349,7 +1349,7 @@ check("...y se prueban DOS tramos por punta, porque un gancho son dos: arco y pa
       "SE PRUEBAN DOS TRAMOS POR PUNTA porque un gancho son DOS" in JS
       and "Una barra abierta (102A) no cierra con ning" in JS)
 check("el minimo sigue existiendo para las figuras abiertas",
-      "MIN_LADO_REL" in JS and "var minimo = (mayor" in JS)
+      "MIN_LADO_REL" in JS and "var minimo = (_mayorRecto(" in JS)
 # «Por que no los pones claros, A = 15, B = XX... preferiria que pongas encabezados».
 check("los lados se muestran en una grilla con encabezados, una columna por lado",
       "global.audGrillaLados = function" in JS
@@ -1401,16 +1401,18 @@ check("una sola tabla para las tres pantallas: la planilla del auditor, el Resum
       and "global.HojaBarras.tabla({" in REVJS.split("function _tablaGrupo(")[1][:300]
       and APPH.index("auditorias/hoja_barras.js") < APPH.index("auditorias/index.js"))
 check("...con el orden de la planilla del auditor: acción · Marca · φ · Figura · Render · lados · α · R · Largo · Cant · Peso · Elemento · lo propio · texto",
-      HOJA.index("if (cfg.accion) col(cfg.accion.ancho") < HOJA.index("col(ANCHO.marca, 'Marca')")
+      HOJA.index("_colsIdentidad(cfg, c, tit, col);") < HOJA.index("_colsMedidas(c, tit, col);")
+      < HOJA.index("col(ANCHO.elemento, 'Elemento')")
+      < HOJA.index("(cfg.propias || []).forEach(function (p) { col(")
+      < HOJA.index("'<th class=\"hojatxt\"'")
+      and HOJA.index("if (cfg.accion) col(cfg.accion.ancho") < HOJA.index("col(ANCHO.marca, 'Marca')")
       < HOJA.index("col(anchoNotas(c.notas), 'Notes'")
       < HOJA.index("col(ANCHO.diam, 'φ'") < HOJA.index("col(ANCHO.figura, 'Figura'")
       < HOJA.index("col(anchoRender(), 'Render'") < HOJA.index("col(ANCHO.lado")
-      < HOJA.index("col(ANCHO.peso, 'Peso'") < HOJA.index("col(ANCHO.elemento, 'Elemento')")
-      < HOJA.index("(cfg.propias || []).forEach(function (p) { col(")
-      < HOJA.index("'<th class=\"hojatxt\"'"))
+      < HOJA.index("col(ANCHO.peso, 'Peso'"))
 check("...una columna sin ningún dato en la tabla no sale (la R en aSa; largo, cant y peso en la revisión)",
       "if (hay(b[k])) c[k] = true;" in HOJA and "if (c.radio) col(" in HOJA
-      and "radio: AUD.origen === 'asa' ? null" in JS)
+      and "return AUD.origen === 'asa' ? null : (o.radio || null)" in JS)
 check("...el comentario del elemento cruza a lo ancho las columnas de la barra",
       "'<td class=\"hojasin\" colspan=\"' + nBarra + '\">'" in HOJA and "sinBarra:" in JS)
 check("...y el estado de la fila gana sobre el cebrado (una fila par resuelta ya no se ve blanca)",
@@ -1418,7 +1420,7 @@ check("...y el estado de la fila gana sobre el cebrado (una fila par resuelta ya
       and ".audt.hojab tbody tr.malo td{" in HTM)
 # Con foto, la cantidad es la de la foto; aSa sólo la pone donde no hay foto (9-nov).
 check("«Ver figuras» trae el dibujo y nada más: la foto manda en las medidas",
-      "diam: o.diam || null, cant: o.cant || (deFoto ? null : v.cant_total) || null" in JS
+      "diam: o.diam || null, cant: _primero(o.cant, deFoto ? null : v.cant_total, null)" in JS
       and "lados: ld.porL, malos: ld.malos, angulos: ld.angs" in REVJS)
 # 9-nov: «elimina la columna del elemento… tienes el nombre del elemento arriba».
 check("la planilla del auditor no lleva columna Elemento: es un solo elemento y lo dice la cabecera",
@@ -1530,8 +1532,8 @@ check("la pantalla le pone al comentario las mismas tres salidas que a una barra
       and "accion: _accionesAud(lin, abierta, puede, false, null)," in JS
       and "accion_cc_nuevo = %s" in SRC)
 check("...y la matriz Ishikawa es LA MISMA, sólo cambia a dónde guarda",
-      "a.elemento_id" in JS.split("global.audCausaElegida")[1][:800]
-      and "/resolucion" in JS.split("global.audCausaElegida")[1][:800])
+      "a.elemento_id" in JS.split("function _pedidoDeCausa(")[1][:900]
+      and "/resolucion" in JS.split("function _pedidoDeCausa(")[1][:900])
 # UN SOLO VOCABULARIO. Quedaban cuatro elementos diciendo «nc_menor», del vocabulario que
 # el usuario sacó el 9-oct, y el código compara contra «hallazgo» para saber si hay una no
 # conformidad: eran no conformidades que el sistema no contaba como tales.
@@ -1635,7 +1637,7 @@ check("hay checks por barra y, con marcas, los botones de la fila actúan sobre 
       and "accion: modo === 'nap' ? 'no_aplica' : 'resuelto'" in JS)
 check("...lo escrito en una se escribe en todas (el código nuevo también, la marca no)",
       "input[data-anota][data-espejo=\"1\"]" in JS and "input[data-accnuevo][data-espejo=\"1\"]" in JS
-      and "data-amarca" in JS and "cuerpo.marcas = marcas" in JS and "marcas: Optional[dict] = None" in SRC)
+      and "data-amarca" in JS and "lote.marcas = marcas" in JS and "marcas: Optional[dict] = None" in SRC)
 check("...y el RCA también va para todas las marcadas",
       "accion: 'causa'" in JS and 'elif body.accion == "causa":' in SRC)
 check("...contra un lote del backend con las mismas reglas que de a una",
@@ -1653,7 +1655,7 @@ check("«no aplica» se justifica con un campo al final de la linea, sin lista d
 check("...Enter guarda, Esc lo deja, y un «no aplica» no muestra el RCA (sólo «Resuelto» lo pide)",
       "if (ev.key === 'Escape') cerrarLinea(lin);" in JS and "if (ev.key === 'Enter') guardarLinea(lin);" in JS
       and "tr.classList.toggle('napabierto', modo === 'nap');" in JS
-      and "if (modo !== 'nap') {\n      var sinRca" in JS)
+      and "if (modo !== 'nap' && _pedirRcaFaltante(lin, lins)) return;" in JS and "var sinRca = lins.filter" in JS)
 check("lo que no aplica no se clasifica: ni en pantalla ni por el backend",
       "if (nap) return '';" in JS.split("function _celdaCausa(")[1][:200]
       and "Esa barra no aplica: no lleva RCA." in SRC)
@@ -1712,7 +1714,7 @@ check("la observacion es POR BARRA y va a la derecha de la barra, siempre",
 check("...y la nota del elemento se llama por lo que es: lo que no es de ninguna barra",
       'for="audRevTexto"' in HTM and "Nota del elemento" in HTM and "falta trabas" in HTM)
 check("el Resumen Hallazgos existe desde el envio, no mientras se revisa",
-      "(enviada && ACC_EL != null)" in JS and "avisos.innerHTML = (!enviada || !acc.length)" in JS
+      "(enviada && ACC_EL != null)" in JS and "if (!enviada || !acc.length) return '';" in JS
       and "Todavía no se envía" not in JS)
 check("...sin la columna Cubico por fila: esta en la cabecera del elemento",
       "'<th>Elemento</th><th>Cubicó</th>'" not in JS and "'<span class=\"revquien\">' + esc(quien(e.cubicado_por))" in JS)
@@ -1782,7 +1784,7 @@ check("el contador de barras pendientes mira solo los elementos que son hallazgo
 check("...y el detalle, la lista, los indicadores y el desglose por cubicador cuentan lo mismo que el panel",
       'todas = [b for e in aud["elementos"] if e.get("accion_estado") for b in e["barras_malas"]]' in SRC
       and SRC.count("AND i.conforme IS FALSE AND e2.hallazgo = 'hallazgo'") == 6
-      and JS.count("if (!el.accion_estado) return;") == 2)
+      and JS.count("if (!el.accion_estado) return;") == 1 and JS.count("_barrasPorCubicador()") == 3)
 
 print("\nUNA SOLA DEFINICION DE «BARRA CON ACCION», EN TODAS LAS CUENTAS (4-nov)")
 import re as _re  # noqa: E402
@@ -1805,7 +1807,8 @@ check("el backend manda el eje 3D vertice a vertice (puntos3d, lados3d) para la 
       and "se muestra su proyección en planta" not in FIG)
 check("la pantalla lo proyecta en isometrica, antes que cualquier trazo plano del catalogo, y lo dice con «3D»",
       "function svgIso(f) {" in JS and "if (f.eje && f.eje.tridimensional && (f.eje.puntos3d || []).length > 1) {" in JS
-      and JS.index("var iso = svgIso(f);") < JS.index("var svg = global._bmFiguraSvg ? global._bmFiguraSvg(f, FIG_TAM) : '';")
+      and "var iso = svgIso(f);" in JS
+      and JS.index("var iso = _celdaIsometrica(f, sinNombre);") < JS.index("var svg = global._bmFiguraSvg ? global._bmFiguraSvg(f, FIG_TAM) : '';")
       and '>3D</span>' in JS)
 check("...con la misma camara del editor 3D del catalogo (azimut 45, elevacion 30), no una isometrica propia",
       "var el = Math.PI / 6, az = Math.PI / 4;" in JS and "var ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;" in JS
@@ -1890,7 +1893,7 @@ check("los hallazgos del elemento la piden sólo si alguna fila tiene botones",
       "var conAccion = filas.some(function (f) { return !!f.accion; });" in JS
       and "accion: conAccion ? { titulo: 'Acción', ancho: 340 } : null," in JS)
 check("la tabla común sabe ir sin ella, y el comentario sigue cruzando las columnas de la barra",
-      "if (cfg.accion) h += '<td class=\"hojaacc\">'" in HOJA
+      "(cfg.accion ? '<td class=\"hojaacc\">'" in HOJA
       and "var nBarra = anchos.length - (cfg.check ? 1 : 0) - (cfg.accion ? 1 : 0) - (c.elemento ? 1 : 0);" in HOJA)
 
 # ── EL INFORME EN TEJAS (12-nov) ─────────────────────────────────────────────────────

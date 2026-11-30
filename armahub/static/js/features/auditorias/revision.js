@@ -43,18 +43,21 @@
     if (res.status === 401) { global.logout(); return null; }
     var data = null;
     try { data = await res.json(); } catch (e) {}
-    if (!res.ok) {
-      var det = data && data.detail;
-      if (Array.isArray(det)) det = det.map(function (d) { return (d.loc || []).slice(-1) + ': ' + d.msg; }).join(' · ');
-      // El detalle puede ser un objeto (el 409 del cierre trae {motivo, mensaje, barras}):
-      // el mensaje legible va en `message` y el objeto entero en `detalle`, con el status.
-      var err = new Error((det && (det.mensaje || det.msg || (typeof det === 'string' ? det : null)))
-                          || ('Error ' + res.status));
-      err.status = res.status;
-      err.detalle = det;
-      throw err;
-    }
+    if (!res.ok) throw _errorDeRespuesta(res, data);
     return data;
+  }
+
+  // El error de una respuesta que no es 2xx. El detalle puede ser un objeto (el 409 del
+  // cierre trae {motivo, mensaje, barras}): el mensaje legible va en `message` y el objeto
+  // entero en `detalle`, con el status.
+  function _errorDeRespuesta(res, data) {
+    var det = data && data.detail;
+    if (Array.isArray(det)) det = det.map(function (d) { return (d.loc || []).slice(-1) + ': ' + d.msg; }).join(' · ');
+    var err = new Error((det && (det.mensaje || det.msg || (typeof det === 'string' ? det : null)))
+                        || ('Error ' + res.status));
+    err.status = res.status;
+    err.detalle = det;
+    return err;
   }
   function aviso(m) { if (global.showToast) global.showToast(m, 'error'); else console.error(m); }
   function ok(m) { if (global.showToast) global.showToast(m, 'success'); }
@@ -147,7 +150,7 @@
     var M = global.disenadorMotor;
     if (!ej || !ej.eje || !(ej.eje.puntos || []).length) return '<span class="regsin">no mira la figura</span>';
     if (!M || !M.svgDesdePuntos) return '';
-    var eje = ej.eje, tramos = eje.tramos || [], marcar = ej.marcar || [];
+    var eje = ej.eje, tramos = eje.tramos || [];
     var pts = eje.puntos.map(function (p) { return { x: p[0] / 10, y: p[1] / 10 }; });
     var completo = tramos.length === pts.length - 1;
     var tipos = tramos.map(function (s) { return s.tipo === 'arco' ? 'arco' : 'recto'; });
@@ -157,28 +160,46 @@
     var auto = completo && !ej.letras_a_mano;
     // El alto sigue la proporción de la figura (entre 40 y 104 px): una barra recta o una U
     // chata no deja un hueco de aire entre el dibujo y su leyenda.
-    var alto = Math.max(40, Math.min(104, Math.round(134 * (eje.alto || 0) / Math.max(1, eje.ancho || 1)) + 36));
+    var alto = _altoDeRegla(eje);
     try {
-      return M.svgDesdePuntos(pts, { width: 170, height: alto, pad: 18,
-        tipos_seg: completo ? tipos : null,
-        radios_seg: completo ? tramos.map(function (s) { return s.tipo === 'arco' ? (s.radio || 0) / 10 : 0; }) : null,
-        sweeps_seg: completo ? tramos.map(function (s) { return s.sweep == null ? 1 : 1 - s.sweep; }) : null,
-        labels: auto ? tramos.map(function (s) { return s.tipo === 'recto' ? (s.lado || '') : ''; }) : [],
-        labels_auto: auto, angulos: false, cotas_arco_iso: [],
-        resaltar_seg: completo ? tramos.map(function (s, i) { return marcar.indexOf(s.lado) !== -1 ? i : -1; })
-                                       .filter(function (i) { return i >= 0; }) : [],
-        // Las líneas de apoyo que manda la regla (la diagonal y la altura del camión): mismas
-        // etiquetas de cota del Diseñador, en cm como los puntos.
-        etiquetas: (ej.guias || []).map(function (g) {
-          // Una guía es una línea (la diagonal, la altura) o un texto (la «h»).
-          return g.texto != null ? { tipo: g.tipo, texto: g.texto, x: g.x / 10, y: g.y / 10 }
-                                 : { tipo: g.tipo, x1: g.x1 / 10, y1: g.y1 / 10, x2: g.x2 / 10, y2: g.y2 / 10 };
-        }),
-        // En una excepción la banda de los lados marcados va en su ámbar: ahí no marca
-        // nada malo, sólo de qué lados habla. En una regla, la roja de siempre.
-        diam_mm: ej.diam, metrico: true, color: color ? color.trazo : null,
-        color_resalte: color ? color.trazo : null, color_letras: color ? color.letras : null });
+      return M.svgDesdePuntos(pts, _opcionesRegla(ej, color, tramos, tipos, completo, auto, alto));
     } catch (e) { return ''; }
+  }
+
+  function _altoDeRegla(eje) {
+    return Math.max(40, Math.min(104, Math.round(134 * (eje.alto || 0) / Math.max(1, eje.ancho || 1)) + 36));
+  }
+
+  // Lo que se le pide al motor para dibujar una regla: los tramos con su tipo, radio y
+  // sentido, los lados que la regla compara y las guías.
+  function _opcionesRegla(ej, color, tramos, tipos, completo, auto, alto) {
+    var marcar = ej.marcar || [], col = color || { trazo: null, letras: null };
+    return { width: 170, height: alto, pad: 18,
+      tipos_seg: completo ? tipos : null,
+      radios_seg: completo ? tramos.map(function (s) { return s.tipo === 'arco' ? (s.radio || 0) / 10 : 0; }) : null,
+      sweeps_seg: completo ? tramos.map(function (s) { return s.sweep == null ? 1 : 1 - s.sweep; }) : null,
+      labels: auto ? tramos.map(function (s) { return s.tipo === 'recto' ? (s.lado || '') : ''; }) : [],
+      labels_auto: auto, angulos: false, cotas_arco_iso: [],
+      resaltar_seg: completo ? _tramosMarcados(tramos, marcar) : [],
+      // Las líneas de apoyo que manda la regla (la diagonal y la altura del camión): mismas
+      // etiquetas de cota del Diseñador, en cm como los puntos.
+      etiquetas: (ej.guias || []).map(_guiaEnCm),
+      // En una excepción la banda de los lados marcados va en su ámbar: ahí no marca
+      // nada malo, sólo de qué lados habla. En una regla, la roja de siempre.
+      diam_mm: ej.diam, metrico: true, color: col.trazo,
+      color_resalte: col.trazo, color_letras: col.letras };
+  }
+
+  // Los índices de los tramos cuyo lado compara la regla.
+  function _tramosMarcados(tramos, marcar) {
+    return tramos.map(function (s, i) { return marcar.indexOf(s.lado) !== -1 ? i : -1; })
+                 .filter(function (i) { return i >= 0; });
+  }
+
+  // Una guía es una línea (la diagonal, la altura) o un texto (la «h»).
+  function _guiaEnCm(g) {
+    return g.texto != null ? { tipo: g.tipo, texto: g.texto, x: g.x / 10, y: g.y / 10 }
+                           : { tipo: g.tipo, x1: g.x1 / 10, y1: g.y1 / 10, x2: g.x2 / 10, y2: g.y2 / 10 };
   }
 
   // ── Correr la revisión, código por código ─────────────────────────────────────────
@@ -193,9 +214,7 @@
     for (var i = 0; i < cola.length; i++) {
       if (REV.parar) break;
       var c = cola[i];
-      ui.txt.textContent = 'Revisando ' + c.cc + (c.obra ? ' · ' + c.obra : '') +
-        ' · ' + (i + 1) + ' de ' + cola.length +
-        (nuevas ? ' · ' + nuevas + ' señal(es) nueva(s)' : '');
+      ui.txt.textContent = _textoRevisando(c, i, cola.length, nuevas);
       ui.barra.style.width = Math.round((i / cola.length) * 100) + '%';
       try {
         var r = await req('POST', '/chequeos/revisar',
@@ -208,18 +227,28 @@
     ui.txt.textContent = hechos + ' código(s) · ' + num(barras) + ' barras · ' +
       nuevas + ' señal(es) nueva(s)' + (errores ? ' · ' + errores + ' con error' : '') +
       (REV.parar ? ' · detenida' : '');
-    if (revision) {
-      var quedaron = (total || cola.length) - hechos;
-      var nota = REV.parar
-        ? 'Detenida por quien la corría: quedaban ' + quedaron + ' código(s).'
-        : (total && total > cola.length
-            ? 'Se cortó por el tope de ' + cola.length + ' códigos: quedaban ' + (total - cola.length) + '.'
-            : null);
-      try { await req('PUT', '/chequeos/revision/' + revision + '/cerrar', { nota: nota }); } catch (e) {}
-    }
+    if (revision) await _cerrarRevisionRecorrida(revision, cola, total, hechos);
     // QUÉ HACER AHORA. Antes la corrida terminaba en «15 señales nuevas» y ahí quedaba
     // uno: la bandeja se abre en lo de ESTA revisión, para resolverlo de inmediato.
     return { hechos: hechos, nuevas: nuevas };
+  }
+
+  function _textoRevisando(c, i, n, nuevas) {
+    return 'Revisando ' + c.cc + (c.obra ? ' · ' + c.obra : '') +
+      ' · ' + (i + 1) + ' de ' + n +
+      (nuevas ? ' · ' + nuevas + ' señal(es) nueva(s)' : '');
+  }
+
+  // Cierra la revisión diciendo si quedó incompleta: detenida por quien la corría, o cortada
+  // por el tope de códigos.
+  async function _cerrarRevisionRecorrida(revision, cola, total, hechos) {
+    var quedaron = (total || cola.length) - hechos;
+    var nota = REV.parar
+      ? 'Detenida por quien la corría: quedaban ' + quedaron + ' código(s).'
+      : (total && total > cola.length
+          ? 'Se cortó por el tope de ' + cola.length + ' códigos: quedaban ' + (total - cola.length) + '.'
+          : null);
+    try { await req('PUT', '/chequeos/revision/' + revision + '/cerrar', { nota: nota }); } catch (e) {}
   }
 
   // ══════ LAS REVISIONES SON LA UNIDAD ══════
@@ -259,6 +288,11 @@
   function _confirmada(i) { return i.estado === EST.CORREGIDA; }
   // EN CONSULTA (23-nov): una marca sobre la abierta, no un estado. Sigue por resolver.
   function _enConsulta(i) { return i.estado === EST.ABIERTA && !!i.consulta_desde; }
+  // La clase de una fila según su decisión: resuelta, sin efecto, en consulta o ninguna.
+  function _claseDeFila(i) {
+    return _resuelta(i) ? 'hecho' : _noAplica(i) ? 'nap' : _enConsulta(i) ? 'consulta' : '';
+  }
+
   function _chipEstado(i) {
     return _enConsulta(i) ? '<span class="revi consulta">En consulta</span>'
       : '<span class="revi ' + esc(i.estado) + '">' + esc(ESTADO_TXT[i.estado] || i.estado) + '</span>';
@@ -349,12 +383,18 @@
 
   // La cuenta de una revisión, entera o de UN cubicador: es lo que cambia con el filtro.
   function _cuentaDe(r, cub) {
-    if (!cub) {
-      return { n: r.detectados || 0, nap: r.no_aplica || 0, res: r.resueltas || 0,
-               apl: r.aplican || 0, pct: r.pct };
-    }
+    if (!cub) return _cuentaDeTodas(r);
     var c = (r.por_cubicador || {})[cub];
     if (!c) return { n: 0, nap: 0, res: 0, apl: 0, pct: null };
+    return _cuentaDePersona(c);
+  }
+
+  function _cuentaDeTodas(r) {
+    return { n: r.detectados || 0, nap: r.no_aplica || 0, res: r.resueltas || 0,
+             apl: r.aplican || 0, pct: r.pct };
+  }
+
+  function _cuentaDePersona(c) {
     var apl = c.n - (c.no_aplica || 0);
     return { n: c.n, nap: c.no_aplica || 0, res: c.resueltos || 0, apl: apl,
              pct: apl ? Math.round((c.resueltos || 0) / apl * 100) : null };
@@ -381,38 +421,61 @@
     var vis = _visibles(), vac = _sinHallazgos();
     $('revListaN').textContent = vis.length + ' revisión(es)' + (REVS.filtro_cub ? ' · ' + nomCub(REVS.filtro_cub) : '') +
       (vac.n ? ' · no se listan ' + vac.txt : '');
-    // El filtro de año sólo aparece cuando hay más de uno: con un año solo es un control
-    // que no decide nada.
-    var anios = _anios();
-    var caja = $('revAnios');
-    if (caja) {
-      caja.innerHTML = anios.length < 2 ? '' :
-        '<button data-anio="" class="' + (REVS.anio ? '' : 'on') + '">Todos</button>' +
-        anios.map(function (a) {
-          return '<button data-anio="' + a + '" class="' + (String(REVS.anio) === String(a) ? 'on' : '') +
-                 '">' + a + '</button>'; }).join('');
-      caja.querySelectorAll('button[data-anio]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          REVS.anio = b.dataset.anio || null; pintarRevisiones();
-        });
-      });
-    }
-    if (!vis.length) {
-      // Con corridas hechas y ninguna con hallazgos, «no se ha hecho ninguna» sería falso.
-      el.innerHTML = '<div class="revvacio">' + (vac.n
-        ? 'Ninguna revisión ha encontrado hallazgos' + (REVS.anio ? ' ese año' : '') + ': ' + vac.txt + '.'
-        : REVS.lista.length
-          ? 'No hay revisiones de ese año.'
-          : 'Todavía no se ha hecho ninguna revisión. Apreta «Nueva revisión».') + '</div>';
-      return;
-    }
+    _pintarFiltroAnios();
+    if (!vis.length) { el.innerHTML = _vacioRevisiones(vac); return; }
     // LA TABLA NO SE MUEVE: las columnas son siempre las mismas, estés filtrando o no.
     // Lo que el filtro cambia son los VALORES de Estado y Hallazgos, que pasan a ser los
     // de esa persona. Llegué a dejar sólo su columna y eso recolocaba la tabla entera.
     var F = REVS.filtro_cub || null, cols = _columnas(vis);
-    // LA SUMA DE CADA CUBICADOR, BAJO SU NOMBRE (2-nov): «con esto tengo inmediatamente el
-    // estado por cubicador», sin ir fila por fila sumando de memoria. Cuenta lo que está a
-    // la vista, que es lo que el filtro de año deja ver.
+    el.innerHTML = _matrizRevisiones(vis, cols, F);
+    // LOS DOS ENCABEZADOS QUEDAN FIJOS AL BAJAR (3-nov). La fila de columnas se pega justo
+    // debajo de la de secciones: su alto se mide acá, porque creció con la suma por
+    // cubicador y un número fijo en el CSS quedaba corto.
+    var secs = el.querySelector('tr.revsecs');
+    if (secs && secs.offsetHeight) el.style.setProperty('--revsec', secs.offsetHeight + 'px');
+    _bindMatriz(el);
+  }
+
+  // El filtro de año sólo aparece cuando hay más de uno: con un año solo es un control
+  // que no decide nada.
+  function _pintarFiltroAnios() {
+    var anios = _anios();
+    var caja = $('revAnios');
+    if (!caja) return;
+    caja.innerHTML = anios.length < 2 ? '' :
+      '<button data-anio="" class="' + (REVS.anio ? '' : 'on') + '">Todos</button>' +
+      anios.map(function (a) {
+        return '<button data-anio="' + a + '" class="' + (String(REVS.anio) === String(a) ? 'on' : '') +
+               '">' + a + '</button>'; }).join('');
+    caja.querySelectorAll('button[data-anio]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        REVS.anio = b.dataset.anio || null; pintarRevisiones();
+      });
+    });
+  }
+
+  // Con corridas hechas y ninguna con hallazgos, «no se ha hecho ninguna» sería falso.
+  function _vacioRevisiones(vac) {
+    return '<div class="revvacio">' + (vac.n
+      ? 'Ninguna revisión ha encontrado hallazgos' + (REVS.anio ? ' ese año' : '') + ': ' + vac.txt + '.'
+      : REVS.lista.length
+        ? 'No hay revisiones de ese año.'
+        : 'Todavía no se ha hecho ninguna revisión. Apreta «Nueva revisión».') + '</div>';
+  }
+
+  var PUNTO = '<span class="revvacio2">·</span>';
+  function _n0(v, cls) { return v ? '<span class="' + (cls || '') + '">' + v + '</span>' : PUNTO; }
+
+  // Las cerradas de una persona: las que pasaron por el cierre. Lo declarado sin cerrar no
+  // cuenta —es alguien diciendo «ya está», y aSa todavía no lo ha confirmado—.
+  function _cerradosDe(c) {
+    return c.cerrados != null ? c.cerrados : (c.no_aplica || 0) + (c.resueltos || 0);
+  }
+
+  // LA SUMA DE CADA CUBICADOR, BAJO SU NOMBRE (2-nov): «con esto tengo inmediatamente el
+  // estado por cubicador», sin ir fila por fila sumando de memoria. Cuenta lo que está a
+  // la vista, que es lo que el filtro de año deja ver.
+  function _sumasPorCubicador(vis, cols) {
     var suma = {};
     cols.forEach(function (q) { suma[q] = { n: 0, cerr: 0 }; });
     vis.forEach(function (r) {
@@ -421,32 +484,31 @@
         var c = pc[q];
         if (!c) return;
         suma[q].n += c.n || 0;
-        suma[q].cerr += c.cerrados != null ? c.cerrados : (c.no_aplica || 0) + (c.resueltos || 0);
+        suma[q].cerr += _cerradosDe(c);
       });
     });
-    // UN SOLO TAMAÑO DE NÚMERO; la jerarquía la dan el peso y el color (2-nov). Dos filas
-    // de encabezado: la sección y la columna. La primera columna de cada sección lleva la
-    // raya (`sec`). El orden es el del trabajo: quién tiene qué, en qué va, y al final —
-    // atenuado— lo que la máquina detectó, que es el dato curioso, no el relevante.
-    // VERDE = CERRADO: la celda de quien ya resolvió todo lo suyo y el avance al 100% se
-    // pintan; no hay iconos.
-    var PUNTO = '<span class="revvacio2">·</span>';
-    var n0 = function (v, cls) { return v ? '<span class="' + (cls || '') + '">' + v + '</span>' : PUNTO; };
-    el.innerHTML = '<table class="audt revmat"><thead>' +
-      '<tr class="revsecs"><th></th>' +
+    return suma;
+  }
+
+  // UN SOLO TAMAÑO DE NÚMERO; la jerarquía la dan el peso y el color (2-nov). Dos filas
+  // de encabezado: la sección y la columna. La primera columna de cada sección lleva la
+  // raya (`sec`). El orden es el del trabajo: quién tiene qué, en qué va, y al final —
+  // atenuado— lo que la máquina detectó, que es el dato curioso, no el relevante.
+  // VERDE = CERRADO: la celda de quien ya resolvió todo lo suyo y el avance al 100% se
+  // pintan; no hay iconos.
+  function _matrizRevisiones(vis, cols, F) {
+    var suma = _sumasPorCubicador(vis, cols);
+    return '<table class="audt revmat"><thead>' + _encabezadoMatriz(cols, suma, F) + '</thead><tbody>' +
+      vis.map(function (r) { return _filaMatriz(r, cols, F); }).join('') + '</tbody></table>';
+  }
+
+  function _encabezadoMatriz(cols, suma, F) {
+    return '<tr class="revsecs"><th></th>' +
       '<th colspan="' + cols.length + '" class="sec">Cubicadores</th>' +
       '<th colspan="3" class="sec">Estado</th>' +
       '<th colspan="3" class="sec curioso">Hallazgos</th><th></th></tr>' +
       '<tr><th>Revisión</th>' +
-      cols.map(function (q, k) {
-        var t = suma[q] || { n: 0, cerr: 0 }, mio = !F || F === q;
-        return '<th class="num cub' + (k === 0 ? ' sec' : '') + '" title="' + esc(nomCub(q)) +
-               ': cerradas de cuántas, por revisión. En total lleva ' + t.cerr + ' de ' + t.n +
-               '. Para filtrar por esta persona, el chip de arriba.">' +
-               esc(nomCub(q)) +
-               '<div class="revsum">' + (mio && t.n
-                 ? '<b>' + t.cerr + '</b>/' + t.n
-                 : '<span class="revvacio2">·</span>') + '</div></th>'; }).join('') +
+      cols.map(function (q, k) { return _thCubicador(q, k, suma, F); }).join('') +
       '<th class="num est sec" title="Marcados como resueltos (incluye lo que aSa ya confirmó).">Resueltos</th>' +
       '<th class="num est" title="Aplican y todavía nadie los resolvió.">Por resolver</th>' +
       '<th class="revavth">Avance</th>' +
@@ -454,63 +516,83 @@
       '<th class="num cur curioso" title="Los que una persona miró y descartó con motivo.">No aplican</th>' +
       '<th class="num cur curioso" title="Los que quedan después de descartar los que no aplican. ' +
       'Es contra esto que se mide el avance.">Aplican</th>' +
-      '<th></th></tr></thead><tbody>' +
-      vis.map(function (r) {
-        var pc = r.por_cubicador || {}, t = _cuentaDe(r, F);
-        // Una fila sin nada que mirar —con el filtro puesto o sin él— va en gris. Es un
-        // valor, no una estructura: la fila sigue ahí, con sus mismas columnas.
-        var apagada = !t.n;
-        var pend = Math.max(0, t.apl - t.res), lleno = t.apl > 0 && pend === 0;
-        return '<tr class="revmatf' + (REVS.sel === r.id ? ' on' : '') + (apagada ? ' apagada' : '') +
-          '" data-rev="' + r.id + '" title="Clic: el resumen de arriba se filtra a esta revisión">' +
-          '<td><b>#' + r.id + '</b> <span class="revfecha">' + _fechaHora(r.arrancada) + '</span>' +
-            '<div class="l2">' + esc(r.por === 'reloj' ? 'automática' : (r.por || '').split('@')[0]) +
-            ' · ' + esc(r.obra || '') + '</div></td>' +
-          cols.map(function (q, k) {
-            var c = pc[q], cls = 'num cub' + (k === 0 ? ' sec' : '');
-            // CON FILTRO, LOS DEMÁS NO TIENEN DATO QUE MOSTRAR (2-nov): la columna se
-            // queda —la tabla no se mueve— pero el número se va, igual que en Estado y
-            // en Hallazgos. Estás mirando a una persona, no a todas.
-            if (F && F !== q) return '<td class="' + cls + '">' + PUNTO + '</td>';
-            if (!c || !c.n) return '<td class="' + cls + '">' + PUNTO + '</td>';
-            // Cerradas: las que pasaron por el cierre. Lo declarado sin cerrar no cuenta
-            // —es alguien diciendo «ya está», y aSa todavía no lo ha confirmado—.
-            var cerr = c.cerrados != null ? c.cerrados : (c.no_aplica || 0) + (c.resueltos || 0);
-            var falta = c.n - cerr;
-            // CERRADAS DE CUÁNTAS, como en la hoja (2-nov): «15/46» dice en qué va esa
-            // persona en esa revisión; el total solo no decía si alguien lo estaba
-            // mirando. En verde cuando ya no le queda nada.
-            return '<td class="' + cls + (falta <= 0 ? ' listo' : '') + '" title="' + esc(nomCub(q)) + ' en la revisión #' + r.id +
-                   ': ' + c.n + ' detectado(s)' +
-                   (c.no_aplica ? ', ' + c.no_aplica + ' no aplica(n)' : '') +
-                   (c.resueltos ? ', ' + c.resueltos + ' resuelto(s)' : '') +
-                   (falta > 0 ? ', ' + falta + ' por resolver' : ', nada pendiente') + '">' +
-                   '<b>' + cerr + '</b><span class="revde">/' + c.n + '</span></td>';
-          }).join('') +
-          '<td class="num est sec">' + n0(t.res, 'revbien') + '</td>' +
-          '<td class="num est">' + (pend ? '<b class="revpend">' + pend + '</b>' : PUNTO) + '</td>' +
-          // «Sin hallazgos» es NO HABER ENCONTRADO NADA. Una revisión en la que todo lo
-          // encontrado no aplicaba está cerrada —100%—, no vacía: decía «sin hallazgos»
-          // sobre seis hallazgos descartados.
-          '<td class="revavtd' + (lleno || (t.n && !t.apl) ? ' listo' : '') + '">' + (!t.n
-            ? '<span class="revsuave">sin hallazgos</span>'
-            : '<div class="revav"><div class="revbar2"><i style="width:' +
-              (t.apl ? (t.pct || 0) : 100) + '%"></i></div>' +
-              '<span>' + (t.apl ? (t.pct || 0) : 100) + '%</span></div>') + '</td>' +
-          '<td class="num cur sec curioso">' + n0(t.n) + '</td>' +
-          '<td class="num cur curioso">' + n0(t.nap) + '</td>' +
-          // Aplican en rojo: de lo detectado, es lo que quedó válido y hay que trabajar.
-          '<td class="num cur curioso aplican">' + n0(t.apl) + '</td>' +
-          // «ABRIR» A SECAS (29-oct). Entra a la hoja con los filtros que estén puestos.
-          '<td class="revacc">' + (t.n
-            ? '<button class="audmini ver" data-abrir="' + r.id + '">Abrir</button>'
-            : '') + '</td></tr>';
-      }).join('') + '</tbody></table>';
-    // LOS DOS ENCABEZADOS QUEDAN FIJOS AL BAJAR (3-nov). La fila de columnas se pega justo
-    // debajo de la de secciones: su alto se mide acá, porque creció con la suma por
-    // cubicador y un número fijo en el CSS quedaba corto.
-    var secs = el.querySelector('tr.revsecs');
-    if (secs && secs.offsetHeight) el.style.setProperty('--revsec', secs.offsetHeight + 'px');
+      '<th></th></tr>';
+  }
+
+  function _thCubicador(q, k, suma, F) {
+    var t = suma[q] || { n: 0, cerr: 0 }, mio = !F || F === q;
+    return '<th class="num cub' + (k === 0 ? ' sec' : '') + '" title="' + esc(nomCub(q)) +
+           ': cerradas de cuántas, por revisión. En total lleva ' + t.cerr + ' de ' + t.n +
+           '. Para filtrar por esta persona, el chip de arriba.">' +
+           esc(nomCub(q)) +
+           '<div class="revsum">' + (mio && t.n
+             ? '<b>' + t.cerr + '</b>/' + t.n
+             : '<span class="revvacio2">·</span>') + '</div></th>';
+  }
+
+  function _filaMatriz(r, cols, F) {
+    var pc = r.por_cubicador || {}, t = _cuentaDe(r, F);
+    // Una fila sin nada que mirar —con el filtro puesto o sin él— va en gris. Es un
+    // valor, no una estructura: la fila sigue ahí, con sus mismas columnas.
+    var apagada = !t.n;
+    var pend = Math.max(0, t.apl - t.res), lleno = t.apl > 0 && pend === 0;
+    return '<tr class="revmatf' + (REVS.sel === r.id ? ' on' : '') + (apagada ? ' apagada' : '') +
+      '" data-rev="' + r.id + '" title="Clic: el resumen de arriba se filtra a esta revisión">' +
+      '<td><b>#' + r.id + '</b> <span class="revfecha">' + _fechaHora(r.arrancada) + '</span>' +
+        '<div class="l2">' + esc(r.por === 'reloj' ? 'automática' : (r.por || '').split('@')[0]) +
+        ' · ' + esc(r.obra || '') + '</div></td>' +
+      cols.map(function (q, k) { return _celdaCubicador(pc[q], q, k, r, F); }).join('') +
+      '<td class="num est sec">' + _n0(t.res, 'revbien') + '</td>' +
+      '<td class="num est">' + (pend ? '<b class="revpend">' + pend + '</b>' : PUNTO) + '</td>' +
+      _celdaAvance(t, lleno) +
+      '<td class="num cur sec curioso">' + _n0(t.n) + '</td>' +
+      '<td class="num cur curioso">' + _n0(t.nap) + '</td>' +
+      // Aplican en rojo: de lo detectado, es lo que quedó válido y hay que trabajar.
+      '<td class="num cur curioso aplican">' + _n0(t.apl) + '</td>' +
+      // «ABRIR» A SECAS (29-oct). Entra a la hoja con los filtros que estén puestos.
+      '<td class="revacc">' + (t.n
+        ? '<button class="audmini ver" data-abrir="' + r.id + '">Abrir</button>'
+        : '') + '</td></tr>';
+  }
+
+  // «Sin hallazgos» es NO HABER ENCONTRADO NADA. Una revisión en la que todo lo
+  // encontrado no aplicaba está cerrada —100%—, no vacía: decía «sin hallazgos»
+  // sobre seis hallazgos descartados.
+  function _celdaAvance(t, lleno) {
+    return '<td class="revavtd' + (lleno || (t.n && !t.apl) ? ' listo' : '') + '">' + (!t.n
+      ? '<span class="revsuave">sin hallazgos</span>'
+      : '<div class="revav"><div class="revbar2"><i style="width:' +
+        (t.apl ? (t.pct || 0) : 100) + '%"></i></div>' +
+        '<span>' + (t.apl ? (t.pct || 0) : 100) + '%</span></div>') + '</td>';
+  }
+
+  // La celda de una persona en una revisión: cerradas de cuántas, en verde cuando no le
+  // queda nada.
+  function _celdaCubicador(c, q, k, r, F) {
+    var cls = 'num cub' + (k === 0 ? ' sec' : '');
+    // CON FILTRO, LOS DEMÁS NO TIENEN DATO QUE MOSTRAR (2-nov): la columna se
+    // queda —la tabla no se mueve— pero el número se va, igual que en Estado y
+    // en Hallazgos. Estás mirando a una persona, no a todas.
+    if (F && F !== q) return '<td class="' + cls + '">' + PUNTO + '</td>';
+    if (!c || !c.n) return '<td class="' + cls + '">' + PUNTO + '</td>';
+    var cerr = _cerradosDe(c);
+    var falta = c.n - cerr;
+    // CERRADAS DE CUÁNTAS, como en la hoja (2-nov): «15/46» dice en qué va esa
+    // persona en esa revisión; el total solo no decía si alguien lo estaba
+    // mirando. En verde cuando ya no le queda nada.
+    return '<td class="' + cls + (falta <= 0 ? ' listo' : '') + '" title="' + _tituloCeldaCub(c, q, r, falta) + '">' +
+           '<b>' + cerr + '</b><span class="revde">/' + c.n + '</span></td>';
+  }
+
+  function _tituloCeldaCub(c, q, r, falta) {
+    return esc(nomCub(q)) + ' en la revisión #' + r.id +
+           ': ' + c.n + ' detectado(s)' +
+           (c.no_aplica ? ', ' + c.no_aplica + ' no aplica(n)' : '') +
+           (c.resueltos ? ', ' + c.resueltos + ' resuelto(s)' : '') +
+           (falta > 0 ? ', ' + falta + ' por resolver' : ', nada pendiente');
+  }
+
+  function _bindMatriz(el) {
     // LA FILA ELIGE LA REVISIÓN, EL BOTÓN ENTRA. El cubicador se filtra arriba, con los chips.
     el.querySelectorAll('button[data-abrir]').forEach(function (b) {
       b.addEventListener('click', async function (ev) {
@@ -564,31 +646,63 @@
       var c = T.por_cubicador[q];
       return { q: q, n: c.n, no_aplica: c.no_aplica, resueltos: c.resueltos,
                viejas: c.viejas || 0, ccs: c.ccs || 0, obras: c.obras || 0 }; });
-    // Lo que se muestra de una persona sí depende de dónde estés parado: si hay una
-    // revisión abierta, sus números son los de ella.
+    // EL MENÚ NO SE MUEVE (2-nov). Estaban ordenados por lo que le falta a cada uno, así
+    // que resolver una barra reordenaba los chips y el que estabas mirando se iba de
+    // lugar. El usuario: «al filtrar se modifica visualmente el menú; debe ser estático,
+    // sólo editas data». Orden alfabético, que no depende de nada que cambie.
+    var enSel = _cubicadoresDeLaRevision(sel);
+    cubs.sort(function (a, b) { return nomCub(a.q).localeCompare(nomCub(b.q), 'es'); });
+    // Lo que se muestra: el total, la revisión, o esa persona dentro de eso.
+    var base = _baseDelResumen(sel, T);
+    var v = _cifrasDelResumen(F, sel, enSel, cubs, base);
+    var tit = _tituloDelResumen(sel, F, v);
+    $('revAccTit').innerHTML = tit;
+    // El contexto —obras, códigos, kilos— no es un indicador: no se decide nada con él.
+    // Va en una línea, no en tarjetas del mismo peso que lo que hay que hacer.
+    var ctx = [v.obras ? v.obras + ' obra(s)' : '', v.ccs ? v.ccs + ' código(s) con hallazgo' : '',
+               v.kg ? num(Math.round(v.kg)) + ' kg en juego' : ''].filter(Boolean).join(' · ');
+    $('revResCuerpo').innerHTML = _cuerpoDelResumen(sel, F, cubs, base, v, ctx);
+    _bindResumen();
+  }
+
+  // Lo que se muestra de una persona sí depende de dónde estés parado: si hay una
+  // revisión abierta, sus números son los de ella.
+  function _cubicadoresDeLaRevision(sel) {
     var enSel = {};
     (sel ? sel.por_cubicador || [] : []).forEach(function (c) {
       enSel[c.cubico] = { q: c.cubico, n: c.n, no_aplica: c.no_aplica || 0, resueltos: c.resueltas || 0,
                           viejas: c.viejas || 0, ccs: c.ccs || 0, obras: c.obras || 0 };
     });
-    // EL MENÚ NO SE MUEVE (2-nov). Estaban ordenados por lo que le falta a cada uno, así
-    // que resolver una barra reordenaba los chips y el que estabas mirando se iba de
-    // lugar. El usuario: «al filtrar se modifica visualmente el menú; debe ser estático,
-    // sólo editas data». Orden alfabético, que no depende de nada que cambie.
-    cubs.sort(function (a, b) { return nomCub(a.q).localeCompare(nomCub(b.q), 'es'); });
-    // Lo que se muestra: el total, la revisión, o esa persona dentro de eso.
-    var base = sel
-      ? { det: sel.detectados != null ? sel.detectados : sel.items, nap: sel.no_aplica || 0, res: sel.resueltas || 0,
-          obras: sel.obras, ccs: sel.ccs_con_hallazgo, kg: sel.kg, viejas: sel.viejas || 0 }
-      : { det: T.detectados || 0, nap: T.no_aplica || 0, res: T.resueltas || 0,
-          obras: T.obras || 0, ccs: T.ccs_con_hallazgo || 0, kg: T.kg || 0, viejas: T.viejas || 0 };
+    return enSel;
+  }
+
+  function _baseDelResumen(sel, T) {
+    return sel ? _baseDeRevision(sel) : _baseDeTodas(T);
+  }
+
+  function _baseDeRevision(sel) {
+    return { det: sel.detectados != null ? sel.detectados : sel.items, nap: sel.no_aplica || 0, res: sel.resueltas || 0,
+             obras: sel.obras, ccs: sel.ccs_con_hallazgo, kg: sel.kg, viejas: sel.viejas || 0 };
+  }
+
+  function _baseDeTodas(T) {
+    return { det: T.detectados || 0, nap: T.no_aplica || 0, res: T.resueltas || 0,
+             obras: T.obras || 0, ccs: T.ccs_con_hallazgo || 0, kg: T.kg || 0, viejas: T.viejas || 0 };
+  }
+
+  // Las cifras que se muestran: las de la base o, con un cubicador filtrado, las suyas.
+  function _cifrasDelResumen(F, sel, enSel, cubs, base) {
     // Si esa persona no tiene nada en la revisión elegida, el filtro se QUEDA (lo puso el
     // usuario) y las tarjetas dicen cero: quitarlo solo sería un cambio sin que nadie lo pida.
     var mio = F ? ((sel ? enSel[F] : cubs.filter(function (c) { return c.q === F; })[0]) ||
                    { q: F, n: 0, no_aplica: 0, resueltos: 0, obras: 0, ccs: 0, viejas: 0 }) : null;
-    var v = mio
+    return mio
       ? { det: mio.n, nap: mio.no_aplica, res: mio.resueltos, obras: mio.obras, ccs: mio.ccs, kg: null, viejas: mio.viejas }
       : base;
+  }
+
+  // Las cinco tarjetas.
+  function _tarjetasDelResumen(v) {
     // EL DENOMINADOR NO SE PUEDE MOVER (2-nov). Decía «166 / 277 resueltos de los que
     // aplican»: «aplican» es detectados menos los descartados, así que marcar un «no
     // aplica» bajaba el denominador y el porcentaje subía SOLO, sin que nadie corrigiera
@@ -603,7 +717,7 @@
     var apl = Math.max(0, v.det - v.nap);
     var pend = Math.max(0, apl - v.res), cerr = v.nap + v.res;
     var pcent = function (x) { return v.det ? Math.round(x / v.det * 100) : 0; };
-    var kpis = [
+    return [
       // LO ÚNICO ACCIONABLE, PRIMERO Y EN ÁMBAR.
       [pend, 'por resolver', pend ? 'ocupa' : '', v.det ? 'de ' + v.det + ' detectado(s)' : ''],
       // EL PLAZO: cuántas llevan más de una semana sin que nadie las mire.
@@ -620,24 +734,30 @@
       [num(v.res), 'Aplican', 'clave',
        pend ? 'resueltas · sin contar las ' + pend + ' por resolver' : 'resueltas']
     ];
-    var tit = (sel
-      ? '<span class="revtit">Revisión #' + sel.id + '</span> <span class="muted">' + _fechaHora(sel.arrancada) +
-        ' · ' + esc(sel.por === 'reloj' ? 'automática' : (sel.por || '').split('@')[0]) +
-        ' · ' + esc(sel.obra || '') + '</span>' +
-        '<button class="audmini" id="revTodo" title="Volver al total de todas las revisiones">✕ Ver todas</button>'
-      : '<span class="revtit">Todas las revisiones</span> <span class="muted">' + (T.revisiones || 0) +
-        ' corrida(s) · clic en una fila para filtrar</span>') +
+  }
+
+  function _tituloDelResumen(sel, F, v) {
+    return (sel ? _tituloDeRevision(sel) : _tituloDeTodas()) +
       (F ? '<button class="revfiltro" id="revQuitaFiltro" title="Filtrado por cubicador. Clic para quitar el filtro.">' + esc(nomCub(F)) + ' ✕</button>' : '') +
       // EL ÉNFASIS VA EN ABRIR: un solo botón arriba que entra con lo que esté filtrado.
       (v.det ? '<button class="audbtn" id="revAbrir" title="Abrir la hoja con ' +
              (sel ? 'esta revisión' : 'todas las revisiones') + (F ? ', sólo lo de ' + esc(nomCub(F)) : '') + '">Abrir</button>' : '');
-    $('revAccTit').innerHTML = tit;
-    // El contexto —obras, códigos, kilos— no es un indicador: no se decide nada con él.
-    // Va en una línea, no en tarjetas del mismo peso que lo que hay que hacer.
-    var ctx = [v.obras ? v.obras + ' obra(s)' : '', v.ccs ? v.ccs + ' código(s) con hallazgo' : '',
-               v.kg ? num(Math.round(v.kg)) + ' kg en juego' : ''].filter(Boolean).join(' · ');
-    $('revResCuerpo').innerHTML =
-      '<div class="revkpis">' + kpis.map(function (k) {
+  }
+
+  function _tituloDeRevision(sel) {
+    return '<span class="revtit">Revisión #' + sel.id + '</span> <span class="muted">' + _fechaHora(sel.arrancada) +
+      ' · ' + esc(sel.por === 'reloj' ? 'automática' : (sel.por || '').split('@')[0]) +
+      ' · ' + esc(sel.obra || '') + '</span>' +
+      '<button class="audmini" id="revTodo" title="Volver al total de todas las revisiones">✕ Ver todas</button>';
+  }
+
+  function _tituloDeTodas() {
+    return '<span class="revtit">Todas las revisiones</span> <span class="muted">' + ((REVS.total || {}).revisiones || 0) +
+      ' corrida(s) · clic en una fila para filtrar</span>';
+  }
+
+  function _cuerpoDelResumen(sel, F, cubs, base, v, ctx) {
+    return '<div class="revkpis">' + _tarjetasDelResumen(v).map(function (k) {
         return '<div class="revkpi ' + (k[2] || '') + '"><b>' + k[0] + '</b><span>' + k[1] + '</span>' +
                (k[3] ? (k[3].indexOf('<i') === 0 ? '<div class="revkbar">' + k[3] + '</div>'
                                                  : '<em>' + k[3] + '</em>') : '') +
@@ -648,18 +768,25 @@
             ? 'Esta revisión no encontró hallazgos: se miraron ' + (sel.ccs || 0) +
               ' código(s) y todos cumplen. Queda el registro de que se revisó.'
             : 'Todavía no hay hallazgos.') + '</div>'
-        // LOS CUBICADORES SON FILTROS, no botones de entrar. Sólo el nombre: los números
-        // van en las tarjetas y en la matriz, no en el chip («que no contabilice ni muestre
-        // los números en el botón de filtro», 29-oct).
-        : '<div class="dshchips revcubs">' + cubs.map(function (c) {
-            var falta = c.n - c.no_aplica - c.resueltos;
-            // SIN el verde de «ya resolvió todo» (2-nov): el usuario lo leía como «filtro
-            // puesto» —«acá hay 2 filtros pintados en verde»—. El único color de un chip es
-            // el azul del que está puesto; lo resuelto se ve en la matriz.
-            return '<button data-filtro-cub="' + esc(c.q) + '" class="' + (F === c.q ? 'on' : '') +
-                   '" title="Filtrar todo por ' + esc(nomCub(c.q)) +
-                   (falta <= 0 ? ': ya resolvió todo lo suyo' : ': le faltan ' + falta) + '">' +
-                   esc(nomCub(c.q)) + '</button>'; }).join('') + '</div>');
+        : _chipsDeCubicadores(cubs, F));
+  }
+
+  // LOS CUBICADORES SON FILTROS, no botones de entrar. Sólo el nombre: los números
+  // van en las tarjetas y en la matriz, no en el chip («que no contabilice ni muestre
+  // los números en el botón de filtro», 29-oct).
+  function _chipsDeCubicadores(cubs, F) {
+    return '<div class="dshchips revcubs">' + cubs.map(function (c) {
+      var falta = c.n - c.no_aplica - c.resueltos;
+      // SIN el verde de «ya resolvió todo» (2-nov): el usuario lo leía como «filtro
+      // puesto» —«acá hay 2 filtros pintados en verde»—. El único color de un chip es
+      // el azul del que está puesto; lo resuelto se ve en la matriz.
+      return '<button data-filtro-cub="' + esc(c.q) + '" class="' + (F === c.q ? 'on' : '') +
+             '" title="Filtrar todo por ' + esc(nomCub(c.q)) +
+             (falta <= 0 ? ': ya resolvió todo lo suyo' : ': le faltan ' + falta) + '">' +
+             esc(nomCub(c.q)) + '</button>'; }).join('') + '</div>';
+  }
+
+  function _bindResumen() {
     var vt = $('revTodo');
     if (vt) vt.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -788,33 +915,48 @@
     $('revItemsCuerpo').innerHTML = !items.length
       ? '<div class="revvacio">No hay hallazgos' + (REVS.filtro_cub ? ' de ' + esc(nomCub(REVS.filtro_cub)) : '') +
         (r.todas ? '.' : ' en esta revisión.') + '</div>'
-      : orden.map(function (k) {
-          var g = grupos[k], ok = _resueltos(g.items), fg = REVS.figs[g.cc], quienes = {};
-          g.items.forEach(function (x) { if (x.cubico) quienes[x.cubico] = 1; });
-          return '<div class="revcc2' + (ok >= g.items.length ? ' listo' : '') +
-            '" data-grupocc="' + esc(g.cc || '') + '"><h5>' +
-            '<b>' + esc(g.cc || '—') + '</b> <span class="muted">' + esc(g.obra || '') + '</span>' +
-            (Object.keys(quienes).length
-              ? '<span class="revquien">' + esc(Object.keys(quienes).map(nomCub).join(', ')) + '</span>' : '') +
-            '<div style="flex:1"></div>' +
-            // El código que ya salió a la obra se dice: lo que se encuentre acá es
-            // registro, no tarea. Corregirlo en aSa no cambia el fierro que ya se fue.
-            (g.items[0] && g.items[0].cc_ido
-              ? '<span class="revido" title="Este código está ' + esc(g.items[0].cc_estado || '') +
-                ' en aSa: el fierro ya salió. El hallazgo queda registrado, pero corregirlo ' +
-                'acá no cambia lo despachado.">ya despachado</span>' : '') +
-            (g.cc && (!fg || fg.estado === 'error') && REVS.nivel === 'barra' ? '<button class="audmini" data-figs="' + esc(g.cc) +
-                           '" title="Lee este código en aSa y dibuja sus barras">Ver figuras</button>' : '') +
-            // EL AVANCE DEL CÓDIGO, COMPACTO Y A LA DERECHA: «3/10» se lee bajando por la
-            // hoja sin tener que leer una frase en cada cabecera.
-            '<span class="revcuenta" title="Cerradas: resueltas y no aplican, sobre los ' +
-            'hallazgos del código."><b>' + ok + '</b>/' + g.items.length + '</span></h5>' +
-            _tablaGrupo(g) + _pieGrupo(g) + '</div>';
-        }).join('');
+      : orden.map(function (k) { return _bloqueDeCodigo(grupos[k]); }).join('');
     _bindItems();
     _reabrirNotas(notas);
     // Los chips S/M/L: cambiar el tamaño rehace los SVG, así que repinta la hoja.
     if (global.audChipsTam) global.audChipsTam('revTam', pintarItems);
+  }
+
+  // Un código con sus hallazgos: cabecera, tabla y pie.
+  function _bloqueDeCodigo(g) {
+    var ok = g.items.filter(_cerrada).length, fg = REVS.figs[g.cc];
+    return '<div class="revcc2' + (ok >= g.items.length ? ' listo' : '') +
+      '" data-grupocc="' + esc(g.cc || '') + '"><h5>' +
+      '<b>' + esc(g.cc || '—') + '</b> <span class="muted">' + esc(g.obra || '') + '</span>' +
+      _quienesDeCodigo(g) +
+      '<div style="flex:1"></div>' +
+      _etiquetaDespachado(g) + _botonVerFigurasCodigo(g, fg) +
+      // EL AVANCE DEL CÓDIGO, COMPACTO Y A LA DERECHA: «3/10» se lee bajando por la
+      // hoja sin tener que leer una frase en cada cabecera.
+      '<span class="revcuenta" title="Cerradas: resueltas y no aplican, sobre los ' +
+      'hallazgos del código."><b>' + ok + '</b>/' + g.items.length + '</span></h5>' +
+      _tablaGrupo(g) + _pieGrupo(g) + '</div>';
+  }
+
+  function _quienesDeCodigo(g) {
+    var quienes = {};
+    g.items.forEach(function (x) { if (x.cubico) quienes[x.cubico] = 1; });
+    return Object.keys(quienes).length
+      ? '<span class="revquien">' + esc(Object.keys(quienes).map(nomCub).join(', ')) + '</span>' : '';
+  }
+
+  // El código que ya salió a la obra se dice: lo que se encuentre acá es
+  // registro, no tarea. Corregirlo en aSa no cambia el fierro que ya se fue.
+  function _etiquetaDespachado(g) {
+    return (g.items[0] && g.items[0].cc_ido
+      ? '<span class="revido" title="Este código está ' + esc(g.items[0].cc_estado || '') +
+        ' en aSa: el fierro ya salió. El hallazgo queda registrado, pero corregirlo ' +
+        'acá no cambia lo despachado.">ya despachado</span>' : '');
+  }
+
+  function _botonVerFigurasCodigo(g, fg) {
+    return (g.cc && (!fg || fg.estado === 'error') && REVS.nivel === 'barra' ? '<button class="audmini" data-figs="' + esc(g.cc) +
+                   '" title="Lee este código en aSa y dibuja sus barras">Ver figuras</button>' : '');
   }
 
   // LO ESCRITO Y NO GUARDADO SOBREVIVE AL REPINTADO (4-nov). Cerrar un código repinta la
@@ -855,29 +997,8 @@
   // hoja, y la barra aparece recién con la primera marca, pegada arriba, y te sigue.
   function _pintarAcc() {
     var n = Object.keys(REVS.sel_items).length;
-    var faltan = _ccsSinFigura().length;
-    // CUÁNTO HAY MARCADO RESUELTO Y SIN CERRAR: es lo que el botón de cerrar va a llevar a
-    // aSa. Se cuenta sobre lo visible (lo mío, o lo filtrado si soy admin).
-    var porCerrar = itemsVisibles().filter(_porCerrar).length;
-    var f = $('revAccFiguras');
-    if (f) {
-      f.style.display = faltan ? '' : 'none';
-      if (!f.disabled) f.textContent = 'Ver las figuras (' + faltan + ')';
-      f.title = 'Lee los ' + faltan + ' código(s) en aSa y dibuja cada barra. Va de a uno para no colgarse.';
-      if (!f.dataset.ok) { f.dataset.ok = '1'; f.addEventListener('click', function () { cargarTodasLasFiguras(f); }); }
-    }
-    // CERRAR VA A aSa: comprueba todo lo que está marcado resuelto y avisa, sin bloquear,
-    // lo que allá sigue como estaba. Mismo flujo que la auditoría.
-    var cz = $('revAccCerrar');
-    if (cz) {
-      cz.disabled = !porCerrar;
-      cz.textContent = 'Cerrar lo resuelto' + (porCerrar ? ' (' + porCerrar + ')' : '');
-      cz.title = porCerrar
-        ? 'Comprueba en aSa las ' + porCerrar + ' barra(s) resueltas y las da por cerradas. Si alguna ' +
-          'sigue como estaba, te lo dice antes.'
-        : 'No hay barras resueltas por cerrar.';
-      if (!cz.dataset.ok) { cz.dataset.ok = '1'; cz.addEventListener('click', function () { cerrarResueltos(false); }); }
-    }
+    _pintarBotonFiguras();
+    _pintarBotonCerrarResueltos();
     // O UNA A UNA, O EN LOTE: con marcas, los botones de la fila se atenúan.
     var cuerpo = $('revItemsCuerpo');
     if (cuerpo) cuerpo.classList.toggle('lote', n > 0);
@@ -895,6 +1016,32 @@
       '<button class="audmini" id="revAccQuitar" title="Desmarcar todo">Quitar selección</button>';
     var q = $('revAccQuitar');
     if (q) q.addEventListener('click', quitarSeleccion);
+  }
+
+  function _pintarBotonFiguras() {
+    var faltan = _ccsSinFigura().length;
+    var f = $('revAccFiguras');
+    if (!f) return;
+    f.style.display = faltan ? '' : 'none';
+    if (!f.disabled) f.textContent = 'Ver las figuras (' + faltan + ')';
+    f.title = 'Lee los ' + faltan + ' código(s) en aSa y dibuja cada barra. Va de a uno para no colgarse.';
+    if (!f.dataset.ok) { f.dataset.ok = '1'; f.addEventListener('click', function () { cargarTodasLasFiguras(f); }); }
+  }
+
+  // CERRAR VA A aSa: comprueba todo lo que está marcado resuelto y avisa, sin bloquear,
+  // lo que allá sigue como estaba. Mismo flujo que la auditoría. Dice cuánto hay marcado
+  // resuelto y sin cerrar: es lo que el botón va a llevar a aSa (sobre lo visible).
+  function _pintarBotonCerrarResueltos() {
+    var porCerrar = itemsVisibles().filter(_porCerrar).length;
+    var cz = $('revAccCerrar');
+    if (!cz) return;
+    cz.disabled = !porCerrar;
+    cz.textContent = 'Cerrar lo resuelto' + (porCerrar ? ' (' + porCerrar + ')' : '');
+    cz.title = porCerrar
+      ? 'Comprueba en aSa las ' + porCerrar + ' barra(s) resueltas y las da por cerradas. Si alguna ' +
+        'sigue como estaba, te lo dice antes.'
+      : 'No hay barras resueltas por cerrar.';
+    if (!cz.dataset.ok) { cz.dataset.ok = '1'; cz.addEventListener('click', function () { cerrarResueltos(false); }); }
   }
 
   // Sólo el pie, que es lo único que cambia al escribir: repintar la hoja entera por cada
@@ -1115,20 +1262,6 @@
   // mientras falte, y recién cuando no queda nada por decidir deja cerrar.
   function _pieGrupo(g) {
     var e = _estadoCC(g);
-    var cosa = REVS.nivel === 'elemento' ? 'hallazgo(s)' : 'barra(s)';
-    var txt = e.faltan
-      ? 'Faltan ' + e.faltan + ' ' + cosa + ' por decidir'
-      : (e.porGuardar || e.porCerrar)
-        ? 'Cerrar código' + (e.porCerrar ? ' (' + e.porCerrar + ')' : '')
-        : 'Código cerrado';
-    var ayuda = e.faltan
-      ? 'Cada ' + (REVS.nivel === 'elemento' ? 'hallazgo' : 'barra') + ' tiene que quedar como Resuelto, ' +
-        'o como No aplica con su explicación. Faltan ' + e.faltan + '.'
-      : e.porCerrar
-        ? 'Guarda lo escrito y comprueba en aSa las ' + e.porCerrar + ' barra(s) resueltas. ' +
-          'Si alguna sigue como estaba, te lo dice antes de cerrar.'
-        : e.porGuardar ? 'Guarda las explicaciones escritas y da el código por cerrado.'
-                       : 'Este código ya está cerrado: no queda nada que decidir.';
     return '<div class="revccpie">' +
       '<div class="revbar2"><i style="width:' +
         (g.items.length ? Math.round((e.cerradas + e.porGuardar) / g.items.length * 100) : 0) + '%"></i></div>' +
@@ -1136,7 +1269,27 @@
       '<div style="flex:1"></div>' +
       '<button class="audenviar" data-cerrarcc="' + esc(g.cc || '') + '"' +
         (e.faltan || !(e.porGuardar || e.porCerrar) ? ' disabled' : '') +
-        ' title="' + esc(ayuda) + '">' + txt + '</button></div>';
+        ' title="' + esc(_ayudaDelPie(e)) + '">' + _textoDelPie(e) + '</button></div>';
+  }
+
+  function _textoDelPie(e) {
+    var cosa = REVS.nivel === 'elemento' ? 'hallazgo(s)' : 'barra(s)';
+    return e.faltan
+      ? 'Faltan ' + e.faltan + ' ' + cosa + ' por decidir'
+      : (e.porGuardar || e.porCerrar)
+        ? 'Cerrar código' + (e.porCerrar ? ' (' + e.porCerrar + ')' : '')
+        : 'Código cerrado';
+  }
+
+  function _ayudaDelPie(e) {
+    return e.faltan
+      ? 'Cada ' + (REVS.nivel === 'elemento' ? 'hallazgo' : 'barra') + ' tiene que quedar como Resuelto, ' +
+        'o como No aplica con su explicación. Faltan ' + e.faltan + '.'
+      : e.porCerrar
+        ? 'Guarda lo escrito y comprueba en aSa las ' + e.porCerrar + ' barra(s) resueltas. ' +
+          'Si alguna sigue como estaba, te lo dice antes de cerrar.'
+        : e.porGuardar ? 'Guarda las explicaciones escritas y da el código por cerrado.'
+                       : 'Este código ya está cerrado: no queda nada que decidir.';
   }
 
   // EN QUÉ VA EL CÓDIGO. `porGuardar` son las explicaciones escritas y todavía no
@@ -1261,33 +1414,46 @@
 
   function _filaElemento(i) {
     var d = i.detalle || {}, r = (REV.reglas || {})[i.regla] || { nombre: i.regla, grupo: d.grupo };
-    var hecho = _resuelta(i), nap = _noAplica(i);
-    var grupo = r.grupo || d.grupo || 'todas';
-    var act = d.actual || { cc: i.cc, descr: '', kg: null }, con = d.contra || {};
-    var igual = i.regla === 'codigo_duplicado' || i.regla === 'mismo_pedido';
-    var otro = i.regla === 'mismo_pedido' ? 'el otro código, con otro nombre' : 'el otro código';
-    var cod = function (c, sub) {
-      return '<div><b>' + esc(c.cc || '') + '</b><span class="muted">' + esc(c.descr || '') +
-             (c.kg != null ? ' · ' + num(c.kg) + ' kg' : '') + (sub ? '<br>' + sub : '') + '</span></div>'; };
-    var medidas = (d.medidas || []).map(function (m) {
-      return '<div class="m' + (m.encontrado !== m.esperado ? ' mal' : '') + '"><b>' + esc(num(m.encontrado)) + '</b>' +
-             (m.esperado != null ? ' <i>← ' + esc(num(m.esperado)) + '</i>' : '') + '<span>' + esc(m.que) + '</span></div>'; }).join('') +
-      (d.diferencia ? '<div class="m dif"><b>' + esc(d.diferencia.valor) + '</b><span>' + esc(d.diferencia.que) + '</span></div>' : '');
-    var lista = (d.lista || []).map(function (x) { return '<span class="' + esc(x.tipo || '') + '">' + esc(x.texto) + '</span>'; });
-    if (d.posible_ultimo_piso) lista.push('<span class="aviso">posible último piso: suele ser distinto</span>');
-    return '<tr class="elfila' + (hecho ? ' hecho' : nap ? ' nap' : _enConsulta(i) ? ' consulta' : '') + '" data-fila="' + i.id + '">' +
+    var grupo = r.grupo || d.grupo || 'todas', clase = _claseDeFila(i);
+    return '<tr class="elfila' + (clase ? ' ' + clase : '') + '" data-fila="' + i.id + '">' +
       '<td style="width:22px; vertical-align:top; padding-top:12px">' + _checkDe(i, TXT_ELEMENTO) + '</td>' +
       '<td class="elcel"><div class="elh">' +
-        '<div><span class="elregla ' + esc(grupo) + '">' + esc(r.corto || r.nombre) +
-          '<small>' + (grupo === 'edificacion' ? 'sólo edificación' : 'todas las obras') + '</small></span>' +
-          '<div class="l2" style="margin-top:6px" title="' + esc(d.texto || '') + '">' + esc(r.nombre || '') + '</div></div>' +
-        '<div class="elcomp"><div class="vs">' + cod(act) + '<span class="flecha">' + (igual ? '=' : '←') + '</span>' +
-          cod(con, igual ? otro : 'piso anterior, mismo ciclo') + '</div>' +
-          '<div class="elmed">' + medidas + '</div>' +
-          (lista.length ? '<div class="ellista">' + lista.join('') + '</div>' : '') + '</div>' +
+        _reglaDeElemento(r, d, grupo) +
+        _comparacionDeElemento(i, d) +
         '<div class="elacc">' + _chipEstado(i) +
           _firmaDe(i) + _accionesDe(i, TXT_ELEMENTO) + _campoNota(i) + '</div>' +
       '</div></td></tr>';
+  }
+
+  function _reglaDeElemento(r, d, grupo) {
+    return '<div><span class="elregla ' + esc(grupo) + '">' + esc(r.corto || r.nombre) +
+      '<small>' + (grupo === 'edificacion' ? 'sólo edificación' : 'todas las obras') + '</small></span>' +
+      '<div class="l2" style="margin-top:6px" title="' + esc(d.texto || '') + '">' + esc(r.nombre || '') + '</div></div>';
+  }
+
+  // Los dos códigos frente a frente, lo encontrado contra lo esperado y lo que falta o sobra.
+  function _comparacionDeElemento(i, d) {
+    var act = d.actual || { cc: i.cc, descr: '', kg: null }, con = d.contra || {};
+    var igual = i.regla === 'codigo_duplicado' || i.regla === 'mismo_pedido';
+    var otro = i.regla === 'mismo_pedido' ? 'el otro código, con otro nombre' : 'el otro código';
+    var lista = (d.lista || []).map(function (x) { return '<span class="' + esc(x.tipo || '') + '">' + esc(x.texto) + '</span>'; });
+    if (d.posible_ultimo_piso) lista.push('<span class="aviso">posible último piso: suele ser distinto</span>');
+    return '<div class="elcomp"><div class="vs">' + _codigoDeElemento(act) + '<span class="flecha">' + (igual ? '=' : '←') + '</span>' +
+      _codigoDeElemento(con, igual ? otro : 'piso anterior, mismo ciclo') + '</div>' +
+      '<div class="elmed">' + _medidasDeElemento(d) + '</div>' +
+      (lista.length ? '<div class="ellista">' + lista.join('') + '</div>' : '') + '</div>';
+  }
+
+  function _codigoDeElemento(c, sub) {
+    return '<div><b>' + esc(c.cc || '') + '</b><span class="muted">' + esc(c.descr || '') +
+           (c.kg != null ? ' · ' + num(c.kg) + ' kg' : '') + (sub ? '<br>' + sub : '') + '</span></div>';
+  }
+
+  function _medidasDeElemento(d) {
+    return (d.medidas || []).map(function (m) {
+      return '<div class="m' + (m.encontrado !== m.esperado ? ' mal' : '') + '"><b>' + esc(num(m.encontrado)) + '</b>' +
+             (m.esperado != null ? ' <i>← ' + esc(num(m.esperado)) + '</i>' : '') + '<span>' + esc(m.que) + '</span></div>'; }).join('') +
+      (d.diferencia ? '<div class="m dif"><b>' + esc(d.diferencia.valor) + '</b><span>' + esc(d.diferencia.que) + '</span></div>' : '');
   }
 
   // Los lados de la señal para la hoja: la medida de cada letra, los que la regla marcó y
@@ -1307,22 +1473,13 @@
 
   function filaItem(i) {
     var det = i.detalle || {}, r = (REV.reglas || {})[i.regla] || { nombre: i.regla };
-    var hecho = _resuelta(i), nap = _noAplica(i);
-    var cm = global.audNumCm || function (x) { return Math.round(Number(x) || 0); };
-    var ld = _ladosDeSenal(det);
-    var esp = det.esperado != null ? (i.regla === 'lado_corto' ? 'mín ' : '') + cm(det.esperado / 10) : '';
     return {
-      attrs: ' class="' + (hecho ? 'hecho' : nap ? 'nap' : _enConsulta(i) ? 'consulta' : '') + '" data-fila="' + i.id + '"',
+      attrs: ' class="' + _claseDeFila(i) + '" data-fila="' + i.id + '"',
       check: _checkDe(i, TXT_BARRA),
       accion: _accionesDe(i, TXT_BARRA),
-      // La referencia abre el render en grande.
-      barra: { marca: i.ref, marcaAttrs: ' data-ver="' + i.id + '"', marcaTitle: 'Ver la barra en grande',
-               diam: i.diam, figura: i.figura || '',
-               render: _celda(i.cc || '', i.ref, i.id),
-               renderAttrs: ' data-fig="' + esc(i.ref) + '" data-cc="' + esc(i.cc || '') + '" data-sen="' + i.id + '"',
-               lados: ld.porL, malos: ld.malos, angulos: ld.angs },
+      barra: _barraDeSenal(i, _ladosDeSenal(det)),
       elemento: i.elemento || '',
-      propias: [esc(esp),
+      propias: [esc(_esperadoDeSenal(i, det)),
                 '<span class="revreg" title="' + esc(det.texto || r.porque || r.nombre || '') + '">' +
                   esc(r.corto || r.nombre) + '</span>',
                 _chipEstado(i)],
@@ -1330,6 +1487,21 @@
       // mientras la barra está abierta, ahí se escribe el «no aplica».
       texto: _firmaDe(i) + _campoNota(i)
     };
+  }
+
+  // La barra de la señal en la hoja. La referencia abre el render en grande.
+  function _barraDeSenal(i, ld) {
+    return { marca: i.ref, marcaAttrs: ' data-ver="' + i.id + '"', marcaTitle: 'Ver la barra en grande',
+             diam: i.diam, figura: i.figura || '',
+             render: _celda(i.cc || '', i.ref, i.id),
+             renderAttrs: ' data-fig="' + esc(i.ref) + '" data-cc="' + esc(i.cc || '') + '" data-sen="' + i.id + '"',
+             lados: ld.porL, malos: ld.malos, angulos: ld.angs };
+  }
+
+  // Lo que la regla pide para esa señal, en cm: «mín» en el lado corto, la medida exacta en los opuestos.
+  function _esperadoDeSenal(i, det) {
+    var cm = global.audNumCm || function (x) { return Math.round(Number(x) || 0); };
+    return det.esperado != null ? (i.regla === 'lado_corto' ? 'mín ' : '') + cm(det.esperado / 10) : '';
   }
 
   function _bindItems() {
@@ -1487,23 +1659,27 @@
     if (ids.length) {
       if (ids.indexOf(Number(id)) === -1) ids.push(Number(id));
       if (ids.length > 1 && !confirm('¿Dejar sin efecto las ' + ids.length + ' barra(s) marcada(s) con esta explicación?')) return;
-      if (b.na) { b.na.disabled = true; b.na.classList.add('audwait'); }
-      try {
-        var r = await req('PUT', '/chequeos/declarar', { ids: ids, estado: 'aceptada', nota: nota });
-        ok((r.afectadas || ids.length) + ' barra(s) dejadas sin efecto');
-        (((REVS.detalle || {}).items) || []).forEach(function (x) {
-          if (ids.indexOf(Number(x.id)) !== -1) { x.estado = 'aceptada'; x.nota = nota; }
-        });
-        REVS.sel_items = {};
-        if (hojaAbierta()) pintarItems();
-        await refrescarRevision();
-      } catch (e) {
-        aviso(e.message);
-        if (b.na) { b.na.disabled = false; b.na.classList.remove('audwait'); }
-      }
+      await _noAplicaEnLote(ids, nota, b);
       return;
     }
     await declararUno(id, 'aceptada', nota, b.na);
+  }
+
+  async function _noAplicaEnLote(ids, nota, b) {
+    if (b.na) { b.na.disabled = true; b.na.classList.add('audwait'); }
+    try {
+      var r = await req('PUT', '/chequeos/declarar', { ids: ids, estado: 'aceptada', nota: nota });
+      ok((r.afectadas || ids.length) + ' barra(s) dejadas sin efecto');
+      (((REVS.detalle || {}).items) || []).forEach(function (x) {
+        if (ids.indexOf(Number(x.id)) !== -1) { x.estado = 'aceptada'; x.nota = nota; }
+      });
+      REVS.sel_items = {};
+      if (hojaAbierta()) pintarItems();
+      await refrescarRevision();
+    } catch (e) {
+      aviso(e.message);
+      if (b.na) { b.na.disabled = false; b.na.classList.remove('audwait'); }
+    }
   }
 
   // CERRAR EL CÓDIGO: guarda de una vez las explicaciones escritas y lleva a aSa lo que
@@ -1522,22 +1698,7 @@
     var txt = boton ? boton.textContent : '';
     if (boton) { boton.disabled = true; boton.classList.add('audwait'); boton.textContent = 'Guardando…'; }
     try {
-      // Las explicaciones iguales van juntas: en un código suelen ser la misma razón.
-      var porNota = {};
-      (g.items || []).forEach(function (i) {
-        if (i.estado !== EST.ABIERTA) return;
-        var n = _notaDe(i.id);
-        if (n.length >= 10) (porNota[n] = porNota[n] || []).push(Number(i.id));
-      });
-      for (var nota in porNota) {
-        if (!Object.prototype.hasOwnProperty.call(porNota, nota)) continue;
-        await req('PUT', '/chequeos/declarar', { ids: porNota[nota], estado: 'aceptada', nota: nota });
-        porNota[nota].forEach(function (id) {
-          (((REVS.detalle || {}).items) || []).forEach(function (x) {
-            if (Number(x.id) === id) { x.estado = 'aceptada'; x.nota = nota; }
-          });
-        });
-      }
+      await _guardarNotasDelCodigo(g);
       // AL CERRAR SE SUELTA LO MARCADO (4-nov). Las marcas seguían puestas después de
       // cerrar el código, y el siguiente «Deshacer» en otro código actuaba en lote sobre
       // lo recién cerrado. El usuario: «al cerrar quedan seleccionadas, debieran soltarse».
@@ -1554,6 +1715,25 @@
       aviso(err.message);
     }
     if (boton) { boton.disabled = false; boton.classList.remove('audwait'); boton.textContent = txt; }
+  }
+
+  // Las explicaciones iguales van juntas: en un código suelen ser la misma razón.
+  async function _guardarNotasDelCodigo(g) {
+    var porNota = {};
+    (g.items || []).forEach(function (i) {
+      if (i.estado !== EST.ABIERTA) return;
+      var n = _notaDe(i.id);
+      if (n.length >= 10) (porNota[n] = porNota[n] || []).push(Number(i.id));
+    });
+    for (var nota in porNota) {
+      if (!Object.prototype.hasOwnProperty.call(porNota, nota)) continue;
+      await req('PUT', '/chequeos/declarar', { ids: porNota[nota], estado: 'aceptada', nota: nota });
+      porNota[nota].forEach(function (id) {
+        (((REVS.detalle || {}).items) || []).forEach(function (x) {
+          if (Number(x.id) === id) { x.estado = 'aceptada'; x.nota = nota; }
+        });
+      });
+    }
   }
 
   function _grupoDe(cc) {
@@ -1614,13 +1794,8 @@
   async function marcarConsulta(id, boton) {
     var poner = boton.dataset.en !== '1';
     var ids = _marcados();
-    if (ids.length) {
-      if (!confirm((poner ? '¿Poner en consulta' : '¿Sacar de consulta') + ' las ' + ids.length +
-                   ' barra(s) marcada(s)?')) return;
-    } else {
-      if (!poner && !confirm('¿Sacar esta barra de consulta? Se borra la fecha desde la que esperaba.')) return;
-      ids = [Number(id)];
-    }
+    if (!_confirmarConsulta(poner, ids)) return;
+    if (!ids.length) ids = [Number(id)];
     boton.disabled = true; boton.classList.add('audwait');
     try {
       var r = await req('PUT', '/chequeos/consulta', { ids: ids, en_consulta: poner });
@@ -1640,6 +1815,15 @@
     }
   }
 
+  // Con barras marcadas se confirma siempre; sin ellas, sólo al sacar una de consulta.
+  function _confirmarConsulta(poner, ids) {
+    if (ids.length) {
+      return confirm((poner ? '¿Poner en consulta' : '¿Sacar de consulta') + ' las ' + ids.length +
+                     ' barra(s) marcada(s)?');
+    }
+    return poner || confirm('¿Sacar esta barra de consulta? Se borra la fecha desde la que esperaba.');
+  }
+
   // DE A MUCHAS (20-oct): lo marcado con los checks recibe el mismo verbo de una vez —
   // «Resuelto» o «Aplica»—. «No aplica» de a muchas va por su propio formulario, porque
   // pide la explicación. «Muchas veces el hallazgo es el mismo para más de un ítem».
@@ -1650,8 +1834,7 @@
     if (boton) { boton.disabled = true; boton.classList.add('audwait'); }
     try {
       var r = await req('PUT', '/chequeos/declarar', { ids: ids, estado: estado });
-      ok((estado === 'declarada' ? 'Resueltas: ' : 'Vuelven a quedar por resolver: ') +
-         (r.afectadas || ids.length));
+      ok(_textoLote(estado, r, ids));
       ((REVS.detalle || {}).items || []).forEach(function (i) {
         if (ids.indexOf(Number(i.id)) !== -1) i.estado = estado;
       });
@@ -1664,6 +1847,11 @@
     }
   }
 
+  function _textoLote(estado, r, ids) {
+    return (estado === 'declarada' ? 'Resueltas: ' : 'Vuelven a quedar por resolver: ') +
+           (r.afectadas || ids.length);
+  }
+
   // CERRAR LO RESUELTO VA A aSa (20-oct). Mismo flujo que la auditoría: el servidor le
   // pregunta a aSa en vivo por cada barra marcada resuelta; la que cumple queda confirmada,
   // y si alguna sigue como estaba contesta 409 con la lista. Acá se muestra y quien cierra
@@ -1673,8 +1861,7 @@
   var _ultimoCierre = null;
   async function cerrarResueltos(confirmar, soloIds) {
     var b = $('revAccCerrar'), msg = $('revAccMsg');
-    var ids = soloIds || (confirmar && _ultimoCierre) ||
-              itemsVisibles().filter(_porCerrar).map(function (i) { return Number(i.id); });
+    var ids = _idsParaCerrar(confirmar, soloIds);
     if (!ids.length) return;
     _ultimoCierre = ids;
     if (b) { b.disabled = true; b.classList.add('audwait'); b.textContent = confirmar ? 'Cerrando…' : 'Comprobando en aSa…'; }
@@ -1682,20 +1869,36 @@
       var r = await req('POST', '/chequeos/cerrar-resueltas', { ids: ids, confirmar: !!confirmar });
       // Lo dibujado de esos códigos ya no vale: se acaba de leer aSa y la barra pudo cambiar.
       _olvidarFiguras(ids);
-      ok('Cerrado: aSa confirmó ' + (r.cumplen || []).length + ' de ' + ids.length +
-         ((r.siguen_igual || []).length ? ' · ' + r.siguen_igual.length + ' cerradas bajo tu confirmación' : ''));
+      ok(_textoCerrado(r, ids));
       if (msg) msg.textContent = '';
       await refrescarRevision();
     } catch (e) {
-      var det = e.detalle || null;
-      if (e.status === 409 && det && det.motivo === 'sigue_igual') {
-        _avisoCierreRev(det);
-      } else {
-        aviso(e.message);
-        if (msg) msg.textContent = e.message;
-      }
+      _falloElCierre(e, msg);
       if (b) { b.disabled = false; b.classList.remove('audwait'); }
       _pintarAcc();
+    }
+  }
+
+  // Qué cerrar: lo que se pidió, lo del intento anterior si se confirma, o todo lo resuelto a la vista.
+  function _idsParaCerrar(confirmar, soloIds) {
+    return soloIds || (confirmar && _ultimoCierre) ||
+           itemsVisibles().filter(_porCerrar).map(function (i) { return Number(i.id); });
+  }
+
+  function _textoCerrado(r, ids) {
+    return 'Cerrado: aSa confirmó ' + (r.cumplen || []).length + ' de ' + ids.length +
+      ((r.siguen_igual || []).length ? ' · ' + r.siguen_igual.length + ' cerradas bajo tu confirmación' : '');
+  }
+
+  // Si aSa dice que alguna barra sigue como estaba (409), se muestra cuáles; cualquier otro
+  // error se avisa y queda escrito junto al botón.
+  function _falloElCierre(e, msg) {
+    var det = e.detalle || null;
+    if (e.status === 409 && det && det.motivo === 'sigue_igual') {
+      _avisoCierreRev(det);
+    } else {
+      aviso(e.message);
+      if (msg) msg.textContent = e.message;
     }
   }
 
@@ -1705,19 +1908,7 @@
     var div = document.createElement('div');
     div.id = 'revCierreAviso';
     div.className = 'audnota audcierre';
-    div.innerHTML = '<b>' + esc(det.mensaje) + '</b>' +
-      (det.cumplen ? '<div class="muted" style="font-size:10.5px">aSa confirmó ' + det.cumplen + '.</div>' : '') +
-      '<ul>' + (det.barras || []).map(function (x) {
-        return '<li><b>' + esc(x.cc || '') + '</b> · <span class="audref">' + esc(x.ref) + '</span></li>';
-      }).join('') + '</ul>' +
-      ((det.sin_leer || []).length
-        ? '<div class="muted" style="font-size:10.5px">' + det.sin_leer.length +
-          ' código(s) no se pudieron leer en aSa: no cuentan como incumplidos.</div>' : '') +
-      '<div class="audenviop">' +
-        '<button class="audmini" id="revCierreNo">Volver a revisar</button>' +
-        '<button class="audenviar" id="revCierreSi" title="Cierra igual. Queda registrado qué barras ' +
-        'seguían como estaban en aSa y que lo confirmaste tú.">Cerrar igual</button>' +
-      '</div>';
+    div.innerHTML = _htmlAvisoCierre(det);
     var ccs = {};
     (det.barras || []).forEach(function (x) { if (x.cc) ccs[x.cc] = 1; });
     var unico = Object.keys(ccs).length === 1 ? Object.keys(ccs)[0] : null;
@@ -1732,6 +1923,22 @@
     div.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     $('revCierreNo').addEventListener('click', function () { div.remove(); });
     $('revCierreSi').addEventListener('click', function () { div.remove(); cerrarResueltos(true); });
+  }
+
+  function _htmlAvisoCierre(det) {
+    return '<b>' + esc(det.mensaje) + '</b>' +
+      (det.cumplen ? '<div class="muted" style="font-size:10.5px">aSa confirmó ' + det.cumplen + '.</div>' : '') +
+      '<ul>' + (det.barras || []).map(function (x) {
+        return '<li><b>' + esc(x.cc || '') + '</b> · <span class="audref">' + esc(x.ref) + '</span></li>';
+      }).join('') + '</ul>' +
+      ((det.sin_leer || []).length
+        ? '<div class="muted" style="font-size:10.5px">' + det.sin_leer.length +
+          ' código(s) no se pudieron leer en aSa: no cuentan como incumplidos.</div>' : '') +
+      '<div class="audenviop">' +
+        '<button class="audmini" id="revCierreNo">Volver a revisar</button>' +
+        '<button class="audenviar" id="revCierreSi" title="Cierra igual. Queda registrado qué barras ' +
+        'seguían como estaban en aSa y que lo confirmaste tú.">Cerrar igual</button>' +
+      '</div>';
   }
 
   async function refrescarRevision() {
@@ -1786,20 +1993,7 @@
     var r = (REV.reglas || {})[s.regla] || { nombre: s.regla, porque: '' };
     var d = s.detalle || {};
     $('revSenalTit').textContent = (s.obra || s.job) + ' · ' + (s.cc || '') + ' · ' + s.ref;
-    $('revSenalCuerpo').innerHTML = '<div class="revsend">' +
-      '<div class="revsenfig" id="revSenalFig"><span class="muted">dibujando la barra…</span></div>' +
-      '<div class="revsenq"><b>' + esc(r.nombre) + ':</b> ' + esc(d.texto || '') +
-        (r.porque ? '<div class="muted" style="margin-top:3px; font-size:10.5px;">' + esc(r.porque) + '</div>' : '') + '</div>' +
-      '<dl><dt>Obra</dt><dd>' + esc(s.obra || s.job) + '</dd>' +
-          '<dt>Código · elemento</dt><dd>' + esc(s.cc || '') + (s.elemento ? ' · ' + esc(s.elemento) : '') + '</dd>' +
-          '<dt>Barra</dt><dd><span class="audref">' + esc(s.ref) + '</span>' + (s.figura ? ' · figura ' + esc(s.figura) : '') +
-          (s.diam ? ' · φ' + esc(String(s.diam)) : '') + '</dd></dl>' +
-      '<dl><dt>Cubicó</dt><dd>' + esc(s.cubico || '—') + '</dd>' +
-          '<dt>Estado</dt><dd>' + esc(ESTADO_TXT[s.estado] || s.estado) +
-            (s.resuelto_por ? ' <span class="muted">· ' + esc(s.resuelto_por.split('@')[0]) + (s.resuelto_el ? ' ' + _fechaHora(s.resuelto_el) : '') + '</span>' : '') +
-            (s.nota ? '<div class="muted">' + esc(s.nota) + '</div>' : '') + '</dd>' +
-          '<dt>Vista</dt><dd>' + (s.veces || 1) + ' revisión(es) · primera ' + (s.visto_primero ? _fechaHora(s.visto_primero) : '—') + '</dd></dl>' +
-      '<div class="revsenacc" id="revSenalAcc"></div></div>';
+    $('revSenalCuerpo').innerHTML = _htmlDetalleSenal(s, r, d);
     // ESTE MODAL MIRA, NO DECIDE. Tenía los botones del flujo anterior («hay que
     // corregirla», «está bien») y era justo lo que el usuario sacó: la decisión se toma
     // en la fila, mirando el hallazgo junto a los demás del mismo código. Acá se viene a
@@ -1809,6 +2003,30 @@
       'marca el check si ya la corregiste, o «No aplica» con su explicación.</span>';
     $('revSenalModal').style.display = '';
     dibujarSenal(s);
+  }
+
+  function _htmlDetalleSenal(s, r, d) {
+    return '<div class="revsend">' +
+      '<div class="revsenfig" id="revSenalFig"><span class="muted">dibujando la barra…</span></div>' +
+      '<div class="revsenq"><b>' + esc(r.nombre) + ':</b> ' + esc(d.texto || '') +
+        (r.porque ? '<div class="muted" style="margin-top:3px; font-size:10.5px;">' + esc(r.porque) + '</div>' : '') + '</div>' +
+      _datosDeLaBarraSenal(s) + _datosDelEstadoSenal(s) +
+      '<div class="revsenacc" id="revSenalAcc"></div></div>';
+  }
+
+  function _datosDeLaBarraSenal(s) {
+    return '<dl><dt>Obra</dt><dd>' + esc(s.obra || s.job) + '</dd>' +
+      '<dt>Código · elemento</dt><dd>' + esc(s.cc || '') + (s.elemento ? ' · ' + esc(s.elemento) : '') + '</dd>' +
+      '<dt>Barra</dt><dd><span class="audref">' + esc(s.ref) + '</span>' + (s.figura ? ' · figura ' + esc(s.figura) : '') +
+      (s.diam ? ' · φ' + esc(String(s.diam)) : '') + '</dd></dl>';
+  }
+
+  function _datosDelEstadoSenal(s) {
+    return '<dl><dt>Cubicó</dt><dd>' + esc(s.cubico || '—') + '</dd>' +
+      '<dt>Estado</dt><dd>' + esc(ESTADO_TXT[s.estado] || s.estado) +
+        (s.resuelto_por ? ' <span class="muted">· ' + esc(s.resuelto_por.split('@')[0]) + (s.resuelto_el ? ' ' + _fechaHora(s.resuelto_el) : '') + '</span>' : '') +
+        (s.nota ? '<div class="muted">' + esc(s.nota) + '</div>' : '') + '</dd>' +
+      '<dt>Vista</dt><dd>' + (s.veces || 1) + ' revisión(es) · primera ' + (s.visto_primero ? _fechaHora(s.visto_primero) : '—') + '</dd></dl>';
   }
 
   function cerrarDetalleSenal() { $('revSenalModal').style.display = 'none'; }
@@ -1823,17 +2041,26 @@
     try {
       var el = encodeURIComponent(s.elemento || '(sin elemento)');
       var d = await req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(s.cc || '') + '&element=' + el);
-      var barras = d.barras || [];
-      var b = barras.filter(function (x) { return x.ref === s.ref; })[0] ||
-              barras.filter(function (x) { return (x.marca || '') === String(s.ref).split('#')[0]; })[0];
+      var b = _barraDeLaSenal(d.barras || [], s);
       if (!b) { caja.innerHTML = '<span class="muted">La barra ' + esc(s.ref) + ' ya no está en el código ' + esc(s.cc || '') + ' en aSa.</span>'; return; }
-      var f = global.audBarraNormalizada(b, 'asa');
-      var lados = Object.keys(f.dims || {}).sort().map(function (L) { return L + ' = ' + global.audNum(f.dims[L]); }).join(' · ');
-      caja.innerHTML = '<div style="display:inline-block;">' + global.audCeldaFigura(f) + '</div>' +
-        '<div class="muted" style="font-size:10.5px; margin-top:4px;">φ' + global.audNum(f.diam) + ' · ' + esc(lados) +
-        (f.largo != null ? ' · largo ' + global.audNum(f.largo) + ' cm' : '') +
-        (b.cant_total != null ? ' · ' + b.cant_total + ' u' : '') + '</div>';
+      caja.innerHTML = _htmlBarraDeSenal(b);
     } catch (e) { caja.innerHTML = '<span class="muted">No se pudo dibujar: ' + esc(e.message) + '</span>'; }
+  }
+
+  // La barra de la señal dentro de lo leído: por su referencia y, si no, por la marca.
+  function _barraDeLaSenal(barras, s) {
+    return barras.filter(function (x) { return x.ref === s.ref; })[0] ||
+           barras.filter(function (x) { return (x.marca || '') === String(s.ref).split('#')[0]; })[0];
+  }
+
+  // La barra como está hoy en aSa: el dibujo y, debajo, φ, lados, largo y cantidad.
+  function _htmlBarraDeSenal(b) {
+    var f = global.audBarraNormalizada(b, 'asa');
+    var lados = Object.keys(f.dims || {}).sort().map(function (L) { return L + ' = ' + global.audNum(f.dims[L]); }).join(' · ');
+    return '<div style="display:inline-block;">' + global.audCeldaFigura(f) + '</div>' +
+      '<div class="muted" style="font-size:10.5px; margin-top:4px;">φ' + global.audNum(f.diam) + ' · ' + esc(lados) +
+      (f.largo != null ? ' · largo ' + global.audNum(f.largo) + ' cm' : '') +
+      (b.cant_total != null ? ' · ' + b.cant_total + ' u' : '') + '</div>';
   }
 
   // ── El reporte por obra ───────────────────────────────────────────────────────────
