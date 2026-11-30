@@ -233,94 +233,115 @@
     if (state.currentIndex > 0) viewer.appendChild(createNavButton('‹', navigatePrevious));
     if (state.currentIndex < state.images.length - 1) viewer.appendChild(createNavButton('›', navigateNext));
 
-    if (image.content_type && image.content_type.startsWith('image/')) {
-      var img = document.createElement('img');
-      img.id = 'imageViewerMainImg';
-      img.src = image.url;
-      img.draggable = false;
-      img.style.cssText = 'max-width:95%; max-height:95%; object-fit:contain; transition:transform 0.15s ease; transform-origin:center center; cursor:zoom-in; user-select:none;';
+    viewer.appendChild(createViewerContent(image));
 
-      // Double-click toggle zoom
-      img.ondblclick = function(e) {
-        e.preventDefault();
-        if (state.zoom > 1) { resetZoom(); } else { setZoom(2); }
-      };
+    renderThumbStrip(footer, state);
+  }
 
-      // Wheel zoom
-      img.onwheel = function(e) {
-        e.preventDefault();
-        var delta = e.deltaY < 0 ? 0.2 : -0.2;
-        setZoom(state.zoom + delta);
-      };
-
-      // Pan on drag when zoomed
-      img.onmousedown = function(e) {
-        if (state.zoom <= 1) return;
-        e.preventDefault();
-        state.isPanning = true;
-        state.panStartX = e.clientX - state.panX;
-        state.panStartY = e.clientY - state.panY;
-        img.style.cursor = 'grabbing';
-        img.style.transition = 'none';
-      };
-      document.addEventListener('mousemove', handlePanMove);
-      document.addEventListener('mouseup', handlePanEnd);
-
-      viewer.appendChild(img);
-    } else if (image.content_type === 'application/pdf') {
-      var iframe = document.createElement('iframe');
-      iframe.src = image.url;
-      iframe.style.cssText = 'width:90%; height:90%; border:none; border-radius:6px; background:white;';
-      viewer.appendChild(iframe);
-    } else {
-      var fileDiv = document.createElement('div');
-      fileDiv.style.cssText = 'text-align:center; padding:40px; color:#ccc;';
-      var iconSpan = document.createElement('div');
-      iconSpan.style.cssText = 'font-size:56px; margin-bottom:12px;';
-      iconSpan.textContent = getFileIcon(image.filename);
-      fileDiv.appendChild(iconSpan);
-
-      var nameSpan = document.createElement('div');
-      nameSpan.style.cssText = 'font-size:16px; font-weight:600; margin-bottom:6px; color:#eee;';
-      nameSpan.textContent = image.filename || 'Archivo';
-      fileDiv.appendChild(nameSpan);
-
-      var typeSpan = document.createElement('div');
-      typeSpan.style.cssText = 'color:#888; margin-bottom:16px; font-size:13px;';
-      typeSpan.textContent = image.content_type || 'Desconocido';
-      fileDiv.appendChild(typeSpan);
-
-      var dlBtn = document.createElement('button');
-      dlBtn.textContent = 'Abrir archivo';
-      dlBtn.style.cssText = 'padding:8px 18px; background:#1976d2; color:white; border:none; border-radius:6px; cursor:pointer; font-size:13px;';
-      dlBtn.onclick = function() { window.open(image.url, '_blank'); };
-      fileDiv.appendChild(dlBtn);
-
-      viewer.appendChild(fileDiv);
-    }
-
-    // Thumbnail strip
+  // Thumbnail strip
+  function renderThumbStrip(footer, state) {
     footer.innerHTML = '';
     if (state.images.length > 1) {
       for (var i = 0; i < state.images.length; i++) {
-        var thumbBtn = document.createElement('button');
-        thumbBtn.style.cssText = 'width:40px; height:40px; border:2px solid ' + (i === state.currentIndex ? '#1976d2' : 'transparent') + '; border-radius:4px; padding:0; cursor:pointer; overflow:hidden; background:#222; flex-shrink:0; transition:border-color 0.2s;';
-        if (state.images[i].content_type && state.images[i].content_type.startsWith('image/')) {
-          var thumbImg = document.createElement('img');
-          thumbImg.src = state.images[i].url;
-          thumbImg.style.cssText = 'width:100%; height:100%; object-fit:cover;';
-          thumbImg.draggable = false;
-          thumbBtn.appendChild(thumbImg);
-        } else {
-          thumbBtn.style.cssText += 'font-size:16px; display:flex; align-items:center; justify-content:center; color:#aaa;';
-          thumbBtn.textContent = '📄';
-        }
-        thumbBtn.onclick = (function(index) { return function() { navigateToImage(index); }; })(i);
-        footer.appendChild(thumbBtn);
+        footer.appendChild(createThumbButton(state.images[i], i, state.currentIndex));
       }
     }
   }
 
+  function isImageType(image) {
+    return !!(image.content_type && image.content_type.startsWith('image/'));
+  }
+
+  // Lo que va al centro del visor: la imagen (con zoom), el PDF o la ficha del archivo.
+  function createViewerContent(image) {
+    if (isImageType(image)) return createZoomableImage(image);
+    if (image.content_type === 'application/pdf') {
+      var iframe = document.createElement('iframe');
+      iframe.src = image.url;
+      iframe.style.cssText = 'width:90%; height:90%; border:none; border-radius:6px; background:white;';
+      return iframe;
+    }
+    return createFileCard(image);
+  }
+
+  function createZoomableImage(image) {
+    var state = imageViewerState;
+    var img = document.createElement('img');
+    img.id = 'imageViewerMainImg';
+    img.src = image.url;
+    img.draggable = false;
+    img.style.cssText = 'max-width:95%; max-height:95%; object-fit:contain; transition:transform 0.15s ease; transform-origin:center center; cursor:zoom-in; user-select:none;';
+
+    // Double-click toggle zoom
+    img.ondblclick = function(e) {
+      e.preventDefault();
+      if (state.zoom > 1) { resetZoom(); } else { setZoom(2); }
+    };
+
+    // Wheel zoom
+    img.onwheel = function(e) {
+      e.preventDefault();
+      var delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setZoom(state.zoom + delta);
+    };
+
+    // Pan on drag when zoomed
+    img.onmousedown = function(e) {
+      if (state.zoom <= 1) return;
+      e.preventDefault();
+      state.isPanning = true;
+      state.panStartX = e.clientX - state.panX;
+      state.panStartY = e.clientY - state.panY;
+      img.style.cursor = 'grabbing';
+      img.style.transition = 'none';
+    };
+    document.addEventListener('mousemove', handlePanMove);
+    document.addEventListener('mouseup', handlePanEnd);
+    return img;
+  }
+
+  function createFileCard(image) {
+    var fileDiv = document.createElement('div');
+    fileDiv.style.cssText = 'text-align:center; padding:40px; color:#ccc;';
+    var iconSpan = document.createElement('div');
+    iconSpan.style.cssText = 'font-size:56px; margin-bottom:12px;';
+    iconSpan.textContent = getFileIcon(image.filename);
+    fileDiv.appendChild(iconSpan);
+
+    var nameSpan = document.createElement('div');
+    nameSpan.style.cssText = 'font-size:16px; font-weight:600; margin-bottom:6px; color:#eee;';
+    nameSpan.textContent = image.filename || 'Archivo';
+    fileDiv.appendChild(nameSpan);
+
+    var typeSpan = document.createElement('div');
+    typeSpan.style.cssText = 'color:#888; margin-bottom:16px; font-size:13px;';
+    typeSpan.textContent = image.content_type || 'Desconocido';
+    fileDiv.appendChild(typeSpan);
+
+    var dlBtn = document.createElement('button');
+    dlBtn.textContent = 'Abrir archivo';
+    dlBtn.style.cssText = 'padding:8px 18px; background:#1976d2; color:white; border:none; border-radius:6px; cursor:pointer; font-size:13px;';
+    dlBtn.onclick = function() { window.open(image.url, '_blank'); };
+    fileDiv.appendChild(dlBtn);
+    return fileDiv;
+  }
+
+  function createThumbButton(image, index, currentIndex) {
+    var thumbBtn = document.createElement('button');
+    thumbBtn.style.cssText = 'width:40px; height:40px; border:2px solid ' + (index === currentIndex ? '#1976d2' : 'transparent') + '; border-radius:4px; padding:0; cursor:pointer; overflow:hidden; background:#222; flex-shrink:0; transition:border-color 0.2s;';
+    if (isImageType(image)) {
+      var thumbImg = document.createElement('img');
+      thumbImg.src = image.url;
+      thumbImg.style.cssText = 'width:100%; height:100%; object-fit:cover;';
+      thumbImg.draggable = false;
+      thumbBtn.appendChild(thumbImg);
+    } else {
+      thumbBtn.style.cssText += 'font-size:16px; display:flex; align-items:center; justify-content:center; color:#aaa;';
+      thumbBtn.textContent = '📄';
+    }
+    thumbBtn.onclick = function() { navigateToImage(index); };
+    return thumbBtn;
+  }
   function handlePanMove(e) {
     if (!imageViewerState.isPanning) return;
     imageViewerState.panX = e.clientX - imageViewerState.panStartX;

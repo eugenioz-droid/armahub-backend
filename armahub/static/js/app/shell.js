@@ -165,7 +165,27 @@
       button.style.display = button.classList.contains(cfg.css) ? '' : 'none';
     });
 
-    if (mod === 'cubicacion' && window.currentRole === 'cliente') {
+    if (mod === 'cubicacion') {
+      ajustarVisibilidadCubicacion();
+    }
+    if (mod === 'reclamos') {
+      ajustarVisibilidadReclamos();
+    }
+    if (mod === 'armascanner') {
+      ajustarVisibilidadArmaScanner();
+    }
+    if (mod === 'admin') {
+      ajustarVisibilidadAdmin();
+    }
+  }
+
+  // Muestra u oculta un elemento que puede no existir en la página.
+  function mostrarSi(element, visible) {
+    if (element) element.style.display = visible ? '' : 'none';
+  }
+
+  function ajustarVisibilidadCubicacion() {
+    if (window.currentRole === 'cliente') {
       // 'muros' entra acá porque el backend NIEGA la lectura de estructuras a los roles
       // cliente/externo (_ROLES_SIN_LECTURA_TEMPLATES): dejar el botón sería ofrecerle al
       // cliente un tab que solo puede devolverle un 403.
@@ -179,64 +199,50 @@
       });
     }
 
-    if (mod === 'cubicacion') {
-      // Crear obra solo admin/admin_calidad (decisión 2026-06-18). El backend
-      // valida igual; aquí solo se muestra/oculta el botón.
-      var puedeCrearObra = ['admin', 'admin_calidad'].indexOf(window.currentRole) !== -1;
-      var btnCrearObra = document.getElementById('btnCrearObra');
-      if (btnCrearObra) btnCrearObra.style.display = puedeCrearObra ? '' : 'none';
-    }
+    // Crear obra solo admin/admin_calidad (decisión 2026-06-18). El backend
+    // valida igual; aquí solo se muestra/oculta el botón.
+    var puedeCrearObra = ['admin', 'admin_calidad'].indexOf(window.currentRole) !== -1;
+    mostrarSi(document.getElementById('btnCrearObra'), puedeCrearObra);
+  }
 
-    if (mod === 'reclamos') {
-      // Auditorías: administración y cubicadores (decisión del usuario, 2-oct). No hay
-      // un rol «cubicador»: son miembros o externos que integran el área de
-      // Cubicaciones, y eso lo valida el backend. Acá se muestra el tab a los roles
-      // que PUEDEN serlo; al que no integre el área el backend le contesta 403.
-      var puedeAuditar = ['admin', 'admin_calidad', 'miembro', 'externo'].indexOf(window.currentRole) !== -1;
-      document.querySelectorAll("[onclick=\"switchTab('auditorias')\"]").forEach(function (b) {
-        b.style.display = puedeAuditar ? '' : 'none';
-      });
-      var puedeCrear = ['admin', 'admin_calidad', 'usc'].indexOf(window.currentRole) !== -1;
-      var crearCard = document.getElementById('crearReclamoCard');
-      if (crearCard) {
-        crearCard.style.display = puedeCrear ? '' : 'none';
-      }
-      var asignadoA = document.getElementById('recAsignadoA');
-      if (asignadoA && asignadoA.parentElement) {
-        asignadoA.parentElement.style.display = (window.currentRole === 'admin' || window.currentRole === 'admin_calidad') ? '' : 'none';
-      }
-      // Dashboards, Procedimientos y Configuración: solo admin/admin_calidad
-      var esAdmin = (window.currentRole === 'admin' || window.currentRole === 'admin_calidad');
-      var dashBtn = document.getElementById('recShellBtnDash');
-      if (dashBtn) dashBtn.style.display = esAdmin ? '' : 'none';
-      var procBtn = document.getElementById('recShellBtnProc');
-      if (procBtn) procBtn.style.display = esAdmin ? '' : 'none';
-      var setBtn = document.getElementById('recShellBtnSettings');
-      if (setBtn) setBtn.style.display = esAdmin ? '' : 'none';
-    }
+  function ajustarVisibilidadReclamos() {
+    // Auditorías: administración y cubicadores (decisión del usuario, 2-oct). No hay
+    // un rol «cubicador»: son miembros o externos que integran el área de
+    // Cubicaciones, y eso lo valida el backend. Acá se muestra el tab a los roles
+    // que PUEDEN serlo; al que no integre el área el backend le contesta 403.
+    var puedeAuditar = ['admin', 'admin_calidad', 'miembro', 'externo'].indexOf(window.currentRole) !== -1;
+    document.querySelectorAll("[onclick=\"switchTab('auditorias')\"]").forEach(function (b) {
+      b.style.display = puedeAuditar ? '' : 'none';
+    });
+    var puedeCrear = ['admin', 'admin_calidad', 'usc'].indexOf(window.currentRole) !== -1;
+    mostrarSi(document.getElementById('crearReclamoCard'), puedeCrear);
+    var asignadoA = document.getElementById('recAsignadoA');
+    mostrarSi(asignadoA && asignadoA.parentElement, window.currentRole === 'admin' || window.currentRole === 'admin_calidad');
+    // Dashboards, Procedimientos y Configuración: solo admin/admin_calidad
+    var esAdmin = (window.currentRole === 'admin' || window.currentRole === 'admin_calidad');
+    mostrarSi(document.getElementById('recShellBtnDash'), esAdmin);
+    mostrarSi(document.getElementById('recShellBtnProc'), esAdmin);
+    mostrarSi(document.getElementById('recShellBtnSettings'), esAdmin);
+  }
 
-    if (mod === 'armascanner') {
-      // Licencias y Uso: sólo administración (el backend lo valida igual).
-      var adminAsc = ['admin', 'admin_calidad'].indexOf(window.currentRole) !== -1;
-      ['asc_licencias', 'asc_uso', 'asc_desarrollo', 'asc_versiones'].forEach(function (t) {
-        document.querySelectorAll("[onclick=\"switchTab('" + t + "')\"]").forEach(function (b) {
-          b.style.display = adminAsc ? '' : 'none';
-        });
+  function ajustarVisibilidadArmaScanner() {
+    // Licencias y Uso: sólo administración (el backend lo valida igual).
+    var adminAsc = ['admin', 'admin_calidad'].indexOf(window.currentRole) !== -1;
+    ['asc_licencias', 'asc_uso', 'asc_desarrollo', 'asc_versiones'].forEach(function (t) {
+      document.querySelectorAll("[onclick=\"switchTab('" + t + "')\"]").forEach(function (b) {
+        b.style.display = adminAsc ? '' : 'none';
       });
-    }
+    });
+  }
 
-    if (mod === 'admin') {
-      var esAdmin = window.currentRole === 'admin';
-      ['adminCalculistasCard', 'adminGestionDatosCard', 'adminEstadoBdCard', 'adminResetBdCard'].forEach(function(id) {
-        var element = document.getElementById(id);
-        if (element) {
-          element.style.display = esAdmin ? '' : 'none';
-        }
-      });
-      var roleSelector = document.getElementById('newUserRole');
-      if (roleSelector && !esAdmin) {
-        roleSelector.innerHTML = '<option value="usc">USC</option>';
-      }
+  function ajustarVisibilidadAdmin() {
+    var esAdmin = window.currentRole === 'admin';
+    ['adminCalculistasCard', 'adminGestionDatosCard', 'adminEstadoBdCard', 'adminResetBdCard'].forEach(function(id) {
+      mostrarSi(document.getElementById(id), esAdmin);
+    });
+    var roleSelector = document.getElementById('newUserRole');
+    if (roleSelector && !esAdmin) {
+      roleSelector.innerHTML = '<option value="usc">USC</option>';
     }
   }
 
@@ -261,58 +267,73 @@
   // se abre directo ese tab en vez del defaultTab — sin pasar primero por el
   // default y "saltar" después. Mecanismo GLOBAL: sirve a cualquier módulo/tab,
   // no hay lógica especial por panel.
-  window.switchModule = async function switchModule(mod, tabDestino) {
+  function saliendoDeCubicacion(mod) {
+    return window.currentModule === 'cubicacion' && mod !== 'cubicacion';
+  }
+
+  function confirmarDescarteCambios(mod) {
     // 5M.9: si salgo del Bar Manager (cubicación) con cambios de edición sin
     // guardar, confirmar el descarte antes de navegar a otra sección.
-    if (window.currentModule === 'cubicacion' && mod !== 'cubicacion' &&
+    if (saliendoDeCubicacion(mod) &&
         typeof window.bmHayCambiosSinGuardar === 'function' && window.bmHayCambiosSinGuardar()) {
       if (!confirm('Tienes cambios sin guardar en las barras.\n\nSi cambias de sección se descartarán. ¿Salir de todas formas?')) {
-        return;
+        return false;
       }
       if (typeof window.bmResetModoEdicion === 'function') window.bmResetModoEdicion();
     }
+    return true;
+  }
 
+  function confirmarPerderFiltros(mod) {
     // Salir del Bar Manager con filtros de ubicación/foco activos: avisar que se
     // perderán (los filtros no sobreviven a la salida de la pantalla; solo a un F5).
-    if (window.currentModule === 'cubicacion' && mod !== 'cubicacion' &&
+    if (saliendoDeCubicacion(mod) &&
         typeof window.bmHayFiltrosActivos === 'function' && window.bmHayFiltrosActivos()) {
-      if (!confirm('Al salir se perderán los filtros aplicados en el Bar Manager.\n\n¿Salir de todas formas?')) {
-        return;
-      }
+      return !!confirm('Al salir se perderán los filtros aplicados en el Bar Manager.\n\n¿Salir de todas formas?');
+    }
+    return true;
+  }
+
+  // Al salir del Bar Manager: confirma el descarte de cambios y de filtros. Devuelve
+  // false si el usuario prefiere quedarse.
+  function confirmarSalidaBarManager(mod) {
+    if (!confirmarDescarteCambios(mod) || !confirmarPerderFiltros(mod)) {
+      return false;
     }
     // Al salir del Bar Manager, limpiar la memoria de filtros (sessionStorage).
-    if (window.currentModule === 'cubicacion' && mod !== 'cubicacion' &&
-        typeof window.clearFiltersStorage === 'function') {
+    if (saliendoDeCubicacion(mod) && typeof window.clearFiltersStorage === 'function') {
       window.clearFiltersStorage();
     }
+    return true;
+  }
 
-    var hub = document.getElementById('hubScreen');
-    var container = document.getElementById('moduleContainer');
-    var title = document.getElementById('moduleTitle');
-
-    if (mod === 'hub') {
-      if (container) {
-        container.style.display = 'none';
-      }
-      if (hub) {
-        hub.style.display = 'block';
-      }
-      window.currentModule = 'hub';
-      updateNavHash('hub', null, null);
-      renderHubModules();
-      callIfDefined('loadLandingIndicadores');
-      callIfDefined('loadNotifCount');
-      return;
+  function mostrarHub(hub, container) {
+    if (container) {
+      container.style.display = 'none';
     }
+    if (hub) {
+      hub.style.display = 'block';
+    }
+    window.currentModule = 'hub';
+    updateNavHash('hub', null, null);
+    renderHubModules();
+    callIfDefined('loadLandingIndicadores');
+    callIfDefined('loadNotifCount');
+  }
 
+  // La definición del módulo, o null si no existe o el rol no puede entrar.
+  function moduloAccesible(mod) {
     var cfg = registry && typeof registry.getModule === 'function' ? registry.getModule(mod) : null;
     if (!cfg) {
-      return;
+      return null;
     }
     if (registry && typeof registry.canAccessModule === 'function' && !registry.canAccessModule(mod, window.currentRole)) {
-      return;
+      return null;
     }
+    return cfg;
+  }
 
+  function mostrarModulo(hub, container, title, cfg) {
     if (hub) {
       hub.style.display = 'none';
     }
@@ -322,6 +343,28 @@
     if (title) {
       title.textContent = cfg.title;
     }
+  }
+
+  window.switchModule = async function switchModule(mod, tabDestino) {
+    if (!confirmarSalidaBarManager(mod)) {
+      return;
+    }
+
+    var hub = document.getElementById('hubScreen');
+    var container = document.getElementById('moduleContainer');
+    var title = document.getElementById('moduleTitle');
+
+    if (mod === 'hub') {
+      mostrarHub(hub, container);
+      return;
+    }
+
+    var cfg = moduloAccesible(mod);
+    if (!cfg) {
+      return;
+    }
+
+    mostrarModulo(hub, container, title, cfg);
     window.currentModule = mod;
 
     applyModuleVisibility(mod, cfg);

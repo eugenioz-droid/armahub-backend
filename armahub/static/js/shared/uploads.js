@@ -33,16 +33,19 @@
   // Pinta cuál está armada: sólo la armada dice "pega aquí". Sin esto el usuario no
   // tiene forma de saber a dónde va a caer su recorte antes de soltarlo.
   function _pintarArmada() {
-    _zonasPaste.forEach(function(z) {
-      var zona = document.getElementById(z.id);
-      var hint = z.hintId ? document.getElementById(z.hintId) : null;
-      var on = (z.id === _armadaId) && _visible(zona);
-      if (zona) zona.style.borderColor = on ? (z.color || '#7b1fa2') : '';
-      if (hint && z.hintBase != null) {
-        hint.textContent = on ? (z.hintBase + ' · o pega con Ctrl+V') : z.hintBase;
-        hint.style.color = on ? (z.color || '#7b1fa2') : '';
-      }
-    });
+    _zonasPaste.forEach(_pintarZonaArmada);
+  }
+
+  function _pintarZonaArmada(z) {
+    var zona = document.getElementById(z.id);
+    var hint = z.hintId ? document.getElementById(z.hintId) : null;
+    var on = (z.id === _armadaId) && _visible(zona);
+    var color = on ? (z.color || '#7b1fa2') : '';
+    if (zona) zona.style.borderColor = color;
+    if (hint && z.hintBase != null) {
+      hint.textContent = on ? (z.hintBase + ' · o pega con Ctrl+V') : z.hintBase;
+      hint.style.color = color;
+    }
   }
 
   function _armar(id) {
@@ -90,16 +93,22 @@
     });
   }
 
-  function _onPaste(e) {
+  // Los archivos del portapapeles (ninguno si no hay ítems o sólo hay texto).
+  function _archivosPegados(e) {
     var cd = e.clipboardData || global.clipboardData;
     var items = cd && cd.items;
-    if (!items) return;
     var pegados = [];
+    if (!items) return pegados;
     for (var i = 0; i < items.length; i++) {
       if (items[i].kind !== 'file') continue;
       var f = items[i].getAsFile();
       if (f) pegados.push(f);
     }
+    return pegados;
+  }
+
+  function _onPaste(e) {
+    var pegados = _archivosPegados(e);
     if (!pegados.length) return;            // pegó texto: no es asunto nuestro
     if (!_zonasVisibles().length) return;   // no hay dónde: que el pegado siga su curso
     var z = _zonaDestino();
@@ -129,6 +138,17 @@
     });
   }
 
+  function _registrarZonaPaste(zone, zoneId, fileInputId, onFiles, fileFilter, settings, color) {
+    var hintEl = settings.hintId ? document.getElementById(settings.hintId) : null;
+    _zonasPaste.push({
+      id: zoneId, fileInputId: fileInputId, onFiles: onFiles, fileFilter: fileFilter,
+      scopeId: settings.scopeId || null, hintId: settings.hintId || null,
+      hintBase: hintEl ? hintEl.textContent : null, color: color
+    });
+    zone.addEventListener('click', function() { _armar(zoneId); });
+    _bindPasteGlobal();
+  }
+
   function bindDropZone(zoneId, fileInputId, onFiles, options) {
     var zone = document.getElementById(zoneId);
     var fileInput = document.getElementById(fileInputId);
@@ -142,14 +162,7 @@
     // Registro para el Ctrl+V. Una sola vez por zona: initRecImageDropZones se llama en
     // cada apertura del modal y duplicar el registro subiría la imagen dos veces.
     if (!_zonaPorId(zoneId)) {
-      var hintEl = settings.hintId ? document.getElementById(settings.hintId) : null;
-      _zonasPaste.push({
-        id: zoneId, fileInputId: fileInputId, onFiles: onFiles, fileFilter: fileFilter,
-        scopeId: settings.scopeId || null, hintId: settings.hintId || null,
-        hintBase: hintEl ? hintEl.textContent : null, color: activeBorderColor
-      });
-      zone.addEventListener('click', function() { _armar(zoneId); });
-      _bindPasteGlobal();
+      _registrarZonaPaste(zone, zoneId, fileInputId, onFiles, fileFilter, settings, activeBorderColor);
     }
 
     function collectFiles(fileList) {

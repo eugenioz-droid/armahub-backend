@@ -138,17 +138,17 @@
 
     // Resuelve el texto actual a un item (exacto → único que contiene) e informa SOLO si el
     // estado cambió respecto de la última vez. En texto libre, si no matchea, el string vale.
+    function candidatoPara(q) {
+      if (!q) return null;
+      var all = (opts.items ? opts.items() : []) || [];
+      var cand = all.find(function (it) { return String(getLabel(it)).toLowerCase() === q; }) || null;
+      if (cand) return cand;
+      var m = all.filter(function (it) { return String(getLabel(it)).toLowerCase().indexOf(q) >= 0; });
+      return (m.length === 1) ? m[0] : null;
+    }
     function resolverAlSalir() {
       var q = (input.value || '').trim().toLowerCase();
-      var cand = null;
-      if (q) {
-        var all = (opts.items ? opts.items() : []) || [];
-        cand = all.find(function (it) { return String(getLabel(it)).toLowerCase() === q; }) || null;
-        if (!cand) {
-          var m = all.filter(function (it) { return String(getLabel(it)).toLowerCase().indexOf(q) >= 0; });
-          cand = (m.length === 1) ? m[0] : null;
-        }
-      }
+      var cand = candidatoPara(q);
       if (cand) { itemSel = cand; input.value = String(getLabel(cand)); }
       else { itemSel = null; }
       // Válido si hay item, o es texto libre (aunque no matchee), o el campo está vacío.

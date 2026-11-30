@@ -131,29 +131,27 @@
       });
     }
 
-    async function recargar() {
-      if (!global.Chart || typeof global.apiGet !== 'function') return;
+    // La data del período: los params del consumidor + período y años marcados.
+    async function pedirDatos() {
       var params = (typeof opts.getParams === 'function' ? (opts.getParams() || {}) : {});
       var qs = 'periodo=' + periodo + '&anios=' + encodeURIComponent(anios.join(','));
       Object.keys(params).forEach(function (k) { if (params[k] != null && params[k] !== '') qs += '&' + k + '=' + encodeURIComponent(params[k]); });
       var d; try { d = await global.apiGet(endpoint + '?' + qs); } catch (e) { d = null; }
-      var cubs = (d && d.cubicadores) || []; var labels = (d && d.labels) || []; var n = labels.length;
+      return d;
+    }
 
-      // Título + resalte según el alcance del consumidor.
+    // Título + resalte según el alcance del consumidor.
+    function pintarTitulo() {
       var alc = (typeof opts.getAlcance === 'function' ? (opts.getAlcance() || {}) : {});
       elTitulo.textContent = 'Cubicado ' + (PER_TXT[periodo] || '') + ' (kg listos)' + (alc.texto || '');
       if (alc.resaltar) { elTitulo.style.background = '#e8f5e9'; elTitulo.style.color = '#2e7d32'; elTitulo.style.padding = '3px 10px'; elTitulo.style.borderRadius = '6px'; }
       else { elTitulo.style.background = 'transparent'; elTitulo.style.color = '#888'; elTitulo.style.padding = '0'; elTitulo.style.borderRadius = '0'; }
       cont.style.borderColor = alc.resaltar ? '#a5d6a7' : '#e0e0e0';
       cont.style.borderWidth = alc.resaltar ? '2px' : '1px';
+    }
 
-      pintarAnios(d && d.anios);
-
-      var tieneDatos = cubs.some(function (c) { return (c.valores || []).some(function (v) { return v > 0; }); });
-      elCanvas.style.display = tieneDatos ? '' : 'none';
-      elVacio.style.display = tieneDatos ? 'none' : 'flex';
-
-      // Totales por cubicador + total general (siempre visibles).
+    // Totales por cubicador + total general (siempre visibles).
+    function pintarTotales(cubs) {
       var totUsr = cubs.map(function (c, i) { return { nombre: c.nombre, kg: (c.valores || []).reduce(function (s, v) { return s + v; }, 0), color: COLORES[i % COLORES.length] }; })
         .sort(function (a, b) { return b.kg - a.kg; });
       var totGeneral = totUsr.reduce(function (s, u) { return s + u.kg; }, 0);
@@ -164,14 +162,41 @@
           '<span style="color:#333; font-weight:600;">' + fmtKg(u.kg) + ' kg</span></div>';
       }).join('') : '<span style="font-size:11px; color:#b0bec5; font-style:italic;">Sin cubicación terminada en este período (los despieces “En edición” no suman).</span>';
       elTotal.textContent = 'Total: ' + fmtKg(totGeneral) + ' kg';
+    }
 
-      if (!tieneDatos) { if (chart) { chart.destroy(); chart = null; } return; }
+    function mostrarVacio(vacio) {
+      elCanvas.style.display = vacio ? 'none' : '';
+      elVacio.style.display = vacio ? 'flex' : 'none';
+    }
 
+    function destruirGrafico() {
+      if (chart) { chart.destroy(); chart = null; }
+    }
+
+    async function recargar() {
+      if (!global.Chart || typeof global.apiGet !== 'function') return;
+      var d = await pedirDatos();
+      var cubs = (d && d.cubicadores) || []; var labels = (d && d.labels) || [];
+
+      pintarTitulo();
+      pintarAnios(d && d.anios);
+
+      var tieneDatos = cubs.some(function (c) { return (c.valores || []).some(function (v) { return v > 0; }); });
+      mostrarVacio(!tieneDatos);
+
+      pintarTotales(cubs);
+
+      if (!tieneDatos) { destruirGrafico(); return; }
+      dibujarGrafico(cubs, labels);
+    }
+
+    function dibujarGrafico(cubs, labels) {
+      var n = labels.length;
       // Total por columna → 2a línea de la etiqueta del eje X. Datasets por cubicador.
       var totCol = labels.map(function (_, i) { return cubs.reduce(function (s, c) { return s + ((c.valores || [])[i] || 0); }, 0); });
       var chartLabels = labels.map(function (lbl, i) { return totCol[i] > 0 ? [lbl, fmtKg(totCol[i]) + ' kg'] : lbl; });
       var ds = cubs.map(function (c, i) { return { label: c.nombre, data: (c.valores || []).slice(0, n), backgroundColor: COLORES[i % COLORES.length], borderRadius: 2 }; });
-      if (chart) { chart.destroy(); chart = null; }
+      destruirGrafico();
       // Tamaños según período: normales, salvo M·D (muchas barras → chicos + autoSkip).
       var md = (periodo === 'MD');
       var szVal = md ? 8 : 11, szEjeX = md ? 8 : 11, szLeg = md ? 9 : 11;
