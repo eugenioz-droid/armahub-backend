@@ -15,7 +15,7 @@ En Render, lo ideal es arrancar con:
 from fastapi import FastAPI, Response, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 import os, time, logging, traceback
 
 from .db import init_db, get_conn
@@ -170,7 +170,11 @@ def create_app() -> FastAPI:
         logging.getLogger("armahub").error("No se pudo iniciar el reloj de aSa: %s", _exc)
 
     @app.api_route("/", methods=["GET", "HEAD"])
-    def root():
+    def root(request: Request):
+        # Quien escribe la dirección en un navegador (pide HTML) llega a la aplicación; los
+        # chequeos de salud y las herramientas siguen recibiendo el JSON de siempre.
+        if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+            return RedirectResponse("/ui", status_code=307)
         return {"ok": True, "service": "armahub-backend"}
 
     @app.api_route("/health", methods=["GET", "HEAD"])
