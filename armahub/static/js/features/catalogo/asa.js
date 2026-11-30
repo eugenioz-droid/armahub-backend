@@ -74,16 +74,24 @@
     // path a ojo en vez de calcularlo; salieron todas espejadas y el usuario lo vio.)
     var curvos = completo && lados.some(function (l) { return l.curvo; });
     try {
+      var segs = segmentosCurvos(lados, curvos);
       return M.svgDesdePuntos(pts, {
         width: CAS_TAM.w, height: CAS_TAM.h, pad: 16,
         labels: completo ? lados.map(function (l) { return l.nombre || ''; }) : [],
         labels_auto: completo, angulos: false, cotas_arco_iso: [],
-        tipos_seg: curvos ? lados.map(function (l) { return l.curvo ? 'arco' : 'recto'; }) : null,
-        radios_seg: curvos ? lados.map(function (l) { return l.radio_arco || 0; }) : null,
-        sweeps_seg: curvos ? lados.map(function (l) { return l.sweep == null ? 1 : 1 - l.sweep; }) : null,
+        tipos_seg: segs.tipos, radios_seg: segs.radios, sweeps_seg: segs.sweeps,
         etiquetas: CAS_F.cotas ? etiquetasDe(f) : []
       });
     } catch (e) { return ''; }
+  }
+  // Tipos, radios y sentido de cada lado cuando la figura tiene alguno curvo (si no, null).
+  function segmentosCurvos(lados, curvos) {
+    if (!curvos) return { tipos: null, radios: null, sweeps: null };
+    return {
+      tipos: lados.map(function (l) { return l.curvo ? 'arco' : 'recto'; }),
+      radios: lados.map(function (l) { return l.radio_arco || 0; }),
+      sweeps: lados.map(function (l) { return l.sweep == null ? 1 : 1 - l.sweep; })
+    };
   }
 
   // BUSCAR UNA FIGURA POR SU NOMBRE. Con 531 tarjetas, encontrar la T12 a ojo es
@@ -187,12 +195,8 @@
       '<div class="casgrid">' + figs.map(function (f) {
       var svg = dibujo(f);
       var clases = 'cascard' + (f.cadena_rota ? ' mal' : '') + (f.en_catalogo ? '' : ' nocat');
-      var etq = f.en_catalogo
-        ? '<span class="casetq propia">en ArmaHub</span>'
-        : '<span class="casetq nativa">sólo aSa</span>';
-      var uso = f.barras
-        ? num(f.barras) + ' barra(s)' + (f.cc ? ' · ' + esc(f.cc) : '')
-        : '<span style="color:#b0bec5">sin uso registrado</span>';
+      var etq = etiquetaOrigen(f);
+      var uso = textoUso(f);
       return '<div class="' + clases + '">' +
         '<div class="cascod">' + esc(f.codigo) + etq + '</div>' +
         '<div class="casdib">' + (svg || '<span class="muted" style="font-size:11px">sin trazo</span>') + '</div>' +
@@ -202,6 +206,17 @@
         (f.cadena_rota ? '<div class="casaviso">⚠ el trazo viene en pedazos sueltos</div>' : '') +
         '</div>';
     }).join('') + '</div>';
+  }
+
+  function etiquetaOrigen(f) {
+    return f.en_catalogo
+      ? '<span class="casetq propia">en ArmaHub</span>'
+      : '<span class="casetq nativa">sólo aSa</span>';
+  }
+  function textoUso(f) {
+    return f.barras
+      ? num(f.barras) + ' barra(s)' + (f.cc ? ' · ' + esc(f.cc) : '')
+      : '<span style="color:#b0bec5">sin uso registrado</span>';
   }
 
   global.loadCatalogoAsa = async function () {
@@ -215,12 +230,15 @@
       CAS.fuera = (d && d.fuera_del_catalogo) || [];
       CAS.cargado = true;
     } catch (e) {
-      if (lista) lista.innerHTML = '<div class="muted" style="padding:22px; text-align:center">' +
-        esc(e.message || 'No se pudo cargar') + '</div>';
+      avisarErrorCarga(lista, e);
       return;
     }
     pintarKpis(); pintarFiltros(); pintarLista();
   };
+  function avisarErrorCarga(lista, e) {
+    if (lista) lista.innerHTML = '<div class="muted" style="padding:22px; text-align:center">' +
+      esc(e.message || 'No se pudo cargar') + '</div>';
+  }
 
   // Para los tests: las reglas puras, sin DOM.
   global.__catalogoAsaTest = { visibles: visibles, dibujo: dibujo, CAS: CAS, CAS_F: CAS_F };

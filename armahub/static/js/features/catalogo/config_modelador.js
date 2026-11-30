@@ -248,12 +248,7 @@
   // --- 2 · REGLAS DE LARGOS -------------------------------------------------
   function _htmlLargos() {
     var c = _cfgObj();
-    var modo = _valor('largos', 'modo', 'valor');
-    if (modo === undefined) modo = (c.largos && c.largos.modo) || 'fabricacion';
-    var custom = (_pend.largos.custom || {});
-    var cbase = (c.largos && c.largos.custom) || {};
-    var cFactor = (custom.factor !== undefined) ? custom.factor : cbase.factor;
-    var cMin = (custom.min !== undefined) ? custom.min : cbase.min;
+    var modo = _modoLargos(c);
     var gm = _cfg.gancho_motor || {};
     var ga = _cfg.gancho_activo || {};
 
@@ -313,16 +308,7 @@
           '<th class="num" style="width:150px">Mínimo absoluto (cm)</th>' +
           '<th>Comentario</th>' +
         '</tr></thead><tbody>' +
-        (modo === 'custom'
-          ? '<tr><td>Todos los diámetros</td>' +
-            '<td class="num">' + _inpNum('largos', 'custom', 'factor', cFactor) + '</td>' +
-            '<td class="num">' + _inpNum('largos', 'custom', 'min', cMin) + '</td>' +
-            '<td class="cfgmod-pie" style="margin:0">Una sola pareja de valores. La tabla POR RANGO de ' +
-            'diámetro es lo que necesitaría NCh 211, y esa tabla todavía no existe.</td></tr>'
-          : '<tr><td>Todos los diámetros</td>' +
-            '<td class="num">' + _ro(ga.factor, 'Tabla fija del modo «' + modo + '»: se cambia eligiendo Custom.') + '</td>' +
-            '<td class="num">' + _ro(ga.min, 'Tabla fija del modo «' + modo + '»: se cambia eligiendo Custom.') + '</td>' +
-            '<td class="cfgmod-pie" style="margin:0">Tabla fija del modo elegido: no se edita.</td></tr>') +
+        _filaPataGancho(modo, c, ga) +
         '</tbody></table>' +
         '<p class="cfgmod-pie">El <b>ángulo</b> del gancho no se configura acá: lo trae cada figura del ' +
         'catálogo (los 135° de una 104D, los 45° de una 106A). Cambiarlo es editar la figura.</p>' +
@@ -345,6 +331,31 @@
         'el modelador: arriba los mínimos de norma, abajo los que topa el hormigón.</td></tr>' +
         '</tbody></table>' +
       '</div>';
+  }
+
+  // Modo de largos vigente: el pendiente, si no el guardado, si no «fabricacion».
+  function _modoLargos(c) {
+    var modo = _valor('largos', 'modo', 'valor');
+    if (modo === undefined) modo = (c.largos && c.largos.modo) || 'fabricacion';
+    return modo;
+  }
+  // La fila de la pata del gancho: editable en Custom, tabla fija (sólo lectura) en los demás.
+  function _filaPataGancho(modo, c, ga) {
+    if (modo !== 'custom') {
+      return '<tr><td>Todos los diámetros</td>' +
+        '<td class="num">' + _ro(ga.factor, 'Tabla fija del modo «' + modo + '»: se cambia eligiendo Custom.') + '</td>' +
+        '<td class="num">' + _ro(ga.min, 'Tabla fija del modo «' + modo + '»: se cambia eligiendo Custom.') + '</td>' +
+        '<td class="cfgmod-pie" style="margin:0">Tabla fija del modo elegido: no se edita.</td></tr>';
+    }
+    var custom = (_pend.largos.custom || {});
+    var cbase = (c.largos && c.largos.custom) || {};
+    var cFactor = (custom.factor !== undefined) ? custom.factor : cbase.factor;
+    var cMin = (custom.min !== undefined) ? custom.min : cbase.min;
+    return '<tr><td>Todos los diámetros</td>' +
+      '<td class="num">' + _inpNum('largos', 'custom', 'factor', cFactor) + '</td>' +
+      '<td class="num">' + _inpNum('largos', 'custom', 'min', cMin) + '</td>' +
+      '<td class="cfgmod-pie" style="margin:0">Una sola pareja de valores. La tabla POR RANGO de ' +
+      'diámetro es lo que necesitaría NCh 211, y esa tabla todavía no existe.</td></tr>';
   }
 
   // --- 3 · RECUBRIMIENTOS ---------------------------------------------------
@@ -577,53 +588,71 @@
     if (!sec) return;
     var clave = el.getAttribute('data-cfg-key');
     var campo = el.getAttribute('data-cfg-campo');
-    var v = el.value;
-
-    if (sec === 'tipologias') {
-      if (campo === 'figura') {
-        v = String(v || '').trim().toUpperCase() || null;
-      } else if (campo === 'diam') {
-        v = (String(v).trim() === '') ? null : Number(v);
-      } else if (campo === 'sep') {
-        v = Number(v);
-        if (!isFinite(v)) return;      // campo a medio escribir: no se guarda basura
-      } else if (campo === 'figuras') {
-        // Códigos separados por coma/espacio. Se deduplica preservando el orden: el
-        // orden ES el dato (el buscador ofrece las primeras primero).
-        var vistos = {}, out = [];
-        String(v || '').split(/[\s,;]+/).forEach(function (f) {
-          var k = f.trim().toUpperCase();
-          if (k && !vistos[k]) { vistos[k] = 1; out.push(k); }
-        });
-        v = out;
-      }
-      _setValor('tipologias', clave, campo, v);
-    } else if (sec === 'recubrimientos') {
-      v = Number(v);
-      if (!isFinite(v)) return;
-      // Un campo con `ks` (el «Recub» del muro) escribe VARIAS claves: es un solo
-      // control por diseño, y guardar sólo una dejaría la config a medias.
-      var campos = ((_cfg.recubrimientos_campos || {})[clave] || []);
-      var ks = [campo];
-      campos.forEach(function (c) { if (c.k === campo && c.ks && c.ks.length) ks = c.ks; });
-      ks.forEach(function (k) { _setValor('recubrimientos', clave, k, v); });
-    } else if (sec === 'largos') {
-      if (clave === 'modo') {
-        _pend.largos.modo = String(v);
-        // Cambiar de modo cambia qué campos se editan (Custom sí, los demás no):
-        // hay que repintar la tabla, no sólo marcar el cambio.
-        _render();
-        return;
-      }
-      v = Number(v);
-      if (!isFinite(v)) return;
-      if (!_pend.largos.custom) _pend.largos.custom = {};
-      _pend.largos.custom[campo] = v;
-    }
+    if (!_aplicarCampo(sec, clave, campo, el.value)) return;
     _pintarPie();
     // Los chips de sugeridas son un espejo de lo escrito: si no se repintan, el
     // usuario ve la lista vieja debajo del campo que acaba de cambiar.
     if (sec === 'tipologias' && campo === 'figuras') _repintarChips(el, clave);
+  }
+  // Anota el cambio en los pendientes de su sección. false = no hay que pintar el pie
+  // (valor a medio escribir, o cambio de modo que ya repintó todo).
+  function _aplicarCampo(sec, clave, campo, v) {
+    if (sec === 'tipologias') return _campoTipologia(clave, campo, v);
+    if (sec === 'recubrimientos') return _campoRecubrimiento(clave, campo, v);
+    if (sec === 'largos') return _campoLargos(clave, campo, v);
+    return true;
+  }
+  function _campoTipologia(clave, campo, v) {
+    var norm = _normalizarCampoTipologia(campo, v);
+    if (!norm) return false;      // campo a medio escribir: no se guarda basura
+    _setValor('tipologias', clave, campo, norm.v);
+    return true;
+  }
+  // { v } con el valor normalizado, o null si no se guarda (un @ sep a medio escribir).
+  function _normalizarCampoTipologia(campo, v) {
+    if (campo === 'figura') return { v: String(v || '').trim().toUpperCase() || null };
+    if (campo === 'diam') return { v: (String(v).trim() === '') ? null : Number(v) };
+    if (campo === 'sep') {
+      v = Number(v);
+      return isFinite(v) ? { v: v } : null;
+    }
+    if (campo === 'figuras') return { v: _listaDeFiguras(v) };
+    return { v: v };
+  }
+  // Códigos separados por coma/espacio. Se deduplica preservando el orden: el
+  // orden ES el dato (el buscador ofrece las primeras primero).
+  function _listaDeFiguras(v) {
+    var vistos = {}, out = [];
+    String(v || '').split(/[\s,;]+/).forEach(function(f) {
+      var k = f.trim().toUpperCase();
+      if (k && !vistos[k]) { vistos[k] = 1; out.push(k); }
+    });
+    return out;
+  }
+  function _campoRecubrimiento(clave, campo, v) {
+    v = Number(v);
+    if (!isFinite(v)) return false;
+    // Un campo con `ks` (el «Recub» del muro) escribe VARIAS claves: es un solo
+    // control por diseño, y guardar sólo una dejaría la config a medias.
+    var campos = ((_cfg.recubrimientos_campos || {})[clave] || []);
+    var ks = [campo];
+    campos.forEach(function (c) { if (c.k === campo && c.ks && c.ks.length) ks = c.ks; });
+    ks.forEach(function (k) { _setValor('recubrimientos', clave, k, v); });
+    return true;
+  }
+  function _campoLargos(clave, campo, v) {
+    if (clave === 'modo') {
+      _pend.largos.modo = String(v);
+      // Cambiar de modo cambia qué campos se editan (Custom sí, los demás no):
+      // hay que repintar la tabla, no sólo marcar el cambio.
+      _render();
+      return false;
+    }
+    v = Number(v);
+    if (!isFinite(v)) return false;
+    if (!_pend.largos.custom) _pend.largos.custom = {};
+    _pend.largos.custom[campo] = v;
+    return true;
   }
 
   function _repintarChips(input, clave) {
@@ -745,33 +774,38 @@
     var aviso = document.getElementById('cfgModAviso');
 
     if (!_cfgObj()) {
-      // SIN CONFIG NO SE PINTA UNA TABLA: mostrar los valores "por si acaso" haría
-      // creer que están guardados. Se dice qué pasó y qué sigue rigiendo.
-      var motivo = (global.ModeladorConfig && global.ModeladorConfig.error) ?
-        global.ModeladorConfig.error() : null;
-      cuerpo.innerHTML = '<div class="cfgmod-nota"><b>No se pudo leer la configuración</b>' +
-        (motivo ? ' (' + _esc(motivo) + ')' : '') + '. No se muestran valores para no hacer creer ' +
-        'que son los guardados. Mientras tanto el modelador sigue funcionando con los valores ' +
-        'escritos en el código, que son exactamente aquellos con los que esta configuración nace. ' +
-        'Vuelve a abrir esta ventana para reintentar.</div>';
-      if (aviso) aviso.style.display = 'none';
-      _pintarPie();
+      _pintarSinConfig(cuerpo, aviso);
       return;
     }
 
-    if (aviso) {
-      // Quién y cuándo tocó esto por última vez. Sin fila guardada se dice que rigen
-      // los valores de fábrica, que no es lo mismo que "nadie configuró nada".
-      aviso.style.display = 'block';
-      aviso.innerHTML = _cfg.guardada
-        ? ('Última modificación: <b>' + _esc(_cfg.actualizado_por || '—') + '</b> · ' +
-           _esc(String(_cfg.actualizado_fecha || '').slice(0, 10)))
-        : 'Todavía nadie guardó esta configuración: rigen los valores de partida, que son los ' +
-          'que el modelador ya usaba. Guardar aquí crea la configuración.';
-    }
+    if (aviso) _pintarUltimaModificacion(aviso);
     cuerpo.innerHTML = panel.html();
     cuerpo.scrollTop = 0;
     _pintarPie();
+  }
+
+  // SIN CONFIG NO SE PINTA UNA TABLA: mostrar los valores "por si acaso" haría
+  // creer que están guardados. Se dice qué pasó y qué sigue rigiendo.
+  function _pintarSinConfig(cuerpo, aviso) {
+    var motivo = (global.ModeladorConfig && global.ModeladorConfig.error) ?
+      global.ModeladorConfig.error() : null;
+    cuerpo.innerHTML = '<div class="cfgmod-nota"><b>No se pudo leer la configuración</b>' +
+      (motivo ? ' (' + _esc(motivo) + ')' : '') + '. No se muestran valores para no hacer creer ' +
+      'que son los guardados. Mientras tanto el modelador sigue funcionando con los valores ' +
+      'escritos en el código, que son exactamente aquellos con los que esta configuración nace. ' +
+      'Vuelve a abrir esta ventana para reintentar.</div>';
+    if (aviso) aviso.style.display = 'none';
+    _pintarPie();
+  }
+  // Quién y cuándo tocó esto por última vez. Sin fila guardada se dice que rigen
+  // los valores de fábrica, que no es lo mismo que "nadie configuró nada".
+  function _pintarUltimaModificacion(aviso) {
+    aviso.style.display = 'block';
+    aviso.innerHTML = _cfg.guardada
+      ? ('Última modificación: <b>' + _esc(_cfg.actualizado_por || '—') + '</b> · ' +
+         _esc(String(_cfg.actualizado_fecha || '').slice(0, 10)))
+      : 'Todavía nadie guardó esta configuración: rigen los valores de partida, que son los ' +
+        'que el modelador ya usaba. Guardar aquí crea la configuración.';
   }
 
   // Esc. Se registra UNA vez a nivel de documento y sale de inmediato si el modal
