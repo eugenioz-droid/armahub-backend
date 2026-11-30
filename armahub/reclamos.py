@@ -1391,7 +1391,7 @@ def _servicio_de_cubicador(nombre):
 
 def _base_de_asa(cur) -> list:
     """Lo cubicado según aSa: por año, persona, obra y segmento."""
-    cur.execute(f"""
+    cur.execute("""
         SELECT EXTRACT(YEAR FROM p.order_date)::int, p.detail_person, p.asa_job_id,
                MAX(p.job_name), at.segmento, COUNT(*), COALESCE(SUM(p.kg), 0)
           FROM asa_pedidos p
@@ -2308,37 +2308,53 @@ CAMPOS_VACIO_ES_NULL = {"id_proyecto", "id_calidad", "sub_causa", "cod_causa", "
                         "respuesta_texto", "validacion_resultado", "validacion_observaciones",
                         "tiempo_respuesta_unidad", "tiempo_respuesta_actualizado_por",
                         "tiempo_respuesta_fecha_actualizacion", "asignado_a", "cubicador_asignado"}
-CAMPOS_ISHIKAWA = {"categoria_ishikawa", "sub_causa", "cod_causa", "explicacion_causa"}
+# Una TUPLA y no un set: se recorre para escribir el UPDATE, y un set sale en el orden que
+# le toque a la semilla de hash del proceso (la misma petición daba otro SQL cada vez).
+CAMPOS_ISHIKAWA = ("categoria_ishikawa", "sub_causa", "cod_causa", "explicacion_causa")
 CAMPOS_DE_VALIDACION = {"validacion_resultado", "validacion_observaciones"}
 ROLES_CALIDAD = ("admin", "admin_calidad")
 
 
 class _Cambios:
-    """Las columnas que el PATCH va a escribir: `sets` (la cláusula) y `params` (sus valores).
-    Hay sets sin parámetro (`x = NULL`) y con `::jsonb`: no están alineados uno a uno salvo
-    mientras sólo entran los campos simples (ver `_proteger_causa_sin_reemplazo`)."""
+    """Las columnas que el PATCH va a escribir, cada una con SUS valores: pares
+    (expresión, valores). Hay expresiones sin parámetro (`x = NULL`) y con `::jsonb`, así que
+    la cláusula y los parámetros no se alinean uno a uno; guardados en pares, sacar una
+    columna saca también su valor, haya lo que haya antes. `sets` y `params` se arman de los
+    pares al escribir el UPDATE."""
 
     def __init__(self, ahora):
-        self.sets = ["fecha_actualizacion = %s"]
-        self.params = [ahora]
+        self._pares = [("fecha_actualizacion = %s", (ahora,))]
+
+    @property
+    def sets(self) -> list:
+        return [e for e, _ in self._pares]
+
+    @property
+    def params(self) -> list:
+        return [v for _, vals in self._pares for v in vals]
 
     def tiene(self, col: str) -> bool:
         return any(s.startswith(f"{col} =") or s == f"{col} = NULL" for s in self.sets)
 
     def con_valor(self, expresion: str, valor):
-        self.sets.append(expresion)
-        self.params.append(valor)
+        self._pares.append((expresion, (valor,)))
 
     def en_null(self, expresion: str):
-        self.sets.append(expresion)
+        self._pares.append((expresion, ()))
 
     def en_null_si_falta(self, col: str):
         if not self.tiene(col):
-            self.sets.append(f"{col} = NULL")
+            self.en_null(f"{col} = NULL")
 
     def con_valor_si_falta(self, col: str, valor):
         if not self.tiene(col):
             self.con_valor(f"{col} = %s", valor)
+
+    def quitar(self, col: str):
+        """Saca la primera escritura de `col`, con sus valores."""
+        i = next((k for k, (e, _) in enumerate(self._pares) if e.startswith(col + " =")), None)
+        if i is not None:
+            self._pares.pop(i)
 
     def campos(self):
         return [s.split(" =")[0] for s in self.sets if s != "fecha_actualizacion = %s"]
@@ -2493,10 +2509,7 @@ def _proteger_causa_sin_reemplazo(body, cambios):
         return
     for _f in ("categoria_ishikawa", "sub_causa", "cod_causa"):
         if _f in body.__fields_set__ and getattr(body, _f) in (None, ""):
-            _i = next((k for k, c in enumerate(cambios.sets) if c.startswith(_f + " =")), None)
-            if _i is not None:
-                cambios.sets.pop(_i)
-                cambios.params.pop(_i)
+            cambios.quitar(_f)
 
 
 def _responsable_enviado(body):
@@ -2720,8 +2733,8 @@ def _armar_y_escribir_cambios(cur, reclamo_id, body, user, rec, estado_anterior,
     estado_cambio = _aplicar_cambio_de_estado(body, cambios, estado_anterior, ahora)
     _fijar_fecha_fin_de_analisis(body, cambios, estado_anterior)
 
-    cambios.params.append(reclamo_id)
-    cur.execute(f"UPDATE reclamos SET {', '.join(cambios.sets)} WHERE id = %s", cambios.params)
+    cur.execute(f"UPDATE reclamos SET {', '.join(cambios.sets)} WHERE id = %s",
+                cambios.params + [reclamo_id])
 
     # Auto-create seguimiento for state change
     if estado_cambio:
@@ -3170,7 +3183,6 @@ def ver_imagen(reclamo_id: int, imagen_id: int, user=Depends(get_current_user)):
                 raise HTTPException(status_code=404, detail="Imagen no encontrada")
 
     content_type = row.get("content_type") or "application/octet-stream"
-    filename = row.get("filename") or "imagen"
     storage_key = row.get("storage_key")
 
     if not storage_key or not storage.is_configured():
@@ -3253,7 +3265,6 @@ class _ReclamoPDF:
     """Genera un PDF profesional de informe de reclamo usando fpdf2."""
 
     def __init__(self, rec, acciones, seguimientos, imagenes_registro, imagenes_analisis):
-        import io
         from fpdf import FPDF
 
         self.rec = rec
@@ -3268,11 +3279,8 @@ class _ReclamoPDF:
         self.pdf.set_margins(15, 15, 15)
         self._w_usable = 180  # 210 - 15 - 15
 
-        # Build correlativo
-        corr_cal = ""
-        if rec.get("anio_calidad") and rec.get("numero_calidad"):
-            corr_cal = f"{rec['anio_calidad']}-{str(rec['numero_calidad']).zfill(3)}"
-        self.correlativo = corr_cal or rec.get("id_calidad") or rec.get("correlativo") or f"#{rec['id']}"
+        self.correlativo = (_codigo_de_calidad(rec) or rec.get("id_calidad") or rec.get("correlativo")
+                            or f"#{rec['id']}")
 
     @staticmethod
     def _s(text):

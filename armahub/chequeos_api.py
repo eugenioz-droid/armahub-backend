@@ -650,6 +650,26 @@ def _que_dice_asa_tras_comprobar(cur, ids: list, r: dict, no_leidos: set) -> tup
     return cumplen, siguen, sin_leer
 
 
+def _fila_senal(r) -> dict:
+    """UNA SEÑAL, como la devuelven /chequeos y /chequeos/mios: la misma función para las
+    dos, así la pantalla trata igual una señal venga de donde venga. `r` trae las columnas
+    de `_COLS_SENAL`, en ese orden; `cubico` es el dato guardado en la señal (quién cubicó
+    cuando se detectó), no un join de hoy."""
+    return {"id": r[0], "regla": r[1], "job": r[2], "obra": r[3], "cc": r[4], "elemento": r[5],
+            "ref": r[6], "marca": r[7], "figura": r[8], "diam": float(r[9] or 0),
+            "detalle": r[10], "veces": r[11],
+            "visto_primero": r[12].isoformat() if r[12] else None,
+            "visto_ultimo": r[13].isoformat() if r[13] else None,
+            "estado": r[14], "resuelto_por": r[15],
+            "resuelto_el": r[16].isoformat() if r[16] else None,
+            "nota": r[17], "patron": r[18], "cubico": r[19]}
+
+
+_COLS_SENAL = ("s.id, s.regla, s.id_proyecto, s.obra, s.cc, s.elemento, s.ref, s.marca,"
+               " s.figura, s.diam_mm, s.detalle, s.veces, s.visto_primero, s.visto_ultimo,"
+               " s.estado, s.resuelto_por, s.resuelto_el, s.nota, s.firma_patron, s.cubico")
+
+
 @router.get("/chequeos")
 def senales(job: str = "", estado: str = "", regla: str = "", cubico: str = "",
             revision: int = 0, busca: str = "",
@@ -669,10 +689,7 @@ def senales(job: str = "", estado: str = "", regla: str = "", cubico: str = "",
         with conn.cursor() as cur:
             cond = " AND ".join(where)
             cur.execute(
-                "SELECT s.id, s.regla, s.id_proyecto, s.obra, s.cc, s.elemento, s.ref, s.marca,"
-                " s.figura, s.diam_mm, s.detalle, s.veces, s.visto_primero, s.visto_ultimo,"
-                " s.estado, s.resuelto_por, s.resuelto_el, s.nota, s.firma_patron, s.cubico"
-                " FROM chequeo_senales s WHERE " + cond +
+                "SELECT " + _COLS_SENAL + " FROM chequeo_senales s WHERE " + cond +
                 " ORDER BY s.visto_primero DESC, s.obra, s.cc, s.ref LIMIT 2000", tuple(args))
             filas = cur.fetchall()
             cur.execute(
@@ -692,16 +709,8 @@ def senales(job: str = "", estado: str = "", regla: str = "", cubico: str = "",
             # Y los totales por estado sin filtro, para las pastillas de arriba.
             cur.execute("SELECT estado, COUNT(*) FROM chequeo_senales GROUP BY 1")
             totales = {r[0]: r[1] for r in cur.fetchall()}
-    return {"senales": [
-        {"id": f[0], "regla": f[1], "job": f[2], "obra": f[3], "cc": f[4], "elemento": f[5],
-         "ref": f[6], "marca": f[7], "figura": f[8], "diam": float(f[9] or 0),
-         "detalle": f[10], "veces": f[11],
-         "visto_primero": f[12].isoformat() if f[12] else None,
-         "visto_ultimo": f[13].isoformat() if f[13] else None,
-         "estado": f[14], "resuelto_por": f[15],
-         "resuelto_el": f[16].isoformat() if f[16] else None,
-         "nota": f[17], "patron": f[18], "cubico": f[19]} for f in filas],
-        "resumen": resumen, "por_cubicador": por_cubicador, "por_obra": por_obra,
+    return {"senales": [_fila_senal(f) for f in filas],
+            "resumen": resumen, "por_cubicador": por_cubicador, "por_obra": por_obra,
             "totales": totales, "total": len(filas),
             "reglas": {r["codigo"]: {"nombre": r["nombre"], "porque": r["porque"]} for r in REGLAS}}
 
@@ -989,24 +998,6 @@ def abrir_revision_pendientes(body: RevisionPendientes, user=Depends(get_current
 # como tarea al cubicador y que tenga una forma de hacerle seguimiento y modificar; por
 # último se hace el check automático que valide esa modificación». Son estos dos
 # endpoints: lo mío, y comprobar.
-
-def _fila_senal(r) -> dict:
-    """La misma forma que devuelve /chequeos, para que la pantalla trate igual una señal
-    venga de donde venga."""
-    return {"id": r[0], "regla": r[1], "job": r[2], "obra": r[3], "cc": r[4], "elemento": r[5],
-            "ref": r[6], "marca": r[7], "figura": r[8], "diam": float(r[9] or 0),
-            "detalle": r[10], "veces": r[11],
-            "visto_primero": r[12].isoformat() if r[12] else None,
-            "visto_ultimo": r[13].isoformat() if r[13] else None,
-            "estado": r[14], "resuelto_por": r[15],
-            "resuelto_el": r[16].isoformat() if r[16] else None,
-            "nota": r[17], "patron": r[18], "cubico": r[19]}
-
-
-_COLS_SENAL = ("s.id, s.regla, s.id_proyecto, s.obra, s.cc, s.elemento, s.ref, s.marca,"
-               " s.figura, s.diam_mm, s.detalle, s.veces, s.visto_primero, s.visto_ultimo,"
-               " s.estado, s.resuelto_por, s.resuelto_el, s.nota, s.firma_patron, s.cubico")
-
 
 @router.get("/chequeos/mios")
 def mios(user=Depends(get_current_user)):
@@ -1414,13 +1405,12 @@ def _es_vieja(i: dict) -> bool:
     """Abierta hace una semana o más."""
     if i["estado"] != "abierta" or not i.get("visto_primero"):
         return False
-    try:
-        vp = datetime.fromisoformat(str(i["visto_primero"]).replace("Z", "+00:00"))
-        if vp.tzinfo is None:
-            vp = vp.replace(tzinfo=timezone.utc)
-        return (datetime.now(timezone.utc) - vp).days >= 7
-    except ValueError:
-        return False
+    # `visto_primero` es siempre el isoformat() de un timestamp de la base (`_fila_senal`):
+    # no hay texto suelto que pueda no leerse.
+    vp = datetime.fromisoformat(str(i["visto_primero"]).replace("Z", "+00:00"))
+    if vp.tzinfo is None:
+        vp = vp.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - vp).days >= 7
 
 
 def _contar_en_su_cubicador(c: dict, i: dict) -> None:

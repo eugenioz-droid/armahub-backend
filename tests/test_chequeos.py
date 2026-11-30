@@ -345,9 +345,57 @@ print("\n10. El reporte: por obra, con quién cubicó")
 check("una fila por obra, ordenada por lo que más espera",
       '@router.get("/chequeos/reporte")' in API
       and 'key=lambda o: (-o["abiertas"]' in API)
+# Se prueba con lo que devuelven /chequeos y /chequeos/mios (una sola fila de señal para
+# los dos), no con la línea que la escribe: `cubico` sale de la columna guardada en la señal.
+from armahub import chequeos_api as _A0  # noqa: E402
+
+
+class _CurUnaSenal:
+    """Devuelve una señal con `cubico` = 'quien.cubico' a la consulta de las señales y nada
+    a las demás."""
+    def __init__(self):
+        self.sql = ""
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+
+    def fetchall(self):
+        if self.sql.startswith("SELECT " + _A0._COLS_SENAL + " FROM chequeo_senales s"):
+            return [tuple([1, "R1", "J", "Obra", "CC1", "E", "1", "M", "F", 10, "d", 1]
+                          + [None] * 7 + ["quien.cubico"])]
+        return []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class _ConnUnaSenal:
+    def cursor(self):
+        return _CurUnaSenal()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+_real0, _alias0 = _A0.get_conn, _A0.alias_cubicador
+_A0.get_conn = lambda *a, **k: _ConnUnaSenal()
+_A0.alias_cubicador = lambda cur, email: ["quien.cubico"]
+try:
+    _adm0 = {"role": "admin", "rol": "admin", "email": "t@x", "sub": "t@x"}
+    _band0 = _A0.senales(user=_adm0)["senales"]
+    _mios0 = _A0.mios(user=_adm0)["senales"]
+finally:
+    _A0.get_conn, _A0.alias_cubicador = _real0, _alias0
 check("trae quién cubicó, y es un dato guardado en la señal, no un join de hoy",
-      "ADD COLUMN IF NOT EXISTS cubico" in MIG3 and '"cubico": f[19]' in API
-      and "cubico = EXCLUDED.cubico" in API)
+      "ADD COLUMN IF NOT EXISTS cubico" in MIG3 and "cubico = EXCLUDED.cubico" in API
+      and _A0._COLS_SENAL.split(",")[19].strip() == "s.cubico"
+      and [x["cubico"] for x in _band0] == ["quien.cubico"] and _band0 == _mios0)
 check("...porque si la obra pasa de manos, un reporte viejo no puede reescribirse solo",
       "le atribuiría a otro algo que no hizo" in MIG3)
 check("y queda dicho que NO es un ranking de personas",
@@ -622,8 +670,10 @@ check("cada fila tiene su celda de dibujo, con el mismo motor que el auditor y s
 # LO QUE NO PUEDE PASAR: pedirle a aSa una barra por fila. Son ~3 segundos cada llamada,
 # y un código entero cuesta lo mismo que una de sus barras.
 check("se pide POR CÓDIGO y sólo cuando alguien lo pide, no al abrir el modal",
-      "'/auditorias/elemento-asa?cc=' + encodeURIComponent(cc)" in JS
-      and "&element=" not in JS.split("async function cargarFiguras(")[1][:900]
+      "REVS.figs[cc] = await global.audLeerCodigoAsa(cc);" in JS
+      and "global.audLeerCodigoAsa = _leerCodigoAsa;" in AUDJS
+      and "'/auditorias/elemento-asa?cc=' + encodeURIComponent(cc)" in AUDJS.split("async function _leerCodigoAsa(")[1][:900]
+      and "&element=" not in AUDJS.split("async function _leerCodigoAsa(")[1][:900]
       and "data-figs=" in JS and 'id="revAccFiguras"' in HTM)
 check("...y de a uno, no treinta en paralelo",
       "for (var i = 0; i < faltan.length; i++)" in JS and "await cargarFiguras(faltan[i].cc" in JS)

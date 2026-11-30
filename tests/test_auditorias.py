@@ -102,20 +102,27 @@ _ls = _re.findall(r"localStorage\.\w+\('([^']+)'", JS)
 check("el front ya NO guarda DATOS en el navegador: todo pasa por la API",
       [k for k in _ls if k != "armahub_fig_tam"] == []
       and "req('POST', '/auditorias'" in JS and "req('GET', '/auditorias/'" in JS)
-check("un solo sorteo para la vista previa y para la creación",
-      "def _sortear(cur" in SRC and SRC.count("_sortear(") == 3)
+# LA AUDITORÍA VALIDA CONTRA aSa, LA FUENTE OFICIAL (30-nov): «ahí queda lo que se
+# fabricará». Se fueron la rama de obras de ArmaHub de `crear`, su sorteo sobre `barras` y
+# la vista previa que lo usaba; la pantalla tampoco manda ya el alcance de ArmaHub.
+_rutas_aud = {getattr(r, "path", "") for r in A.router.routes}
+check("no queda forma de sortear una auditoría sobre las barras de ArmaHub",
+      not hasattr(A, "_sortear") and not hasattr(A, "_muestra_de_la_obra_de_armahub")
+      and "/auditorias/muestra" not in _rutas_aud and "/auditorias" in _rutas_aud
+      and "es_asa =" not in SRC and "if es_asa" not in SRC and "sectores: List[str]" not in SRC.split("class CrearBody(")[1][:600]
+      and "var SECT" not in JS and "sectores: SECT" not in JS)
 
 print("\n3. El elemento constructivo y la muestra")
-check("el elemento es la clave sector · piso · ciclo · eje", A._CLAVE == "(sector, piso, ciclo, eje)")
+check("el elemento es la clave sector · piso · ciclo · eje (y el código, en aSa)",
+      A._clave_elemento({"cc": "C1", "sector": "S", "piso": "P", "ciclo": "Ci", "eje": "E"})
+      == ("C1", "S", "P", "Ci", "E"))
 check("el tipo sale de `sector`: elevación, losa, viga de cielo, fundación",
       A.SECTORES == {"ELEV": "Elevación", "LCIELO": "Losa", "VCIELO": "Viga de cielo", "FUND": "Fundación"})
 check("la muestra es reproducible: orden por hash de la clave más la semilla",
-      "ORDER BY md5(" in SRC and "|| %s)" in SRC and "secrets.token_hex" in SRC)
+      A._orden_azar("CC1|E1", "s1") == A._orden_azar("CC1|E1", "s1") != A._orden_azar("CC1|E1", "s2")
+      and "secrets.token_hex" in SRC)
 check("...acotada, y cada elemento dice quién lo cubicó (para la independencia)",
-      "MUESTRA_MAXIMA = 200" in SRC and "STRING_AGG(DISTINCT COALESCE(creado_por, editado_por" in SRC
-      and 'indep' in JS and "cubicados por quien audita" in JS)
-check("el alcance filtra por sector, piso y ciclo, y sin nada marcado es todo",
-      SRC.count("COALESCE({col},'') = ANY(%s)") == 1 and "_lista(valor)" in SRC)
+      A.MUESTRA_MAXIMA_ASA == 20 and 'indep' in JS and "cubicados por quien audita" in JS)
 # El orden natural de pisos y ciclos (P1, P2, …, P12) era del alcance de ArmaHub, que vivía
 # en /auditorias/universo. Se fue con el origen ArmaHub (15-oct): en aSa el alcance son
 # códigos de control y no hay pisos que ordenar.
@@ -345,7 +352,7 @@ check("los despachados se ofrecen, marcados: la decisión es del usuario",
 check("...sin códigos marcados no se puede crear",
       "Elige al menos un código de control." in SRC and "listo = listo && CCS.length > 0;" in JS)
 check("una obra necesita varias auditorías: el sorteo NO repite elementos ya auditados",
-      "def _ya_auditados(cur, id_proyecto: str)" in SRC and SRC.count("_ya_auditados(cur,") == 3
+      "def _ya_auditados(cur, id_proyecto: str)" in SRC and SRC.count("_ya_auditados(cur,") == 2
       and "ya fueron auditados" in SRC and "def _clave_elemento(e)" in SRC)
 check("...y la caja de códigos muestra cuáles ya tienen elementos auditados",
       '"auditados"' in SRC and '"con_auditoria"' in SRC and "auditado(s)" in JS)
@@ -553,8 +560,8 @@ check("la referencia en aSa (ElementID) se guarda aparte del eje",
       "ref_origen" in SRC and '"ref_origen": eid' in SRC)
 check("...y es ESA la que se usa para pedir las barras, no el eje editable",
       "e.ref_origen != null && e.ref_origen !== ''" in JS)
-check("...y en ArmaHub queda en NULL, porque allá la clave son las cuatro columnas",
-      'e.get("ref_origen") if es_asa else None' in SRC)
+check("...y se guarda al crear, tal cual vino de aSa",
+      'e.get("ref_origen"),' in SRC.split("def crear(")[1][:4000])
 check("el elemento sin ElementID ya no da 404 al pedir sus barras",
       'SIN_ELEMENTO = "(sin elemento)"' in SRC
       and '("" if element == SIN_ELEMENTO else element)' in SRC)

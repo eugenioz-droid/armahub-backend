@@ -1182,19 +1182,9 @@
     if (!cc || (REVS.figs[cc] && REVS.figs[cc].estado !== 'error')) return;
     REVS.figs[cc] = { estado: 'cargando', barras: {} };
     _pintarFiguras(cc);
-    try {
-      // Sin `element`: el código entero de una vez. aSa cobra lo mismo por uno que por
-      // todos sus elementos, y las filas de un grupo son de varios elementos.
-      var d = await req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(cc));
-      var ix = {};
-      (d.barras || []).forEach(function (b) {
-        if (b.ref) ix[b.ref] = b;
-        if (b.marca && !ix[b.marca]) ix[b.marca] = b;
-      });
-      REVS.figs[cc] = { estado: 'listo', barras: ix };
-    } catch (e) {
-      REVS.figs[cc] = { estado: 'error', barras: {}, msg: e.message };
-    }
+    // La misma lectura que las figuras de una auditoría (index.js): el código entero de una
+    // vez, indexado por referencia y por marca, o el motivo si falló.
+    REVS.figs[cc] = await global.audLeerCodigoAsa(cc);
     _pintarFiguras(cc);
   }
 

@@ -87,7 +87,6 @@
   // constante se queda con el nombre de antes porque la lee el resto del archivo —el
   // detalle de una auditoría vieja de ArmaHub, si la hubiera, sigue pintando su alcance—.
   var ORIGEN = 'asa', OBRA = '', AUDITOR = '';
-  var SECT = [], PISOS = [], CICLOS = [];              // alcance de ArmaHub
   // Alcance de aSa. El piso y el ciclo se reconocen del TEXTO del código: allá no
   // son campos. Se ofrecen los que se reconocen en esa obra (55-77% según la obra).
   // Alcance de aSa: los CÓDIGOS elegidos. Allá no hay piso ni ciclo —se intentó
@@ -252,7 +251,7 @@
 
   async function elegirObra(item) {
     OBRA = item ? item.clave : '';
-    SECT = []; PISOS = []; CICLOS = []; CCS = []; CC_LISTA = []; CC_BUSCA = '';
+    CCS = []; CC_LISTA = []; CC_BUSCA = '';
     $('audCcBusca').value = ''; UNIV = null;
     if (OBRA) {
       try {
@@ -289,7 +288,7 @@
   // está ABIERTO, que es la única señal de que alguien lo estaba llenando.
   function _formEnBlanco() {
     OBRA = ''; UNIV = null;
-    SECT = []; PISOS = []; CICLOS = []; CCS = []; CC_LISTA = []; CC_BUSCA = '';
+    CCS = []; CC_LISTA = []; CC_BUSCA = '';
     if (CB_OBRA) CB_OBRA.limpiar();
     var b = $('audCcBusca');
     if (b) b.value = '';
@@ -507,7 +506,6 @@
     try {
       var a = await req('POST', '/auditorias', {
         id_proyecto: OBRA, auditor: AUDITOR, origen: ORIGEN, n: parseInt($('audN').value, 10) || 10,
-        sectores: SECT, pisos: PISOS, ciclos: CICLOS,
         ccs: CCS
       });
       if (!a) return;
@@ -2572,6 +2570,9 @@
   }
 
   // Lee un código de aSa y lo indexa por referencia y por marca; si falla, queda el motivo.
+  // Sin `element`: el código entero de una vez. aSa cobra lo mismo por uno que por todos sus
+  // elementos, y las filas de un grupo de la revisión de barras son de varios elementos.
+  // La usan también las figuras de la revisión de barras (global.audLeerCodigoAsa).
   async function _leerCodigoAsa(cc) {
     try {
       var d = await req('GET', '/auditorias/elemento-asa?cc=' + encodeURIComponent(cc));
@@ -3068,6 +3069,9 @@
   global.audBarraNormalizada = normalizarBarra;
   global.audCeldaFigura = celdaFigura;
   global.audNum = num;
+  // Y la LECTURA de un código de aSa para esas figuras: la revisión de barras pide lo mismo
+  // (`cargarFiguras` de revision.js) y usa ésta, para que las dos lean igual.
+  global.audLeerCodigoAsa = _leerCodigoAsa;
 
   global.audIshikawa = function () {
     return { categoria: CAUSA_DE && CAUSA_DE.causa_categoria,

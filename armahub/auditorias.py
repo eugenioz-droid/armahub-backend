@@ -51,7 +51,6 @@ router = APIRouter()
 # Lo que `sector` significa en las barras. Es lo que el formulario ofrece como «tipo».
 SECTORES = {"ELEV": "Elevación", "LCIELO": "Losa", "VCIELO": "Viga de cielo", "FUND": "Fundación"}
 MUESTRA_POR_DEFECTO = 10
-MUESTRA_MAXIMA = 200
 # QUIÉN VE Y HACE AUDITORÍAS: administración y los cubicadores, nadie más (decisión
 # del usuario, 2-oct). Un USC o un externo no tiene nada que hacer acá: esto mide el
 # trabajo del área de cubicación. La regla de INDEPENDENCIA —no auditas lo que tú
@@ -142,14 +141,9 @@ HORAS_CORRECCION = 24
 # existiendo y ahora es, simplemente, la FECHA en que vence la auditoría.
 DIAS_PLAZO = 10
 
-_CLAVE = "(sector, piso, ciclo, eje)"
 # Cuando un ítem de aSa no trae ElementID. Medido el 1-oct: viene en el 100%, pero si
 # faltara, el elemento se agrupa igual bajo esta etiqueta en vez de desaparecer.
 SIN_ELEMENTO = "(sin elemento)"
-
-
-def _lista(valor: Optional[str]):
-    return [v for v in (valor or "").split(",") if v.strip()]
 
 
 def _hoy() -> date:
@@ -403,78 +397,15 @@ def elemento(id_proyecto: str, sector: str = "", piso: str = "", ciclo: str = ""
 
 # Acá vivió `/auditorias/universo`: tipos, pisos y ciclos de una obra de ArmaHub para
 # armar el alcance. Era del origen ArmaHub y se fue con él (15-oct): nadie lo llamaba ya.
-
-
-@router.get("/auditorias/muestra")
-def muestra(id_proyecto: str, n: int = MUESTRA_POR_DEFECTO, sectores: str = "", pisos: str = "",
-            ciclos: str = "", semilla: str = "", user=Depends(get_current_user)):
-    """La MUESTRA: `n` elementos al azar dentro del alcance. Reproducible con la semilla.
-    Cada elemento viene entero: cuántas barras, cuántos kilos y quién lo cubicó, que es
-    lo que después permite exigir independencia (que no audite el mismo que cubicó)."""
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            total, elementos, semilla, n = _sortear(cur, id_proyecto, n, sectores, pisos, ciclos, semilla)
-    return {"semilla": semilla, "n": n, "total_rango": total, "elementos": elementos,
-            "kg": sum(e["kg"] for e in elementos), "barras": sum(e["barras"] for e in elementos)}
-
-
-def _alcance_de_barras(id_proyecto: str, sectores: str, pisos: str, ciclos: str) -> tuple:
-    """El WHERE del alcance sobre `barras` y sus parámetros: la obra y, si se marcó algo, el
-    sector, el piso y el ciclo."""
-    where, params = ["id_proyecto = %s"], [id_proyecto]
-    for col, valor in (("sector", sectores), ("piso", pisos), ("ciclo", ciclos)):
-        lista = _lista(valor)
-        if lista:
-            where.append(f"COALESCE({col},'') = ANY(%s)")
-            params.append(lista)
-    return " AND ".join(where), params
+# Y acá vivieron `/auditorias/muestra` y `_sortear`, la vista previa y el sorteo sobre las
+# barras de ArmaHub: se fueron el 30-nov con la rama de ArmaHub de `crear` (la auditoría
+# valida contra aSa, la fuente oficial). Queda el nombre del elemento de barras, que la
+# cobertura de una obra de ArmaHub todavía usa para leer lo que ya existe.
 
 
 def _nombre_de_elemento_de_barras(r) -> str:
     return " · ".join(x for x in (r[4] or SECTORES.get(r[0] or "", ""),
                                   ("Eje " + r[3]) if r[3] else "", r[1], r[2]) if x)
-
-
-def _elemento_sorteado_de_fila(r) -> dict:
-    return {"sector": r[0] or "", "tipo": SECTORES.get(r[0] or "", r[0]), "piso": r[1] or "",
-            "ciclo": r[2] or "", "eje": r[3] or "", "estructura": r[4], "barras": r[5],
-            "kg": float(r[6] or 0), "cubicado_por": r[7],
-            "nombre": _nombre_de_elemento_de_barras(r)}
-
-
-def _sortear(cur, id_proyecto: str, n, sectores: str, pisos: str, ciclos: str, semilla: str):
-    """EL SORTEO, en un solo lugar: lo usan la vista previa y la creación de la auditoría.
-    Si estuviera escrito dos veces, la muestra que se ve y la que se guarda podrían
-    dejar de ser la misma."""
-    n = max(1, min(int(n or MUESTRA_POR_DEFECTO), MUESTRA_MAXIMA))
-    semilla = (semilla or secrets.token_hex(4)).strip()
-    cond, params = _alcance_de_barras(id_proyecto, sectores, pisos, ciclos)
-    cur.execute(f"SELECT COUNT(DISTINCT {_CLAVE}) FROM barras WHERE {cond}", params)
-    total = cur.fetchone()[0]
-    if not total:
-        raise HTTPException(status_code=400, detail="No hay elementos en ese alcance.")
-    # El orden es un hash de la clave más la semilla: al azar, pero el MISMO azar
-    # cada vez que se pida con la misma semilla.
-    cur.execute(
-        f"""SELECT sector, piso, ciclo, eje, MAX(INITCAP(estructura)),
-                   COUNT(*), COALESCE(SUM(peso_total),0),
-                   STRING_AGG(DISTINCT COALESCE(creado_por, editado_por, '?'), ', ')
-              FROM barras WHERE {cond}
-             GROUP BY 1, 2, 3, 4
-             ORDER BY md5(COALESCE(sector,'') || '|' || COALESCE(piso,'') || '|' ||
-                          COALESCE(ciclo,'') || '|' || COALESCE(eje,'') || '|' || %s)
-             LIMIT %s""",
-        # Se piden de más porque después se descartan los ya auditados: pedir justo `n`
-        # dejaría la muestra corta en una obra que ya lleva varias auditorías.
-        params + [semilla, n * 4])
-    elementos = [_elemento_sorteado_de_fila(r) for r in cur.fetchall()]
-    # Fuera los que ya salieron en otra auditoría de la obra.
-    vistos = _ya_auditados(cur, id_proyecto)
-    nuevos = [e for e in elementos if _clave_elemento(e) not in vistos]
-    if not nuevos:
-        raise HTTPException(status_code=400,
-                            detail="Todos los elementos de ese alcance ya fueron auditados. Amplía el alcance.")
-    return total, nuevos[:n], semilla, min(n, len(nuevos))
 
 
 # ---------------------------------------------------------------------------
@@ -1076,15 +1007,11 @@ def _es_del_elemento(it: dict, element: str) -> bool:
 # LA AUDITORÍA: crear, listar, revisar, cerrar
 # ---------------------------------------------------------------------------
 class CrearBody(BaseModel):
-    id_proyecto: str            # obra de ArmaHub, o el JobID de aSa si origen='asa'
+    id_proyecto: str            # el JobID de aSa
     auditor: str
-    origen: str = "armahub"
+    origen: str = "armahub"     # sólo 'asa' se acepta; cualquier otro responde 410
     n: int = MUESTRA_POR_DEFECTO
-    # Alcance de ArmaHub
-    sectores: List[str] = []
-    pisos: List[str] = []
-    ciclos: List[str] = []
-    # Alcance de aSa: los códigos de control elegidos. Allá no hay sector/piso/ciclo.
+    # El alcance: los códigos de control elegidos. En aSa no hay sector/piso/ciclo.
     ccs: List[str] = []
     notas: Optional[str] = None
 
@@ -1128,13 +1055,13 @@ def crear(body: CrearBody, request: Request, user=Depends(get_current_user)):
         raise HTTPException(status_code=410,
                             detail="Las auditorías se hacen sobre aSa: elige la obra como "
                                    "está allá (el job) y sus códigos de control.")
-    es_asa = True
+    # LA FUENTE OFICIAL ES aSa Y NO HAY OTRA (30-nov). Lo reafirmó el usuario: «ahí queda
+    # lo que se fabricará»; auditar la cubicación de ArmaHub no se usa. Por eso acá ya no
+    # queda el camino de las obras de ArmaHub ni su sorteo (ni la vista previa
+    # `/auditorias/muestra`): el 410 de arriba es la única respuesta para ese origen.
     with get_conn() as conn:
         with conn.cursor() as cur:
-            if es_asa:
-                obra, total, elementos, semilla, alcance = _muestra_de_la_obra_de_asa(cur, body)
-            else:
-                obra, total, elementos, semilla, alcance = _muestra_de_la_obra_de_armahub(cur, body)
+            obra, total, elementos, semilla = _muestra_de_la_obra_de_asa(cur, body)
             hoy = _hoy()
             # EL PLAZO DEL AUDITOR: 24 horas desde ahora, sin contar fines de semana ni
             # feriados.
@@ -1145,11 +1072,13 @@ def crear(body: CrearBody, request: Request, user=Depends(get_current_user)):
                                            n, total_rango, semilla, estado, creada_fecha, plazo_fecha,
                                            creada_por, notas, ccs, auditoria_vence)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'planificada',%s,%s,%s,%s,%s,%s) RETURNING id""",
+                # Sector, piso y ciclo eran el alcance de ArmaHub: en aSa el alcance son los
+                # códigos de control y van en `ccs`.
                 (_codigo(cur), body.id_proyecto, obra, body.auditor, body.origen,
-                 alcance[0], alcance[1], alcance[2], len(elementos), total, semilla, hoy,
+                 [], [], [], len(elementos), total, semilla, hoy,
                  # `plazo_fecha` es la FECHA de ese vencimiento: la leen el informe, la
                  # lista y los correos, y así no hay que tocar ninguno de los tres.
-                 vence_auditoria.date(), email, body.notas, body.ccs if es_asa else [],
+                 vence_auditoria.date(), email, body.notas, body.ccs,
                  vence_auditoria))
             aud_id = cur.fetchone()[0]
             cur.executemany(
@@ -1159,13 +1088,12 @@ def crear(body: CrearBody, request: Request, user=Depends(get_current_user)):
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 [(aud_id, e.get("cc"), e["sector"], e["piso"], e["ciclo"], e["eje"], e["nombre"],
                   e["estructura"], e["barras"], e["kg"], e["cubicado_por"],
-                  # Sólo en aSa: la referencia con la que se le vuelven a pedir las barras.
-                  # En ArmaHub la clave son las cuatro columnas y no hay nada que guardar.
-                  e.get("ref_origen") if es_asa else None,
+                  # La referencia con la que se le vuelven a pedir las barras a aSa.
+                  e.get("ref_origen"),
                   # La descripción del código de control, en foto: el nombre que alguien le
                   # puso en aSa puede cambiar, y el informe tiene que seguir diciendo
                   # contra qué se auditó.
-                  e.get("descr_cc") if es_asa else None) for e in elementos])
+                  e.get("descr_cc")) for e in elementos])
             audit(email, "auditoria_crear",
                   f"{body.origen} · {obra}: {len(elementos)} de {total}", "auditoria", str(aud_id))
     aud = detalle(aud_id, user)
@@ -1175,8 +1103,8 @@ def crear(body: CrearBody, request: Request, user=Depends(get_current_user)):
 
 
 def _muestra_de_la_obra_de_asa(cur, body: CrearBody) -> tuple:
-    """(obra, total, elementos, semilla, alcance) sobre aSa: la obra es el JobID y su nombre
-    sale del espejo."""
+    """(obra, total, elementos, semilla) sobre aSa: la obra es el JobID y su nombre sale del
+    espejo. El alcance son los códigos elegidos (`body.ccs`), que van en su propia columna."""
     cur.execute("""SELECT MAX(job_name) FROM asa_pedidos WHERE asa_job_id = %s
                     AND COALESCE(estado,'') <> 'Cancelled'""", (body.id_proyecto,))
     fila = cur.fetchone()
@@ -1184,23 +1112,7 @@ def _muestra_de_la_obra_de_asa(cur, body: CrearBody) -> tuple:
         raise HTTPException(status_code=404, detail="Ese job no está en el espejo de aSa.")
     obra = fila[0]
     total, elementos, semilla, n = _sortear_asa(cur, body.id_proyecto, body.n, body.ccs, "")
-    # El alcance de aSa son los códigos elegidos: van en su propia columna.
-    return obra, total, elementos, semilla, ([], [], [])
-
-
-def _muestra_de_la_obra_de_armahub(cur, body: CrearBody) -> tuple:
-    """(obra, total, elementos, semilla, alcance) sobre las barras de ArmaHub."""
-    cur.execute("SELECT COALESCE(nombre_proyecto, id_proyecto) FROM proyectos WHERE id_proyecto = %s",
-                (body.id_proyecto,))
-    fila = cur.fetchone()
-    cur.execute("SELECT 1 FROM barras WHERE id_proyecto = %s LIMIT 1", (body.id_proyecto,))
-    if not cur.fetchone():
-        raise HTTPException(status_code=404, detail="Esa obra no tiene barras en ArmaHub.")
-    obra = fila[0] if fila else body.id_proyecto
-    total, elementos, semilla, n = _sortear(
-        cur, body.id_proyecto, body.n, ",".join(body.sectores), ",".join(body.pisos),
-        ",".join(body.ciclos), "")
-    return obra, total, elementos, semilla, (body.sectores, body.pisos, body.ciclos)
+    return obra, total, elementos, semilla
 
 
 @router.get("/auditorias")
@@ -1486,7 +1398,7 @@ def _fila_de_cobertura_armahub(r, auditados: dict) -> dict:
 
 def _filas_de_cobertura_armahub(cur, id_proyecto: str, auditados: dict) -> list:
     cur.execute(
-        f"""SELECT sector, piso, ciclo, eje, MAX(INITCAP(estructura)), COUNT(*),
+        """SELECT sector, piso, ciclo, eje, MAX(INITCAP(estructura)), COUNT(*),
                    COALESCE(SUM(peso_total),0),
                    STRING_AGG(DISTINCT COALESCE(creado_por, editado_por, '?'), ', ')
               FROM barras WHERE id_proyecto = %s
@@ -2239,7 +2151,6 @@ def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
     audita = _quien(aud.get("auditor"), nombres)
     plazo = _fecha_larga(aud.get("plazo"))
     asignada = _fecha_larga(aud.get("creada"))
-    cab = "%s · %s" % (aud["codigo"], aud["obra"])
     enlace = _enlace_auditoria(aud["id"], request)
     # Las tres líneas que comparten los tres correos: de qué auditoría se habla y quiénes
     # son las partes. Repetirlas es a propósito — cada correo tiene que poder leerse solo.
@@ -4332,7 +4243,7 @@ def mis_items(user=Depends(get_current_user)):
                           i.causa, i.causa_categoria, i.causa_texto,
                           i.desestimado, i.desestimado_motivo, i.item_nuevo,
                           i.esperado IS NOT NULL OR i.dato_original IS NOT NULL,
-                          a.enviada_el, e.cc, i.verificado_dato, i.cc_nuevo,
+                          a.enviada_el, e.cc, i.verificado_dato,
                           -- EL ESTADO DEL CÓDIGO EN aSa. Es lo que decide por cuál empezar:
                           -- una barra de un código que ya entró a fabricación se arregla
                           -- ahora, y una de un código despachado ya llegó tarde.
@@ -4374,7 +4285,7 @@ def _fila_de_mi_item(r) -> dict:
             "hallazgo": r[18], "causa": r[19], "causa_categoria": r[20],
             "causa_texto": r[21], "desestimado": bool(r[22]),
             "desestimado_motivo": r[23], "item_nuevo": r[24],
-            "objecion": r[31], "objecion_por": r[32],
+            "objecion": r[30], "objecion_por": r[31],
             # SI SE PUEDE COMPROBAR SOLA. Las barras auditadas antes del 9-oct no
             # tienen ni el valor esperado ni la foto original, así que de ésas no
             # se puede afirmar nada: la pantalla lo dice en vez de inventar una
@@ -4384,9 +4295,9 @@ def _fila_de_mi_item(r) -> dict:
             # POR QUÉ el sistema dijo lo que dijo. Un «sigue igual» sin explicar
             # no se puede discutir ni arreglar.
             "verificado_porque": (r[28] or {}).get("porque") if r[28] else None,
-            "cc_nuevo": r[29], "estado_cc": r[30],
-            "fabricando": (r[30] or "") == ESTADO_FABRICANDO,
-            "despachado": (r[30] or "") == ESTADO_DESPACHADO}
+            "estado_cc": r[29],
+            "fabricando": (r[29] or "") == ESTADO_FABRICANDO,
+            "despachado": (r[29] or "") == ESTADO_DESPACHADO}
 
 
 def _marcar_las_vencidas(filas: list, ahora: datetime) -> None:
