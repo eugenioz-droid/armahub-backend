@@ -418,19 +418,37 @@ def muestra(id_proyecto: str, n: int = MUESTRA_POR_DEFECTO, sectores: str = "", 
             "kg": sum(e["kg"] for e in elementos), "barras": sum(e["barras"] for e in elementos)}
 
 
-def _sortear(cur, id_proyecto: str, n, sectores: str, pisos: str, ciclos: str, semilla: str):
-    """EL SORTEO, en un solo lugar: lo usan la vista previa y la creación de la auditoría.
-    Si estuviera escrito dos veces, la muestra que se ve y la que se guarda podrían
-    dejar de ser la misma."""
-    n = max(1, min(int(n or MUESTRA_POR_DEFECTO), MUESTRA_MAXIMA))
-    semilla = (semilla or secrets.token_hex(4)).strip()
+def _alcance_de_barras(id_proyecto: str, sectores: str, pisos: str, ciclos: str) -> tuple:
+    """El WHERE del alcance sobre `barras` y sus parámetros: la obra y, si se marcó algo, el
+    sector, el piso y el ciclo."""
     where, params = ["id_proyecto = %s"], [id_proyecto]
     for col, valor in (("sector", sectores), ("piso", pisos), ("ciclo", ciclos)):
         lista = _lista(valor)
         if lista:
             where.append(f"COALESCE({col},'') = ANY(%s)")
             params.append(lista)
-    cond = " AND ".join(where)
+    return " AND ".join(where), params
+
+
+def _nombre_de_elemento_de_barras(r) -> str:
+    return " · ".join(x for x in (r[4] or SECTORES.get(r[0] or "", ""),
+                                  ("Eje " + r[3]) if r[3] else "", r[1], r[2]) if x)
+
+
+def _elemento_sorteado_de_fila(r) -> dict:
+    return {"sector": r[0] or "", "tipo": SECTORES.get(r[0] or "", r[0]), "piso": r[1] or "",
+            "ciclo": r[2] or "", "eje": r[3] or "", "estructura": r[4], "barras": r[5],
+            "kg": float(r[6] or 0), "cubicado_por": r[7],
+            "nombre": _nombre_de_elemento_de_barras(r)}
+
+
+def _sortear(cur, id_proyecto: str, n, sectores: str, pisos: str, ciclos: str, semilla: str):
+    """EL SORTEO, en un solo lugar: lo usan la vista previa y la creación de la auditoría.
+    Si estuviera escrito dos veces, la muestra que se ve y la que se guarda podrían
+    dejar de ser la misma."""
+    n = max(1, min(int(n or MUESTRA_POR_DEFECTO), MUESTRA_MAXIMA))
+    semilla = (semilla or secrets.token_hex(4)).strip()
+    cond, params = _alcance_de_barras(id_proyecto, sectores, pisos, ciclos)
     cur.execute(f"SELECT COUNT(DISTINCT {_CLAVE}) FROM barras WHERE {cond}", params)
     total = cur.fetchone()[0]
     if not total:
@@ -449,13 +467,7 @@ def _sortear(cur, id_proyecto: str, n, sectores: str, pisos: str, ciclos: str, s
         # Se piden de más porque después se descartan los ya auditados: pedir justo `n`
         # dejaría la muestra corta en una obra que ya lleva varias auditorías.
         params + [semilla, n * 4])
-    elementos = [
-        {"sector": r[0] or "", "tipo": SECTORES.get(r[0] or "", r[0]), "piso": r[1] or "",
-         "ciclo": r[2] or "", "eje": r[3] or "", "estructura": r[4], "barras": r[5],
-         "kg": float(r[6] or 0), "cubicado_por": r[7],
-         "nombre": " · ".join(x for x in (r[4] or SECTORES.get(r[0] or "", ""),
-                                           ("Eje " + r[3]) if r[3] else "", r[1], r[2]) if x)}
-        for r in cur.fetchall()]
+    elementos = [_elemento_sorteado_de_fila(r) for r in cur.fetchall()]
     # Fuera los que ya salieron en otra auditoría de la obra.
     vistos = _ya_auditados(cur, id_proyecto)
     nuevos = [e for e in elementos if _clave_elemento(e) not in vistos]
@@ -888,25 +900,7 @@ def codigos_de_control(job: str, user=Depends(get_current_user)):
                              control_code""",
                 (job, ESTADO_NUNCA, PATRON_OBRAS_FUERA, ESTADO_DESPACHADO))
             hoy = date.today()
-            ccs = []
-            for r in cur.fetchall():
-                despachado = r[4] == ESTADO_DESPACHADO
-                pedido, despacho = r[3], r[7]
-                # DOS CUENTAS DE DÍAS, porque son dos preguntas distintas:
-                #  · `dias` — desde que se pidió. Es la que ordena y la que dice hace
-                #    cuánto se cubicó eso.
-                #  · `dias_despacho` — desde que salió, sólo si salió. Es la que decide si
-                #    el código se pinta por despachado hace rato.
-                dias = (hoy - pedido).days if pedido else None
-                dias_desp = (hoy - despacho).days if (despachado and despacho) else None
-                ccs.append({"cc": r[0], "descr": r[1], "kg": float(r[2] or 0),
-                            "fecha": pedido.isoformat() if pedido else None, "estado": r[4],
-                            "persona": r[5], "planta": r[6],
-                            "despacho": despacho.isoformat() if despacho else None,
-                            "despachado": despachado,
-                            "dias": dias, "dias_despacho": dias_desp,
-                            "antiguo": bool(dias_desp is not None
-                                            and dias_desp > DIAS_DESPACHO_ANTIGUO)})
+            ccs = [_codigo_de_control_de_fila(r, hoy) for r in cur.fetchall()]
             cur.execute(
                 """SELECT MAX(job_name),
                           COUNT(*) FILTER (WHERE COALESCE(estado,'') = %s),
@@ -930,6 +924,27 @@ def codigos_de_control(job: str, user=Depends(get_current_user)):
             "con_auditoria": sum(1 for c in ccs if c["auditados"])}
 
 
+def _codigo_de_control_de_fila(r, hoy: date) -> dict:
+    """Un código de control de la lista, con sus dos cuentas de días."""
+    despachado = r[4] == ESTADO_DESPACHADO
+    pedido, despacho = r[3], r[7]
+    # DOS CUENTAS DE DÍAS, porque son dos preguntas distintas:
+    #  · `dias` — desde que se pidió. Es la que ordena y la que dice hace
+    #    cuánto se cubicó eso.
+    #  · `dias_despacho` — desde que salió, sólo si salió. Es la que decide si
+    #    el código se pinta por despachado hace rato.
+    dias = (hoy - pedido).days if pedido else None
+    dias_desp = (hoy - despacho).days if (despachado and despacho) else None
+    return {"cc": r[0], "descr": r[1], "kg": float(r[2] or 0),
+            "fecha": _iso(pedido), "estado": r[4],
+            "persona": r[5], "planta": r[6],
+            "despacho": _iso(despacho),
+            "despachado": despachado,
+            "dias": dias, "dias_despacho": dias_desp,
+            "antiguo": bool(dias_desp is not None
+                            and dias_desp > DIAS_DESPACHO_ANTIGUO)}
+
+
 # REPARTIR LA MUESTRA obliga a abrir tantos códigos como elementos (hasta 20), y cada uno
 # le cuesta a aSa de 1 a 11 s: de a uno eran minutos. Se piden de a cuatro a la vez —cada
 # pedido es chico, un solo código— y con un tope por si muchos ya están auditados enteros.
@@ -951,6 +966,40 @@ def _repartir(por_cc, n: int) -> list:
     return muestra
 
 
+def _candidatos_de_asa(cur, job: str, elegidos: list) -> list:
+    """Los códigos elegidos que están en el espejo y todavía no se despacharon."""
+    cur.execute(
+        """SELECT control_code, COALESCE(descr,''), COALESCE(detail_person,'')
+             FROM asa_pedidos
+            WHERE asa_job_id = %s AND control_code = ANY(%s)
+              AND COALESCE(estado,'') NOT IN (%s, %s)""",
+        (job, elegidos, ESTADO_NUNCA, ESTADO_DESPACHADO))
+    candidatos = cur.fetchall()
+    if not candidatos:
+        raise HTTPException(status_code=400,
+                            detail="Esos códigos no están en el espejo, o ya fueron despachados.")
+    return candidatos
+
+
+def _elementos_por_codigo(candidatos: list, meta: int, vistos: set, semilla: str) -> tuple:
+    """Abre códigos en aSa (de a `ASA_EN_PARALELO`) hasta juntar `meta` con elementos sin
+    auditar. Devuelve (los elementos de cada código abierto, cuántos elementos vio aSa)."""
+    por_cc, pendientes, leidos, hubo = [], list(candidatos), 0, 0
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=ASA_EN_PARALELO) as pool:
+        while len(por_cc) < meta and pendientes and leidos < TOPE_CODIGOS_ASA:
+            lote = pendientes[:min(meta - len(por_cc), TOPE_CODIGOS_ASA - leidos)]
+            pendientes, leidos = pendientes[len(lote):], leidos + len(lote)
+            for (cc, descr, quien), items in zip(lote, pool.map(lambda c: _items_de(c[0]), lote)):
+                els = _elementos_de_items(items, cc, descr, quien)
+                hubo += len(els)
+                els = [e for e in els if _clave_elemento(e) not in vistos]
+                if els:
+                    els.sort(key=lambda e: _orden_azar(e["cc"] + "|" + e["eje"], semilla))
+                    por_cc.append(els)
+    return por_cc, hubo
+
+
 def _sortear_asa(cur, job: str, n, ccs, semilla: str):
     """La muestra sobre aSa: `n` ELEMENTOS al azar, REPARTIDOS entre los códigos que se
     eligieron. Los ítems no están espejados, así que:
@@ -969,35 +1018,13 @@ def _sortear_asa(cur, job: str, n, ccs, semilla: str):
     elegidos = [str(c).strip() for c in (ccs or []) if str(c).strip()]
     if not elegidos:
         raise HTTPException(status_code=400, detail="Elige al menos un código de control.")
-    cur.execute(
-        """SELECT control_code, COALESCE(descr,''), COALESCE(detail_person,'')
-             FROM asa_pedidos
-            WHERE asa_job_id = %s AND control_code = ANY(%s)
-              AND COALESCE(estado,'') NOT IN (%s, %s)""",
-        (job, elegidos, ESTADO_NUNCA, ESTADO_DESPACHADO))
-    candidatos = cur.fetchall()
-    if not candidatos:
-        raise HTTPException(status_code=400,
-                            detail="Esos códigos no están en el espejo, o ya fueron despachados.")
+    candidatos = _candidatos_de_asa(cur, job, elegidos)
     candidatos.sort(key=lambda c: _orden_azar(c[0], semilla))
     # Fuera los que ya salieron en otra auditoría de la obra: una obra grande necesita
     # varias auditorías y repetir elementos deja partes sin mirar nunca. Un código con
     # todo auditado no cuenta, y se abre el siguiente.
     vistos = _ya_auditados(cur, job)
-    meta = min(n, len(candidatos))
-    por_cc, pendientes, leidos, hubo = [], list(candidatos), 0, 0
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=ASA_EN_PARALELO) as pool:
-        while len(por_cc) < meta and pendientes and leidos < TOPE_CODIGOS_ASA:
-            lote = pendientes[:min(meta - len(por_cc), TOPE_CODIGOS_ASA - leidos)]
-            pendientes, leidos = pendientes[len(lote):], leidos + len(lote)
-            for (cc, descr, quien), items in zip(lote, pool.map(lambda c: _items_de(c[0]), lote)):
-                els = _elementos_de_items(items, cc, descr, quien)
-                hubo += len(els)
-                els = [e for e in els if _clave_elemento(e) not in vistos]
-                if els:
-                    els.sort(key=lambda e: _orden_azar(e["cc"] + "|" + e["eje"], semilla))
-                    por_cc.append(els)
+    por_cc, hubo = _elementos_por_codigo(candidatos, min(n, len(candidatos)), vistos, semilla)
     if not hubo:
         raise HTTPException(status_code=502, detail="aSa no devolvió ítems para esos códigos de control.")
     if not por_cc:
@@ -1016,10 +1043,7 @@ def elemento_asa(cc: str, element: str = "", elemento_id: int = 0, user=Depends(
     # El elemento se pide por su referencia EN aSa (el ElementID). La etiqueta `(sin
     # elemento)` no es un ElementID: significa «los ítems a los que aSa no les puso
     # ninguno», y filtrar por ese texto devolvía cero ítems y un 404 sin explicación.
-    items = [it for it in _items_de(cc)
-             if _es_barra(it)
-             and (not element
-                  or (it.get("ElementID") or "").strip() == ("" if element == SIN_ELEMENTO else element))]
+    items = [it for it in _items_de(cc) if _es_barra(it) and _es_del_elemento(it, element)]
     if not items:
         raise HTTPException(status_code=404, detail="Ese elemento no tiene ítems en aSa.")
     # LA BARRA DE aSa, ARMADA EN UN SOLO LUGAR (asa_barras.py, 25-nov): los lados, el dibujo
@@ -1039,6 +1063,13 @@ def elemento_asa(cc: str, element: str = "", elemento_id: int = 0, user=Depends(
             "kg": sum(float(b["peso_total"] or 0) for b in barras),
             "planos": sorted({b["plano"] for b in barras if b["plano"]}),
             "cubicaron": [], "descr": (items[0].get("OrderDescr") or "")}
+
+
+def _es_del_elemento(it: dict, element: str) -> bool:
+    """Sin elemento pedido, todos; si no, los del ElementID pedido (o los que no tienen
+    ninguno, si lo pedido es la etiqueta `(sin elemento)`)."""
+    return (not element
+            or (it.get("ElementID") or "").strip() == ("" if element == SIN_ELEMENTO else element))
 
 
 # ---------------------------------------------------------------------------
@@ -1101,28 +1132,9 @@ def crear(body: CrearBody, request: Request, user=Depends(get_current_user)):
     with get_conn() as conn:
         with conn.cursor() as cur:
             if es_asa:
-                # En aSa la obra es el JobID, y el nombre sale del espejo.
-                cur.execute("""SELECT MAX(job_name) FROM asa_pedidos WHERE asa_job_id = %s
-                                AND COALESCE(estado,'') <> 'Cancelled'""", (body.id_proyecto,))
-                fila = cur.fetchone()
-                if not fila or not fila[0]:
-                    raise HTTPException(status_code=404, detail="Ese job no está en el espejo de aSa.")
-                obra = fila[0]
-                total, elementos, semilla, n = _sortear_asa(cur, body.id_proyecto, body.n, body.ccs, "")
-                # El alcance de aSa son los códigos elegidos: van en su propia columna.
-                alcance = ([], [], [])
+                obra, total, elementos, semilla, alcance = _muestra_de_la_obra_de_asa(cur, body)
             else:
-                cur.execute("SELECT COALESCE(nombre_proyecto, id_proyecto) FROM proyectos WHERE id_proyecto = %s",
-                            (body.id_proyecto,))
-                fila = cur.fetchone()
-                cur.execute("SELECT 1 FROM barras WHERE id_proyecto = %s LIMIT 1", (body.id_proyecto,))
-                if not cur.fetchone():
-                    raise HTTPException(status_code=404, detail="Esa obra no tiene barras en ArmaHub.")
-                obra = fila[0] if fila else body.id_proyecto
-                total, elementos, semilla, n = _sortear(
-                    cur, body.id_proyecto, body.n, ",".join(body.sectores), ",".join(body.pisos),
-                    ",".join(body.ciclos), "")
-                alcance = (body.sectores, body.pisos, body.ciclos)
+                obra, total, elementos, semilla, alcance = _muestra_de_la_obra_de_armahub(cur, body)
             hoy = _hoy()
             # EL PLAZO DEL AUDITOR: 24 horas desde ahora, sin contar fines de semana ni
             # feriados.
@@ -1160,6 +1172,35 @@ def crear(body: CrearBody, request: Request, user=Depends(get_current_user)):
     # Fuera de la transacción: el correo avisa, no decide. Si falla, la auditoría ya está.
     aud["correo"] = _avisar_auditoria_nueva(aud, request)
     return aud
+
+
+def _muestra_de_la_obra_de_asa(cur, body: CrearBody) -> tuple:
+    """(obra, total, elementos, semilla, alcance) sobre aSa: la obra es el JobID y su nombre
+    sale del espejo."""
+    cur.execute("""SELECT MAX(job_name) FROM asa_pedidos WHERE asa_job_id = %s
+                    AND COALESCE(estado,'') <> 'Cancelled'""", (body.id_proyecto,))
+    fila = cur.fetchone()
+    if not fila or not fila[0]:
+        raise HTTPException(status_code=404, detail="Ese job no está en el espejo de aSa.")
+    obra = fila[0]
+    total, elementos, semilla, n = _sortear_asa(cur, body.id_proyecto, body.n, body.ccs, "")
+    # El alcance de aSa son los códigos elegidos: van en su propia columna.
+    return obra, total, elementos, semilla, ([], [], [])
+
+
+def _muestra_de_la_obra_de_armahub(cur, body: CrearBody) -> tuple:
+    """(obra, total, elementos, semilla, alcance) sobre las barras de ArmaHub."""
+    cur.execute("SELECT COALESCE(nombre_proyecto, id_proyecto) FROM proyectos WHERE id_proyecto = %s",
+                (body.id_proyecto,))
+    fila = cur.fetchone()
+    cur.execute("SELECT 1 FROM barras WHERE id_proyecto = %s LIMIT 1", (body.id_proyecto,))
+    if not cur.fetchone():
+        raise HTTPException(status_code=404, detail="Esa obra no tiene barras en ArmaHub.")
+    obra = fila[0] if fila else body.id_proyecto
+    total, elementos, semilla, n = _sortear(
+        cur, body.id_proyecto, body.n, ",".join(body.sectores), ",".join(body.pisos),
+        ",".join(body.ciclos), "")
+    return obra, total, elementos, semilla, (body.sectores, body.pisos, body.ciclos)
 
 
 @router.get("/auditorias")
@@ -1252,14 +1293,7 @@ def indicadores(desde: str = "", hasta: str = "", user=Depends(get_current_user)
     conforme, y meterlo en el denominador bajaría el porcentaje de quien aún no termina.
     La «conformidad» es conformes sobre revisados; una observación no es conformidad."""
     _puede_ver(user)
-    where, params = ["e.hallazgo IS NOT NULL"], []
-    if desde:
-        where.append("a.creada_fecha >= %s")
-        params.append(desde)
-    if hasta:
-        where.append("a.creada_fecha <= %s")
-        params.append(hasta)
-    cond = " AND ".join(where)
+    cond, params = _filtro_de_fechas(desde, hasta)
     campos = ("COUNT(*) AS revisados,"
               " COUNT(*) FILTER (WHERE e.hallazgo = 'conforme')    AS conforme,"
               " COUNT(*) FILTER (WHERE e.hallazgo = 'observacion') AS observacion,"
@@ -1340,17 +1374,33 @@ def indicadores(desde: str = "", hasta: str = "", user=Depends(get_current_user)
                            COUNT(DISTINCT NULLIF(TRIM(COALESCE(e.cubicado_por, '')), '')) {base}""",
                 params)
             obras_aud, cubs_aud = cur.fetchone()
-    # EL % DE HALLAZGOS SOBRE LO AUDITADO, que es el único porcentaje que el usuario quiso
-    # dejar: «5 de 30». Tiene un denominador que se entiende —los elementos que se
-    # miraron— y no se mueve solo, que era el problema de los de cobertura.
-    rev = total.get("revisados") or 0
-    total["pct_hallazgos"] = round((total.get("hallazgo") or 0) / rev * 100) if rev else None
+    _poner_pct_de_hallazgos(total)
     return {"desde": desde, "hasta": hasta, "total": total,
             "auditorias": n_aud, "cerradas": n_cerradas,
             "obras_auditadas": obras_aud or 0, "cubicadores_auditados": cubs_aud or 0,
             "acciones": {"pendiente": p, "corregida": c, "verificada": v},
             "por_cubicador": por_cubicador, "por_obra": por_obra, "por_mes": por_mes,
             "causas": causas}
+
+
+def _filtro_de_fechas(desde: str, hasta: str) -> tuple:
+    """El WHERE de los indicadores (sólo elementos revisados) y sus parámetros."""
+    where, params = ["e.hallazgo IS NOT NULL"], []
+    if desde:
+        where.append("a.creada_fecha >= %s")
+        params.append(desde)
+    if hasta:
+        where.append("a.creada_fecha <= %s")
+        params.append(hasta)
+    return " AND ".join(where), params
+
+
+def _poner_pct_de_hallazgos(total: dict) -> None:
+    """EL % DE HALLAZGOS SOBRE LO AUDITADO, que es el único porcentaje que el usuario quiso
+    dejar: «5 de 30». Tiene un denominador que se entiende —los elementos que se
+    miraron— y no se mueve solo, que era el problema de los de cobertura."""
+    rev = total.get("revisados") or 0
+    total["pct_hallazgos"] = round((total.get("hallazgo") or 0) / rev * 100) if rev else None
 
 
 @router.get("/auditorias/cobertura")
@@ -1371,69 +1421,94 @@ def cobertura(id_proyecto: str, origen: str = "armahub", user=Depends(get_curren
         raise HTTPException(status_code=422, detail="Origen no válido.")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """SELECT COALESCE(e.cc,''), e.sector, e.piso, e.ciclo, e.eje, e.hallazgo,
-                          a.codigo, e.nombre
-                     FROM auditoria_elementos e JOIN auditorias a ON a.id = e.auditoria_id
-                    WHERE a.id_proyecto = %s""", (id_proyecto,))
-            auditados = {(r[0], r[1], r[2], r[3], r[4]): {"hallazgo": r[5], "auditoria": r[6],
-                                                          "nombre": r[7]} for r in cur.fetchall()}
-            filas = []
+            auditados = _auditados_de_la_obra(cur, id_proyecto)
             if origen == "asa":
-                cur.execute(
-                    """SELECT control_code, COALESCE(descr,''), kg, COALESCE(estado,''),
-                              COALESCE(detail_person,'')
-                         FROM asa_pedidos
-                        WHERE asa_job_id = %s AND COALESCE(estado,'') <> %s AND job_name !~* %s AND asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)
-                        ORDER BY order_date DESC NULLS LAST, control_code""",
-                    (id_proyecto, ESTADO_NUNCA, PATRON_OBRAS_FUERA))
-                por_cc: dict = {}
-                for clave, info in auditados.items():
-                    por_cc.setdefault(clave[0], []).append(info)
-                for r in cur.fetchall():
-                    vistos = por_cc.get(r[0], [])
-                    filas.append({"clave": r[0], "nombre": r[1] or r[0], "kg": float(r[2] or 0),
-                                  "estado": r[3], "quien": r[4], "auditados": len(vistos),
-                                  # Despachado = ya no se puede auditar. Entra al total de
-                                  # la obra pero no al denominador de lo auditable.
-                                  "auditable": r[3] != ESTADO_DESPACHADO,
-                                  "hallazgos": [v["hallazgo"] for v in vistos if v["hallazgo"]],
-                                  "auditorias": sorted({v["auditoria"] for v in vistos})})
+                filas = _filas_de_cobertura_asa(cur, id_proyecto, auditados)
                 unidad = "código de control"
             else:
-                cur.execute(
-                    f"""SELECT sector, piso, ciclo, eje, MAX(INITCAP(estructura)), COUNT(*),
-                               COALESCE(SUM(peso_total),0),
-                               STRING_AGG(DISTINCT COALESCE(creado_por, editado_por, '?'), ', ')
-                          FROM barras WHERE id_proyecto = %s
-                         GROUP BY 1,2,3,4 ORDER BY 1,2,3,4""", (id_proyecto,))
-                for r in cur.fetchall():
-                    info = auditados.get(("", r[0] or "", r[1] or "", r[2] or "", r[3] or ""))
-                    nombre = " · ".join(x for x in (r[4] or SECTORES.get(r[0] or "", ""),
-                                                    ("Eje " + r[3]) if r[3] else "", r[1], r[2]) if x)
-                    filas.append({"clave": "|".join([r[0] or "", r[1] or "", r[2] or "", r[3] or ""]),
-                                  "nombre": nombre, "kg": float(r[6] or 0), "estado": "",
-                                  "quien": r[7], "barras": r[5],
-                                  "auditados": 1 if info else 0, "auditable": True,
-                                  "hallazgos": [info["hallazgo"]] if info and info["hallazgo"] else [],
-                                  "auditorias": [info["auditoria"]] if info else []})
+                filas = _filas_de_cobertura_armahub(cur, id_proyecto, auditados)
                 unidad = "elemento"
-    # DOS DENOMINADORES, y la diferencia importa: lo despachado ya no se puede auditar,
-    # así que medir contra el total de la obra castiga por algo que nadie puede hacer. Se
-    # informan los dos: contra lo auditable (lo exigible) y contra el total (el panorama).
+    return {"id_proyecto": id_proyecto, "origen": origen, "unidad": unidad,
+            **_totales_de_cobertura(filas), "filas": filas}
+
+
+def _auditados_de_la_obra(cur, id_proyecto: str) -> dict:
+    """Lo que ya salió en alguna auditoría de la obra, por su clave."""
+    cur.execute(
+        """SELECT COALESCE(e.cc,''), e.sector, e.piso, e.ciclo, e.eje, e.hallazgo,
+                  a.codigo, e.nombre
+             FROM auditoria_elementos e JOIN auditorias a ON a.id = e.auditoria_id
+            WHERE a.id_proyecto = %s""", (id_proyecto,))
+    return {(r[0], r[1], r[2], r[3], r[4]): {"hallazgo": r[5], "auditoria": r[6],
+                                             "nombre": r[7]} for r in cur.fetchall()}
+
+
+def _fila_de_cobertura_asa(r, por_cc: dict) -> dict:
+    vistos = por_cc.get(r[0], [])
+    return {"clave": r[0], "nombre": r[1] or r[0], "kg": float(r[2] or 0),
+            "estado": r[3], "quien": r[4], "auditados": len(vistos),
+            # Despachado = ya no se puede auditar. Entra al total de
+            # la obra pero no al denominador de lo auditable.
+            "auditable": r[3] != ESTADO_DESPACHADO,
+            "hallazgos": [v["hallazgo"] for v in vistos if v["hallazgo"]],
+            "auditorias": sorted({v["auditoria"] for v in vistos})}
+
+
+def _filas_de_cobertura_asa(cur, id_proyecto: str, auditados: dict) -> list:
+    cur.execute(
+        """SELECT control_code, COALESCE(descr,''), kg, COALESCE(estado,''),
+                  COALESCE(detail_person,'')
+             FROM asa_pedidos
+            WHERE asa_job_id = %s AND COALESCE(estado,'') <> %s AND job_name !~* %s AND asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)
+            ORDER BY order_date DESC NULLS LAST, control_code""",
+        (id_proyecto, ESTADO_NUNCA, PATRON_OBRAS_FUERA))
+    por_cc: dict = {}
+    for clave, info in auditados.items():
+        por_cc.setdefault(clave[0], []).append(info)
+    return [_fila_de_cobertura_asa(r, por_cc) for r in cur.fetchall()]
+
+
+def _partes_de_clave(r) -> list:
+    """sector, piso, ciclo y eje de una fila de barras, sin nulos."""
+    return [r[0] or "", r[1] or "", r[2] or "", r[3] or ""]
+
+
+def _fila_de_cobertura_armahub(r, auditados: dict) -> dict:
+    partes = _partes_de_clave(r)
+    info = auditados.get(("",) + tuple(partes))
+    return {"clave": "|".join(partes),
+            "nombre": _nombre_de_elemento_de_barras(r), "kg": float(r[6] or 0), "estado": "",
+            "quien": r[7], "barras": r[5],
+            "auditados": 1 if info else 0, "auditable": True,
+            "hallazgos": [info["hallazgo"]] if info and info["hallazgo"] else [],
+            "auditorias": [info["auditoria"]] if info else []}
+
+
+def _filas_de_cobertura_armahub(cur, id_proyecto: str, auditados: dict) -> list:
+    cur.execute(
+        f"""SELECT sector, piso, ciclo, eje, MAX(INITCAP(estructura)), COUNT(*),
+                   COALESCE(SUM(peso_total),0),
+                   STRING_AGG(DISTINCT COALESCE(creado_por, editado_por, '?'), ', ')
+              FROM barras WHERE id_proyecto = %s
+             GROUP BY 1,2,3,4 ORDER BY 1,2,3,4""", (id_proyecto,))
+    return [_fila_de_cobertura_armahub(r, auditados) for r in cur.fetchall()]
+
+
+def _totales_de_cobertura(filas: list) -> dict:
+    """DOS DENOMINADORES, y la diferencia importa: lo despachado ya no se puede auditar,
+    así que medir contra el total de la obra castiga por algo que nadie puede hacer. Se
+    informan los dos: contra lo auditable (lo exigible) y contra el total (el panorama)."""
     total = len(filas)
     auditables = [f for f in filas if f["auditable"]]
     con = sum(1 for f in filas if f["auditados"])
     kg_total = sum(f["kg"] for f in filas)
     kg_aud = sum(f["kg"] for f in auditables)
     kg_con = sum(f["kg"] for f in filas if f["auditados"])
-    return {"id_proyecto": id_proyecto, "origen": origen, "unidad": unidad,
-            "total": total, "auditable": len(auditables), "auditados": con,
+    return {"total": total, "auditable": len(auditables), "auditados": con,
             "pct": round(con / len(auditables) * 100) if auditables else 0,
             "pct_total": round(con / total * 100) if total else 0,
             "kg": kg_total, "kg_auditable": kg_aud, "kg_auditados": kg_con,
-            "pct_kg": round(kg_con / kg_aud * 100) if kg_aud else 0,
-            "filas": filas}
+            "pct_kg": round(kg_con / kg_aud * 100) if kg_aud else 0}
 
 
 def _leer_cabecera_detalle(cur, auditoria_id: int) -> dict:
@@ -2119,6 +2194,32 @@ def _correo_administracion() -> list:
         return []
 
 
+def _cubicadores_auditados(elementos: list) -> list:
+    """Los que cubicaron algo de la muestra, sin repetir y en orden."""
+    return sorted({(e.get("cubicado_por") or "").strip()
+                   for e in elementos if (e.get("cubicado_por") or "").strip()})
+
+
+def _correo_del_auditado(aud: dict, cub: str, mios: list, audita: str, nombres: dict,
+                         asignada: str, plazo: str, enlace: str) -> dict:
+    """El correo de UN auditado: sólo con SUS elementos y sin ver los ajenos."""
+    return _avisar_correo(
+        [cub], "Auditoría %s · cubicación auditada · %s" % (aud["codigo"], aud["obra"]),
+        "Cubicación incluida en una auditoría",
+        ["Obra: <b>%s</b>" % aud["obra"],
+         "Auditoría: <b>%s</b>" % aud["codigo"],
+         "Audita: <b>%s</b>" % audita,
+         "Auditado: <b>%s</b>" % _quien(cub, nombres),
+         "Fecha de asignación: <b>%s</b> · Plazo de cierre: <b>%s</b>" % (asignada, plazo),
+         "Elementos de su cubicación incluidos en la muestra (%d):%s"
+         % (len(mios), _lista_elementos(mios)),
+         "Debe entregar al auditor los planos de los elementos indicados y verificar en "
+         "la plataforma <b>BShark</b> que correspondan a las versiones vigentes.",
+         "Las no conformidades que se detecten se asignarán como acción a quien cubicó, "
+         "y la corrección se realiza en la cubicación."],
+        enlace=enlace)
+
+
 def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
     """Los correos al asignar una auditoría. Tres destinatarios y un mismo hecho contado
     desde donde le toca a cada uno:
@@ -2133,8 +2234,7 @@ def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
     registro de calidad, no un mensaje entre dos personas.
     """
     elementos = aud.get("elementos") or []
-    auditados = sorted({(e.get("cubicado_por") or "").strip()
-                        for e in elementos if (e.get("cubicado_por") or "").strip()})
+    auditados = _cubicadores_auditados(elementos)
     nombres = _nombres([aud.get("auditor")] + auditados)
     audita = _quien(aud.get("auditor"), nombres)
     plazo = _fecha_larga(aud.get("plazo"))
@@ -2162,21 +2262,7 @@ def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
     envios = {}
     for cub in auditados:
         mios = [e for e in elementos if (e.get("cubicado_por") or "").strip() == cub]
-        envios[cub] = _avisar_correo(
-            [cub], "Auditoría %s · cubicación auditada · %s" % (aud["codigo"], aud["obra"]),
-            "Cubicación incluida en una auditoría",
-            ["Obra: <b>%s</b>" % aud["obra"],
-             "Auditoría: <b>%s</b>" % aud["codigo"],
-             "Audita: <b>%s</b>" % audita,
-             "Auditado: <b>%s</b>" % _quien(cub, nombres),
-             "Fecha de asignación: <b>%s</b> · Plazo de cierre: <b>%s</b>" % (asignada, plazo),
-             "Elementos de su cubicación incluidos en la muestra (%d):%s"
-             % (len(mios), _lista_elementos(mios)),
-             "Debe entregar al auditor los planos de los elementos indicados y verificar en "
-             "la plataforma <b>BShark</b> que correspondan a las versiones vigentes.",
-             "Las no conformidades que se detecten se asignarán como acción a quien cubicó, "
-             "y la corrección se realiza en la cubicación."],
-            enlace=enlace)
+        envios[cub] = _correo_del_auditado(aud, cub, mios, audita, nombres, asignada, plazo, enlace)
 
     # La copia NO repite a quien ya recibió el suyo: dos correos del mismo hecho en la
     # misma bandeja es ruido, y el del auditor dice más.
@@ -2199,6 +2285,33 @@ def _kg(v) -> str:
         return "0"
 
 
+def _detalle_de_los_con_hallazgo(no_conformes: list) -> str:
+    """Los elementos con hallazgo del correo de cierre, uno por línea."""
+    filas = "".join(
+        "<li style='margin:2px 0'>%s — <b>%s</b>%s</li>"
+        % (_elemento_txt(e), _NOMBRE.get(e.get("hallazgo"), e.get("hallazgo") or ""),
+           (": " + que_se_encontro(e, 200)) if que_se_encontro(e) else "")
+        for e in no_conformes)
+    return "<ul style='margin:4px 0 0;padding-left:20px'>%s</ul>" % filas
+
+
+def _resultado_en_el_correo(aud: dict, no_conformes: list) -> list:
+    """Las líneas del correo de cierre que dicen cómo terminó: lo auditado y qué queda."""
+    # Las cuentas de la pantalla y del informe (9-nov): antes acá iban elementos por
+    # severidad —«Hallazgos: 1»— cuando la página decía 2 (barras).
+    r = aud.get("resumen") or {}
+    lineas = ["Resultado: <b>%d</b> elemento(s) auditados · <b>%d</b> ítem(s) auditados · <b>%d</b> hallazgo(s)."
+              % (int(r.get("elementos_auditados") or 0), int(r.get("items_auditados") or 0),
+                 int(r.get("hallazgos") or 0))]
+    if no_conformes:
+        lineas.append("Elementos con hallazgo:%s" % _detalle_de_los_con_hallazgo(no_conformes))
+        lineas.append("Acciones abiertas: <b>%d</b>. La corrección la realiza quien cubicó, en su "
+                      "cubicación, y el auditor la verifica." % int(aud.get("acciones_abiertas") or 0))
+    else:
+        lineas.append("No se detectaron hallazgos.")
+    return lineas
+
+
 def _avisar_auditoria_cerrada(aud: dict, request=None) -> dict:
     """EL RESULTADO, cuando la auditoría se cierra. A los tres (pedido del usuario, 7-oct):
     una auditoría que nadie lee no corrige nada, y el cierre es el único momento en que
@@ -2206,37 +2319,16 @@ def _avisar_auditoria_cerrada(aud: dict, request=None) -> dict:
     el mismo para quien audita, para quien fue auditado y para administración."""
     elementos = aud.get("elementos") or []
     revisados = [e for e in elementos if e.get("hallazgo")]
-    # Las cuentas de la pantalla y del informe (9-nov): antes acá iban elementos por
-    # severidad —«Hallazgos: 1»— cuando la página decía 2 (barras).
-    r = aud.get("resumen") or {}
-    auditados = sorted({(e.get("cubicado_por") or "").strip()
-                        for e in elementos if (e.get("cubicado_por") or "").strip()})
+    auditados = _cubicadores_auditados(elementos)
     nombres = _nombres([aud.get("auditor")] + auditados)
     no_conformes = [e for e in revisados if e.get("hallazgo") != "conforme"]
-    detalle_nc = ""
-    if no_conformes:
-        filas = "".join(
-            "<li style='margin:2px 0'>%s — <b>%s</b>%s</li>"
-            % (_elemento_txt(e), _NOMBRE.get(e.get("hallazgo"), e.get("hallazgo") or ""),
-               (": " + que_se_encontro(e, 200)) if que_se_encontro(e) else "")
-            for e in no_conformes)
-        detalle_nc = "<ul style='margin:4px 0 0;padding-left:20px'>%s</ul>" % filas
     lineas = [
         "Obra: <b>%s</b>" % aud["obra"],
         "Auditoría: <b>%s</b>" % aud["codigo"],
         "Audita: <b>%s</b>" % _quien(aud.get("auditor"), nombres),
         "Auditado: <b>%s</b>" % (", ".join(_quien(x, nombres) for x in auditados) or "—"),
         "Fecha de cierre: <b>%s</b>" % _fecha_larga(aud.get("cierre")),
-        "Resultado: <b>%d</b> elemento(s) auditados · <b>%d</b> ítem(s) auditados · <b>%d</b> hallazgo(s)."
-        % (int(r.get("elementos_auditados") or 0), int(r.get("items_auditados") or 0),
-           int(r.get("hallazgos") or 0)),
-    ]
-    if no_conformes:
-        lineas.append("Elementos con hallazgo:%s" % detalle_nc)
-        lineas.append("Acciones abiertas: <b>%d</b>. La corrección la realiza quien cubicó, en su "
-                      "cubicación, y el auditor la verifica." % int(aud.get("acciones_abiertas") or 0))
-    else:
-        lineas.append("No se detectaron hallazgos.")
+    ] + _resultado_en_el_correo(aud, no_conformes)
     ya = set([aud.get("auditor")] + auditados)
     destinatarios = sorted({x for x in ya if x} | {c for c in _correo_administracion() if c})
     return _avisar_correo(
@@ -4258,36 +4350,8 @@ def mis_items(user=Depends(get_current_user)):
                     ORDER BY (i.corregido OR i.desestimado), a.correccion_vence, a.codigo,
                              e.id, i.ref""",
                 (quien,))
-            filas = [{"auditoria_id": r[0], "codigo": r[1], "obra": r[2], "elemento_id": r[3],
-                      "cc": r[4], "elemento": r[5], "item_id": r[6], "ref": r[7],
-                      "marca": r[8], "observacion": r[9], "esperado": r[10] or {},
-                      "corregido": bool(r[11]), "nota_correccion": r[12],
-                      "tipo_correccion": r[13], "cc_nuevo": r[14], "verificado": r[15],
-                      "vence": r[16].isoformat() if r[16] else None, "auditor": r[17],
-                      "hallazgo": r[18], "causa": r[19], "causa_categoria": r[20],
-                      "causa_texto": r[21], "desestimado": bool(r[22]),
-                      "desestimado_motivo": r[23], "item_nuevo": r[24],
-                      "objecion": r[31], "objecion_por": r[32],
-                      # SI SE PUEDE COMPROBAR SOLA. Las barras auditadas antes del 9-oct no
-                      # tienen ni el valor esperado ni la foto original, así que de ésas no
-                      # se puede afirmar nada: la pantalla lo dice en vez de inventar una
-                      # comprobación que no existe.
-                      "comprobable": bool(r[25]),
-                      "enviada": r[26].isoformat() if r[26] else None,
-                      # POR QUÉ el sistema dijo lo que dijo. Un «sigue igual» sin explicar
-                      # no se puede discutir ni arreglar.
-                      "verificado_porque": (r[28] or {}).get("porque") if r[28] else None,
-                      "cc_nuevo": r[29], "estado_cc": r[30],
-                      "fabricando": (r[30] or "") == ESTADO_FABRICANDO,
-                      "despachado": (r[30] or "") == ESTADO_DESPACHADO}
-                     for r in cur.fetchall()]
-    ahora = datetime.now(timezone.utc)
-    for f in filas:
-        # EL PLAZO, REGISTRADO. Todavía no dispara nada —el correo no está— pero el dato
-        # viaja desde ya, para que cuando se habilite no haya que reconstruirlo. Se compara
-        # con la HORA y no con el día: 24 horas desde las 16:30 vencen a las 16:30.
-        f["vencido"] = bool(f["vence"] and not f["corregido"] and not f["desestimado"]
-                            and datetime.fromisoformat(f["vence"]) < ahora)
+            filas = [_fila_de_mi_item(r) for r in cur.fetchall()]
+    _marcar_las_vencidas(filas, datetime.now(timezone.utc))
     return {"items": filas,
             "pendientes": sum(1 for f in filas
                               if not f["corregido"] and not f["desestimado"]),
@@ -4297,6 +4361,41 @@ def mis_items(user=Depends(get_current_user)):
             "sin_causa": sum(1 for f in filas
                              if not f["causa"] and not f["desestimado"]),
             "vencidas": sum(1 for f in filas if f["vencido"])}
+
+
+def _fila_de_mi_item(r) -> dict:
+    """Una barra por corregir, como la ve su dueño."""
+    return {"auditoria_id": r[0], "codigo": r[1], "obra": r[2], "elemento_id": r[3],
+            "cc": r[4], "elemento": r[5], "item_id": r[6], "ref": r[7],
+            "marca": r[8], "observacion": r[9], "esperado": r[10] or {},
+            "corregido": bool(r[11]), "nota_correccion": r[12],
+            "tipo_correccion": r[13], "cc_nuevo": r[14], "verificado": r[15],
+            "vence": _iso(r[16]), "auditor": r[17],
+            "hallazgo": r[18], "causa": r[19], "causa_categoria": r[20],
+            "causa_texto": r[21], "desestimado": bool(r[22]),
+            "desestimado_motivo": r[23], "item_nuevo": r[24],
+            "objecion": r[31], "objecion_por": r[32],
+            # SI SE PUEDE COMPROBAR SOLA. Las barras auditadas antes del 9-oct no
+            # tienen ni el valor esperado ni la foto original, así que de ésas no
+            # se puede afirmar nada: la pantalla lo dice en vez de inventar una
+            # comprobación que no existe.
+            "comprobable": bool(r[25]),
+            "enviada": _iso(r[26]),
+            # POR QUÉ el sistema dijo lo que dijo. Un «sigue igual» sin explicar
+            # no se puede discutir ni arreglar.
+            "verificado_porque": (r[28] or {}).get("porque") if r[28] else None,
+            "cc_nuevo": r[29], "estado_cc": r[30],
+            "fabricando": (r[30] or "") == ESTADO_FABRICANDO,
+            "despachado": (r[30] or "") == ESTADO_DESPACHADO}
+
+
+def _marcar_las_vencidas(filas: list, ahora: datetime) -> None:
+    for f in filas:
+        # EL PLAZO, REGISTRADO. Todavía no dispara nada —el correo no está— pero el dato
+        # viaja desde ya, para que cuando se habilite no haya que reconstruirlo. Se compara
+        # con la HORA y no con el día: 24 horas desde las 16:30 vencen a las 16:30.
+        f["vencido"] = bool(f["vence"] and not f["corregido"] and not f["desestimado"]
+                            and datetime.fromisoformat(f["vence"]) < ahora)
 
 
 @router.get("/auditorias/mias/acciones")
