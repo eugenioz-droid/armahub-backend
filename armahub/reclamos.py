@@ -2206,6 +2206,500 @@ def get_reclamo_optimizado(
         raise HTTPException(status_code=500, detail=f"Error cargando detalle del reclamo: {exc}")
 
 
+# ----- PATCH /reclamos/{id}: la ruta y sus pasos -----------------------------------------
+# La ruta (`actualizar_reclamo`) sólo ordena los pasos; cada paso es una función chica que
+# dice qué hace. Los pasos que tocan la base reciben el cursor de la ruta (una sola
+# transacción), y los que arman el UPDATE escriben en `_Cambios`.
+
+CAMPOS_ACTUALIZABLES = (
+    "id_proyecto", "titulo", "descripcion", "prioridad", "tipo_reclamo",
+    "categoria_ishikawa",
+    "sub_causa", "cod_causa", "responsable", "aplica",
+    "detectado_por", "fecha_deteccion", "fecha_analisis",
+    "analista", "area_aplica", "explicacion_causa",
+    "accion_correctiva", "accion_preventiva", "resolucion", "observaciones",
+    "id_calidad", "respuesta_texto", "validacion_resultado",
+    "validacion_observaciones", "kilos_mal_fabricados", "tiempo_respuesta",
+    "tiempo_respuesta_unidad", "tiempo_respuesta_actualizado_por",
+    "tiempo_respuesta_fecha_actualizacion", "asignado_a",
+    "cubicador_asignado", "anio_calidad", "numero_calidad",
+    "metodo_rca", "cinco_por_que",
+)
+# Fields where empty string should be stored as NULL
+CAMPOS_VACIO_ES_NULL = {"id_proyecto", "id_calidad", "sub_causa", "cod_causa", "responsable",
+                        "detectado_por", "fecha_deteccion", "fecha_analisis",
+                        "analista", "area_aplica", "explicacion_causa",
+                        "accion_correctiva", "accion_preventiva", "resolucion", "observaciones",
+                        "respuesta_texto", "validacion_resultado", "validacion_observaciones",
+                        "tiempo_respuesta_unidad", "tiempo_respuesta_actualizado_por",
+                        "tiempo_respuesta_fecha_actualizacion", "asignado_a", "cubicador_asignado"}
+CAMPOS_ISHIKAWA = {"categoria_ishikawa", "sub_causa", "cod_causa", "explicacion_causa"}
+CAMPOS_DE_VALIDACION = {"validacion_resultado", "validacion_observaciones"}
+ROLES_CALIDAD = ("admin", "admin_calidad")
+
+
+class _Cambios:
+    """Las columnas que el PATCH va a escribir: `sets` (la cláusula) y `params` (sus valores).
+    Hay sets sin parámetro (`x = NULL`) y con `::jsonb`: no están alineados uno a uno salvo
+    mientras sólo entran los campos simples (ver `_proteger_causa_sin_reemplazo`)."""
+
+    def __init__(self, ahora):
+        self.sets = ["fecha_actualizacion = %s"]
+        self.params = [ahora]
+
+    def tiene(self, col: str) -> bool:
+        return any(s.startswith(f"{col} =") or s == f"{col} = NULL" for s in self.sets)
+
+    def con_valor(self, expresion: str, valor):
+        self.sets.append(expresion)
+        self.params.append(valor)
+
+    def en_null(self, expresion: str):
+        self.sets.append(expresion)
+
+    def en_null_si_falta(self, col: str):
+        if not self.tiene(col):
+            self.sets.append(f"{col} = NULL")
+
+    def con_valor_si_falta(self, col: str, valor):
+        if not self.tiene(col):
+            self.con_valor(f"{col} = %s", valor)
+
+    def campos(self):
+        return [s.split(" =")[0] for s in self.sets if s != "fecha_actualizacion = %s"]
+
+
+def _validar_valores_de_actualizacion(body):
+    """Los valores de catálogo que vienen en el PATCH tienen que ser de la lista."""
+    revisiones = (
+        (body.estado, ESTADOS_RECLAMO, f"Estado inválido. Válidos: {list(ESTADOS_RECLAMO)}"),
+        (body.prioridad, PRIORIDADES, f"Prioridad inválida. Válidas: {list(PRIORIDADES)}"),
+        (body.categoria_ishikawa, CATEGORIAS_ISHIKAWA, f"Categoría inválida. Válidas: {list(CATEGORIAS_ISHIKAWA)}"),
+        (body.tipo_reclamo, TIPOS_RECLAMO, f"Tipo inválido. Válidos: {list(TIPOS_RECLAMO)}"),
+        (body.aplica, APLICA_VALUES, f"Aplica inválido. Válidos: {list(APLICA_VALUES)}"),
+        (body.validacion_resultado, VALIDACION_RESULTADOS, f"Resultado validación inválido. Válidos: {list(VALIDACION_RESULTADOS)}"),
+        (body.tiempo_respuesta_unidad, ("minutos", "horas", "dias"), "Unidad de tiempo inválida. Válidas: ['minutos', 'horas', 'dias']"),
+    )
+    for valor, validos, mensaje in revisiones:
+        if valor and valor not in validos:
+            raise HTTPException(status_code=400, detail=mensaje)
+
+
+def _adoptar_obra_del_job(cur, body, email):
+    """Si vino el job del espejo de aSa y no el id de obra, la obra se adopta sola."""
+    if body.asa_job_id and "id_proyecto" not in body.__fields_set__:
+        from .programacion import adoptar_obra
+        body.id_proyecto = adoptar_obra(cur, body.asa_job_id, email)
+        body.__fields_set__.add("id_proyecto")
+
+
+def _exigir_permiso_usc(rec, email, estado_anterior, enviados):
+    if not _es_propietario_usc(rec, email):
+        raise HTTPException(status_code=403, detail="Solo puede editar reclamos propios")
+    if enviados and estado_anterior != "abierto":
+        raise HTTPException(status_code=403, detail="No puede editar el reclamo cuando ya está en análisis o etapas posteriores")
+    blocked = enviados & ANALISIS_FIELDS
+    if blocked:
+        raise HTTPException(status_code=403, detail=f"No tiene permiso para editar campos de análisis: {', '.join(blocked)}")
+
+
+def _exigir_permiso_cubicador(rec, email, estado_anterior, enviados):
+    if not _es_propietario_cubicador(rec, email):
+        raise HTTPException(status_code=403, detail="Solo puede editar reclamos propios")
+    if enviados and _estado_bloquea_edicion_analisis(estado_anterior):
+        raise HTTPException(status_code=403, detail="No puede editar el reclamo luego de enviar a validación")
+    blocked = enviados & REGISTRO_FIELDS
+    if blocked:
+        raise HTTPException(status_code=403, detail=f"No tiene permiso para editar campos de registro: {', '.join(blocked)}")
+
+
+def _exigir_permiso_de_edicion(role, rec, email, estado_anterior, enviados):
+    """Filtra los campos según el rol (admin sin restricción)."""
+    if role in ROLES_CALIDAD:
+        return
+    if role == "usc":
+        _exigir_permiso_usc(rec, email, estado_anterior, enviados)
+    elif role in ("externo", "miembro", "jefe_servicio"):
+        _exigir_permiso_cubicador(rec, email, estado_anterior, enviados)
+    else:
+        raise HTTPException(status_code=403, detail="No tiene permiso para editar reclamos")
+
+
+def _exigir_obra_en_envio(body, tipo_origen, id_proyecto_guardado, destino):
+    """5L.11.6: un reclamo EXTERNO no puede avanzar sin obra asignada.
+    Cierra el agujero que dejaba reclamos huérfanos (sin id_proyecto)
+    llegando a validación. La obra puede venir en este PATCH o ya estar
+    guardada. Internos NO requieren obra (cliente = Armacero)."""
+    if tipo_origen != "externo":
+        return
+    obra = body.id_proyecto if ("id_proyecto" in body.__fields_set__) else id_proyecto_guardado
+    if not (obra and str(obra).strip()):
+        raise HTTPException(status_code=400, detail=f"Debe asignar una obra al reclamo antes de enviar a {destino}")
+
+
+def _exigir_analisis_completo_para_enviar(cur, reclamo_id, body, aplica_actual, respuesta_actual):
+    """FASE C — el destino del primer envío lo decide el BACKEND según el flag
+    tiene_revision del área del reclamo, NO la heurística del front:
+     - área con revisión  → en_revision (paso previo del Jefe de Servicio)
+     - área sin revisión  → validacion (directo a Calidad)
+    Esto reemplaza el "es Cubicación por el texto" y no se puede falsear desde el cliente.
+    Luego exige obra, aplica, explicación y al menos una acción."""
+    destino, tipo_origen, id_proyecto = _fijar_destino_del_primer_envio(cur, reclamo_id, body)
+    _exigir_obra_en_envio(body, tipo_origen, id_proyecto, destino)
+    _exigir_respuesta_y_acciones(cur, reclamo_id, body, aplica_actual, respuesta_actual, destino)
+
+
+def _fijar_destino_del_primer_envio(cur, reclamo_id, body):
+    """Pone en body.estado el destino que corresponde al área del reclamo. Devuelve
+    (destino legible, tipo_origen, id_proyecto guardado)."""
+    cur.execute("SELECT area_id, tipo_origen, id_proyecto FROM reclamos WHERE id = %s", (reclamo_id,))
+    _arow = cur.fetchone()
+    _area_id_rec = _arow[0] if _arow else None
+    _tipo_origen_rec = (_arow[1] if _arow else None) or "externo"
+    _id_proyecto_rec = _arow[2] if _arow else None
+    body.estado = "en_revision" if _area_tiene_revision(cur, _area_id_rec, _tipo_origen_rec) else "validacion"
+    destino = "revisión" if body.estado == "en_revision" else "validación"
+    return destino, _tipo_origen_rec, _id_proyecto_rec
+
+
+def _exigir_respuesta_y_acciones(cur, reclamo_id, body, aplica_actual, respuesta_actual, destino):
+    aplica_efectiva = body.aplica if body.aplica is not None else aplica_actual
+    if aplica_efectiva not in ("si", "no"):
+        raise HTTPException(status_code=400, detail=f"Debe marcar si el reclamo aplica o no aplica antes de enviar a {destino}")
+
+    respuesta_efectiva = body.respuesta_texto if body.respuesta_texto is not None else respuesta_actual
+    if not (respuesta_efectiva and str(respuesta_efectiva).strip()):
+        raise HTTPException(status_code=400, detail=f"Debe ingresar la explicación/justificación antes de enviar a {destino}")
+
+    cur.execute("SELECT COUNT(*) FROM reclamo_acciones WHERE reclamo_id = %s", (reclamo_id,))
+    acciones_count = int(cur.fetchone()[0] or 0)
+    if acciones_count <= 0:
+        raise HTTPException(status_code=400, detail=f"Debe registrar al menos una acción antes de enviar a {destino}")
+
+
+def _campo_se_omite(field, body, role, es_rechazo, cambia_aplica_a_no):
+    if field not in body.__fields_set__:
+        return True  # no vino en la petición → no se toca
+    if es_rechazo and field in CAMPOS_DE_VALIDACION:
+        return True  # PA.5: estos se ponen a NULL abajo
+    if cambia_aplica_a_no and field in CAMPOS_ISHIKAWA:
+        return True  # se nulificarán abajo por la transición a "no aplica"
+    # anio_calidad solo editable por admin/admin_calidad
+    return field == "anio_calidad" and role not in ROLES_CALIDAD
+
+
+def _agregar_campos_enviados(body, role, cambios, es_rechazo, cambia_aplica_a_no):
+    """PATCH NO DESTRUCTIVO: solo se escriben los campos que vinieron en el JSON
+    (body.__fields_set__). Un campo ausente NUNCA se toca. Esto evita que el
+    formulario, al reenviar campos vacíos, borre datos que el usuario no editó."""
+    for field in CAMPOS_ACTUALIZABLES:
+        if _campo_se_omite(field, body, role, es_rechazo, cambia_aplica_a_no):
+            continue
+        val = getattr(body, field)
+        # cinco_por_que es JSONB: serializar lista → string JSON para psycopg
+        if field == "cinco_por_que":
+            cambios.con_valor(f"{field} = %s::jsonb", json.dumps(val) if val is not None else None)
+            continue
+        # "" → NULL solo para campos nullable enviados explícitamente vacíos
+        cambios.con_valor(f"{field} = %s", val if (val != "" or field not in CAMPOS_VACIO_ES_NULL) else None)
+
+
+def _proteger_causa_sin_reemplazo(body, cambios):
+    """LA CAUSA NO SE BORRA SIN REEMPLAZO (bug del reclamo 51, 22-sep). El front
+    mandaba categoria/sub/cod en null cada vez que el metodo era 5 Por Que,
+    asi que una respuesta posterior borraba la causa ya clasificada aunque
+    nadie la tocara. El front ya no lo hace; esta guarda es la de fondo,
+    porque el dato lo protege quien lo escribe: poner la causa en NULL solo
+    se acepta cuando la peticion trae un 5 Por Que CON contenido, que es su
+    reemplazo legitimo. (La transicion a "no aplica" si la nulifica, mas
+    abajo y a proposito.)"""
+    _pq = body.cinco_por_que if "cinco_por_que" in body.__fields_set__ else None
+    if _pq:
+        return
+    for _f in ("categoria_ishikawa", "sub_causa", "cod_causa"):
+        if _f in body.__fields_set__ and getattr(body, _f) in (None, ""):
+            _i = next((k for k, c in enumerate(cambios.sets) if c.startswith(_f + " =")), None)
+            if _i is not None:
+                cambios.sets.pop(_i)
+                cambios.params.pop(_i)
+
+
+def _responsable_enviado(body):
+    """(correo, nombre) tal como vinieron en el PATCH; None si ese campo no vino."""
+    _em = (body.cubicador_asignado or "").strip() \
+        if "cubicador_asignado" in body.__fields_set__ else None
+    _nom = (body.responsable or "").strip() \
+        if "responsable" in body.__fields_set__ else None
+    return _em, _nom
+
+
+def _completar_par_del_responsable(cur, body, cambios):
+    """EL CORREO Y EL NOMBRE DEL RESPONSABLE VIAJAN JUNTOS. Se filtra por el correo
+    (`cubicador_asignado`) y se muestra el nombre (`responsable`): si un PATCH
+    toca uno solo, el reclamo queda diciendo una cosa y filtrándose por otra.
+    Pasó con el 2026-046 y el 2026-066 —«Gerardo Mendoza» en pantalla, Jose
+    Rodriguez en el filtro— y se arregla acá, no en el filtro: el filtro no tiene
+    por qué saber que el dato puede estar partido."""
+    _toca_resp = ("responsable" in body.__fields_set__
+                  or "cubicador_asignado" in body.__fields_set__)
+    if not _toca_resp:
+        return
+    _em, _nom = _responsable_enviado(body)
+    _em2, _nom2 = _mismo_responsable(cur, nombre=_nom or None, email=_em or None)
+    # Sólo se AGREGA la columna que falta. La que vino en el cuerpo se
+    # respeta tal cual: `sets` y `params` no están alineados uno a uno
+    # —hay sets con `::jsonb` y sets sin parámetro— y reescribir por índice
+    # es la clase de arreglo que corrompe el UPDATE de al lado.
+    if _em2:
+        cambios.con_valor_si_falta("cubicador_asignado", _em2)
+    if _nom2:
+        cambios.con_valor_si_falta("responsable", _nom2)
+
+
+def _reasignar_area_por_responsable(cur, body, cambios, rec) -> bool:
+    """Si en esta petición cambió el responsable, recalcular el area_id
+    (el área SIEMPRE se infiere del responsable, nunca se elige aparte).
+    Devuelve True si el cambio movió el área (5L.4)."""
+    if "cubicador_asignado" not in body.__fields_set__ and "asignado_a" not in body.__fields_set__:
+        return False
+    _nuevo_resp = None
+    if "cubicador_asignado" in body.__fields_set__ and body.cubicador_asignado:
+        _nuevo_resp = body.cubicador_asignado
+    elif "asignado_a" in body.__fields_set__ and body.asignado_a:
+        _nuevo_resp = body.asignado_a
+    _nuevo_area = _area_id_de_usuario(cur, _nuevo_resp) if _nuevo_resp else None
+    if _nuevo_area is None or cambios.tiene("area_id"):
+        return False
+    cambios.con_valor("area_id = %s", _nuevo_area)
+    return _nuevo_area != rec.get("area_id")
+
+
+def _reasignar_area_de_interno(cur, body, cambios, rec, role) -> bool:
+    """INTERNO: el admin reasigna por ÁREA (no por usuario). Si vino area_id
+    y el reclamo es interno, se actualiza el área y se recalcula el Jefe
+    de Servicio responsable (cubicador_asignado + responsable). area_id no
+    está en 'updatable' a propósito: solo se toca por esta vía controlada.
+    Devuelve True si el área cambió de valor (5L.4: mismo criterio para internos)."""
+    if not ("area_id" in body.__fields_set__ and body.area_id and rec.get("tipo_origen") == "interno"):
+        return False
+    if role not in ROLES_CALIDAD:
+        raise HTTPException(status_code=403, detail="Solo Calidad puede reasignar el área de un reclamo interno")
+    _nueva_area = body.area_id
+    cambio = _nueva_area != rec.get("area_id")
+    _jefe = _responsable_area(cur, _nueva_area)  # 5L.14: fallback a Jefa de Calidad
+    cambios.con_valor_si_falta("area_id", _nueva_area)
+    cambios.con_valor_si_falta("cubicador_asignado", _jefe)
+    cambios.con_valor_si_falta("responsable", _jefe)
+    return cambio
+
+
+def _marcar_respuesta(cur, reclamo_id, body, cambios, role, email, ahora):
+    """Auto-set respuesta metadata when respuesta_texto is provided."""
+    if not (body.respuesta_texto and body.respuesta_texto.strip()):
+        return
+    cambios.con_valor("respuesta_fecha = %s", ahora)
+    quien = email
+    # Admin/admin_calidad: attribute response to cubicador_asignado if set
+    if role in ROLES_CALIDAD:
+        # Use cubicador_asignado from body (if just assigned) or from existing reclamo
+        cub_email = body.cubicador_asignado
+        if not cub_email:
+            cur.execute("SELECT cubicador_asignado FROM reclamos WHERE id = %s", (reclamo_id,))
+            cub_row = cur.fetchone()
+            cub_email = cub_row[0] if cub_row and cub_row[0] else None
+        quien = cub_email or email
+    cambios.con_valor("respuesta_por = %s", quien)
+
+
+def _marcar_validacion(body, cambios, email, ahora, es_rechazo, estado_anterior):
+    """Auto-set validacion metadata when validacion_resultado is provided
+    (skip if rechazado — PA.5 will clear these fields below)."""
+    if not (body.validacion_resultado and body.validacion_resultado.strip() and not es_rechazo):
+        return
+    cambios.con_valor("validacion_fecha = %s", ahora)
+    cambios.con_valor("validacion_por = %s", email)
+    # Auto-transition: validation approved/corrected → estado "cerrado"
+    if body.validacion_resultado in ("aprobado", "corregido") and estado_anterior != "cerrado":
+        body.estado = "cerrado"
+
+
+def _reabrir_si_rechazo(body, cambios, es_rechazo, estado_anterior):
+    """PA.5 — Auto-reopen on rejection: revert to en_analisis so cubicador can fix."""
+    if not (es_rechazo and estado_anterior != "en_analisis"):
+        return
+    body.estado = "en_analisis"
+    # Override: store rejection info temporarily for the seguimiento,
+    # but clear the fields in DB so cubicador sees a clean slate
+    cambios.en_null("validacion_resultado = NULL")
+    cambios.en_null("validacion_observaciones = NULL")
+    cambios.en_null("validacion_fecha = NULL")
+    cambios.en_null("validacion_por = NULL")
+    cambios.en_null("fecha_cierre = NULL")
+
+
+def _aplicar_cambio_de_estado(body, cambios, estado_anterior, ahora) -> bool:
+    """Si el estado cambió, lo escribe junto con la fecha de cierre y la validación.
+    Devuelve si cambió."""
+    if not (body.estado and body.estado != estado_anterior):
+        return False
+    cambios.con_valor("estado = %s", body.estado)
+    # If closing/validating, set fecha_cierre (unless already set)
+    if body.estado in ("cerrado", "rechazado"):
+        cambios.con_valor_si_falta("fecha_cierre", ahora)
+    # If reopening, clear fecha_cierre and validacion metadata
+    elif estado_anterior in ("cerrado", "rechazado"):
+        cambios.en_null_si_falta("fecha_cierre")
+        cambios.en_null_si_falta("validacion_fecha")
+        cambios.en_null_si_falta("validacion_por")
+    return True
+
+
+def _fijar_fecha_fin_de_analisis(body, cambios, estado_anterior):
+    """FECHA FIN DE ANÁLISIS, automática: se cierra con la fecha de hoy cuando el
+    analista envía a revisión/validación y se borra si el reclamo le vuelve.
+    Ya no viene del formulario (se sacó de `updatable`), así que nunca pisa lo
+    que escriba el usuario: no hay nada que pisar."""
+    _ffa = fecha_fin_analisis_automatica(estado_anterior, body.estado)
+    if _ffa == "poner":
+        cambios.con_valor("fecha_fin_analisis = %s", _hoy_chile())
+    elif _ffa == "borrar":
+        cambios.en_null("fecha_fin_analisis = NULL")
+
+
+def _comentario_de_cambio_de_estado(body, estado_anterior) -> str:
+    comment = f"Estado cambiado: {ESTADO_LABELS.get(estado_anterior, estado_anterior)} → {ESTADO_LABELS.get(body.estado, body.estado)}"
+    # Include rejection observations in timeline
+    if body.validacion_resultado == "rechazado" and body.validacion_observaciones:
+        comment += f" — Motivo rechazo: {body.validacion_observaciones}"
+    transiciones = (
+        # Devolución desde revisión (Jefe de Servicio → cubicador)
+        ("en_revision", "en_analisis", body.revision_observaciones, "Devuelto por revisión"),
+        # Aprobación desde revisión con explicación del Jefe de Servicio
+        ("en_revision", "validacion", body.revision_observaciones, "Revisión aprobada"),
+        # Devolución desde validación (Calidad → revisión del Jefe de Servicio)
+        ("validacion", "en_revision", body.revision_observaciones, "Devuelto por Calidad"),
+        # Aprobación en validación con explicación de Calidad (cierra el reclamo)
+        ("validacion", "cerrado", body.validacion_observaciones, "Validación aprobada"),
+    )
+    for desde, hacia, texto, etiqueta in transiciones:
+        if estado_anterior == desde and body.estado == hacia and texto:
+            comment += f" — {etiqueta}: {texto}"
+    return comment
+
+
+def _escribir_actualizacion(cur, reclamo_id, body, user, rec, estado_anterior, aplica_actual, respuesta_actual, ahora):
+    """Todos los pasos del PATCH dentro de la transacción. Devuelve
+    (cambios, estado_cambio, es_rechazo, area_cambio_por_responsable)."""
+    email = user.get("email", "unknown")
+    role = user.get("role", "usc")
+    _adoptar_obra_del_job(cur, body, email)
+    enviados = {f for f in body.__fields_set__ if getattr(body, f) is not None}
+    _exigir_permiso_de_edicion(role, rec, email, estado_anterior, enviados)
+
+    # Validaciones de completitud del análisis: aplican al PRIMER envío hacia
+    # adelante (desde abierto/en_analisis), sea a en_revision (Flujo A) o a
+    # validacion (Flujo B). Cuando un reclamo en revisión es APROBADO por el Jefe
+    # de Servicio (en_revision → validacion), NO se re-exige: ya se validó al enviar.
+    if estado_anterior in ("abierto", "en_analisis") and body.estado in ("en_revision", "validacion"):
+        _exigir_analisis_completo_para_enviar(cur, reclamo_id, body, aplica_actual, respuesta_actual)
+
+    return _armar_y_escribir_cambios(cur, reclamo_id, body, user, rec, estado_anterior, aplica_actual, ahora)
+
+
+def _armar_y_escribir_cambios(cur, reclamo_id, body, user, rec, estado_anterior, aplica_actual, ahora):
+    email = user.get("email", "unknown")
+    role = user.get("role", "usc")
+    cambios = _Cambios(ahora)
+    # Detect rejection early so the updatable loop can skip validation fields
+    es_rechazo = body.validacion_resultado == "rechazado"
+    # ¿El usuario está cambiando 'aplica' a "no" en ESTA petición?
+    # Solo en ese caso se borra el Ishikawa (acción explícita). Si 'aplica' no
+    # vino en el JSON, no se evalúa: nunca se borra como efecto colateral.
+    cambia_aplica_a_no = (
+        "aplica" in body.__fields_set__
+        and body.aplica == "no"
+        and aplica_actual != "no"
+    )
+    _agregar_campos_enviados(body, role, cambios, es_rechazo, cambia_aplica_a_no)
+    _proteger_causa_sin_reemplazo(body, cambios)
+    # Borrado de Ishikawa solo en la transición explícita a "no aplica"
+    if cambia_aplica_a_no:
+        for ishikawa_field in CAMPOS_ISHIKAWA:
+            cambios.en_null_si_falta(ishikawa_field)
+
+    # 5L.4: el Ishikawa responde al ÁREA. Si el área CAMBIA de valor, la causa
+    # raíz elegida ya no pertenece a la matriz vigente → se limpia (y se avisa).
+    # Si el área se mantiene, el Ishikawa NO se toca (antes se perdía siempre).
+    _completar_par_del_responsable(cur, body, cambios)
+    area_cambio = _reasignar_area_por_responsable(cur, body, cambios, rec)
+    area_cambio = _reasignar_area_de_interno(cur, body, cambios, rec, role) or area_cambio
+    # 5L.4: limpiar Ishikawa si el área cambió (por responsable en externos, o
+    # por reasignación directa en internos) y el usuario no envió causa nueva.
+    if area_cambio:
+        for ishikawa_field in CAMPOS_ISHIKAWA:
+            cambios.en_null_si_falta(ishikawa_field)
+
+    _marcar_respuesta(cur, reclamo_id, body, cambios, role, email, ahora)
+    _marcar_validacion(body, cambios, email, ahora, es_rechazo, estado_anterior)
+    _reabrir_si_rechazo(body, cambios, es_rechazo, estado_anterior)
+    estado_cambio = _aplicar_cambio_de_estado(body, cambios, estado_anterior, ahora)
+    _fijar_fecha_fin_de_analisis(body, cambios, estado_anterior)
+
+    cambios.params.append(reclamo_id)
+    cur.execute(f"UPDATE reclamos SET {', '.join(cambios.sets)} WHERE id = %s", cambios.params)
+
+    # Auto-create seguimiento for state change
+    if estado_cambio:
+        cur.execute("""
+            INSERT INTO reclamo_seguimientos (reclamo_id, usuario, comentario, estado_anterior, estado_nuevo, fecha)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (reclamo_id, email, _comentario_de_cambio_de_estado(body, estado_anterior), estado_anterior, body.estado, ahora))
+    return cambios, estado_cambio, es_rechazo, area_cambio
+
+
+def _tipo_de_aviso_de_estado(estado, es_rechazo) -> str:
+    if estado == "cerrado":
+        return "reclamo_cerrado"
+    if estado == "en_analisis" and es_rechazo:
+        return "reclamo_reabierto"
+    return {"en_revision": "enviado_a_revision", "validacion": "enviado_a_validacion"}.get(estado, "cambio_estado")
+
+
+def _avisar_cambio_de_estado(reclamo_id, body, email, es_rechazo):
+    """Notificación por cambio de estado."""
+    with get_conn() as conn2:
+        with conn2.cursor() as cur2:
+            cur2.execute("SELECT correlativo, titulo, creado_por, asignado_a, cubicador_asignado FROM reclamos WHERE id = %s", (reclamo_id,))
+            rinfo = cur2.fetchone()
+    corr = rinfo[0] if rinfo else f"#{reclamo_id}"
+    titulo_rec = rinfo[1] if rinfo else ""
+    creado_por = rinfo[2] if rinfo else ""
+    asignado_a_rec = rinfo[3] if rinfo else ""
+    cub_asignado = rinfo[4] if rinfo else ""
+    extras = [e for e in [creado_por, asignado_a_rec, cub_asignado] if e and e != email]
+
+    estado_label = ESTADO_LABELS.get(body.estado, body.estado)
+    msg = f"{corr}: {titulo_rec} — estado → {estado_label}"
+    if body.estado == "en_analisis" and es_rechazo:
+        msg += " (rechazado)"
+    crear_notificacion(_tipo_de_aviso_de_estado(body.estado, es_rechazo), reclamo_id, msg, destinatarios_extra=extras)
+
+
+def _avisar_asignacion(reclamo_id, body):
+    """Notificación por asignación."""
+    with get_conn() as conn3:
+        with conn3.cursor() as cur3:
+            cur3.execute("SELECT correlativo, titulo FROM reclamos WHERE id = %s", (reclamo_id,))
+            ri = cur3.fetchone()
+    corr2 = ri[0] if ri else f"#{reclamo_id}"
+    titulo2 = ri[1] if ri else ""
+    crear_notificacion(
+        "reclamo_asignado", reclamo_id,
+        f"{corr2}: {titulo2} — asignado a {body.cubicador_asignado}",
+        destinatarios_extra=[body.cubicador_asignado]
+    )
+
+
 @router.patch("/reclamos/{reclamo_id}")
 def actualizar_reclamo(reclamo_id: int, body: ReclamoUpdate, user=Depends(get_current_user)):
     """Actualizar campos de un reclamo. Si cambia estado, crea seguimiento automático."""
@@ -2215,23 +2709,7 @@ def actualizar_reclamo(reclamo_id: int, body: ReclamoUpdate, user=Depends(get_cu
 
     if role == "cliente":
         raise HTTPException(status_code=403, detail="No tiene permiso para editar reclamos")
-
-    if body.estado and body.estado not in ESTADOS_RECLAMO:
-        raise HTTPException(status_code=400, detail=f"Estado inválido. Válidos: {list(ESTADOS_RECLAMO)}")
-    if body.prioridad and body.prioridad not in PRIORIDADES:
-        raise HTTPException(status_code=400, detail=f"Prioridad inválida. Válidas: {list(PRIORIDADES)}")
-    if body.categoria_ishikawa and body.categoria_ishikawa not in CATEGORIAS_ISHIKAWA:
-        raise HTTPException(status_code=400, detail=f"Categoría inválida. Válidas: {list(CATEGORIAS_ISHIKAWA)}")
-    if body.tipo_reclamo and body.tipo_reclamo not in TIPOS_RECLAMO:
-        raise HTTPException(status_code=400, detail=f"Tipo inválido. Válidos: {list(TIPOS_RECLAMO)}")
-    if body.aplica and body.aplica not in APLICA_VALUES:
-        raise HTTPException(status_code=400, detail=f"Aplica inválido. Válidos: {list(APLICA_VALUES)}")
-    if body.validacion_resultado and body.validacion_resultado not in VALIDACION_RESULTADOS:
-        raise HTTPException(status_code=400, detail=f"Resultado validación inválido. Válidos: {list(VALIDACION_RESULTADOS)}")
-    if body.tiempo_respuesta_unidad and body.tiempo_respuesta_unidad not in ("minutos", "horas", "dias"):
-        raise HTTPException(status_code=400, detail="Unidad de tiempo inválida. Válidas: ['minutos', 'horas', 'dias']")
-
-    _area_cambio_por_responsable = False  # 5L.4: se activa si el cambio de responsable movió el área
+    _validar_valores_de_actualizacion(body)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -2247,387 +2725,21 @@ def actualizar_reclamo(reclamo_id: int, body: ReclamoUpdate, user=Depends(get_cu
                 raise HTTPException(status_code=404, detail="Reclamo no encontrado")
             estado_anterior = row[1]
             rec = {"creado_por": row[2], "asignado_a": row[3], "cubicador_asignado": row[4], "respuesta_por": row[5], "tipo_origen": row[8], "area_id": row[9]}
-            aplica_actual = row[6]
-            respuesta_actual = row[7]
-
-            # Filtrar campos según rol
-            if body.asa_job_id and "id_proyecto" not in body.__fields_set__:
-                from .programacion import adoptar_obra
-                body.id_proyecto = adoptar_obra(cur, body.asa_job_id, email)
-                body.__fields_set__.add("id_proyecto")
-            submitted_fields = {f for f in body.__fields_set__ if getattr(body, f) is not None}
-            if role in ("admin", "admin_calidad"):
-                pass  # sin restricción
-            elif role == "usc":
-                if not _es_propietario_usc(rec, email):
-                    raise HTTPException(status_code=403, detail="Solo puede editar reclamos propios")
-                if submitted_fields and estado_anterior != "abierto":
-                    raise HTTPException(status_code=403, detail="No puede editar el reclamo cuando ya está en análisis o etapas posteriores")
-                blocked = submitted_fields & ANALISIS_FIELDS
-                if blocked:
-                    raise HTTPException(status_code=403, detail=f"No tiene permiso para editar campos de análisis: {', '.join(blocked)}")
-            elif role in ("externo", "miembro", "jefe_servicio"):
-                if not _es_propietario_cubicador(rec, email):
-                    raise HTTPException(status_code=403, detail="Solo puede editar reclamos propios")
-                if submitted_fields and _estado_bloquea_edicion_analisis(estado_anterior):
-                    raise HTTPException(status_code=403, detail="No puede editar el reclamo luego de enviar a validación")
-                blocked = submitted_fields & REGISTRO_FIELDS
-                if blocked:
-                    raise HTTPException(status_code=403, detail=f"No tiene permiso para editar campos de registro: {', '.join(blocked)}")
-            else:
-                raise HTTPException(status_code=403, detail="No tiene permiso para editar reclamos")
-
-            # Validaciones de completitud del análisis: aplican al PRIMER envío hacia
-            # adelante (desde abierto/en_analisis), sea a en_revision (Flujo A) o a
-            # validacion (Flujo B). Cuando un reclamo en revisión es APROBADO por el Jefe
-            # de Servicio (en_revision → validacion), NO se re-exige: ya se validó al enviar.
-            _primer_envio = (
-                estado_anterior in ("abierto", "en_analisis")
-                and body.estado in ("en_revision", "validacion")
-            )
-            if _primer_envio:
-                # FASE C — el destino del primer envío lo decide el BACKEND según el
-                # flag tiene_revision del área del reclamo, NO la heurística del front:
-                #  - área con revisión  → en_revision (paso previo del Jefe de Servicio)
-                #  - área sin revisión  → validacion (directo a Calidad)
-                # Esto reemplaza el "es Cubicación por el texto" y no se puede falsear
-                # desde el cliente.
-                cur.execute("SELECT area_id, tipo_origen, id_proyecto FROM reclamos WHERE id = %s", (reclamo_id,))
-                _arow = cur.fetchone()
-                _area_id_rec = _arow[0] if _arow else None
-                _tipo_origen_rec = (_arow[1] if _arow else None) or "externo"
-                _id_proyecto_rec = _arow[2] if _arow else None
-                body.estado = "en_revision" if _area_tiene_revision(cur, _area_id_rec, _tipo_origen_rec) else "validacion"
-                _destino_label = "revisión" if body.estado == "en_revision" else "validación"
-
-                # 5L.11.6: un reclamo EXTERNO no puede avanzar sin obra asignada.
-                # Cierra el agujero que dejaba reclamos huérfanos (sin id_proyecto)
-                # llegando a validación. La obra puede venir en este PATCH o ya estar
-                # guardada. Internos NO requieren obra (cliente = Armacero).
-                if _tipo_origen_rec == "externo":
-                    _obra_efectiva = body.id_proyecto if ("id_proyecto" in body.__fields_set__) else _id_proyecto_rec
-                    if not (_obra_efectiva and str(_obra_efectiva).strip()):
-                        raise HTTPException(status_code=400, detail=f"Debe asignar una obra al reclamo antes de enviar a {_destino_label}")
-
-                aplica_efectiva = body.aplica if body.aplica is not None else aplica_actual
-                if aplica_efectiva not in ("si", "no"):
-                    raise HTTPException(status_code=400, detail=f"Debe marcar si el reclamo aplica o no aplica antes de enviar a {_destino_label}")
-
-                respuesta_efectiva = body.respuesta_texto if body.respuesta_texto is not None else respuesta_actual
-                if not (respuesta_efectiva and str(respuesta_efectiva).strip()):
-                    raise HTTPException(status_code=400, detail=f"Debe ingresar la explicación/justificación antes de enviar a {_destino_label}")
-
-                cur.execute("SELECT COUNT(*) FROM reclamo_acciones WHERE reclamo_id = %s", (reclamo_id,))
-                acciones_count = int(cur.fetchone()[0] or 0)
-                if acciones_count <= 0:
-                    raise HTTPException(status_code=400, detail=f"Debe registrar al menos una acción antes de enviar a {_destino_label}")
-
-            sets = ["fecha_actualizacion = %s"]
-            params = [now]
-
-            def _col_in_sets(col: str) -> bool:
-                return any(s.startswith(f"{col} =") or s == f"{col} = NULL" for s in sets)
-
-            updatable = [
-                "id_proyecto", "titulo", "descripcion", "prioridad", "tipo_reclamo",
-                "categoria_ishikawa",
-                "sub_causa", "cod_causa", "responsable", "aplica",
-                "detectado_por", "fecha_deteccion", "fecha_analisis",
-                "analista", "area_aplica", "explicacion_causa",
-                "accion_correctiva", "accion_preventiva", "resolucion", "observaciones",
-                "id_calidad", "respuesta_texto", "validacion_resultado",
-                "validacion_observaciones", "kilos_mal_fabricados", "tiempo_respuesta",
-                "tiempo_respuesta_unidad", "tiempo_respuesta_actualizado_por",
-                "tiempo_respuesta_fecha_actualizacion", "asignado_a",
-                "cubicador_asignado", "anio_calidad", "numero_calidad",
-                "metodo_rca", "cinco_por_que",
-            ]
-            # Fields where empty string should be stored as NULL
-            nullable_fields = {"id_proyecto", "id_calidad", "sub_causa", "cod_causa", "responsable",
-                               "detectado_por", "fecha_deteccion", "fecha_analisis",
-                               "analista", "area_aplica", "explicacion_causa",
-                               "accion_correctiva", "accion_preventiva", "resolucion", "observaciones",
-                               "respuesta_texto", "validacion_resultado", "validacion_observaciones",
-                               "tiempo_respuesta_unidad", "tiempo_respuesta_actualizado_por",
-                               "tiempo_respuesta_fecha_actualizacion", "asignado_a", "cubicador_asignado"}
-            ishikawa_fields = {"categoria_ishikawa", "sub_causa", "cod_causa", "explicacion_causa"}
-            # Detect rejection early so the updatable loop can skip validation fields
-            is_rejection = body.validacion_resultado == "rechazado"
-            skip_on_rejection = {"validacion_resultado", "validacion_observaciones"}
-
-            # ¿El usuario está cambiando 'aplica' a "no" en ESTA petición?
-            # Solo en ese caso se borra el Ishikawa (acción explícita). Si 'aplica' no
-            # vino en el JSON, no se evalúa: nunca se borra como efecto colateral.
-            cambia_aplica_a_no = (
-                "aplica" in body.__fields_set__
-                and body.aplica == "no"
-                and aplica_actual != "no"
-            )
-
-            # PATCH NO DESTRUCTIVO: solo se escriben los campos que vinieron en el JSON
-            # (body.__fields_set__). Un campo ausente NUNCA se toca. Esto evita que el
-            # formulario, al reenviar campos vacíos, borre datos que el usuario no editó.
-            for field in updatable:
-                if field not in body.__fields_set__:
-                    continue  # no vino en la petición → no se toca
-                val = getattr(body, field)
-                if is_rejection and field in skip_on_rejection:
-                    continue  # PA.5: estos se ponen a NULL abajo
-                if cambia_aplica_a_no and field in ishikawa_fields:
-                    continue  # se nulificarán abajo por la transición a "no aplica"
-                # anio_calidad solo editable por admin/admin_calidad
-                if field == "anio_calidad" and role not in ("admin", "admin_calidad"):
-                    continue
-                # cinco_por_que es JSONB: serializar lista → string JSON para psycopg
-                if field == "cinco_por_que":
-                    sets.append(f"{field} = %s::jsonb")
-                    params.append(json.dumps(val) if val is not None else None)
-                    continue
-                sets.append(f"{field} = %s")
-                # "" → NULL solo para campos nullable enviados explícitamente vacíos
-                params.append(val if (val != "" or field not in nullable_fields) else None)
-
-            # LA CAUSA NO SE BORRA SIN REEMPLAZO (bug del reclamo 51, 22-sep). El front
-            # mandaba categoria/sub/cod en null cada vez que el metodo era 5 Por Que,
-            # asi que una respuesta posterior borraba la causa ya clasificada aunque
-            # nadie la tocara. El front ya no lo hace; esta guarda es la de fondo,
-            # porque el dato lo protege quien lo escribe: poner la causa en NULL solo
-            # se acepta cuando la peticion trae un 5 Por Que CON contenido, que es su
-            # reemplazo legitimo. (La transicion a "no aplica" si la nulifica, mas
-            # abajo y a proposito.)
-            _pq = body.cinco_por_que if "cinco_por_que" in body.__fields_set__ else None
-            if not _pq:
-                for _f in ("categoria_ishikawa", "sub_causa", "cod_causa"):
-                    if _f in body.__fields_set__ and getattr(body, _f) in (None, ""):
-                        _i = next((k for k, c in enumerate(sets) if c.startswith(_f + " =")), None)
-                        if _i is not None:
-                            sets.pop(_i)
-                            params.pop(_i)
-
-            # Borrado de Ishikawa solo en la transición explícita a "no aplica"
-            if cambia_aplica_a_no:
-                for ishikawa_field in ishikawa_fields:
-                    if not _col_in_sets(ishikawa_field):
-                        sets.append(f"{ishikawa_field} = NULL")
-
-            # Si en esta petición cambió el responsable, recalcular el area_id
-            # (el área SIEMPRE se infiere del responsable, nunca se elige aparte).
-            # 5L.4: el Ishikawa responde al ÁREA. Si el área CAMBIA de valor, la causa
-            # raíz elegida ya no pertenece a la matriz vigente → se limpia (y se avisa).
-            # Si el área se mantiene, el Ishikawa NO se toca (antes se perdía siempre).
-            # EL CORREO Y EL NOMBRE DEL RESPONSABLE VIAJAN JUNTOS. Se filtra por el correo
-            # (`cubicador_asignado`) y se muestra el nombre (`responsable`): si un PATCH
-            # toca uno solo, el reclamo queda diciendo una cosa y filtrándose por otra.
-            # Pasó con el 2026-046 y el 2026-066 —«Gerardo Mendoza» en pantalla, Jose
-            # Rodriguez en el filtro— y se arregla acá, no en el filtro: el filtro no tiene
-            # por qué saber que el dato puede estar partido.
-            _toca_resp = ("responsable" in body.__fields_set__
-                          or "cubicador_asignado" in body.__fields_set__)
-            if _toca_resp:
-                _em = (body.cubicador_asignado or "").strip() \
-                    if "cubicador_asignado" in body.__fields_set__ else None
-                _nom = (body.responsable or "").strip() \
-                    if "responsable" in body.__fields_set__ else None
-                _em2, _nom2 = _mismo_responsable(cur, nombre=_nom or None, email=_em or None)
-                # Sólo se AGREGA la columna que falta. La que vino en el cuerpo se
-                # respeta tal cual: `sets` y `params` no están alineados uno a uno
-                # —hay sets con `::jsonb` y sets sin parámetro— y reescribir por índice
-                # es la clase de arreglo que corrompe el UPDATE de al lado.
-                if _em2 and not _col_in_sets("cubicador_asignado"):
-                    sets.append("cubicador_asignado = %s")
-                    params.append(_em2)
-                if _nom2 and not _col_in_sets("responsable"):
-                    sets.append("responsable = %s")
-                    params.append(_nom2)
-
-            if "cubicador_asignado" in body.__fields_set__ or "asignado_a" in body.__fields_set__:
-                _nuevo_resp = None
-                if "cubicador_asignado" in body.__fields_set__ and body.cubicador_asignado:
-                    _nuevo_resp = body.cubicador_asignado
-                elif "asignado_a" in body.__fields_set__ and body.asignado_a:
-                    _nuevo_resp = body.asignado_a
-                _nuevo_area = _area_id_de_usuario(cur, _nuevo_resp) if _nuevo_resp else None
-                if _nuevo_area is not None and not _col_in_sets("area_id"):
-                    if _nuevo_area != rec.get("area_id"):
-                        _area_cambio_por_responsable = True
-                    sets.append("area_id = %s")
-                    params.append(_nuevo_area)
-
-            # INTERNO: el admin reasigna por ÁREA (no por usuario). Si vino area_id
-            # y el reclamo es interno, se actualiza el área y se recalcula el Jefe
-            # de Servicio responsable (cubicador_asignado + responsable). area_id no
-            # está en 'updatable' a propósito: solo se toca por esta vía controlada.
-            if "area_id" in body.__fields_set__ and body.area_id and rec.get("tipo_origen") == "interno":
-                if role not in ("admin", "admin_calidad"):
-                    raise HTTPException(status_code=403, detail="Solo Calidad puede reasignar el área de un reclamo interno")
-                _nueva_area = body.area_id
-                if _nueva_area != rec.get("area_id"):
-                    _area_cambio_por_responsable = True  # 5L.4: mismo criterio para internos
-                _jefe = _responsable_area(cur, _nueva_area)  # 5L.14: fallback a Jefa de Calidad
-                if not _col_in_sets("area_id"):
-                    sets.append("area_id = %s")
-                    params.append(_nueva_area)
-                if not _col_in_sets("cubicador_asignado"):
-                    sets.append("cubicador_asignado = %s")
-                    params.append(_jefe)
-                if not _col_in_sets("responsable"):
-                    sets.append("responsable = %s")
-                    params.append(_jefe)
-
-            # 5L.4: limpiar Ishikawa si el área cambió (por responsable en externos, o
-            # por reasignación directa en internos) y el usuario no envió causa nueva.
-            if _area_cambio_por_responsable:
-                for ishikawa_field in ishikawa_fields:
-                    if not _col_in_sets(ishikawa_field):
-                        sets.append(f"{ishikawa_field} = NULL")
-
-            # Auto-set respuesta metadata when respuesta_texto is provided
-            if body.respuesta_texto and body.respuesta_texto.strip():
-                sets.append("respuesta_fecha = %s")
-                params.append(now)
-                # Admin/admin_calidad: attribute response to cubicador_asignado if set
-                if role in ("admin", "admin_calidad"):
-                    # Use cubicador_asignado from body (if just assigned) or from existing reclamo
-                    cub_email = body.cubicador_asignado
-                    if not cub_email:
-                        cur.execute("SELECT cubicador_asignado FROM reclamos WHERE id = %s", (reclamo_id,))
-                        cub_row = cur.fetchone()
-                        cub_email = cub_row[0] if cub_row and cub_row[0] else None
-                    sets.append("respuesta_por = %s")
-                    params.append(cub_email or email)
-                else:
-                    sets.append("respuesta_por = %s")
-                    params.append(email)
-
-            # Auto-set validacion metadata when validacion_resultado is provided
-            # (skip if rechazado — PA.5 will clear these fields below)
-            if body.validacion_resultado and body.validacion_resultado.strip() and not is_rejection:
-                sets.append("validacion_fecha = %s")
-                params.append(now)
-                sets.append("validacion_por = %s")
-                params.append(email)
-                # Auto-transition: validation approved/corrected → estado "cerrado"
-                if body.validacion_resultado in ("aprobado", "corregido") and estado_anterior != "cerrado":
-                    body.estado = "cerrado"
-
-            # PA.5 — Auto-reopen on rejection: revert to en_analisis so cubicador can fix
-            if is_rejection and estado_anterior != "en_analisis":
-                body.estado = "en_analisis"
-                # Override: store rejection info temporarily for the seguimiento,
-                # but clear the fields in DB so cubicador sees a clean slate
-                sets.append("validacion_resultado = NULL")
-                sets.append("validacion_observaciones = NULL")
-                sets.append("validacion_fecha = NULL")
-                sets.append("validacion_por = NULL")
-                sets.append("fecha_cierre = NULL")
-
-            estado_changed = False
-            if body.estado and body.estado != estado_anterior:
-                sets.append("estado = %s")
-                params.append(body.estado)
-                estado_changed = True
-
-                # If closing/validating, set fecha_cierre (unless already set)
-                if body.estado in ("cerrado", "rechazado"):
-                    if not _col_in_sets("fecha_cierre"):
-                        sets.append("fecha_cierre = %s")
-                        params.append(now)
-                # If reopening, clear fecha_cierre and validacion metadata
-                elif estado_anterior in ("cerrado", "rechazado"):
-                    if not _col_in_sets("fecha_cierre"):
-                        sets.append("fecha_cierre = NULL")
-                    if not _col_in_sets("validacion_fecha"):
-                        sets.append("validacion_fecha = NULL")
-                    if not _col_in_sets("validacion_por"):
-                        sets.append("validacion_por = NULL")
-
-            # FECHA FIN DE ANÁLISIS, automática: se cierra con la fecha de hoy cuando el
-            # analista envía a revisión/validación y se borra si el reclamo le vuelve.
-            # Ya no viene del formulario (se sacó de `updatable`), así que nunca pisa lo
-            # que escriba el usuario: no hay nada que pisar.
-            _ffa = fecha_fin_analisis_automatica(estado_anterior, body.estado)
-            if _ffa == "poner":
-                sets.append("fecha_fin_analisis = %s")
-                params.append(_hoy_chile())
-            elif _ffa == "borrar":
-                sets.append("fecha_fin_analisis = NULL")
-
-            params.append(reclamo_id)
-            cur.execute(f"UPDATE reclamos SET {', '.join(sets)} WHERE id = %s", params)
-
-            # Auto-create seguimiento for state change
-            if estado_changed:
-                comment = f"Estado cambiado: {ESTADO_LABELS.get(estado_anterior, estado_anterior)} → {ESTADO_LABELS.get(body.estado, body.estado)}"
-                # Include rejection observations in timeline
-                if body.validacion_resultado == "rechazado" and body.validacion_observaciones:
-                    comment += f" — Motivo rechazo: {body.validacion_observaciones}"
-                # Devolución desde revisión (Jefe de Servicio → cubicador)
-                if estado_anterior == "en_revision" and body.estado == "en_analisis" and body.revision_observaciones:
-                    comment += f" — Devuelto por revisión: {body.revision_observaciones}"
-                # Aprobación desde revisión con explicación del Jefe de Servicio
-                if estado_anterior == "en_revision" and body.estado == "validacion" and body.revision_observaciones:
-                    comment += f" — Revisión aprobada: {body.revision_observaciones}"
-                # Devolución desde validación (Calidad → revisión del Jefe de Servicio)
-                if estado_anterior == "validacion" and body.estado == "en_revision" and body.revision_observaciones:
-                    comment += f" — Devuelto por Calidad: {body.revision_observaciones}"
-                # Aprobación en validación con explicación de Calidad (cierra el reclamo)
-                if estado_anterior == "validacion" and body.estado == "cerrado" and body.validacion_observaciones:
-                    comment += f" — Validación aprobada: {body.validacion_observaciones}"
-                cur.execute("""
-                    INSERT INTO reclamo_seguimientos (reclamo_id, usuario, comentario, estado_anterior, estado_nuevo, fecha)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                """, (reclamo_id, email, comment, estado_anterior, body.estado, now))
+            cambios, estado_changed, is_rejection, area_cambio = _escribir_actualizacion(
+                cur, reclamo_id, body, user, rec, estado_anterior, row[6], row[7], now)
 
     _invalidate_reclamo_cache(reclamo_id)
-    campos = [s.split(" =")[0] for s in sets if s != "fecha_actualizacion = %s"]
-    audit(email, "actualizar_reclamo", f"campos: {', '.join(campos)}", "reclamo", str(reclamo_id))
+    audit(email, "actualizar_reclamo", f"campos: {', '.join(cambios.campos())}", "reclamo", str(reclamo_id))
 
-    # Notificaciones por cambio de estado
     try:
         if estado_changed:
-            # Obtener correlativo para el mensaje
-            with get_conn() as conn2:
-                with conn2.cursor() as cur2:
-                    cur2.execute("SELECT correlativo, titulo, creado_por, asignado_a, cubicador_asignado FROM reclamos WHERE id = %s", (reclamo_id,))
-                    rinfo = cur2.fetchone()
-            corr = rinfo[0] if rinfo else f"#{reclamo_id}"
-            titulo_rec = rinfo[1] if rinfo else ""
-            creado_por = rinfo[2] if rinfo else ""
-            asignado_a_rec = rinfo[3] if rinfo else ""
-            cub_asignado = rinfo[4] if rinfo else ""
-            extras = [e for e in [creado_por, asignado_a_rec, cub_asignado] if e and e != email]
-
-            estado_label = ESTADO_LABELS.get(body.estado, body.estado)
-            msg = f"{corr}: {titulo_rec} — estado → {estado_label}"
-
-            if body.estado == "cerrado":
-                crear_notificacion("reclamo_cerrado", reclamo_id, msg, destinatarios_extra=extras)
-            elif body.estado == "en_analisis" and is_rejection:
-                crear_notificacion("reclamo_reabierto", reclamo_id, msg + " (rechazado)", destinatarios_extra=extras)
-            elif body.estado == "en_revision":
-                crear_notificacion("enviado_a_revision", reclamo_id, msg, destinatarios_extra=extras)
-            elif body.estado == "validacion":
-                crear_notificacion("enviado_a_validacion", reclamo_id, msg, destinatarios_extra=extras)
-            else:
-                crear_notificacion("cambio_estado", reclamo_id, msg, destinatarios_extra=extras)
-
-        # Notificación por asignación
+            _avisar_cambio_de_estado(reclamo_id, body, email, is_rejection)
         if body.cubicador_asignado and body.cubicador_asignado != rec.get("cubicador_asignado"):
-            with get_conn() as conn3:
-                with conn3.cursor() as cur3:
-                    cur3.execute("SELECT correlativo, titulo FROM reclamos WHERE id = %s", (reclamo_id,))
-                    ri = cur3.fetchone()
-            corr2 = ri[0] if ri else f"#{reclamo_id}"
-            titulo2 = ri[1] if ri else ""
-            crear_notificacion(
-                "reclamo_asignado", reclamo_id,
-                f"{corr2}: {titulo2} — asignado a {body.cubicador_asignado}",
-                destinatarios_extra=[body.cubicador_asignado]
-            )
+            _avisar_asignacion(reclamo_id, body)
     except Exception:
         pass  # No bloquear actualización por error en notificaciones
 
-    return {"ok": True, "id": reclamo_id, "ishikawa_limpiado_por_area": _area_cambio_por_responsable}
+    return {"ok": True, "id": reclamo_id, "ishikawa_limpiado_por_area": area_cambio}
 
 
 @router.delete("/reclamos/{reclamo_id}")

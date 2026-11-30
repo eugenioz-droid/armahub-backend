@@ -53,7 +53,7 @@ check("reabrir desde cerrado a análisis la abre", regla("cerrado", "en_analisis
 print("\n2. Está cableada en el PATCH y el usuario ya no la escribe")
 check("el PATCH aplica la regla justo antes del UPDATE",
       '_ffa = fecha_fin_analisis_automatica(estado_anterior, body.estado)' in REC
-      and 'sets.append("fecha_fin_analisis = %s")' in REC and 'sets.append("fecha_fin_analisis = NULL")' in REC
+      and 'cambios.con_valor("fecha_fin_analisis = %s"' in REC and 'cambios.en_null("fecha_fin_analisis = NULL")' in REC
       and REC.index("_ffa = fecha_fin_analisis_automatica") < REC.index('cur.execute(f"UPDATE reclamos SET'))
 check("...con la fecha de Chile, no la del servidor (UTC)",
       'ZoneInfo("America/Santiago")' in REC and len(_hoy_chile()) == 10 and _hoy_chile()[4] == "-")
