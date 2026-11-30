@@ -292,58 +292,8 @@ def revisar_cc(body: RevisarCc, user=Depends(get_current_user)):
             cur.execute("""SELECT NULLIF(TRIM(detail_person),'') FROM asa_pedidos
                             WHERE control_code = %s LIMIT 1""", (body.cc,))
             cubico = (cur.fetchone() or [None])[0]
-            # LO QUE YA SE ACEPTÓ NO VUELVE A MOLESTAR. Si alguien dijo que ese patrón está
-            # bien en esta obra, la señal nueva nace aceptada con el mismo motivo: queda el
-            # registro de que se vio, pero no vuelve a la lista de pendientes.
-            cur.execute(
-                """SELECT DISTINCT ON (regla, firma_patron) regla, firma_patron, resuelto_por, nota
-                     FROM chequeo_senales
-                    WHERE id_proyecto = %s AND estado = 'aceptada'
-                    ORDER BY regla, firma_patron, resuelto_el DESC""", (body.job,))
-            aceptados = {(r[0], r[1]): (r[2], r[3]) for r in cur.fetchall()}
-
-            nuevas = vistas = 0
-            for s in senales:
-                acep = aceptados.get((s["regla"], s["firma_patron"]))
-                cur.execute(
-                    """INSERT INTO chequeo_senales
-                           (regla, origen, id_proyecto, obra, cc, elemento, ref, marca, figura,
-                            diam_mm, cubico, detalle, firma, firma_patron, estado, resuelto_por,
-                            nota, resuelto_el, revision_id)
-                       VALUES (%s,'asa',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                               CASE WHEN %s THEN now() END, %s)
-                       ON CONFLICT (firma) DO UPDATE
-                          SET veces = chequeo_senales.veces + 1, visto_ultimo = now(),
-                              detalle = EXCLUDED.detalle, cubico = EXCLUDED.cubico
-                       RETURNING (xmax = 0) AS insertada""",
-                    (s["regla"], body.job, obra, s["cc"], s["elemento"], s["ref"], s["marca"],
-                     s["figura"], s["diam"], cubico, _json(s["detalle"]), s["firma"],
-                     s["firma_patron"],
-                     "aceptada" if acep else "abierta",
-                     acep[0] if acep else None,
-                     ("Aceptado antes en esta obra: " + (acep[1] or "sin motivo")) if acep else None,
-                     bool(acep),
-                     # DE QUÉ REVISIÓN ES. Sólo al INSERTAR: una señal que ya existía sigue
-                     # siendo de la corrida que la encontró, aunque se vuelva a ver.
-                     body.revision))
-                if cur.fetchone()[0]:
-                    nuevas += 1
-                else:
-                    vistas += 1
-
-            # EL SISTEMA COMPRUEBA QUE SE CORRIGIÓ. Lo que estaba esperando y ya no aparece
-            # en este código es porque alguien lo arregló en aSa. Se cierra solo.
-            vivas = [s["firma"] for s in senales]
-            cur.execute(
-                """UPDATE chequeo_senales
-                      SET estado = 'corregida', resuelto_el = now(),
-                          nota = COALESCE(nota || ' · ', '') ||
-                                 'Ya no aparece al revisar de nuevo el código.'
-                    WHERE id_proyecto = %s AND cc = %s AND estado = ANY(%s)
-                      AND nivel = 'barra' AND NOT (firma = ANY(%s))
-                RETURNING id""",
-                (body.job, body.cc, list(SE_CIERRAN_SOLAS), vivas))
-            corregidas = len(cur.fetchall())
+            nuevas, vistas = _guardar_las_senales_del_codigo(cur, body, senales, obra, cubico)
+            corregidas = _cerrar_las_que_ya_no_aparecen(cur, body, senales)
 
     # QUE UN CÓDIGO ESTÉ LIMPIO TAMBIÉN ES UN RESULTADO. Si sólo se guardaran las señales,
     # un código sin problemas se vería igual que uno que nadie miró nunca.
@@ -361,6 +311,69 @@ def revisar_cc(body: RevisarCc, user=Depends(get_current_user)):
             "corregidas": corregidas, "elementos": elementos,
             "senales": [{"regla": s["regla"], "ref": s["ref"], "texto": s["detalle"]["texto"]}
                         for s in senales]}
+
+
+def _guardar_las_senales_del_codigo(cur, body: RevisarCc, senales: list, obra, cubico) -> tuple:
+    """Guarda cada señal (o suma una vista si ya existía). Devuelve (nuevas, vistas)."""
+    # LO QUE YA SE ACEPTÓ NO VUELVE A MOLESTAR. Si alguien dijo que ese patrón está
+    # bien en esta obra, la señal nueva nace aceptada con el mismo motivo: queda el
+    # registro de que se vio, pero no vuelve a la lista de pendientes.
+    cur.execute(
+        """SELECT DISTINCT ON (regla, firma_patron) regla, firma_patron, resuelto_por, nota
+             FROM chequeo_senales
+            WHERE id_proyecto = %s AND estado = 'aceptada'
+            ORDER BY regla, firma_patron, resuelto_el DESC""", (body.job,))
+    aceptados = {(r[0], r[1]): (r[2], r[3]) for r in cur.fetchall()}
+    nuevas = vistas = 0
+    for s in senales:
+        acep = aceptados.get((s["regla"], s["firma_patron"]))
+        if _guardar_una_senal(cur, body, s, obra, cubico, acep):
+            nuevas += 1
+        else:
+            vistas += 1
+    return nuevas, vistas
+
+
+def _guardar_una_senal(cur, body: RevisarCc, s: dict, obra, cubico, acep) -> bool:
+    """Inserta la señal; si ya estaba, suma una vez. True si era nueva."""
+    cur.execute(
+        """INSERT INTO chequeo_senales
+               (regla, origen, id_proyecto, obra, cc, elemento, ref, marca, figura,
+                diam_mm, cubico, detalle, firma, firma_patron, estado, resuelto_por,
+                nota, resuelto_el, revision_id)
+           VALUES (%s,'asa',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                   CASE WHEN %s THEN now() END, %s)
+           ON CONFLICT (firma) DO UPDATE
+              SET veces = chequeo_senales.veces + 1, visto_ultimo = now(),
+                  detalle = EXCLUDED.detalle, cubico = EXCLUDED.cubico
+           RETURNING (xmax = 0) AS insertada""",
+        (s["regla"], body.job, obra, s["cc"], s["elemento"], s["ref"], s["marca"],
+         s["figura"], s["diam"], cubico, _json(s["detalle"]), s["firma"],
+         s["firma_patron"],
+         "aceptada" if acep else "abierta",
+         acep[0] if acep else None,
+         ("Aceptado antes en esta obra: " + (acep[1] or "sin motivo")) if acep else None,
+         bool(acep),
+         # DE QUÉ REVISIÓN ES. Sólo al INSERTAR: una señal que ya existía sigue
+         # siendo de la corrida que la encontró, aunque se vuelva a ver.
+         body.revision))
+    return bool(cur.fetchone()[0])
+
+
+def _cerrar_las_que_ya_no_aparecen(cur, body: RevisarCc, senales: list) -> int:
+    """EL SISTEMA COMPRUEBA QUE SE CORRIGIÓ. Lo que estaba esperando y ya no aparece en este
+    código es porque alguien lo arregló en aSa. Se cierra solo."""
+    vivas = [s["firma"] for s in senales]
+    cur.execute(
+        """UPDATE chequeo_senales
+              SET estado = 'corregida', resuelto_el = now(),
+                  nota = COALESCE(nota || ' · ', '') ||
+                         'Ya no aparece al revisar de nuevo el código.'
+            WHERE id_proyecto = %s AND cc = %s AND estado = ANY(%s)
+              AND nivel = 'barra' AND NOT (firma = ANY(%s))
+        RETURNING id""",
+        (body.job, body.cc, list(SE_CIERRAN_SOLAS), vivas))
+    return len(cur.fetchall())
 
 
 # Los ítems de los códigos con que se compara, leídos una vez por corrida: el piso anterior
@@ -400,7 +413,19 @@ def revisar_elementos_cc(job: str, cc: str, revision_id, items: list, email: str
         return {"senales": 0, "motivo": "el código no está en los pedidos de la obra"}
     pares = pares_de_obra([(c, d, k) for c, d, k, _ in pedidos])
     r = pares.get(cc)
-    act = resumir(cc, items, por_cc[cc][2], por_cc[cc][1])
+    senales, gemelos = _senales_de_elementos(job, cc, revision_id, items, pedidos, por_cc[cc], r)
+    if dry:
+        return {"senales": len(senales), "detalle": senales, "p": r["p"] if r else None,
+                "anterior": r["anterior"] if r else None,
+                "duplicados": [d[0] for d in r["duplicados"]] if r else [],
+                "gemelos": [g["cc"] for g in gemelos], "ultimo": bool(r and r["ultimo"])}
+    return _guardar_senales_de_elementos(job, cc, revision_id, senales, cubico, obra)
+
+
+def _senales_de_elementos(job: str, cc: str, revision_id, items: list, pedidos: list, pedido, r) -> tuple:
+    """Corre las reglas de elemento sobre el código, con su piso anterior, los duplicados y
+    los gemelos ya resumidos. Devuelve (señales, gemelos)."""
+    act = resumir(cc, items, pedido[2], pedido[1])
     anterior = None
     duplicados = []
     if r and r["anterior"]:
@@ -418,11 +443,10 @@ def revisar_elementos_cc(job: str, cc: str, revision_id, items: list, email: str
         # El último piso conocido suele ser distinto: la señal se marca, no se calla.
         if r and r["ultimo"] and s["regla"] != "mismo_pedido":
             s["detalle"]["posible_ultimo_piso"] = True
-    if dry:
-        return {"senales": len(senales), "detalle": senales, "p": r["p"] if r else None,
-                "anterior": r["anterior"] if r else None,
-                "duplicados": [d[0] for d in r["duplicados"]] if r else [],
-                "gemelos": [g["cc"] for g in gemelos], "ultimo": bool(r and r["ultimo"])}
+    return senales, gemelos
+
+
+def _guardar_senales_de_elementos(job: str, cc: str, revision_id, senales: list, cubico, obra) -> dict:
     nuevas = 0
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -558,27 +582,12 @@ def cerrar_resueltas(body: CerrarResueltasBody, user=Depends(get_current_user)):
     email = user.get("email", "?")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            if body.ids:
-                cur.execute("""SELECT id, cubico FROM chequeo_senales
-                                WHERE id = ANY(%s) AND estado IN ('declarada', 'corregir')""",
-                            (list(dict.fromkeys(body.ids)),))
-            else:
-                mios = alias_cubicador(cur, email)
-                cur.execute("""SELECT id, cubico FROM chequeo_senales
-                                WHERE estado IN ('declarada', 'corregir')
-                                  AND (%s OR TRIM(COALESCE(cubico, '')) = ANY(%s))""",
-                            (user.get("role") in ROLES_ADMINISTRAN, mios))
-            filas = cur.fetchall()
+            filas = _senales_resueltas_a_cerrar(cur, body, user, email)
             if not filas:
                 raise HTTPException(status_code=400,
                                     detail="No hay nada marcado como resuelto que cerrar.")
             # Cerrar lo ajeno también se puede (21-oct); al dueño le llega aviso al final.
-            mios = set(alias_cubicador(cur, email))
-            ajenas = {}
-            for f in filas:
-                q = (f[1] or "").strip()
-                if q and q not in mios:
-                    ajenas[q] = ajenas.get(q, 0) + 1
+            ajenas = _ajenas_por_dueno(filas, set(alias_cubicador(cur, email)))
             ids = [f[0] for f in filas]
     # A aSa, código por código. SIN TOPE DE VERDAD (4-nov: decía sin tope y pasaba 30):
     # cerrar es una vez, y lo que se cierra tiene que quedar comprobado entero o dicho que
@@ -587,13 +596,7 @@ def cerrar_resueltas(body: CerrarResueltasBody, user=Depends(get_current_user)):
     no_leidos = {e["cc"] for e in r.get("errores", [])}
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id, ref, cc, estado FROM chequeo_senales WHERE id = ANY(%s)
-                            ORDER BY cc, ref""", (ids,))
-            despues = cur.fetchall()
-            cumplen = [{"id": s[0], "ref": s[1], "cc": s[2]} for s in despues if s[3] == "corregida"]
-            siguen = [{"id": s[0], "ref": s[1], "cc": s[2]} for s in despues
-                      if s[3] in ("declarada", "corregir") and s[2] not in no_leidos]
-            sin_leer = [{"cc": e["cc"], "porque": e.get("error") or ""} for e in r.get("errores", [])]
+            cumplen, siguen, sin_leer = _que_dice_asa_tras_comprobar(cur, ids, r, no_leidos)
             if siguen and not body.confirmar:
                 raise HTTPException(
                     status_code=409,
@@ -619,6 +622,34 @@ def cerrar_resueltas(body: CerrarResueltasBody, user=Depends(get_current_user)):
             "confirmado": bool(siguen)}
 
 
+def _senales_resueltas_a_cerrar(cur, body: CerrarResueltasBody, user: dict, email: str) -> list:
+    """Las señales marcadas resueltas que se van a cerrar: las que vinieron por id o, sin
+    ids, todas las de quien pregunta (todas, si es administración)."""
+    if body.ids:
+        cur.execute("""SELECT id, cubico FROM chequeo_senales
+                        WHERE id = ANY(%s) AND estado IN ('declarada', 'corregir')""",
+                    (list(dict.fromkeys(body.ids)),))
+    else:
+        mios = alias_cubicador(cur, email)
+        cur.execute("""SELECT id, cubico FROM chequeo_senales
+                        WHERE estado IN ('declarada', 'corregir')
+                          AND (%s OR TRIM(COALESCE(cubico, '')) = ANY(%s))""",
+                    (user.get("role") in ROLES_ADMINISTRAN, mios))
+    return cur.fetchall()
+
+
+def _que_dice_asa_tras_comprobar(cur, ids: list, r: dict, no_leidos: set) -> tuple:
+    """(las que aSa confirmó, las que siguen como estaban, los códigos que no se pudieron leer)."""
+    cur.execute("""SELECT id, ref, cc, estado FROM chequeo_senales WHERE id = ANY(%s)
+                    ORDER BY cc, ref""", (ids,))
+    despues = cur.fetchall()
+    cumplen = [{"id": s[0], "ref": s[1], "cc": s[2]} for s in despues if s[3] == "corregida"]
+    siguen = [{"id": s[0], "ref": s[1], "cc": s[2]} for s in despues
+              if s[3] in ("declarada", "corregir") and s[2] not in no_leidos]
+    sin_leer = [{"cc": e["cc"], "porque": e.get("error") or ""} for e in r.get("errores", [])]
+    return cumplen, siguen, sin_leer
+
+
 @router.get("/chequeos")
 def senales(job: str = "", estado: str = "", regla: str = "", cubico: str = "",
             revision: int = 0, busca: str = "",
@@ -633,25 +664,7 @@ def senales(job: str = "", estado: str = "", regla: str = "", cubico: str = "",
     `revision` filtra las que APARECIERON en esa corrida (visto_primero desde que arrancó):
     es lo que responde «¿y las 15 nuevas de recién, dónde están?»."""
     _puede_ver(user)
-    where, args = ["s.estado IS NOT NULL"], []
-    if job:
-        where.append("s.id_proyecto = %s"); args.append(job)
-    if regla:
-        where.append("s.regla = %s"); args.append(regla)
-    if cubico:
-        where.append("s.cubico = %s"); args.append(cubico)
-    if revision:
-        where.append("s.visto_primero >= (SELECT arrancada FROM chequeo_revisiones WHERE id = %s)")
-        args.append(revision)
-    if busca:
-        where.append("(s.cc ILIKE %s OR s.ref ILIKE %s OR s.obra ILIKE %s)")
-        args += ["%" + busca + "%"] * 3
-    if estado == "todas":
-        pass
-    elif estado:
-        where.append("s.estado = %s"); args.append(estado)
-    else:
-        where.append("s.estado = ANY(%s)"); args.append(list(ABIERTAS))
+    where, args = _filtro_de_senales(job, estado, regla, cubico, revision, busca)
     with get_conn() as conn:
         with conn.cursor() as cur:
             cond = " AND ".join(where)
@@ -689,8 +702,32 @@ def senales(job: str = "", estado: str = "", regla: str = "", cubico: str = "",
          "resuelto_el": f[16].isoformat() if f[16] else None,
          "nota": f[17], "patron": f[18], "cubico": f[19]} for f in filas],
         "resumen": resumen, "por_cubicador": por_cubicador, "por_obra": por_obra,
-        "totales": totales, "total": len(filas),
-        "reglas": {r["codigo"]: {"nombre": r["nombre"], "porque": r["porque"]} for r in REGLAS}}
+            "totales": totales, "total": len(filas),
+            "reglas": {r["codigo"]: {"nombre": r["nombre"], "porque": r["porque"]} for r in REGLAS}}
+
+
+def _filtro_de_senales(job: str, estado: str, regla: str, cubico: str, revision: int, busca: str) -> tuple:
+    """El WHERE de la bandeja y sus argumentos."""
+    where, args = ["s.estado IS NOT NULL"], []
+    if job:
+        where.append("s.id_proyecto = %s"); args.append(job)
+    if regla:
+        where.append("s.regla = %s"); args.append(regla)
+    if cubico:
+        where.append("s.cubico = %s"); args.append(cubico)
+    if revision:
+        where.append("s.visto_primero >= (SELECT arrancada FROM chequeo_revisiones WHERE id = %s)")
+        args.append(revision)
+    if busca:
+        where.append("(s.cc ILIKE %s OR s.ref ILIKE %s OR s.obra ILIKE %s)")
+        args += ["%" + busca + "%"] * 3
+    if estado == "todas":
+        pass
+    elif estado:
+        where.append("s.estado = %s"); args.append(estado)
+    else:
+        where.append("s.estado = ANY(%s)"); args.append(list(ABIERTAS))
+    return where, args
 
 
 class ResolverBody(BaseModel):
@@ -1090,18 +1127,7 @@ def declarar(body: DeclararBody, user=Depends(get_current_user)):
     dice quién lo dejó pasar."""
     _puede_ver(user)
     email = user.get("email", "?")
-    if body.estado not in ("declarada", "aceptada", "abierta"):
-        raise HTTPException(status_code=422, detail="Estado no válido.")
-    nota = (body.nota or "").strip()
-    if body.estado == "aceptada":
-        # La categoría dejó de pedirse en pantalla (29-oct: «basta el comentario»); si
-        # llega, tiene que ser una de las conocidas. Lo que se exige es la explicación.
-        if body.motivo_tipo and body.motivo_tipo not in MOTIVOS_NO_APLICA:
-            raise HTTPException(status_code=400, detail="Elige por qué no aplica.")
-        if len(nota) < 10:
-            raise HTTPException(
-                status_code=400,
-                detail="Explica por qué no aplica: lo va a leer quien audita y queda en el registro.")
+    nota = _nota_de_la_declaracion(body)
     ids = list(dict.fromkeys(body.ids or []))
     if not ids:
         raise HTTPException(status_code=400, detail="No marcaste ninguna barra.")
@@ -1118,64 +1144,99 @@ def declarar(body: DeclararBody, user=Depends(get_current_user)):
             # cualquier cubicador puede resolver pero debe dar aviso». Quién lo hizo queda
             # en la señal (`declarada_por` / `resuelto_por`); al dueño se le avisa abajo.
             mios = set(alias_cubicador(cur, email))
-            ajenas = {}
-            for f in filas:
-                q = (f[1] or "").strip()
-                if q and q not in mios:
-                    ajenas[q] = ajenas.get(q, 0) + 1
+            ajenas = _ajenas_por_dueno(filas, mios)
             ids = [f[0] for f in filas]
-            # «Y TODAS LAS IGUALES»: se suman las señales de la misma obra con la misma
-            # regla y la misma firma —la figura que la regla marca siempre— que todavía
-            # están abiertas. Las ya resueltas no se tocan: cada una tiene su firma y su
-            # motivo, y reescribirlas borraría lo que alguien decidió antes.
             if body.patron and body.estado == "aceptada":
-                cur.execute(
-                    """SELECT s.id FROM chequeo_senales s
-                         JOIN chequeo_senales o ON o.id_proyecto = s.id_proyecto
-                                               AND o.regla = s.regla
-                                               AND o.firma_patron = s.firma_patron
-                        WHERE o.id = ANY(%s) AND s.estado IN ('abierta', 'declarada')""",
-                    (ids,))
-                del_patron = [r[0] for r in cur.fetchall()]
-                if user.get("role") not in ROLES_ADMINISTRAN and del_patron:
-                    # Las del patrón que cubicó otra persona no entran: un hallazgo es de
-                    # quien lo hizo, y acá se estaría resolviendo lo ajeno sin pedirlo.
-                    cur.execute(
-                        """SELECT id FROM chequeo_senales
-                            WHERE id = ANY(%s) AND TRIM(COALESCE(cubico, '')) = ANY(%s)""",
-                        (del_patron, list(mios)))
-                    del_patron = [r[0] for r in cur.fetchall()]
-                ids = sorted(set(ids) | set(del_patron))
-            # El aviso al dueño: una vez por persona, con cuántas, en qué códigos y qué se hizo.
-            verbo = {"declarada": "marcó resueltas", "aceptada": "dejó sin efecto",
-                     "abierta": "volvió a abrir"}[body.estado]
-            for q, k in ajenas.items():
-                _avisar(q, "Revisión de barras: %s %s %d barra(s) tuyas (%s). %s"
-                           % (email.split("@")[0], verbo, k,
-                              ", ".join(sorted({(f[2] or "") for f in filas if (f[1] or "").strip() == q})[:4]),
-                              nota[:100]))
-            if body.estado == "declarada":
-                cur.execute(
-                    """UPDATE chequeo_senales
-                          SET estado = 'declarada', declarada_por = %s, declarada_el = now(),
-                              nota = NULLIF(%s, ''), motivo_tipo = NULL
-                        WHERE id = ANY(%s)""", (email, nota, ids))
-            elif body.estado == "aceptada":
-                cur.execute(
-                    """UPDATE chequeo_senales
-                          SET estado = 'aceptada', resuelto_por = %s, resuelto_el = now(),
-                              nota = %s, motivo_tipo = %s
-                        WHERE id = ANY(%s)""", (email, nota, body.motivo_tipo, ids))
-            else:
-                cur.execute(
-                    """UPDATE chequeo_senales
-                          SET estado = 'abierta', declarada_por = NULL, declarada_el = NULL,
-                              resuelto_por = NULL, resuelto_el = NULL, nota = NULL, motivo_tipo = NULL
-                        WHERE id = ANY(%s)""", (ids,))
+                ids = _ids_con_las_del_patron(cur, ids, user, mios)
+            _avisar_a_los_duenos(email, body.estado, filas, ajenas, nota)
+            _escribir_declaracion(cur, body, ids, email, nota)
     audit(email, "chequeo_declarar", "%d barra(s) -> %s%s"
           % (len(ids), body.estado, (" (%s)" % body.motivo_tipo) if body.motivo_tipo else ""),
           "chequeo", "lote")
     return {"ok": True, "afectadas": len(ids), "estado": body.estado}
+
+
+def _nota_de_la_declaracion(body: DeclararBody) -> str:
+    """Valida lo que llegó y devuelve la nota. «No aplica» exige explicación."""
+    if body.estado not in ("declarada", "aceptada", "abierta"):
+        raise HTTPException(status_code=422, detail="Estado no válido.")
+    nota = (body.nota or "").strip()
+    if body.estado == "aceptada":
+        # La categoría dejó de pedirse en pantalla (29-oct: «basta el comentario»); si
+        # llega, tiene que ser una de las conocidas. Lo que se exige es la explicación.
+        if body.motivo_tipo and body.motivo_tipo not in MOTIVOS_NO_APLICA:
+            raise HTTPException(status_code=400, detail="Elige por qué no aplica.")
+        if len(nota) < 10:
+            raise HTTPException(
+                status_code=400,
+                detail="Explica por qué no aplica: lo va a leer quien audita y queda en el registro.")
+    return nota
+
+
+def _ajenas_por_dueno(filas: list, mios: set) -> dict:
+    """Cuántas de las señales son de otro cubicador, por dueño."""
+    ajenas = {}
+    for f in filas:
+        q = (f[1] or "").strip()
+        if q and q not in mios:
+            ajenas[q] = ajenas.get(q, 0) + 1
+    return ajenas
+
+
+def _ids_con_las_del_patron(cur, ids: list, user: dict, mios: set) -> list:
+    """«Y TODAS LAS IGUALES»: se suman las señales de la misma obra con la misma regla y la
+    misma firma —la figura que la regla marca siempre— que todavía están abiertas. Las ya
+    resueltas no se tocan: cada una tiene su firma y su motivo, y reescribirlas borraría lo
+    que alguien decidió antes."""
+    cur.execute(
+        """SELECT s.id FROM chequeo_senales s
+             JOIN chequeo_senales o ON o.id_proyecto = s.id_proyecto
+                                   AND o.regla = s.regla
+                                   AND o.firma_patron = s.firma_patron
+            WHERE o.id = ANY(%s) AND s.estado IN ('abierta', 'declarada')""",
+        (ids,))
+    del_patron = [r[0] for r in cur.fetchall()]
+    if user.get("role") not in ROLES_ADMINISTRAN and del_patron:
+        # Las del patrón que cubicó otra persona no entran: un hallazgo es de
+        # quien lo hizo, y acá se estaría resolviendo lo ajeno sin pedirlo.
+        cur.execute(
+            """SELECT id FROM chequeo_senales
+                WHERE id = ANY(%s) AND TRIM(COALESCE(cubico, '')) = ANY(%s)""",
+            (del_patron, list(mios)))
+        del_patron = [r[0] for r in cur.fetchall()]
+    return sorted(set(ids) | set(del_patron))
+
+
+def _avisar_a_los_duenos(email: str, estado: str, filas: list, ajenas: dict, nota: str) -> None:
+    """El aviso al dueño: una vez por persona, con cuántas, en qué códigos y qué se hizo."""
+    verbo = {"declarada": "marcó resueltas", "aceptada": "dejó sin efecto",
+             "abierta": "volvió a abrir"}[estado]
+    for q, k in ajenas.items():
+        _avisar(q, "Revisión de barras: %s %s %d barra(s) tuyas (%s). %s"
+                   % (email.split("@")[0], verbo, k,
+                      ", ".join(sorted({(f[2] or "") for f in filas if (f[1] or "").strip() == q})[:4]),
+                      nota[:100]))
+
+
+def _escribir_declaracion(cur, body: DeclararBody, ids: list, email: str, nota: str) -> None:
+    if body.estado == "declarada":
+        cur.execute(
+            """UPDATE chequeo_senales
+                  SET estado = 'declarada', declarada_por = %s, declarada_el = now(),
+                      nota = NULLIF(%s, ''), motivo_tipo = NULL
+                WHERE id = ANY(%s)""", (email, nota, ids))
+    elif body.estado == "aceptada":
+        cur.execute(
+            """UPDATE chequeo_senales
+                  SET estado = 'aceptada', resuelto_por = %s, resuelto_el = now(),
+                      nota = %s, motivo_tipo = %s
+                WHERE id = ANY(%s)""", (email, nota, body.motivo_tipo, ids))
+    else:
+        cur.execute(
+            """UPDATE chequeo_senales
+                  SET estado = 'abierta', declarada_por = NULL, declarada_el = NULL,
+                      resuelto_por = NULL, resuelto_el = NULL, nota = NULL, motivo_tipo = NULL
+                WHERE id = ANY(%s)""", (ids,))
 
 
 class ConsultaBody(BaseModel):
@@ -1236,116 +1297,12 @@ def detalle_revision(revision_id: int, nivel: str = "barra", user=Depends(get_cu
     todas = revision_id == 0
     with get_conn() as conn:
         with conn.cursor() as cur:
-            if todas:
-                cur.execute(
-                    """SELECT COUNT(*), MIN(arrancada), MAX(arrancada),
-                              COALESCE(SUM(ccs), 0), COALESCE(SUM(barras), 0)
-                         FROM chequeo_revisiones""")
-                n, desde, hasta, ccs_t, barras_t = cur.fetchone()
-                if not n:
-                    raise HTTPException(status_code=404, detail="Todavía no hay revisiones.")
-                cab = {"id": 0, "job": None, "obra": "%d revisión(es)" % n, "por": None,
-                       "arrancada": (hasta or desde).isoformat(), "terminada": None,
-                       "ccs": ccs_t, "ccs_error": 0, "barras": barras_t,
-                       "nuevas": None, "nota": None, "todas": True}
-            else:
-                cur.execute(
-                    """SELECT id, id_proyecto, obra, lanzada_por, arrancada, terminada, ccs,
-                              ccs_error, barras, senales_nuevas, nota
-                         FROM chequeo_revisiones WHERE id = %s""", (revision_id,))
-                r = cur.fetchone()
-                if not r:
-                    raise HTTPException(status_code=404, detail="Esa revisión no existe.")
-                cab = {"id": r[0], "job": r[1], "obra": r[2], "por": r[3],
-                       "arrancada": r[4].isoformat(),
-                       "terminada": r[5].isoformat() if r[5] else None,
-                       "ccs": r[6], "ccs_error": r[7], "barras": r[8], "nuevas": r[9],
-                       "nota": r[10], "todas": False}
-            cur.execute(
-                "SELECT " + _COLS_SENAL + """, s.motivo_tipo, s.declarada_por, s.declarada_el,
-                          s.cierre_confirmado_el, s.consulta_desde, s.consulta_por
-                     FROM chequeo_senales s
-                    WHERE ((%s AND s.revision_id IS NOT NULL) OR s.revision_id = %s)
-                      AND s.nivel = %s
-                    ORDER BY s.obra, s.cc, s.regla, s.ref""", (todas, revision_id, _nivel(nivel)))
-            items = []
-            for f in cur.fetchall():
-                d = _fila_senal(f)
-                # `cerrada_el` dice si la barra pasó por el cierre: una «declarada» es
-                # alguien diciendo «ya la corregí», y hasta cerrarla nadie lo confirmó.
-                d.update({"motivo_tipo": f[20], "declarada_por": f[21],
-                          "declarada_el": f[22].isoformat() if f[22] else None,
-                          "cerrada_el": f[23].isoformat() if f[23] else None,
-                          # «En consulta»: desde cuándo y quién. Sigue ahí al resolverse,
-                          # para poder decir cuánto duró (ver /chequeos/consulta).
-                          "consulta_desde": f[24].isoformat() if f[24] else None,
-                          "consulta_por": f[25]})
-                items.append(d)
-            # SI EL CÓDIGO YA SE FUE, QUE SE VEA (3-nov). Desde que la revisión mira
-            # también lo despachado hace poco, en la hoja conviven dos cosas distintas:
-            # lo que se puede corregir y lo que ya salió. Sin decirlo, el cubicador
-            # perdería el tiempo buscando en aSa algo que ya está en la obra.
+            cab = _cabecera_de_todas(cur) if todas else _cabecera_de_una_revision(cur, revision_id)
+            items = _senales_de_la_revision(cur, todas, revision_id, nivel)
             ccs = sorted({(i["job"], i["cc"]) for i in items if i["cc"]})
-            if ccs:
-                cur.execute(
-                    """SELECT p.asa_job_id, p.control_code, MAX(COALESCE(p.estado, ''))
-                         FROM asa_pedidos p
-                         JOIN unnest(%s::text[], %s::text[]) AS t(job, cc)
-                           ON t.job = p.asa_job_id AND t.cc = p.control_code
-                        GROUP BY 1, 2""",
-                    ([c[0] for c in ccs], [c[1] for c in ccs]))
-                est = {(j, c): e for j, c, e in cur.fetchall()}
-                for i in items:
-                    i["cc_estado"] = est.get((i["job"], i["cc"]), "")
-                    i["cc_ido"] = i["cc_estado"] in ESTADOS_RECIEN_IDO
-            # Los kilos de los códigos tocados: el tamaño de lo que está en juego.
-            kg = 0.0
-            if ccs:
-                # Los pares (job, código) van como dos arrays y se cruzan con `unnest`:
-                # psycopg3 no sabe mandar una lista de tuplas a un `IN`.
-                cur.execute(
-                    """SELECT COALESCE(SUM(p.kg), 0)
-                         FROM asa_pedidos p
-                         JOIN unnest(%s::text[], %s::text[]) AS t(job, cc)
-                           ON t.job = p.asa_job_id AND t.cc = p.control_code""",
-                    ([c[0] for c in ccs], [c[1] for c in ccs]))
-                kg = float(cur.fetchone()[0] or 0)
-    por_cub = {}
-    for i in items:
-        q = (i["cubico"] or "(sin dato)").strip() or "(sin dato)"
-        c = por_cub.setdefault(q, {"cubico": q, "n": 0, "resueltas": 0, "declaradas": 0,
-                                   "verificadas": 0, "no_aplica": 0, "abiertas": 0, "ccs": set(),
-                                   "obras": set(), "viejas": 0, "cerradas": 0})
-        c["n"] += 1
-        c["ccs"].add(i["cc"])
-        c["obras"].add(i.get("job"))
-        if i["estado"] == "abierta" and i.get("visto_primero"):
-            try:
-                vp = datetime.fromisoformat(str(i["visto_primero"]).replace("Z", "+00:00"))
-                if vp.tzinfo is None:
-                    vp = vp.replace(tzinfo=timezone.utc)
-                if (datetime.now(timezone.utc) - vp).days >= 7:
-                    c["viejas"] += 1
-            except ValueError:
-                pass
-        if i["estado"] == "corregida":
-            c["verificadas"] += 1; c["resueltas"] += 1
-        elif i["estado"] == "aceptada":
-            # «No aplica» cierra pero NO es resuelto (2-nov): la lista y el total ya lo
-            # cuentan aparte; el detalle lo sumaba a las dos y la tarjeta «cerrado» lo
-            # contaba dos veces al elegir una revisión (4-nov).
-            c["no_aplica"] += 1
-        elif i["estado"] in ("declarada", "corregir"):
-            # Resuelto es lo que dijo quien lo hizo (20-oct): cuenta como resuelta. Que aSa
-            # la haya confirmado es `verificadas`, un dato más, no otro avance.
-            c["declaradas"] += 1; c["resueltas"] += 1
-        else:
-            c["abiertas"] += 1
-    for c in por_cub.values():
-        c["ccs"] = len(c["ccs"])
-        c["obras"] = len(c["obras"])
-        aplican = c["n"] - c["no_aplica"]
-        c["pct"] = round(c["resueltas"] / aplican * 100) if aplican else 0
+            _poner_estado_de_los_codigos(cur, items, ccs)
+            kg = _kilos_de_los_codigos(cur, ccs)
+    por_cub = _avance_por_cubicador(items)
     cab.update({
         "items": len(items),
         # Los mismos nombres que la lista (`revisiones`), para que el bloque de arriba del
@@ -1363,6 +1320,145 @@ def detalle_revision(revision_id: int, nivel: str = "barra", user=Depends(get_cu
             "reglas": {r["codigo"]: {"nombre": r["nombre"], "porque": r["porque"], "corto": r.get("corto"),
                                      "grupo": r.get("grupo")}
                        for r in (REGLAS_ELEMENTO if _nivel(nivel) == "elemento" else REGLAS)}}
+
+
+def _cabecera_de_todas(cur) -> dict:
+    cur.execute(
+        """SELECT COUNT(*), MIN(arrancada), MAX(arrancada),
+                  COALESCE(SUM(ccs), 0), COALESCE(SUM(barras), 0)
+             FROM chequeo_revisiones""")
+    n, desde, hasta, ccs_t, barras_t = cur.fetchone()
+    if not n:
+        raise HTTPException(status_code=404, detail="Todavía no hay revisiones.")
+    return {"id": 0, "job": None, "obra": "%d revisión(es)" % n, "por": None,
+            "arrancada": (hasta or desde).isoformat(), "terminada": None,
+            "ccs": ccs_t, "ccs_error": 0, "barras": barras_t,
+            "nuevas": None, "nota": None, "todas": True}
+
+
+def _cabecera_de_una_revision(cur, revision_id: int) -> dict:
+    cur.execute(
+        """SELECT id, id_proyecto, obra, lanzada_por, arrancada, terminada, ccs,
+                  ccs_error, barras, senales_nuevas, nota
+             FROM chequeo_revisiones WHERE id = %s""", (revision_id,))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(status_code=404, detail="Esa revisión no existe.")
+    return {"id": r[0], "job": r[1], "obra": r[2], "por": r[3],
+            "arrancada": r[4].isoformat(),
+            "terminada": r[5].isoformat() if r[5] else None,
+            "ccs": r[6], "ccs_error": r[7], "barras": r[8], "nuevas": r[9],
+            "nota": r[10], "todas": False}
+
+
+def _senales_de_la_revision(cur, todas: bool, revision_id: int, nivel: str) -> list:
+    cur.execute(
+        "SELECT " + _COLS_SENAL + """, s.motivo_tipo, s.declarada_por, s.declarada_el,
+                  s.cierre_confirmado_el, s.consulta_desde, s.consulta_por
+             FROM chequeo_senales s
+            WHERE ((%s AND s.revision_id IS NOT NULL) OR s.revision_id = %s)
+              AND s.nivel = %s
+            ORDER BY s.obra, s.cc, s.regla, s.ref""", (todas, revision_id, _nivel(nivel)))
+    items = []
+    for f in cur.fetchall():
+        d = _fila_senal(f)
+        # `cerrada_el` dice si la barra pasó por el cierre: una «declarada» es
+        # alguien diciendo «ya la corregí», y hasta cerrarla nadie lo confirmó.
+        d.update({"motivo_tipo": f[20], "declarada_por": f[21],
+                  "declarada_el": f[22].isoformat() if f[22] else None,
+                  "cerrada_el": f[23].isoformat() if f[23] else None,
+                  # «En consulta»: desde cuándo y quién. Sigue ahí al resolverse,
+                  # para poder decir cuánto duró (ver /chequeos/consulta).
+                  "consulta_desde": f[24].isoformat() if f[24] else None,
+                  "consulta_por": f[25]})
+        items.append(d)
+    return items
+
+
+def _poner_estado_de_los_codigos(cur, items: list, ccs: list) -> None:
+    """SI EL CÓDIGO YA SE FUE, QUE SE VEA (3-nov). Desde que la revisión mira también lo
+    despachado hace poco, en la hoja conviven dos cosas distintas: lo que se puede corregir
+    y lo que ya salió. Sin decirlo, el cubicador perdería el tiempo buscando en aSa algo que
+    ya está en la obra."""
+    if not ccs:
+        return
+    cur.execute(
+        """SELECT p.asa_job_id, p.control_code, MAX(COALESCE(p.estado, ''))
+             FROM asa_pedidos p
+             JOIN unnest(%s::text[], %s::text[]) AS t(job, cc)
+               ON t.job = p.asa_job_id AND t.cc = p.control_code
+            GROUP BY 1, 2""",
+        ([c[0] for c in ccs], [c[1] for c in ccs]))
+    est = {(j, c): e for j, c, e in cur.fetchall()}
+    for i in items:
+        i["cc_estado"] = est.get((i["job"], i["cc"]), "")
+        i["cc_ido"] = i["cc_estado"] in ESTADOS_RECIEN_IDO
+
+
+def _kilos_de_los_codigos(cur, ccs: list) -> float:
+    """Los kilos de los códigos tocados: el tamaño de lo que está en juego."""
+    if not ccs:
+        return 0.0
+    # Los pares (job, código) van como dos arrays y se cruzan con `unnest`:
+    # psycopg3 no sabe mandar una lista de tuplas a un `IN`.
+    cur.execute(
+        """SELECT COALESCE(SUM(p.kg), 0)
+             FROM asa_pedidos p
+             JOIN unnest(%s::text[], %s::text[]) AS t(job, cc)
+               ON t.job = p.asa_job_id AND t.cc = p.control_code""",
+        ([c[0] for c in ccs], [c[1] for c in ccs]))
+    return float(cur.fetchone()[0] or 0)
+
+
+def _es_vieja(i: dict) -> bool:
+    """Abierta hace una semana o más."""
+    if i["estado"] != "abierta" or not i.get("visto_primero"):
+        return False
+    try:
+        vp = datetime.fromisoformat(str(i["visto_primero"]).replace("Z", "+00:00"))
+        if vp.tzinfo is None:
+            vp = vp.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - vp).days >= 7
+    except ValueError:
+        return False
+
+
+def _contar_en_su_cubicador(c: dict, i: dict) -> None:
+    """Suma una señal a las cuentas de quien la cubicó."""
+    c["n"] += 1
+    c["ccs"].add(i["cc"])
+    c["obras"].add(i.get("job"))
+    if _es_vieja(i):
+        c["viejas"] += 1
+    if i["estado"] == "corregida":
+        c["verificadas"] += 1; c["resueltas"] += 1
+    elif i["estado"] == "aceptada":
+        # «No aplica» cierra pero NO es resuelto (2-nov): la lista y el total ya lo
+        # cuentan aparte; el detalle lo sumaba a las dos y la tarjeta «cerrado» lo
+        # contaba dos veces al elegir una revisión (4-nov).
+        c["no_aplica"] += 1
+    elif i["estado"] in ("declarada", "corregir"):
+        # Resuelto es lo que dijo quien lo hizo (20-oct): cuenta como resuelta. Que aSa la
+        # haya confirmado es `verificadas`, un dato más, no otro avance.
+        c["declaradas"] += 1; c["resueltas"] += 1
+    else:
+        c["abiertas"] += 1
+
+
+def _avance_por_cubicador(items: list) -> dict:
+    por_cub = {}
+    for i in items:
+        q = (i["cubico"] or "(sin dato)").strip() or "(sin dato)"
+        c = por_cub.setdefault(q, {"cubico": q, "n": 0, "resueltas": 0, "declaradas": 0,
+                                   "verificadas": 0, "no_aplica": 0, "abiertas": 0, "ccs": set(),
+                                   "obras": set(), "viejas": 0, "cerradas": 0})
+        _contar_en_su_cubicador(c, i)
+    for c in por_cub.values():
+        c["ccs"] = len(c["ccs"])
+        c["obras"] = len(c["obras"])
+        aplican = c["n"] - c["no_aplica"]
+        c["pct"] = round(c["resueltas"] / aplican * 100) if aplican else 0
+    return por_cub
 
 
 @router.get("/chequeos/por-cubicador")
@@ -1517,62 +1613,13 @@ def reporte(meses: int = MESES_MOVIMIENTO, tarde: bool = False,
     mov, arg = _filtro_movimiento(meses)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """SELECT p.asa_job_id, MAX(p.job_name), COUNT(*), SUM(p.kg),
-                          STRING_AGG(DISTINCT NULLIF(TRIM(p.detail_person),''), ', '),
-                          MAX(p.order_date)
-                     FROM asa_pedidos p
-                    WHERE COALESCE(p.estado,'') = ANY(%s)
-                      AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + mov + """
-                    GROUP BY p.asa_job_id""",
-                (_estados(tarde), PATRON_OBRAS_FUERA) + arg)
-            base = {r[0]: {"job": r[0], "obra": r[1], "ccs": r[2], "kg": float(r[3] or 0),
-                           "cubico": r[4], "ultimo_pedido": r[5].isoformat() if r[5] else None,
-                           "revisados": 0, "barras": 0, "abiertas": 0, "corregir": 0,
-                           "aceptadas": 0, "corregidas": 0, "por_regla": {}, "quienes": [],
-                           "ultima_revision": None}
-                    for r in cur.fetchall()}
-            # «REVISADOS» SE CUENTA SOBRE LOS MISMOS CÓDIGOS QUE «CÓDIGOS» (13-oct). Antes
-            # contaba todo lo que alguna vez se revisó de la obra, y un código revisado
-            # cuando estaba Open que después pasó a Processed seguía sumando: por eso el
-            # reporte decía «16 revisados de 9 (faltan -7)». Un revisado de más no es un
-            # error chico: hacía ver completa una obra que no lo estaba.
-            cur.execute(
-                """SELECT c.id_proyecto, COUNT(*), SUM(c.barras), MAX(c.revisado_el)
-                     FROM chequeo_codigos c
-                     JOIN asa_pedidos p ON p.asa_job_id = c.id_proyecto AND p.control_code = c.cc
-                    WHERE COALESCE(p.estado,'') = ANY(%s)
-                      AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + mov + """
-                    GROUP BY c.id_proyecto""",
-                (_estados(tarde), PATRON_OBRAS_FUERA) + arg)
-            for job, n, barras, ult in cur.fetchall():
-                if job in base:
-                    base[job].update({"revisados": min(n, base[job]["ccs"]), "barras": int(barras or 0),
-                                      "ultima_revision": ult.isoformat() if ult else None})
+            base = _obras_del_reporte(cur, mov, arg, tarde)
+            _sumar_los_revisados(cur, base, mov, arg, tarde)
             # CUÁNDO SON ESTOS DATOS: la última carga de aSa que terminó bien. Lo pidió el
             # usuario para el reporte, y es la respuesta a «¿esto está al día?».
             cur.execute("SELECT MAX(fin) FROM asa_sync WHERE ok")
             ultima_carga = cur.fetchone()[0]
-            cur.execute(
-                """SELECT id_proyecto, regla, estado, COUNT(*),
-                          STRING_AGG(DISTINCT cubico, ', ')
-                     FROM chequeo_senales GROUP BY id_proyecto, regla, estado""")
-            for job, regla, estado, n, quienes in cur.fetchall():
-                o = base.get(job)
-                if not o:
-                    continue
-                if estado in ABIERTAS:
-                    o["abiertas"] += n
-                    o["por_regla"][regla] = o["por_regla"].get(regla, 0) + n
-                    for q in (quienes or "").split(", "):
-                        if q and q not in o["quienes"]:
-                            o["quienes"].append(q)
-                if estado == "corregir":
-                    o["corregir"] += n
-                if estado == "aceptada":
-                    o["aceptadas"] += n
-                if estado == "corregida":
-                    o["corregidas"] += n
+            _sumar_las_senales(cur, base)
     filas = sorted(base.values(), key=lambda o: (-o["abiertas"], -(o["ccs"] - o["revisados"])))
     return {"obras": filas, "meses": meses, "tarde": tarde,
             "ultima_carga": ultima_carga.isoformat() if ultima_carga else None,
@@ -1584,6 +1631,73 @@ def reporte(meses: int = MESES_MOVIMIENTO, tarde: bool = False,
                       "abiertas": sum(o["abiertas"] for o in filas),
                       "corregir": sum(o["corregir"] for o in filas),
                       "corregidas": sum(o["corregidas"] for o in filas)}}
+
+
+def _obras_del_reporte(cur, mov: str, arg: tuple, tarde: bool) -> dict:
+    """Una fila por obra con lo que hay en los pedidos; lo revisado y las señales se suman
+    después."""
+    cur.execute(
+        """SELECT p.asa_job_id, MAX(p.job_name), COUNT(*), SUM(p.kg),
+                  STRING_AGG(DISTINCT NULLIF(TRIM(p.detail_person),''), ', '),
+                  MAX(p.order_date)
+             FROM asa_pedidos p
+            WHERE COALESCE(p.estado,'') = ANY(%s)
+              AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + mov + """
+            GROUP BY p.asa_job_id""",
+        (_estados(tarde), PATRON_OBRAS_FUERA) + arg)
+    return {r[0]: {"job": r[0], "obra": r[1], "ccs": r[2], "kg": float(r[3] or 0),
+                   "cubico": r[4], "ultimo_pedido": r[5].isoformat() if r[5] else None,
+                   "revisados": 0, "barras": 0, "abiertas": 0, "corregir": 0,
+                   "aceptadas": 0, "corregidas": 0, "por_regla": {}, "quienes": [],
+                   "ultima_revision": None}
+            for r in cur.fetchall()}
+
+
+def _sumar_los_revisados(cur, base: dict, mov: str, arg: tuple, tarde: bool) -> None:
+    # «REVISADOS» SE CUENTA SOBRE LOS MISMOS CÓDIGOS QUE «CÓDIGOS» (13-oct). Antes
+    # contaba todo lo que alguna vez se revisó de la obra, y un código revisado
+    # cuando estaba Open que después pasó a Processed seguía sumando: por eso el
+    # reporte decía «16 revisados de 9 (faltan -7)». Un revisado de más no es un
+    # error chico: hacía ver completa una obra que no lo estaba.
+    cur.execute(
+        """SELECT c.id_proyecto, COUNT(*), SUM(c.barras), MAX(c.revisado_el)
+             FROM chequeo_codigos c
+             JOIN asa_pedidos p ON p.asa_job_id = c.id_proyecto AND p.control_code = c.cc
+            WHERE COALESCE(p.estado,'') = ANY(%s)
+              AND p.job_name !~* %s AND p.asa_job_id NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)""" + mov + """
+            GROUP BY c.id_proyecto""",
+        (_estados(tarde), PATRON_OBRAS_FUERA) + arg)
+    for job, n, barras, ult in cur.fetchall():
+        if job in base:
+            base[job].update({"revisados": min(n, base[job]["ccs"]), "barras": int(barras or 0),
+                              "ultima_revision": ult.isoformat() if ult else None})
+
+
+def _sumar_una_senal(o: dict, regla: str, estado: str, n: int, quienes) -> None:
+    """Suma a la obra las señales de una regla en un estado."""
+    if estado in ABIERTAS:
+        o["abiertas"] += n
+        o["por_regla"][regla] = o["por_regla"].get(regla, 0) + n
+        for q in (quienes or "").split(", "):
+            if q and q not in o["quienes"]:
+                o["quienes"].append(q)
+    if estado == "corregir":
+        o["corregir"] += n
+    if estado == "aceptada":
+        o["aceptadas"] += n
+    if estado == "corregida":
+        o["corregidas"] += n
+
+
+def _sumar_las_senales(cur, base: dict) -> None:
+    cur.execute(
+        """SELECT id_proyecto, regla, estado, COUNT(*),
+                  STRING_AGG(DISTINCT cubico, ', ')
+             FROM chequeo_senales GROUP BY id_proyecto, regla, estado""")
+    for job, regla, estado, n, quienes in cur.fetchall():
+        o = base.get(job)
+        if o:
+            _sumar_una_senal(o, regla, estado, n, quienes)
 
 
 def _nivel(n) -> str:
@@ -1651,80 +1765,100 @@ def revisiones(job: str = "", nivel: str = "barra", user=Depends(get_current_use
                     GROUP BY 1 ORDER BY 1 DESC""", (job, job, _nivel(nivel)))
             vacias = [{"anio": a, "n": n, "ultima": u.isoformat() if u else None}
                       for a, n, u in cur.fetchall()]
-            # EL DESGLOSE POR CUBICADOR, para la matriz: una columna por persona, y las
-            # personas salen del dato, no de una lista. Si mañana aparece alguien nuevo,
-            # su columna aparece sola; si un año no tiene hallazgos de alguien, su columna
-            # no se dibuja y no mete ruido.
-            cur.execute(
-                """SELECT s.revision_id, NULLIF(TRIM(s.cubico), ''),
-                          COUNT(*), COUNT(*) FILTER (WHERE s.estado = 'aceptada'),
-                          COUNT(*) FILTER (WHERE s.estado IN ('corregida', 'declarada', 'corregir')),
-                          COUNT(*) FILTER (WHERE s.estado = 'abierta'
-                                             AND s.visto_primero < now() - interval '7 days'),
-                          COUNT(DISTINCT s.cc), COUNT(DISTINCT s.id_proyecto),
-                          -- CERRADA ES LA QUE PASÓ POR EL CIERRE (2-nov). «Declarada» es
-                          -- alguien diciendo «ya lo corregí»: hasta que no se cierra, aSa
-                          -- no lo ha confirmado y nadie lo firmó.
-                          COUNT(*) FILTER (WHERE (s.estado = 'aceptada' OR s.estado = 'corregida'
-                                  OR (s.estado IN ('declarada', 'corregir')
-                                      AND s.cierre_confirmado_el IS NOT NULL)))
-                     FROM chequeo_senales s
-                    WHERE s.revision_id IS NOT NULL AND s.nivel = %s
-                    GROUP BY 1, 2""", (_nivel(nivel),))
-            porcub = {}
-            for rid, quien, n, nap, res, viejas, ccs_q, obras_q, cerr in cur.fetchall():
-                porcub.setdefault(rid, {})[quien or "(sin dato)"] = {
-                    "n": n, "no_aplica": nap, "resueltos": res, "viejas": viejas,
-                    "ccs": ccs_q, "obras": obras_q, "cerrados": cerr}
-            # EL TOTAL DE TODAS LAS REVISIONES, calculado acá y no sumando las filas: una
-            # obra que aparece en dos revisiones es UNA obra, y sumarlas la contaría dos
-            # veces. Lo mismo el código. Es el bloque de arriba de la pantalla, que mira
-            # todo hasta que se elige una revisión.
-            cur.execute(
-                """SELECT COUNT(*), COUNT(*) FILTER (WHERE s.estado = 'aceptada'),
-                          COUNT(*) FILTER (WHERE s.estado IN ('corregida', 'declarada', 'corregir')),
-                          COUNT(*) FILTER (WHERE s.estado IN ('declarada', 'corregir')),
-                          COUNT(DISTINCT s.id_proyecto), COUNT(DISTINCT (s.id_proyecto, s.cc)),
-                          COUNT(*) FILTER (WHERE s.estado = 'abierta'
-                                             AND s.visto_primero < now() - interval '7 days'),
-                          COUNT(*) FILTER (WHERE (s.estado = 'aceptada' OR s.estado = 'corregida'
-                                  OR (s.estado IN ('declarada', 'corregir')
-                                      AND s.cierre_confirmado_el IS NOT NULL)))
-                     FROM chequeo_senales s
-                    WHERE s.revision_id IS NOT NULL AND s.nivel = %s""", (_nivel(nivel),))
-            t = cur.fetchone() or (0, 0, 0, 0, 0, 0, 0, 0)
-            # Los kilos de los códigos que tienen algún hallazgo: es «cuánto acero está en
-            # juego», no la suma de las barras marcadas.
-            cur.execute(
-                """SELECT COALESCE(SUM(p.kg), 0) FROM asa_pedidos p
-                    WHERE (p.asa_job_id, p.control_code) IN
-                          (SELECT DISTINCT s.id_proyecto, s.cc FROM chequeo_senales s
-                            WHERE s.revision_id IS NOT NULL AND s.cc <> '' AND s.nivel = %s)""",
-                (_nivel(nivel),))
-            kg_total = float((cur.fetchone() or [0])[0] or 0)
-            total = {"detectados": t[0], "no_aplica": t[1], "aplican": t[0] - t[1],
-                     "resueltas": t[2], "declaradas": t[3],
-                     "obras": t[4], "ccs_con_hallazgo": t[5], "kg": kg_total, "viejas": t[6],
-                     "cerradas": t[7],
-                     "pct": round(t[2] / (t[0] - t[1]) * 100) if (t[0] - t[1]) else None}
-    def _fila(f):
-        detectados, resueltos, no_aplica, viejas = f[11], f[12], f[15], f[16]
-        cerradas = sum(c.get("cerrados", 0) for c in porcub.get(f[0], {}).values())
-        aplican = detectados - no_aplica
-        return {"id": f[0], "job": f[1], "obra": f[2], "por": f[3],
-                "arrancada": f[4].isoformat(), "terminada": f[5].isoformat() if f[5] else None,
-                "ccs": f[6], "ccs_error": f[7], "barras": f[8], "nuevas": f[9],
-                "vistas": f[10],
-                # `items` se mantiene por lo que ya lo lee; `detectados` es su nombre real.
-                "items": detectados, "detectados": detectados, "aplican": aplican,
-                "no_aplica": no_aplica,
-                "resueltas": resueltos, "declaradas": f[13], "cubicadores": f[14],
-                "viejas": viejas, "cerradas": cerradas,
-                "anio": f[17], "por_cubicador": porcub.get(f[0], {}),
-                "pct": round(resueltos / aplican * 100) if aplican else None}
-    revs = [_fila(f) for f in filas]
-    # El desglose por persona de TODO, para que los chips de cubicador del bloque de
-    # arriba valgan sobre todas las revisiones y no sólo sobre la que esté abierta.
+            porcub = _desglose_de_revisiones_por_cubicador(cur, nivel)
+            total = _total_de_las_revisiones(cur, nivel)
+    revs = [_fila_de_revision(f, porcub) for f in filas]
+    # «Corridas» son TODAS las que se hicieron, hayan encontrado algo o no.
+    total["barras"] = sum(r["barras"] or 0 for r in revs)
+    total["ccs"] = sum(r["ccs"] or 0 for r in revs)
+    total["revisiones"] = len(revs) + sum(v["n"] for v in vacias)
+    total["sin_hallazgos"] = vacias
+    total["por_cubicador"] = _cubicadores_de_todas(revs)
+    return {"revisiones": revs, "total": total}
+
+
+def _desglose_de_revisiones_por_cubicador(cur, nivel: str) -> dict:
+    """EL DESGLOSE POR CUBICADOR, para la matriz: una columna por persona, y las personas
+    salen del dato, no de una lista. Si mañana aparece alguien nuevo, su columna aparece
+    sola; si un año no tiene hallazgos de alguien, su columna no se dibuja y no mete ruido."""
+    cur.execute(
+        """SELECT s.revision_id, NULLIF(TRIM(s.cubico), ''),
+                  COUNT(*), COUNT(*) FILTER (WHERE s.estado = 'aceptada'),
+                  COUNT(*) FILTER (WHERE s.estado IN ('corregida', 'declarada', 'corregir')),
+                  COUNT(*) FILTER (WHERE s.estado = 'abierta'
+                                     AND s.visto_primero < now() - interval '7 days'),
+                  COUNT(DISTINCT s.cc), COUNT(DISTINCT s.id_proyecto),
+                  -- CERRADA ES LA QUE PASÓ POR EL CIERRE (2-nov). «Declarada» es
+                  -- alguien diciendo «ya lo corregí»: hasta que no se cierra, aSa
+                  -- no lo ha confirmado y nadie lo firmó.
+                  COUNT(*) FILTER (WHERE (s.estado = 'aceptada' OR s.estado = 'corregida'
+                          OR (s.estado IN ('declarada', 'corregir')
+                              AND s.cierre_confirmado_el IS NOT NULL)))
+             FROM chequeo_senales s
+            WHERE s.revision_id IS NOT NULL AND s.nivel = %s
+            GROUP BY 1, 2""", (_nivel(nivel),))
+    porcub = {}
+    for rid, quien, n, nap, res, viejas, ccs_q, obras_q, cerr in cur.fetchall():
+        porcub.setdefault(rid, {})[quien or "(sin dato)"] = {
+            "n": n, "no_aplica": nap, "resueltos": res, "viejas": viejas,
+            "ccs": ccs_q, "obras": obras_q, "cerrados": cerr}
+    return porcub
+
+
+def _total_de_las_revisiones(cur, nivel: str) -> dict:
+    """EL TOTAL DE TODAS LAS REVISIONES, calculado acá y no sumando las filas: una
+    obra que aparece en dos revisiones es UNA obra, y sumarlas la contaría dos veces. Lo
+    mismo el código. Es el bloque de arriba de la pantalla, que mira todo hasta que se
+    elige una revisión."""
+    cur.execute(
+        """SELECT COUNT(*), COUNT(*) FILTER (WHERE s.estado = 'aceptada'),
+                  COUNT(*) FILTER (WHERE s.estado IN ('corregida', 'declarada', 'corregir')),
+                  COUNT(*) FILTER (WHERE s.estado IN ('declarada', 'corregir')),
+                  COUNT(DISTINCT s.id_proyecto), COUNT(DISTINCT (s.id_proyecto, s.cc)),
+                  COUNT(*) FILTER (WHERE s.estado = 'abierta'
+                                     AND s.visto_primero < now() - interval '7 days'),
+                  COUNT(*) FILTER (WHERE (s.estado = 'aceptada' OR s.estado = 'corregida'
+                          OR (s.estado IN ('declarada', 'corregir')
+                              AND s.cierre_confirmado_el IS NOT NULL)))
+             FROM chequeo_senales s
+            WHERE s.revision_id IS NOT NULL AND s.nivel = %s""", (_nivel(nivel),))
+    t = cur.fetchone() or (0, 0, 0, 0, 0, 0, 0, 0)
+    # Los kilos de los códigos que tienen algún hallazgo: es «cuánto acero está en
+    # juego», no la suma de las barras marcadas.
+    cur.execute(
+        """SELECT COALESCE(SUM(p.kg), 0) FROM asa_pedidos p
+            WHERE (p.asa_job_id, p.control_code) IN
+                  (SELECT DISTINCT s.id_proyecto, s.cc FROM chequeo_senales s
+                    WHERE s.revision_id IS NOT NULL AND s.cc <> '' AND s.nivel = %s)""",
+        (_nivel(nivel),))
+    kg_total = float((cur.fetchone() or [0])[0] or 0)
+    return {"detectados": t[0], "no_aplica": t[1], "aplican": t[0] - t[1],
+            "resueltas": t[2], "declaradas": t[3],
+            "obras": t[4], "ccs_con_hallazgo": t[5], "kg": kg_total, "viejas": t[6],
+            "cerradas": t[7],
+            "pct": round(t[2] / (t[0] - t[1]) * 100) if (t[0] - t[1]) else None}
+
+
+def _fila_de_revision(f, porcub: dict) -> dict:
+    detectados, resueltos, no_aplica, viejas = f[11], f[12], f[15], f[16]
+    cerradas = sum(c.get("cerrados", 0) for c in porcub.get(f[0], {}).values())
+    aplican = detectados - no_aplica
+    return {"id": f[0], "job": f[1], "obra": f[2], "por": f[3],
+            "arrancada": f[4].isoformat(), "terminada": f[5].isoformat() if f[5] else None,
+            "ccs": f[6], "ccs_error": f[7], "barras": f[8], "nuevas": f[9],
+            "vistas": f[10],
+            # `items` se mantiene por lo que ya lo lee; `detectados` es su nombre real.
+            "items": detectados, "detectados": detectados, "aplican": aplican,
+            "no_aplica": no_aplica,
+            "resueltas": resueltos, "declaradas": f[13], "cubicadores": f[14],
+            "viejas": viejas, "cerradas": cerradas,
+            "anio": f[17], "por_cubicador": porcub.get(f[0], {}),
+            "pct": round(resueltos / aplican * 100) if aplican else None}
+
+
+def _cubicadores_de_todas(revs: list) -> dict:
+    """El desglose por persona de TODO, para que los chips de cubicador del bloque de arriba
+    valgan sobre todas las revisiones y no sólo sobre la que esté abierta."""
     cubs = {}
     for r in revs:
         for q, c in (r["por_cubicador"] or {}).items():
@@ -1736,13 +1870,7 @@ def revisiones(job: str = "", nivel: str = "barra", user=Depends(get_current_use
             # revisiones cuenta dos veces acá. Es una aproximación y se dice: el total
             # exacto por persona está en la hoja; arriba sirve para comparar.
             a["viejas"] += c.get("viejas", 0); a["ccs"] += c.get("ccs", 0); a["obras"] += c.get("obras", 0)
-    total["barras"] = sum(r["barras"] or 0 for r in revs)
-    total["ccs"] = sum(r["ccs"] or 0 for r in revs)
-    # «Corridas» son TODAS las que se hicieron, hayan encontrado algo o no.
-    total["revisiones"] = len(revs) + sum(v["n"] for v in vacias)
-    total["sin_hallazgos"] = vacias
-    total["por_cubicador"] = cubs
-    return {"revisiones": revs, "total": total}
+    return cubs
 
 
 # ---------------------------------------------------------------------------

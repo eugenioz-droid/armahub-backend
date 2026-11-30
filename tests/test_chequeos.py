@@ -1168,7 +1168,7 @@ check("la celda de la matriz y la suma del encabezado usan ese dato, no la suma 
       and "suma[q].cerr += c.cerrados != null ? c.cerrados :" in JS)
 check("en la hoja, la barra sabe si paso por el cierre: el item trae `cerrada_el`",
       '"cerrada_el": f[23].isoformat() if f[23] else None' in API
-      and "s.cierre_confirmado_el, s.consulta_desde, s.consulta_por\n                     FROM chequeo_senales s" in API)
+      and "s.cierre_confirmado_el, s.consulta_desde, s.consulta_por" in API)
 
 
 print("\nLO RECIEN DESPACHADO TAMBIEN SE MIRA (3-nov)")
