@@ -74,7 +74,7 @@ check("fuera de análisis, la causa no se puede cambiar: el 🔍 abre la matriz 
       'id="btnAbrirIshikawa"' in HTM and "onclick=\"abrirIshikawaModal('detail')\">🔍</button>" in HTM
       and "window._ishikawaSoloLectura = !puedeResponder" in PERM
       and "'recDetailCausaDisplay'" in PERM
-      and "(soloLectura ? ' disabled' : '')" in EDIT
+      and "var bloqueo = soloLectura ? ' disabled' : ''" in EDIT
       and "ishikawaBtnConfirmar').style.display = soloLectura ? 'none'" in EDIT
       and 'id="ishikawaBtnConfirmar"' in HTM)
 

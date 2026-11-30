@@ -1117,7 +1117,7 @@ async function _initRcaMetodoParaReclamo(data) {
 async function abrirIshikawaModal(target) {
   _ishikawaTarget = target || 'create';
   // Reclamo ya enviado: la matriz se consulta, no se cambia.
-  var soloLectura = _ishikawaTarget === 'detail' && !!window._ishikawaSoloLectura;
+  var soloLectura = _ishikawaEsSoloConsulta(_ishikawaTarget);
 
   // Preserve existing selection if it exists. Las pantallas que NO son el formulario del
   // reclamo —'analisis' (análisis histórico) y 'auditoria' (la causa de una barra
@@ -1144,36 +1144,53 @@ async function abrirIshikawaModal(target) {
   var areaId = ext ? ext.area_id : (_reclamoActual && _reclamoActual.area_id);
   await _cargarMatrizIshikawa(areaId);
   // Si el área no tiene matriz Ishikawa, sugerir 5 Por Qué y cerrar
-  if (!_ishikawaTieneCategorias()) {
-    if (soloLectura) { alert('Esta área no tiene una matriz Ishikawa configurada.'); return; }
-    alert('Esta área no tiene una matriz Ishikawa configurada. Usa el método "5 Por Qué".');
-    _setRcaMetodo('5_por_que');
-    return;
-  }
-  var ishikawaCats = _ishikawaData.data || _ishikawaData.categorias;
+  if (!_ishikawaTieneCategorias()) { _avisarSinMatrizIshikawa(soloLectura); return; }
+  _pintarMatrizIshikawa(_ishikawaData.data || _ishikawaData.categorias, soloLectura);
+  _modoIshikawaModal(soloLectura);
+  showModal('ishikawaModal', '');
+}
 
-  var grid = document.getElementById('ishikawaGrid');
-  grid.innerHTML = ishikawaCats.map(function(cat) {
+function _ishikawaEsSoloConsulta(target) {
+  return target === 'detail' && !!window._ishikawaSoloLectura;
+}
+
+function _avisarSinMatrizIshikawa(soloLectura) {
+  if (soloLectura) { alert('Esta área no tiene una matriz Ishikawa configurada.'); return; }
+  alert('Esta área no tiene una matriz Ishikawa configurada. Usa el método "5 Por Qué".');
+  _setRcaMetodo('5_por_que');
+}
+
+// Pinta la matriz del área; la causa elegida queda destacada. En sólo consulta los
+// radios no se pueden marcar.
+function _pintarMatrizIshikawa(cats, soloLectura) {
+  var bloqueo = soloLectura ? ' disabled' : '';
+  var cursor = soloLectura ? 'default' : 'pointer';
+  document.getElementById('ishikawaGrid').innerHTML = cats.map(function(cat) {
     var color = _ishikawaCatColors[cat.key] || '#666';
     return '<div style="border:2px solid ' + color + '; border-radius:8px; overflow:hidden;">' +
       '<div style="background:' + color + '; color:#fff; padding:6px 10px; font-weight:600; font-size:13px;">' + cat.label + '</div>' +
       '<div style="padding:6px 8px; max-height:220px; overflow-y:auto;">' +
-      cat.subcausas.map(function(sc) {
-        var value = cat.key + '|' + sc.cod + '|' + sc.texto;
-        var checked = (_ishikawaSelection.categoria === cat.key && _ishikawaSelection.cod_causa === sc.cod) ? 'checked' : '';
-        return '<label style="display:block; padding:3px 0; font-size:11px; cursor:' + (soloLectura ? 'default' : 'pointer') + '; line-height:1.3;' + (checked ? ' font-weight:700; background:#EEF6E2;' : '') + '">' +
-          '<input type="radio" name="ishikawa_causa" value="' + value + '" ' + checked + (soloLectura ? ' disabled' : '') + ' ' +
-          'onchange="seleccionarIshikawa(this)" style="margin-right:4px;" />' +
-          '<strong>[' + sc.cod + ']</strong> ' + sc.texto +
-          '</label>';
-      }).join('') +
+      cat.subcausas.map(function(sc) { return _filaCausaIshikawa(cat.key, sc, bloqueo, cursor); }).join('') +
       '</div></div>';
   }).join('');
+}
 
+function _filaCausaIshikawa(catKey, sc, bloqueo, cursor) {
+  var value = catKey + '|' + sc.cod + '|' + sc.texto;
+  var elegida = _ishikawaSelection.categoria === catKey && _ishikawaSelection.cod_causa === sc.cod;
+  var marca = elegida ? ' font-weight:700; background:#EEF6E2;' : '';
+  return '<label style="display:block; padding:3px 0; font-size:11px; cursor:' + cursor + '; line-height:1.3;' + marca + '">' +
+    '<input type="radio" name="ishikawa_causa" value="' + value + '" ' + (elegida ? 'checked' : '') + bloqueo + ' ' +
+    'onchange="seleccionarIshikawa(this)" style="margin-right:4px;" />' +
+    '<strong>[' + sc.cod + ']</strong> ' + sc.texto +
+    '</label>';
+}
+
+// Sólo consulta: sin Confirmar, «Cerrar» en vez de «Cancelar» y el aviso visible.
+function _modoIshikawaModal(soloLectura) {
   document.getElementById('ishikawaBtnConfirmar').style.display = soloLectura ? 'none' : '';
   document.getElementById('ishikawaBtnCancelar').textContent = soloLectura ? 'Cerrar' : 'Cancelar';
   document.getElementById('ishikawaSoloLectura').style.display = soloLectura ? '' : 'none';
-  showModal('ishikawaModal', '');
 }
 
 function seleccionarIshikawa(radio) {
