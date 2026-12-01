@@ -2592,20 +2592,18 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
 ### 17.5 Los cursos
 - **1. Fundamentos de BIM para hormigón armado** (28-nov). Objetivo: emplear con precisión la
   terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar
-  desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 7 unidades: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
+  desde el modelo (motivo: reunión con un cliente de dos puentes, sin requisitos BIM). 9 unidades: Qué es BIM · Requisitos y plan de ejecución · Nivel de desarrollo · El entorno
   común de datos (con las plataformas de uso frecuente y cómo se informa el avance) ·
   IFC y formatos de intercambio · Fabricación digital · El proceso de gestión de la información (ISO 19650-2:
-  actividades, roles, designación y movilización, verificación con IDS; reemplazó a «La reunión de inicio»). 26 láminas, 10 esquemas,
-  56 preguntas (7 evaluaciones por unidad y un caso aplicado) y el repaso de 15. La lámina «Fabricación
+  actividades, roles, designación y movilización, verificación con IDS; reemplazó a «La reunión de inicio») ·
+  La revisión del modelo en el CDE (ciclo de versiones y observaciones, comparación, BCF, revisión formal,
+  quién aloja el CDE y licencias/BYOS) · Revisión por etapas (paquetes y liberaciones, qué se revisa en cada
+  etapa, alternativas sin CDE comercial, acuerdos del flujo). Las unidades 8 y 9 se agregaron el 30-nov.
+  35 láminas, 12 esquemas, 69 preguntas (9 evaluaciones por unidad y un caso aplicado) y el repaso de 15. La lámina «Fabricación
   digital» abre la unidad 6: es una línea estratégica para Armacero (programa_maestro §E).
   Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
-  **Pendiente (encargo del usuario 30-nov):** agregar 1 o 2 unidades con el flujo de trabajo de
-  modelado y revisión con el cliente: el CDE en la práctica (Autodesk Docs: versiones V1→V2,
-  visor en navegador, Issues clavadas al elemento, comparar versiones, Reviews, complemento de
-  Issues en Revit, licencias y BYOS), la revisión por etapas con liberaciones (base de referencia
-  → ejes y trazado → niveles y cotas → hormigón → interferencias → enfierradura → liberado para
-  fabricación) y **alternativas cuando no se cuenta con Autodesk Docs** (Trimble Connect, visores
-  IFC gratuitos, BCF para las observaciones). Mismo estándar §17.1 (fuentes citadas).
+  **Hecho (encargo del usuario 30-nov):** unidades 8 y 9 sobre el flujo de revisión en el CDE, con
+  alternativas para cuando no se cuenta con Autodesk Docs.
 - **Propuestos** (con el material del glosario original): Fundamentos de puentes (tipologías,
   partes, apoyos, sismo) · Cálculo, cubicación y especificaciones técnicas (cargas, recubrimiento,
   cuantía, normas) · Armaduras: de la norma a la planilla (calidades, ganchos, traslapos, formas)
