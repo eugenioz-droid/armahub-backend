@@ -3168,11 +3168,12 @@ def _respuesta_chat(receta, spec_ok, texto, avisos, resp):
         avisos.extend(receta.pop("_avisos_reglas", []) or [])
         resumen = (_resumen_de_spec(spec_ok) if spec_ok
                    else _resumen_de_receta(receta))
-    if avisos:
-        texto = (texto + "\n\n" + " ".join(avisos)).strip()
+    # El aviso de corte va ANTES de pegar los avisos al texto: si no, nunca llegaba (30-nov).
     if getattr(resp, "stop_reason", None) == "max_tokens":
         avisos.append("Mi respuesta se cortó por largo; pídeme el resto "
                       "en un mensaje aparte.")
+    if avisos:
+        texto = (texto + "\n\n" + " ".join(avisos)).strip()
     texto = _texto_por_defecto(receta, texto)
     if receta is not None:
         # RASTRO DE ESTADO: el historial (que es lo unico que el modelo
@@ -3230,12 +3231,20 @@ def _http_de_error_api(anthropic, e, email):
                              detail=_detalle_error(429, str(e)))
     if isinstance(e, anthropic.APIStatusError):
         return _http_de_status(e, email)
+    # El timeout es una subclase de APIConnectionError: se mira primero o el usuario leía
+    # «no se pudo conectar» cuando la API sólo se demoró (30-nov).
+    if isinstance(e, anthropic.APITimeoutError):
+        return _http_timeout(e)
     if isinstance(e, anthropic.APIConnectionError):
         return HTTPException(
             status_code=502,
             detail="No se pudo conectar con la API (problema de red del "
                    "servidor). Reenvia en unos segundos.  ·  Detalle "
                    "tecnico: " + str(e)[:200])
+    return _http_timeout(e)
+
+
+def _http_timeout(e):
     return HTTPException(
         status_code=504,
         detail="La API tardo demasiado en responder. Reenvia el mensaje; "
