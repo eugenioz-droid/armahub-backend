@@ -6,8 +6,8 @@
   "resumen": "Conceptos, documentos, plataformas y formatos de un proyecto BIM, aplicados al modelado de hormigón y armaduras para fabricación.",
   "objetivo": "Comprender y emplear con precisión la terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar las barras directamente desde el modelo.",
   "dirigido": "Equipo comercial, jefes de proyecto, cubicadores y detalladores que participan en reuniones de proyectos BIM con clientes.",
-  "version": "2026-11-28",
-  "minutos": 75,
+  "version": "2026-11-30",
+  "minutos": 95,
   "bibliografia": [
     {
       "id": "armacero",
@@ -82,6 +82,24 @@
       "id": "fabricantes",
       "corta": "Documentación de los fabricantes",
       "cita": "Documentación oficial de Autodesk Construction Cloud, Trimble Connect, Dalux, Oracle Aconex, Bentley ProjectWise, BIMcollab y Revizto."
+    },
+    {
+      "id": "autodesk-docs",
+      "corta": "Autodesk, ayuda de Autodesk Docs",
+      "cita": "Autodesk. Ayuda de Autodesk Docs: archivos y versiones, visor, comparación de versiones, marcas, incidencias (Issues), revisiones (Reviews) y transmisiones (Transmittals).",
+      "url": "https://help.autodesk.com/view/DOCS/ENU/"
+    },
+    {
+      "id": "autodesk-byos",
+      "corta": "Autodesk, BYOS",
+      "cita": "Autodesk. Bring Your Own Subscription (BYOS) for BIM Collaborate Pro. Ayuda de BIM 360 / Autodesk Docs.",
+      "url": "https://help.autodesk.com/cloudhelp/ENU/About-BIM360/files/about-bim-360-design/About_BIM360_about_bim_360_design_bring_your_own_subscription_html.html"
+    },
+    {
+      "id": "bcf",
+      "corta": "buildingSMART, BCF-XML",
+      "cita": "buildingSMART International. BIM Collaboration Format (BCF), especificación BCF-XML. Repositorio oficial.",
+      "url": "https://github.com/buildingSMART/BCF-XML"
     }
   ],
   "materias": [
@@ -1127,6 +1145,348 @@
           ]
         }
       ]
+    },
+    {
+      "id": "m8",
+      "titulo": "La revisión del modelo en el CDE",
+      "resumen": "Cómo se revisa un modelo dentro del CDE: el ciclo de versiones y observaciones, la comparación entre versiones, la aprobación formal y quién necesita acceso.",
+      "objetivos": [
+        "Describir el ciclo de revisión de un modelo en el CDE, de una versión a la siguiente.",
+        "Distinguir una observación sobre el modelo de una revisión formal de aprobación.",
+        "Identificar quién establece el CDE y qué acceso necesita cada participante."
+      ],
+      "laminas": [
+        {
+          "id": "m8-l1",
+          "titulo": "El ciclo de revisión",
+          "texto": [
+            "Revisar un modelo no es un acto único: es un ciclo que se repite hasta que la información queda aprobada. El equipo que modela sube una versión al CDE; el que revisa la recorre en el visor y deja observaciones; el modelador corrige y sube la versión siguiente, y el revisor comprueba solo lo que cambió antes de cerrar cada observación.",
+            "La ISO 19650-2 pide verificar y revisar la información antes de compartirla, y que el modelo entregado sea autorizado por la parte designada principal y aceptado por la parte que designa. El ciclo de revisión es la forma práctica de cumplir esos pasos dentro de una plataforma."
+          ],
+          "figura": {
+            "archivo": "ciclo_revision.svg",
+            "pie": "El ciclo de revisión de un modelo en el CDE: cada vuelta produce una versión nueva y cierra observaciones."
+          },
+          "ejemplo": "El modelo de las armaduras de los pilotes se sube como versión 3; el revisor deja cuatro observaciones; el modelador corrige y sube la versión 4; el revisor compara ambas versiones y cierra las cuatro.",
+          "clave": "Cada vuelta del ciclo deja una versión nueva y observaciones cerradas; nada se corrige fuera del CDE.",
+          "fuentes": [
+            "iso19650-2",
+            "ukbim",
+            "autodesk-docs"
+          ]
+        },
+        {
+          "id": "m8-l2",
+          "titulo": "Versiones y comparación",
+          "texto": [
+            "En el CDE, subir de nuevo un archivo con el mismo nombre no lo reemplaza: crea una versión nueva (V1, V2, V3…) y conserva las anteriores. Así siempre se sabe qué versión se revisó y se puede volver atrás.",
+            "El revisor no necesita el programa con que se modeló. El visor de la plataforma abre el modelo y los planos en el navegador, permite medir, cortar y ocultar elementos, y compara dos versiones marcando lo agregado, lo eliminado y lo modificado."
+          ],
+          "tabla": {
+            "columnas": [
+              "Función",
+              "Para qué sirve en la revisión"
+            ],
+            "filas": [
+              [
+                "Historial de versiones",
+                "Saber qué versión se revisó y cuál es la vigente."
+              ],
+              [
+                "Visor en el navegador",
+                "Revisar el modelo sin licencia del programa de autor."
+              ],
+              [
+                "Comparar versiones",
+                "Revisar solo lo que cambió entre una entrega y la siguiente."
+              ],
+              [
+                "Marcas sobre planos",
+                "Dibujar y anotar sobre una lámina para señalar un error."
+              ]
+            ]
+          },
+          "ejemplo": "Al comparar la versión 4 con la 3, el visor resalta las seis barras corregidas de un cabezal; el revisor no vuelve a revisar el resto del modelo.",
+          "clave": "La comparación de versiones evita revisar dos veces lo que no cambió.",
+          "fuentes": [
+            "autodesk-docs",
+            "iso19650-1"
+          ]
+        },
+        {
+          "id": "m8-l3",
+          "titulo": "Observaciones con trazabilidad",
+          "texto": [
+            "Una observación útil queda anclada al elemento o al punto del plano al que se refiere, tiene un responsable, una fecha límite y un estado. En Autodesk Docs se llama incidencia (issue); otras plataformas la llaman tarea u observación.",
+            "Para que las observaciones viajen entre programas distintos existe BCF (BIM Collaboration Format), un formato abierto de buildingSMART: cada observación guarda el punto de vista, los elementos afectados y los comentarios, y se abre en el programa de modelado para ir directo al elemento."
+          ],
+          "items": [
+            [
+              "Ubicación",
+              "El elemento o el punto del plano observado."
+            ],
+            [
+              "Responsable",
+              "Quién debe responder."
+            ],
+            [
+              "Fecha límite",
+              "Cuándo debe estar resuelta."
+            ],
+            [
+              "Estado",
+              "Abierta, respondida o cerrada; la cierra quien la abrió."
+            ],
+            [
+              "Comentarios",
+              "La conversación entre revisor y modelador, con fecha."
+            ]
+          ],
+          "ejemplo": "En Revit, con el complemento de incidencias de Autodesk Construction Cloud, el modelador ve las observaciones de la versión revisada y cada una lo lleva al elemento observado.",
+          "clave": "Una observación sin ubicación, responsable y estado se pierde; la que los tiene se cierra.",
+          "fuentes": [
+            "autodesk-docs",
+            "bcf",
+            "buildingsmart"
+          ]
+        },
+        {
+          "id": "m8-l4",
+          "titulo": "Observar no es aprobar",
+          "texto": [
+            "Las observaciones sirven para conversar sobre el modelo; la aprobación es otro paso. Las plataformas lo resuelven con un flujo de revisión formal: se envía un conjunto de archivos, cada paso (por ejemplo, la oficina técnica y luego el calculista) aprueba o rechaza, y el resultado queda registrado.",
+            "En los términos de la ISO 19650, ese flujo corresponde a la autorización del modelo por la parte designada principal y a su aceptación por la parte que designa. Solo lo aprobado pasa al estado publicado, que es lo que se usa para construir o fabricar (unidad 4)."
+          ],
+          "tabla": {
+            "columnas": [
+              "Aspecto",
+              "Observación",
+              "Revisión formal"
+            ],
+            "filas": [
+              [
+                "Para qué",
+                "Señalar un problema puntual",
+                "Aprobar o rechazar una entrega"
+              ],
+              [
+                "Alcance",
+                "Un elemento o un punto del plano",
+                "Un conjunto de archivos en una versión"
+              ],
+              [
+                "Resultado",
+                "Abierta, respondida o cerrada",
+                "Aprobada o rechazada, con registro"
+              ],
+              [
+                "Efecto",
+                "Pide una corrección",
+                "Permite publicar la información"
+              ]
+            ]
+          },
+          "ejemplo": "La revisión formal del paquete de fundaciones tiene dos pasos: la oficina técnica de la constructora y el calculista. Con ambas aprobaciones el paquete pasa a publicado y sus armaduras se liberan para fabricar.",
+          "clave": "Una entrega con todas sus observaciones cerradas todavía no está aprobada: la aprobación es un paso propio.",
+          "fuentes": [
+            "iso19650-2",
+            "autodesk-docs"
+          ]
+        },
+        {
+          "id": "m8-l5",
+          "titulo": "Quién aloja el CDE y quién accede",
+          "texto": [
+            "La ISO 19650-2 asigna a la parte que designa —quien encarga el trabajo— la tarea de establecer el CDE del proyecto. En la práctica, la constructora suele alojarlo e invitar a los demás equipos; si nadie lo define, cada equipo termina trabajando en su propia plataforma.",
+            "El acceso se da por empresa y por carpeta: unos solo ven, otros suben y otros administran. En las plataformas de pago cada participante necesita una licencia; en Autodesk, la política de suscripción propia (BYOS) permite invitar a usuarios externos que ya tienen su suscripción sin ocupar una del proyecto."
+          ],
+          "items": [
+            [
+              "Quién aloja",
+              "La parte que designa establece el CDE; lo habitual es que lo aloje la constructora."
+            ],
+            [
+              "Permisos por carpeta",
+              "Ver, subir, editar o administrar."
+            ],
+            [
+              "Licencias",
+              "Quien modela necesita el programa de autor; quien solo revisa, acceso al CDE."
+            ],
+            [
+              "Acuerdo",
+              "Quién aloja, quién invita y quién paga se fija en el plan de ejecución (unidad 2)."
+            ]
+          ],
+          "clave": "El CDE se define antes de modelar; definirlo tarde obliga a mover archivos y se pierde el historial.",
+          "fuentes": [
+            "iso19650-2",
+            "autodesk-byos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m9",
+      "titulo": "Revisión por etapas: de la base a la fabricación",
+      "resumen": "Cómo se ordena la revisión de un modelo de armaduras en paquetes y etapas, qué se comprueba en cada una, qué hacer sin una plataforma comercial y qué acuerdos dejar por escrito.",
+      "objetivos": [
+        "Ordenar las etapas de revisión de un modelo de armaduras, desde la base de referencia hasta la liberación para fabricar.",
+        "Indicar qué se comprueba en cada etapa de un elemento de puente.",
+        "Proponer un flujo de revisión con herramientas abiertas cuando no se cuenta con una plataforma comercial."
+      ],
+      "laminas": [
+        {
+          "id": "m9-l1",
+          "titulo": "Paquetes y liberaciones",
+          "texto": [
+            "Revisar el modelo completo de una sola vez es lento y retrasa la fabricación. Conviene dividirlo en paquetes que siguen el orden de construcción —fundaciones, infraestructura, superestructura— y revisar cada paquete por etapas, de lo general a lo particular.",
+            "Cada etapa termina en una liberación: lo revisado queda aprobado como base de la etapa siguiente. Revisar la enfierradura de un elemento cuyo hormigón aún puede cambiar obliga a rehacer el trabajo."
+          ],
+          "figura": {
+            "archivo": "etapas_revision.svg",
+            "pie": "Las etapas de revisión de un paquete del modelo, desde la base de referencia hasta la liberación para fabricar."
+          },
+          "ejemplo": "En un puente, el primer paquete son los pilotes y el cabezal del estribo de entrada, porque es lo primero que se construye; las vigas y la losa se revisan después, sin frenar la fabricación de las fundaciones.",
+          "clave": "Se revisa de lo general a lo particular: la armadura se revisa sobre un hormigón ya liberado.",
+          "fuentes": [
+            "armacero",
+            "iso19650-2"
+          ]
+        },
+        {
+          "id": "m9-l2",
+          "titulo": "Qué se revisa en cada etapa",
+          "texto": [
+            "Cada etapa tiene preguntas propias y, a menudo, un revisor distinto: la geometría y las cotas las revisa la oficina técnica; la enfierradura, además, el calculista."
+          ],
+          "tabla": {
+            "columnas": [
+              "Etapa",
+              "Qué se comprueba"
+            ],
+            "filas": [
+              [
+                "1. Base de referencia",
+                "Qué revisión aprobada de la ingeniería se está modelando."
+              ],
+              [
+                "2. Ejes y trazado",
+                "Eje del puente, kilometraje, esviaje y sistema de coordenadas."
+              ],
+              [
+                "3. Niveles y cotas",
+                "Cotas de fundación, cabezales, cepas, apoyos, tablero y rasante."
+              ],
+              [
+                "4. Hormigón",
+                "Dimensiones de cada elemento, juntas y recubrimientos."
+              ],
+              [
+                "5. Interferencias",
+                "Ductos, drenajes, insertos, apoyos y anclajes que cruzan el hormigón o las barras."
+              ],
+              [
+                "6. Enfierradura",
+                "Diámetros, espaciamientos, empalmes, ganchos, formas del catálogo y congestión en los nudos."
+              ],
+              [
+                "7. Liberado para fabricar",
+                "Planos de despiece y listas de barras generados desde la versión aprobada."
+              ]
+            ]
+          },
+          "ejemplo": "En los pilotes con ensayo de integridad cross-hole se dejan tubos de acero en toda su longitud; si el modelo no los incluye en la etapa de interferencias, aparecen recién en terreno, chocando con la armadura.",
+          "clave": "Una interferencia detectada en la etapa 5 cuesta una observación; detectada en terreno, cuesta una barra cortada.",
+          "fuentes": [
+            "armacero",
+            "iso19650-2"
+          ]
+        },
+        {
+          "id": "m9-l3",
+          "titulo": "Cuando no hay un CDE comercial",
+          "texto": [
+            "No todos los proyectos cuentan con Autodesk Docs u otra plataforma de pago. La ISO 19650 no exige un producto: exige que la información tenga estados, versiones y trazabilidad de quién hizo qué. Eso se logra también con herramientas abiertas, con más disciplina.",
+            "Un flujo mínimo combina una carpeta compartida con una convención de nombres y de versiones, un visor IFC de uso libre para revisar el modelo y BCF para las observaciones, que se intercambian como archivos .bcfzip y se abren en el programa de modelado."
+          ],
+          "tabla": {
+            "columnas": [
+              "Necesidad",
+              "Con plataforma",
+              "Sin plataforma"
+            ],
+            "filas": [
+              [
+                "Estados y versiones",
+                "Automáticos",
+                "Carpetas por estado y número de versión en el nombre"
+              ],
+              [
+                "Visualización",
+                "Visor en el navegador",
+                "Visor IFC de uso libre"
+              ],
+              [
+                "Observaciones",
+                "Incidencias de la plataforma",
+                "Archivos BCF (.bcfzip)"
+              ],
+              [
+                "Aprobación",
+                "Flujo de revisión formal",
+                "Transmittal firmado y registro de aprobación"
+              ]
+            ]
+          },
+          "clave": "Sin plataforma se puede cumplir el proceso, pero la disciplina que la plataforma automatiza pasa a depender del equipo.",
+          "fuentes": [
+            "iso19650-1",
+            "bcf",
+            "buildingsmart"
+          ]
+        },
+        {
+          "id": "m9-l4",
+          "titulo": "Acuerdos del flujo de revisión",
+          "texto": [
+            "Los acuerdos del flujo de revisión se fijan en el plan de ejecución BIM o, en un encargo acotado, en una minuta firmada al inicio. Sin ellos, cada revisor aplica su propio criterio y los plazos se alargan sin que nadie sea responsable."
+          ],
+          "items": [
+            [
+              "Base de referencia",
+              "Qué revisión de la ingeniería aprobada se modela y cómo se informan sus cambios."
+            ],
+            [
+              "Formato de entrega",
+              "Archivo nativo, IFC o ambos, y qué vistas o planos acompañan cada versión."
+            ],
+            [
+              "Numeración",
+              "Cómo se nombran y numeran las versiones, y cuál es la vigente."
+            ],
+            [
+              "Plazo de respuesta",
+              "Días hábiles que tiene el revisor para observar cada paquete."
+            ],
+            [
+              "Cierre de observaciones",
+              "Cada observación la cierra quien la abrió."
+            ],
+            [
+              "Liberación",
+              "Quién libera cada paquete para fabricar y cómo queda registrado."
+            ]
+          ],
+          "ejemplo": "«El revisor responde cada paquete en tres días hábiles; si no hay respuesta, el modelador lo informa al jefe de proyecto. Solo quien abrió una observación puede cerrarla.»",
+          "clave": "Lo que no está acordado por escrito se discute en cada entrega.",
+          "fuentes": [
+            "iso19650-2",
+            "ukbim",
+            "armacero"
+          ]
+        }
+      ]
     }
   ],
   "evaluaciones": [
@@ -1815,6 +2175,189 @@
         }
       ],
       "materia": "m7"
+    },
+    {
+      "id": "e8",
+      "titulo": "La revisión del modelo en el CDE",
+      "materia": "m8",
+      "preguntas": [
+        {
+          "id": "e8-p1",
+          "texto": "¿Qué hace el revisor cuando el modelador sube la versión corregida?",
+          "opciones": [
+            "Vuelve a revisar el modelo completo desde cero",
+            "Borra la versión anterior para evitar confusiones",
+            "Compara ambas versiones y cierra lo resuelto",
+            "Descarga el archivo y lo corrige en su equipo"
+          ],
+          "correcta": 2,
+          "explicacion": "El ciclo se cierra comparando versiones: se revisa solo lo que cambió y se cierran las observaciones resueltas.",
+          "lamina": "m8-l1"
+        },
+        {
+          "id": "e8-p2",
+          "texto": "¿Qué ocurre al subir al CDE un archivo con el mismo nombre que uno existente?",
+          "opciones": [
+            "Se crea una versión nueva y se conserva la anterior",
+            "Reemplaza al anterior, que se pierde del registro",
+            "La plataforma lo rechaza por estar duplicado",
+            "Se guarda como una copia con otro nombre"
+          ],
+          "correcta": 0,
+          "explicacion": "El CDE versiona: V1, V2, V3… y conserva el historial.",
+          "lamina": "m8-l2"
+        },
+        {
+          "id": "e8-p3",
+          "texto": "¿Qué necesita quien solo revisa el modelo en la plataforma?",
+          "opciones": [
+            "La licencia del programa con que se modeló",
+            "Acceso al CDE: el visor funciona en el navegador",
+            "Una copia local del archivo nativo del modelo",
+            "Un computador con tarjeta gráfica dedicada"
+          ],
+          "correcta": 1,
+          "explicacion": "El visor de la plataforma abre el modelo sin el programa de autor.",
+          "lamina": "m8-l2"
+        },
+        {
+          "id": "e8-p4",
+          "texto": "¿Qué datos permiten seguir una observación hasta cerrarla?",
+          "opciones": [
+            "Un correo con una captura de pantalla adjunta",
+            "El nombre del archivo y su fecha de subida",
+            "Ubicación, responsable, fecha límite y estado",
+            "Una planilla enviada al final de cada mes"
+          ],
+          "correcta": 2,
+          "explicacion": "Sin ubicación, responsable y estado, una observación no se puede seguir.",
+          "lamina": "m8-l3"
+        },
+        {
+          "id": "e8-p5",
+          "texto": "¿Para qué sirve BCF?",
+          "opciones": [
+            "Intercambiar observaciones entre programas distintos",
+            "Enviar las armaduras a la planta de corte y doblado",
+            "Comprimir los modelos IFC antes de subirlos",
+            "Firmar electrónicamente la aprobación de un modelo"
+          ],
+          "correcta": 0,
+          "explicacion": "BCF es el formato abierto de buildingSMART para observaciones; a la planta van formatos como BVBS.",
+          "lamina": "m8-l3"
+        },
+        {
+          "id": "e8-p6",
+          "texto": "Una entrega tiene todas sus observaciones cerradas. ¿Ya se puede fabricar?",
+          "opciones": [
+            "Sí: cerrar observaciones equivale a aprobar",
+            "No: falta la revisión formal que la aprueba",
+            "Sí, si el modelador lo avisa por correo",
+            "No: antes hay que borrar las observaciones"
+          ],
+          "correcta": 1,
+          "explicacion": "La aprobación es un paso propio; solo lo aprobado pasa a publicado.",
+          "lamina": "m8-l4"
+        },
+        {
+          "id": "e8-p7",
+          "texto": "Según la ISO 19650-2, ¿quién establece el CDE del proyecto?",
+          "opciones": [
+            "El modelador, porque es quien más lo usa",
+            "La planta, porque fabrica desde el modelo",
+            "La parte que designa, es decir, quien encarga",
+            "Cada equipo, cada uno por separado"
+          ],
+          "correcta": 2,
+          "explicacion": "Establecer el CDE es una actividad de la parte que designa; en la práctica suele alojarlo la constructora.",
+          "lamina": "m8-l5"
+        }
+      ]
+    },
+    {
+      "id": "e9",
+      "titulo": "Revisión por etapas",
+      "materia": "m9",
+      "preguntas": [
+        {
+          "id": "e9-p1",
+          "texto": "¿Por qué conviene revisar en paquetes que siguen el orden de construcción?",
+          "opciones": [
+            "Porque la plataforma no admite modelos grandes",
+            "Para que cada paquete tenga otro cliente",
+            "Porque así no se necesita el visor",
+            "Para liberar lo primero que se construye"
+          ],
+          "correcta": 3,
+          "explicacion": "Los paquetes permiten fabricar las fundaciones sin esperar el resto del modelo.",
+          "lamina": "m9-l1"
+        },
+        {
+          "id": "e9-p2",
+          "texto": "¿Por qué la enfierradura se revisa después del hormigón?",
+          "opciones": [
+            "Porque se revisa sobre un hormigón ya liberado",
+            "Porque las barras pesan menos que el hormigón",
+            "Porque el calculista no revisa la geometría",
+            "Porque el hormigón se fabrica antes en la planta"
+          ],
+          "correcta": 0,
+          "explicacion": "Revisar barras sobre un hormigón que aún cambia obliga a rehacer el trabajo.",
+          "lamina": "m9-l1"
+        },
+        {
+          "id": "e9-p3",
+          "texto": "¿En qué etapa se detectan los tubos de un ensayo cross-hole que chocan con la armadura de un pilote?",
+          "opciones": [
+            "Ejes y trazado",
+            "Interferencias",
+            "Niveles y cotas",
+            "Base de referencia"
+          ],
+          "correcta": 1,
+          "explicacion": "Los insertos que cruzan el hormigón o las barras se revisan en la etapa de interferencias.",
+          "lamina": "m9-l2"
+        },
+        {
+          "id": "e9-p4",
+          "texto": "¿Qué se comprueba en la etapa «base de referencia»?",
+          "opciones": [
+            "Las cotas de fundación de cada una de las cepas",
+            "Los diámetros y espaciamientos de las barras",
+            "Qué revisión aprobada de la ingeniería se modela",
+            "El kilometraje y el esviaje del eje del puente"
+          ],
+          "correcta": 2,
+          "explicacion": "La base de referencia fija qué ingeniería aprobada se está modelando.",
+          "lamina": "m9-l2"
+        },
+        {
+          "id": "e9-p5",
+          "texto": "Sin un CDE comercial, ¿qué reemplaza a las incidencias de la plataforma?",
+          "opciones": [
+            "Correos con capturas de pantalla",
+            "Comentarios en los planos impresos",
+            "Una carpeta con versiones duplicadas",
+            "Archivos BCF que se abren al modelar"
+          ],
+          "correcta": 3,
+          "explicacion": "BCF mantiene la observación ligada al elemento aun sin plataforma.",
+          "lamina": "m9-l3"
+        },
+        {
+          "id": "e9-p6",
+          "texto": "Según el acuerdo recomendado, ¿quién cierra una observación?",
+          "opciones": [
+            "Quien la abrió",
+            "El modelador, al corregirla",
+            "El jefe de proyecto, al final",
+            "La plataforma, al subir otra versión"
+          ],
+          "correcta": 0,
+          "explicacion": "Solo quien abrió una observación puede confirmar que quedó resuelta.",
+          "lamina": "m9-l4"
+        }
+      ]
     },
     {
       "id": "caso",
