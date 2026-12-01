@@ -2589,6 +2589,11 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
 - Pantalla: `templates/tabs/cursos.html` y `static/js/features/cursos/index.js`, con el sistema de
   diseño (`.arm-ds`); caluga en el hub (registry.js).
 
+- **Seguimiento (sólo admin, 30-nov):** bajo la lista de cursos, una tarjeta con una fila por persona y curso
+  empezado: láminas vistas de las del curso, evaluaciones rendidas, promedio de mejores y última actividad.
+  Ruta `GET /cursos-seguimiento` (`require_admin`); lógica `cursos.seguimiento`. Cualquier usuario interno
+  puede hacer los cursos; el avance de los demás sólo lo ve el admin.
+
 ### 17.5 Los cursos
 - **1. Fundamentos de BIM para hormigón armado** (28-nov). Objetivo: emplear con precisión la
   terminología de un proyecto BIM en que se modelan el hormigón y las armaduras para fabricar
