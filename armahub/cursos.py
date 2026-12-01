@@ -256,3 +256,57 @@ def detalle(cur, email: str, curso_id: str) -> dict:
     c = uno(curso_id)
     return {"curso": sin_respuestas(c), "vistas": sorted(vistas(cur, email).get(curso_id, set())),
             "intentos": intentos(cur, email).get(curso_id, {})}
+
+
+# ---------------------------------------------------------------------------
+# Seguimiento (sólo admin, 30-nov): quién avanzó cuánto en cada curso.
+# ---------------------------------------------------------------------------
+def _vistas_por_persona(cur) -> dict:
+    """{(email, curso): (láminas vistas, última vez)}."""
+    cur.execute("SELECT email, curso, lamina, visto_el FROM curso_vista")
+    out = {}
+    for email, curso, lamina, cuando in cur.fetchall():
+        vistas_, ultima = out.get((email, curso), (set(), None))
+        vistas_.add(lamina)
+        out[(email, curso)] = (vistas_, max(ultima, cuando) if ultima and cuando else (ultima or cuando))
+    return out
+
+
+def _intentos_por_persona(cur) -> dict:
+    """{(email, curso): ({evaluación: mejor %}, último intento)}."""
+    cur.execute("""SELECT email, curso, evaluacion, MAX(ROUND(100.0 * correctas / NULLIF(total, 0))), MAX(creado_el)
+                     FROM curso_intento GROUP BY email, curso, evaluacion""")
+    out = {}
+    for email, curso, ev, mejor, cuando in cur.fetchall():
+        mejores, ultimo = out.get((email, curso), ({}, None))
+        mejores[ev] = int(mejor or 0)
+        out[(email, curso)] = (mejores, max(ultimo, cuando) if ultimo and cuando else (ultimo or cuando))
+    return out
+
+
+def _nombres(cur) -> dict:
+    cur.execute("SELECT LOWER(email), nombre, apellido FROM users")
+    return {e: " ".join(x for x in (n, a) if x) or e for e, n, a in cur.fetchall()}
+
+
+def _fila_seguimiento(email, curso, nombres, vistas_, intentos_):
+    laminas = laminas_de(curso)
+    vistas_curso, ultima_vista = vistas_.get((email, curso["id"]), (set(), None))
+    mejores, ultimo_intento = intentos_.get((email, curso["id"]), ({}, None))
+    vistas_n = len(set(laminas) & vistas_curso)
+    fechas = [f for f in (ultima_vista, ultimo_intento) if f]
+    return {"email": email, "persona": nombres.get(email, email), "curso": curso["id"], "titulo": curso["titulo"],
+            "laminas": len(laminas), "vistas": vistas_n,
+            "avance": round(100 * vistas_n / len(laminas)) if laminas else 0,
+            "evaluaciones": len(curso.get("evaluaciones", [])), "rendidas": len(mejores),
+            "mejor": round(sum(mejores.values()) / len(mejores)) if mejores else None,
+            "ultima": max(fechas).isoformat() if fechas else None}
+
+
+def seguimiento(cur) -> list:
+    """Una fila por persona y curso que haya empezado, la actividad más reciente primero."""
+    vistas_, intentos_, nombres = _vistas_por_persona(cur), _intentos_por_persona(cur), _nombres(cur)
+    cursos_ = {c["id"]: c for c in todos()}
+    claves = {k for k in list(vistas_) + list(intentos_) if k[1] in cursos_}
+    filas = [_fila_seguimiento(e, cursos_[c], nombres, vistas_, intentos_) for e, c in claves]
+    return sorted(filas, key=lambda f: f["ultima"] or "", reverse=True)

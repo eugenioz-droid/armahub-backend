@@ -103,6 +103,30 @@
     if (!d) { $('curLista').innerHTML = '<div class="cur-vacio">No se pudo cargar.</div>'; return; }
     CUR.lista = d.cursos || [];
     pintarCatalogo();
+    if (global.currentRole === 'admin') cargarSeguimiento();
+  }
+
+  // ── SEGUIMIENTO (sólo admin): una fila por persona y curso ───────────────────
+  function filaSeguimiento(f) {
+    var fecha = f.ultima ? (global.formatDateShort ? global.formatDateShort(f.ultima) : f.ultima.slice(0, 10)) : '—';
+    return '<tr><td class="cur-nombre"><b>' + esc(f.persona) + '</b><span>' + esc(f.email) + '</span></td>' +
+      '<td>' + esc(f.titulo) + '</td>' +
+      '<td>' + barra(f.avance) + '<span class="cur-linea">' + f.vistas + ' de ' + f.laminas + ' láminas</span></td>' +
+      '<td class="num">' + f.rendidas + ' de ' + f.evaluaciones + '</td>' +
+      '<td>' + tagResultado(f.mejor) + '</td><td class="num">' + esc(fecha) + '</td></tr>';
+  }
+
+  function htmlSeguimiento(filas) {
+    if (!filas.length) return '<div class="cur-vacio">Nadie ha empezado un curso todavía.</div>';
+    return '<table class="cur-lista"><thead><tr><th>Persona</th><th>Curso</th><th>Avance</th>' +
+      '<th class="num">Evaluaciones</th><th>Promedio</th><th class="num">Última actividad</th></tr></thead><tbody>' +
+      filas.map(filaSeguimiento).join('') + '</tbody></table>';
+  }
+
+  async function cargarSeguimiento() {
+    mostrar('curSeguimiento', true);
+    var d = await global.apiGet('/cursos-seguimiento');
+    $('curSegLista').innerHTML = d ? htmlSeguimiento(d.filas || []) : '<div class="cur-vacio">No se pudo cargar.</div>';
   }
 
   // ── EL CURSO: PROGRAMA ────────────────────────────────────────────────────────
@@ -539,5 +563,6 @@
                           tarjetaPregunta: tarjetaPregunta, bannerResultado: bannerResultado, nombreEvaluacion: nombreEvaluacion,
                           primeraSinVer: primeraSinVer, filaEvaluacion: filaEvaluacion, navLamina: navLamina,
                           htmlPrograma: htmlPrograma, glosario: glosario, filtrarGlosario: filtrarGlosario,
-                          htmlGlosario: htmlGlosario, cabeceraQuiz: cabeceraQuiz, tituloLamina: tituloLamina };
+                          htmlGlosario: htmlGlosario, cabeceraQuiz: cabeceraQuiz, tituloLamina: tituloLamina,
+                          htmlSeguimiento: htmlSeguimiento };
 })(window);

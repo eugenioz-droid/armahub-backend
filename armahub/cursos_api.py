@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from . import cursos
-from .auth import get_current_user
+from .auth import get_current_user, require_admin
 from .db import get_conn
 
 router = APIRouter(tags=["cursos"])
@@ -40,6 +40,14 @@ class RendirBody(BaseModel):
 def cursos_catalogo(user=Depends(get_current_user)):
     """Los cursos en su orden, con el avance de quien mira."""
     return {"cursos": _hacer(user, cursos.catalogo)}
+
+
+@router.get("/cursos-seguimiento")
+def cursos_seguimiento(user=Depends(require_admin)):
+    """Sólo admin: quién avanzó cuánto en cada curso (láminas vistas y evaluaciones rendidas)."""
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            return {"filas": cursos.seguimiento(cur)}
 
 
 @router.get("/cursos/{curso_id}")
