@@ -634,6 +634,29 @@ class CorreoTemplateIn(BaseModel):
     activo: Optional[bool] = True
 
 
+@router.post("/admin/correo-prueba")
+def enviar_correo_prueba(user=Depends(require_admin_or_admin_calidad)):
+    """Manda un correo de prueba SÓLO a quien lo pide (su correo de usuario). Sirve para verificar
+    el remitente y la entrega sin tocar a nadie más (30-nov, al pasar a notificaciones@armahub.cl)."""
+    from . import mailer
+    destino = (user.get("email") or "").strip()
+    if "@" not in destino:
+        raise HTTPException(status_code=400, detail="Tu usuario no tiene un correo válido")
+    estado = mailer.health()
+    if estado.get("mail") != "ok":
+        raise HTTPException(status_code=503, detail="El correo no está configurado en el servidor")
+    html = ("<p>Este es un correo de prueba de <b>ArmaHub</b>.</p>"
+            "<p>Remitente: %s<br>Destinatario: %s</p>"
+            "<p>Si lo recibiste en la bandeja de entrada, el envío de correos funciona.</p>"
+            % (estado.get("from"), destino))
+    try:
+        mailer.send_email(to=[destino], subject="ArmaHub · Correo de prueba", html=html)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    audit(destino, "correo_prueba", "desde %s" % estado.get("from"), "sistema", None)
+    return {"ok": True, "destino": destino, "remitente": estado.get("from")}
+
+
 @router.get("/admin/correo-templates")
 def listar_correo_templates(user=Depends(require_admin_or_admin_calidad)):
     """Lista todas las plantillas de correo."""

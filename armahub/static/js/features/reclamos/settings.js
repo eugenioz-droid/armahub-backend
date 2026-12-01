@@ -6,6 +6,16 @@
 var _recSettingsTemplates = [];
 
 // Sub-navegación dentro de Mailing (Plantillas / Cierre Reclamos / Envío automático).
+// Correo de prueba: llega SÓLO a quien lo pide (su correo de usuario).
+async function recEnviarCorreoPrueba() {
+  var btn = document.getElementById('recSetCorreoPruebaBtn');
+  if (btn) btn.disabled = true;
+  var r = await apiPost('/admin/correo-prueba');
+  if (btn) btn.disabled = false;
+  if (r && r.ok) showToast('Correo de prueba enviado a ' + r.data.destino, 'success');
+  else showToast('No se pudo enviar: ' + ((r && r.data && r.data.detail) || 'error del servidor'), 'error');
+}
+
 function switchRecSettingsTab(sub) {
   var panels = { templates: 'recSetPanelTemplates', cierre: 'recSetPanelCierre', reglas: 'recSetPanelReglas' };
   var btns = { templates: 'recSetBtnTemplates', cierre: 'recSetBtnCierre', reglas: 'recSetBtnReglas' };

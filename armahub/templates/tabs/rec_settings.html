@@ -22,7 +22,10 @@
               <h4 style="margin:0 0 2px 0;">📧 Plantillas de correo</h4>
               <p class="muted" style="font-size:12px; margin:0;">Asunto y cuerpo reutilizables para cada tipo de envío. Admiten variables: <code>{{correlativo}}</code>, <code>{{titulo}}</code>, <code>{{proyecto}}</code>, <code>{{cliente}}</code>.</p>
             </div>
-            <button id="recSetTemplateNuevoBtn" class="secondary" style="font-size:12px; padding:5px 14px; display:none;" onclick="recSettingsNuevaPlantilla()">+ Nueva plantilla</button>
+            <div style="display:flex; gap:8px;">
+              <button id="recSetCorreoPruebaBtn" class="secondary" style="font-size:12px; padding:5px 14px;" onclick="recEnviarCorreoPrueba()" title="Te llega solo a ti">Enviar correo de prueba</button>
+              <button id="recSetTemplateNuevoBtn" class="secondary" style="font-size:12px; padding:5px 14px; display:none;" onclick="recSettingsNuevaPlantilla()">+ Nueva plantilla</button>
+            </div>
           </div>
           <div id="recSetTemplatesLista"><div class="muted" style="font-size:12px;">Cargando plantillas…</div></div>
         </div>
