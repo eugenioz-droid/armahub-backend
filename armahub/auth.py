@@ -24,9 +24,12 @@ import time
 import logging
 import jwt
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from passlib.context import CryptContext
+from pydantic import BaseModel
 
 from .db import get_conn, users_count, audit
 
@@ -117,16 +120,16 @@ _ROLES: dict = {}          # email -> (rol, vence_en_monotonic)
 
 def _rol_actual(email: str):
     """El rol de la base para este correo, recordado ROL_CACHE_SEG segundos. Devuelve None
-    si el correo no existe en `users` (y también lo recuerda, para no insistir)."""
+    si el correo no existe en `users` o está desactivado (y también lo recuerda)."""
     ahora = time.monotonic()
     hit = _ROLES.get(email)
     if hit and hit[1] > ahora:
         return hit[0]
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT role FROM users WHERE email = %s", (email,))
+            cur.execute("SELECT role, activo FROM users WHERE email = %s", (email,))
             row = cur.fetchone()
-    rol = row[0] if row else None
+    rol = row[0] if row and row[1] else None
     _ROLES[email] = (rol, ahora + ROL_CACHE_SEG)
     return rol
 
@@ -159,11 +162,14 @@ def get_current_user(request: Request,
     # abrir la pestaña de auditorías son diez llamadas, o sea tres segundos sólo en
     # preguntar diez veces el mismo rol. Se recuerda por correo durante ROL_CACHE_SEG; un
     # cambio de rol tarda a lo más eso en notarse, que es lo que vale la pena pagar.
+    # SIN USUARIO VIGENTE NO HAY SESIÓN (1-dic). Antes, si el usuario se desactivaba o se
+    # borraba, el token seguía valiendo con el rol que traía, y la renovación silenciosa lo
+    # extendía sin fin: desactivar a alguien no le cerraba la puerta.
     email = payload.get("email")
-    if email:
-        rol = _rol_actual(email)
-        if rol:
-            payload["role"] = rol
+    rol = _rol_actual(email) if email else None
+    if not rol:
+        raise HTTPException(status_code=401, detail="Tu usuario no está activo. Contacta al administrador.")
+    payload["role"] = rol
     # EL CERROJO DEL CLIENTE: después de leer el rol real, antes de devolver nada.
     if payload.get("role") == ROL_CLIENTE and not cliente_puede(request.method, request.url.path):
         logger.warning("cliente %s intentó %s %s: negado", email, request.method, request.url.path)
@@ -228,8 +234,52 @@ def _rate_limit_login(request: Request):
             _login_intentos.pop(k, None)
 
 
+# LAS CLAVES VIAJAN EN EL CUERPO, NUNCA EN LA URL (1-dic). La dirección completa, con lo
+# que va después del «?», queda escrita en los registros del servidor: con la clave en la
+# URL, cada inicio de sesión dejaba la contraseña en texto legible en esos registros.
+CLAVE_MINIMA = 8
+
+
+class Ingreso(BaseModel):
+    email: str
+    password: str
+
+
+class Clave(BaseModel):
+    password: str
+
+
+class CambioClave(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class NuevoUsuario(BaseModel):
+    email: str
+    password: str
+    nombre: str = ""
+    apellido: str = ""
+    role: str = "miembro"
+    area_id: Optional[int] = None
+    rol_area: str = "miembro"
+
+
+def validar_clave_nueva(clave: str) -> None:
+    """Toda clave que se fija (alta, cambio propio, reseteo) cumple el mínimo (NIST 800-63B)."""
+    if len(clave or "") < CLAVE_MINIMA:
+        raise HTTPException(status_code=400,
+                            detail="La contraseña debe tener al menos %d caracteres" % CLAVE_MINIMA)
+
+
 @router.post("/auth/login")
-def login(request: Request, email: str, password: str):
+def login(request: Request, datos: Optional[Ingreso] = Body(None),
+          email: Optional[str] = None, password: Optional[str] = None):
+    # La URL (email/password como parámetros) se acepta sólo mientras quede en algún
+    # navegador la página de ingreso vieja en caché; las de hoy mandan el cuerpo.
+    if datos is not None:
+        email, password = datos.email, datos.password
+    if not email or not password:
+        raise HTTPException(status_code=422, detail="Faltan el correo y la contraseña")
     _rate_limit_login(request)
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -254,15 +304,14 @@ def login(request: Request, email: str, password: str):
 
 
 @router.post("/auth/register")
-def register(
-    email: str, password: str, nombre: str = "", apellido: str = "",
-    role: str = "miembro", area_id: int = None, rol_area: str = "miembro",
-    user=Depends(require_admin_or_admin_calidad)
-):
+def register(datos: NuevoUsuario, user=Depends(require_admin_or_admin_calidad)):
     """
     Crea usuarios. Requiere admin o admin_calidad.
     Si se pasa area_id, inserta en area_usuarios con rol_area dado.
     """
+    email, password, nombre, apellido = datos.email, datos.password, datos.nombre, datos.apellido
+    role, area_id, rol_area = datos.role, datos.area_id, datos.rol_area
+    validar_clave_nueva(password)
     VALID_ROLES = ("admin", "admin_calidad", "jefe_servicio", "miembro", "cliente", "cubicador", "usc", "externo")
     if role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail=f"role debe ser uno de: {', '.join(VALID_ROLES)}")
@@ -353,11 +402,11 @@ def me(user=Depends(get_current_user)):
 
 
 @router.post("/me/password")
-def change_my_password(current_password: str, new_password: str, user=Depends(get_current_user)):
+def change_my_password(datos: CambioClave, user=Depends(get_current_user)):
     """Cambiar contraseña propia. Requiere contraseña actual."""
     email = user.get("email")
-    if len(new_password) < 6:
-        raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 6 caracteres")
+    current_password, new_password = datos.current_password, datos.new_password
+    validar_clave_nueva(new_password)
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT password_hash FROM users WHERE email = %s", (email,))
@@ -373,7 +422,7 @@ def change_my_password(current_password: str, new_password: str, user=Depends(ge
 
 
 @router.post("/bootstrap/create-admin")
-def bootstrap_create_admin(email: str, password: str):
+def bootstrap_create_admin(datos: Ingreso):
     """
     Endpoint de bootstrap seguro:
     - SOLO funciona si la tabla users está vacía (COUNT = 0).
@@ -381,8 +430,10 @@ def bootstrap_create_admin(email: str, password: str):
 
     Útil para “partir de cero” sin depender de /docs.
     """
+    email, password = datos.email, datos.password
     if users_count() > 0:
         raise HTTPException(status_code=403, detail="Bootstrap deshabilitado (ya existen usuarios)")
+    validar_clave_nueva(password)
 
     password_hash = pwd_context.hash(password)
 
@@ -518,16 +569,17 @@ def admin_toggle_activo(user_id: int, activo: bool, admin=Depends(require_admin_
             if admin_role != "admin" and row[2] in ("admin", "admin_calidad"):
                 raise HTTPException(status_code=403, detail="Admin Calidad no puede modificar usuarios admin o admin_calidad")
             cur.execute("UPDATE users SET activo = %s WHERE id = %s", (activo, user_id))
+    olvidar_rol(row[1])  # que la desactivación corte la sesión ya, no en un minuto
     estado = "activado" if activo else "desactivado"
     audit(admin_email, "toggle_usuario", f"{row[1]}: {estado}", "usuario", str(user_id))
     return {"ok": True, "id": user_id, "activo": activo}
 
 
 @router.patch("/admin/users/{user_id}/password")
-def admin_reset_password(user_id: int, password: str, admin=Depends(require_admin_or_admin_calidad)):
+def admin_reset_password(user_id: int, datos: Clave, admin=Depends(require_admin_or_admin_calidad)):
     """Resetear contraseña de un usuario. Admin o admin_calidad (parcial)."""
-    if len(password) < 6:
-        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 6 caracteres")
+    password = datos.password
+    validar_clave_nueva(password)
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id, email, role FROM users WHERE id = %s", (user_id,))
@@ -572,5 +624,6 @@ def admin_delete_user(user_id: int, admin=Depends(require_admin_or_admin_calidad
             if admin.get("role") != "admin" and row[2] in ("admin", "admin_calidad"):
                 raise HTTPException(status_code=403, detail="Admin Calidad no puede eliminar usuarios admin o admin_calidad")
             cur.execute("DELETE FROM users WHERE id = %s", (user_id,))
+    olvidar_rol(row[1])
     audit(admin_email, "eliminar_usuario", row[1], "usuario", str(user_id))
     return {"ok": True, "id": user_id}

@@ -224,9 +224,11 @@ async function createUser() {
   var rolArea = _adminValorOpcional('newUserRolArea', 'miembro');
   var msg = document.getElementById('createUserMsg');
   if (!email || !password) { msg.textContent = 'Email y contrasena son requeridos.'; msg.style.color = '#b42318'; return; }
-  var params = new URLSearchParams({ email: email, password: password, role: role, nombre: nombre, apellido: apellido });
-  if (areaId) { params.append('area_id', areaId); params.append('rol_area', rolArea); }
-  var res = await fetch(apiUrl('/auth/register?' + params.toString()), { method: 'POST', headers: authHeaders() });
+  // La clave va en el cuerpo, nunca en la URL (que queda en los registros del servidor).
+  var cuerpo = { email: email, password: password, role: role, nombre: nombre, apellido: apellido };
+  if (areaId) { cuerpo.area_id = Number(areaId); cuerpo.rol_area = rolArea; }
+  var res = await fetch(apiUrl('/auth/register'), { method: 'POST',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(cuerpo) });
   var data = await res.json();
   if (!res.ok) { msg.textContent = 'Error: ' + (data.detail || JSON.stringify(data)); msg.style.color = '#b42318'; return; }
   var areaLabel = _adminEtiquetaAreaNueva(areaId, rolArea);
@@ -406,11 +408,11 @@ async function toggleActivoUsuario(userId, nuevoEstado) {
 }
 
 async function resetPasswordUsuario(userId) {
-  var newPass = prompt('Nueva contrasena (min. 6 caracteres):');
+  var newPass = prompt('Nueva contrasena (min. 8 caracteres):');
   if (!newPass) return;
-  if (newPass.length < 6) { alert('La contrasena debe tener al menos 6 caracteres'); return; }
-  var params = new URLSearchParams({ password: newPass });
-  var res = await fetch(apiUrl('/admin/users/' + userId + '/password?' + params.toString()), { method: 'PATCH', headers: authHeaders() });
+  if (newPass.length < 8) { alert('La contrasena debe tener al menos 8 caracteres'); return; }
+  var res = await fetch(apiUrl('/admin/users/' + userId + '/password'), { method: 'PATCH',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify({ password: newPass }) });
   if (res.status === 401) { logout(); return; }
   var data = await res.json();
   if (data.ok) { alert('Contrasena actualizada'); } else { alert('Error: ' + (data.detail || 'desconocido')); }

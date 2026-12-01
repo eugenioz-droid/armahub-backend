@@ -43,8 +43,7 @@ async function createAdmin() {
   const msg = document.getElementById('msg');
   msg.textContent = "Creando...";
 
-  const params = new URLSearchParams({ email, password });
-  const res = await fetch('/api/v1/bootstrap/create-admin?' + params.toString(), { method: 'POST' });
+  const res = await fetch('/api/v1/bootstrap/create-admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
   const data = await res.json();
 
   if (!res.ok) {

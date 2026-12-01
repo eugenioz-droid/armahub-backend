@@ -126,7 +126,7 @@ HTM = open(os.path.join(ROOT, "armahub", "templates", "tabs", "rec_dashboards.ht
 JS = open(os.path.join(ROOT, "armahub", "static", "js", "features", "reclamos", "dashboards.js"), encoding="utf-8").read()
 check("el router se monta por /api/v1, que es por donde habla el front",
       "from .control_auditorias import router as control_auditorias_router" in MAIN
-      and "        control_auditorias_router,\n    ]" in MAIN)
+      and "        control_auditorias_router,\n" in MAIN)
 check("lo ven los mismos roles que el resto de Dashboards de Reclamos",
       "user=Depends(require_admin_or_admin_calidad)" in SRC)
 check("el sub-tab se llama Control Auditorías y vive en Dashboards de Reclamos, con su panel",

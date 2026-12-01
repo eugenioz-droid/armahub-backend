@@ -77,10 +77,10 @@
   async function cambiarMiClave() {
     var currentPass = prompt('Contraseña actual:');
     if (!currentPass) return;
-    var newPass = prompt('Nueva contraseña (mín. 6 caracteres):');
+    var newPass = prompt('Nueva contraseña (mín. 8 caracteres):');
     if (!newPass) return;
-    if (newPass.length < 6) {
-      alert('La contraseña debe tener al menos 6 caracteres');
+    if (newPass.length < 8) {
+      alert('La contraseña debe tener al menos 8 caracteres');
       return;
     }
     var confirmPass = prompt('Confirmar nueva contraseña:');
@@ -88,8 +88,9 @@
       alert('Las contraseñas no coinciden');
       return;
     }
-    var params = new URLSearchParams({ current_password: currentPass, new_password: newPass });
-    var res = await fetch(apiUrl('/me/password') + '?' + params.toString(), { method: 'POST', headers: authHeaders() });
+    var res = await fetch(apiUrl('/me/password'), { method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+      body: JSON.stringify({ current_password: currentPass, new_password: newPass }) });
     if (res.status === 401) {
       alert('Contraseña actual incorrecta');
       return;

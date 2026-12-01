@@ -44,8 +44,8 @@ async function doLogin() {
   const msg = document.getElementById('msg');
   msg.textContent = "Ingresando...";
 
-  const params = new URLSearchParams({ email, password });
-  const res = await fetch('/api/v1/auth/login?' + params.toString(), { method: 'POST' });
+  // La clave va en el cuerpo, nunca en la URL (que queda en los registros del servidor).
+  const res = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
   const data = await res.json();
 
   if (!res.ok) {
