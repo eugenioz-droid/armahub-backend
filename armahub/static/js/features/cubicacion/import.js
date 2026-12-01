@@ -125,14 +125,69 @@ async function importAllFiles() {
   btn.disabled = true; btn.style.opacity = '0.5';
   results.innerHTML = '';
   const total = pendingFiles.length;
-  let successCount = 0;
-  let errorCount = 0;
-  let totalBarrasImported = 0;
-  let totalKilosImported = 0;
 
   const baseUrl = '/import/armadetailer?obra_destino=' + encodeURIComponent(obraDestino);
 
   // ── FASE 1: Preview de todas las planillas (no toca BD) ──
+  const previews = await _importAnalizarPlanillas(obraDestino, total, progress);
+
+  // Si TODOS los preview fallaron, abortar con mensaje claro
+  // (el endpoint puede no estar deployado, o el CSV no es válido)
+  const previewsValidos = previews.filter(p => p.preview && p.preview.ok);
+  if (previewsValidos.length === 0) {
+    await _importSinAnalisis(previews, results, btn, progress);
+    return;
+  }
+  if (previewsValidos.length < total) _importAvisarFallidas(previews);
+
+  // ── FASE 2: Modal único si hay reemplazos o códigos desfasados en alguna planilla ──
+  const decisionGlobal = await _importDecisionGlobal(previewsValidos, progress);
+  if (!decisionGlobal) {
+    // Cancelado
+    results.innerHTML = `<div class="status-warn" style="padding:6px 0; font-size:13px;">⏭️ Importación cancelada por el usuario.</div>`;
+    btn.disabled = false; btn.style.opacity = '1';
+    progress.textContent = '';
+    await setGlobalStatus('Importación cancelada', 'warn');
+    return;
+  }
+
+  // Set de índices aprobados (referenciados al array previewsValidos)
+  // Si no hubo modal, todas las planillas con preview ok están aprobadas implícitamente
+  const approvedFiles = decisionGlobal.approvedIdx
+    ? new Set(decisionGlobal.approvedIdx.map(i => previewsValidos[i].file))
+    : null;
+
+  // ── FASE 3: Importar cada planilla con la decisión correspondiente ──
+  const cuenta = { successCount: 0, errorCount: 0, totalBarrasImported: 0, totalKilosImported: 0 };
+  const ctx = { total, baseUrl, approvedFiles, results, progress };
+  for (let i = 0; i < total; i++) {
+    const data = await _importUnaPlanilla(i, pendingFiles[i], previews[i].preview, ctx);
+    _importContar(cuenta, data);
+  }
+
+  // Consolidated summary — always show
+  await _importMostrarResumen(cuenta, total, results, progress);
+
+  pendingFiles = [];
+  document.getElementById('csvFile').value = '';
+  btn.disabled = false; btn.style.opacity = '1';
+  renderFileList();
+
+  await _importRefrescarDatos();
+}
+
+// Suma una planilla al resumen: cargada (con sus barras y kilos) o con error/omitida.
+function _importContar(cuenta, data) {
+  if (!data) {
+    cuenta.errorCount++;
+    return;
+  }
+  cuenta.totalBarrasImported += (data.barras || 0);
+  cuenta.totalKilosImported += (data.kilos || 0);
+  cuenta.successCount++;
+}
+
+async function _importAnalizarPlanillas(obraDestino, total, progress) {
   progress.textContent = `Analizando ${total} planilla${total>1?'s':''}...`;
   await setGlobalStatus(`Analizando ${total} planilla${total>1?'s':''}...`, 'warn');
   const previews = [];
@@ -145,147 +200,136 @@ async function importAllFiles() {
     }
     previews.push({ file: f, preview: prev });
   }
+  return previews;
+}
 
-  // Si TODOS los preview fallaron, abortar con mensaje claro
-  // (el endpoint puede no estar deployado, o el CSV no es válido)
-  const previewsValidos = previews.filter(p => p.preview && p.preview.ok);
-  if (previewsValidos.length === 0) {
-    const motivos = previews.map(p => `• ${p.file.name}: ${p.preview?.error || 'sin respuesta del servidor'}`).join('\n');
-    results.innerHTML = `<div class="status-err" style="padding:8px 0; font-size:13px; white-space:pre-wrap;">❌ No se pudo analizar ninguna planilla. La importación se canceló para evitar reemplazos accidentales.\n\n${motivos}\n\nVerifica que el servidor esté actualizado y vuelve a intentar.</div>`;
-    btn.disabled = false; btn.style.opacity = '1';
-    progress.textContent = '';
-    await setGlobalStatus('Análisis falló — importación cancelada', 'err');
-    return;
-  }
-  if (previewsValidos.length < total) {
-    const fallidas = previews.filter(p => !p.preview || !p.preview.ok).map(p => p.file.name).join(', ');
-    showToast('No se pudo analizar: ' + fallidas + '. Esas planillas se omitirán.', 'error');
-  }
+function _importAvisarFallidas(previews) {
+  const fallidas = previews.filter(p => !p.preview || !p.preview.ok).map(p => p.file.name).join(', ');
+  showToast('No se pudo analizar: ' + fallidas + '. Esas planillas se omitirán.', 'error');
+}
 
-  // ── FASE 2: Modal único si hay reemplazos o códigos desfasados en alguna planilla ──
+async function _importSinAnalisis(previews, results, btn, progress) {
+  const motivos = previews.map(p => `• ${p.file.name}: ${p.preview?.error || 'sin respuesta del servidor'}`).join('\n');
+  results.innerHTML = `<div class="status-err" style="padding:8px 0; font-size:13px; white-space:pre-wrap;">❌ No se pudo analizar ninguna planilla. La importación se canceló para evitar reemplazos accidentales.\n\n${motivos}\n\nVerifica que el servidor esté actualizado y vuelve a intentar.</div>`;
+  btn.disabled = false; btn.style.opacity = '1';
+  progress.textContent = '';
+  await setGlobalStatus('Análisis falló — importación cancelada', 'err');
+}
+
+// Decisión del modal (o null si se canceló). Sin reemplazos ni códigos desfasados no
+// hay modal: por defecto se aplica la regla a todas.
+async function _importDecisionGlobal(previewsValidos, progress) {
   const hayReemplazos = previewsValidos.some(p =>
     (p.preview.pisos || []).some(e => e.action === 'replace')
   );
   const hayDesfasados = previewsValidos.some(p =>
     (p.preview.cod_prod_desfasados || []).length > 0
   );
+  if (!hayReemplazos && !hayDesfasados) return { mode: 'rule', approvedIdx: null };
+  progress.textContent = '';
+  return await showImportPreviewModalMulti(previewsValidos);
+}
 
-  let decisionGlobal = { mode: 'rule', approvedIdx: null }; // por defecto: aplicar regla a todas
-  if (hayReemplazos || hayDesfasados) {
-    progress.textContent = '';
-    decisionGlobal = await showImportPreviewModalMulti(previewsValidos);
-    if (!decisionGlobal) {
-      // Cancelado
-      results.innerHTML = `<div class="status-warn" style="padding:6px 0; font-size:13px;">⏭️ Importación cancelada por el usuario.</div>`;
-      btn.disabled = false; btn.style.opacity = '1';
-      progress.textContent = '';
-      await setGlobalStatus('Importación cancelada', 'warn');
-      return;
-    }
+// Omite la planilla (preview fallido o no aprobada en el modal): devuelve el aviso, o ''.
+function _importAvisoOmision(f, prev, approvedFiles) {
+  // Si el preview de ESTA planilla falló, omitirla
+  if (!prev || !prev.ok) {
+    return `<div class="status-err" style="padding:4px 0; font-size:13px;">⚠️ ${f.name}: omitida (preview falló: ${prev?.error || 'sin respuesta'})</div>`;
+  }
+  // Si el modal se mostró y esta planilla NO fue marcada, omitirla
+  if (approvedFiles && !approvedFiles.has(f)) {
+    return `<div class="status-warn" style="padding:4px 0; font-size:13px;">⏭️ ${f.name}: no aprobada en el modal — omitida</div>`;
+  }
+  return '';
+}
+
+// Importa una planilla y escribe su línea de resultado. Devuelve la respuesta si cargó, o null.
+async function _importUnaPlanilla(i, f, prev, ctx) {
+  const omision = _importAvisoOmision(f, prev, ctx.approvedFiles);
+  if (omision) {
+    ctx.results.innerHTML += omision;
+    return null;
   }
 
-  // Set de índices aprobados (referenciados al array previewsValidos)
-  // Si no hubo modal, todas las planillas con preview ok están aprobadas implícitamente
-  let approvedFiles = null;
-  if (decisionGlobal.approvedIdx) {
-    approvedFiles = new Set(decisionGlobal.approvedIdx.map(i => previewsValidos[i].file));
+  ctx.progress.textContent = `Importando ${i+1} de ${ctx.total}: ${f.name}...`;
+  await setGlobalStatus(`Importando archivo ${i+1}/${ctx.total}...`, 'warn');
+
+  let extraParams = '';
+  if (prev.replace_keys) extraParams += '&replace_keys=' + encodeURIComponent(prev.replace_keys);
+  // El usuario ya confirmó en el modal → saltar la detección de duplicate_file
+  extraParams += '&forzar=true';
+
+  const data = await apiPostFile(ctx.baseUrl + extraParams, f);
+
+  const error = _importAvisoError(f, data);
+  if (error) {
+    ctx.results.innerHTML += error;
+    return null;
   }
+  _importMostrarCarga(f, data, ctx.results);
+  return data;
+}
 
-  // ── FASE 3: Importar cada planilla con la decisión correspondiente ──
-  for (let i = 0; i < total; i++) {
-    const f = pendingFiles[i];
-    const prev = previews[i].preview;
+function _importMotivoSinRespuesta() {
+  return (typeof token === 'function' && token()) ? 'el servidor no pudo procesar el archivo (respuesta inválida). Reintenta o reporta el archivo.' : 'sesión expirada';
+}
 
-    // Si el preview de ESTA planilla falló, omitirla
-    if (!prev || !prev.ok) {
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">⚠️ ${f.name}: omitida (preview falló: ${prev?.error || 'sin respuesta'})</div>`;
-      errorCount++;
-      continue;
-    }
-
-    // Si el modal se mostró y esta planilla NO fue marcada, omitirla
-    if (approvedFiles && !approvedFiles.has(f)) {
-      results.innerHTML += `<div class="status-warn" style="padding:4px 0; font-size:13px;">⏭️ ${f.name}: no aprobada en el modal — omitida</div>`;
-      errorCount++;
-      continue;
-    }
-
-    progress.textContent = `Importando ${i+1} de ${total}: ${f.name}...`;
-    await setGlobalStatus(`Importando archivo ${i+1}/${total}...`, 'warn');
-
-    let extraParams = '';
-    if (prev.replace_keys) extraParams += '&replace_keys=' + encodeURIComponent(prev.replace_keys);
-    // El usuario ya confirmó en el modal → saltar la detección de duplicate_file
-    extraParams += '&forzar=true';
-
-    const data = await apiPostFile(baseUrl + extraParams, f);
-
-    if (!data) {
-      // requestJson devuelve null en dos casos: 401 (sesión) o respuesta no-JSON
-      // (error 500 sin body, timeout). Si la sesión sigue viva, fue lo segundo.
-      var motivo = (typeof token === 'function' && token()) ? 'el servidor no pudo procesar el archivo (respuesta inválida). Reintenta o reporta el archivo.' : 'sesión expirada';
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">❌ ${f.name}: ${motivo}</div>`;
-      errorCount++;
-      continue;
-    }
-    if (data.ok === false && data.csv_parse_error) {
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">🚫 ${f.name}: ${data.error}</div>`;
-      errorCount++;
-      continue;
-    }
-    if (data.ok === false && data.duplicate_file) {
-      // No debería pasar (ya enviamos forzar=true), pero por si acaso
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">❌ ${f.name}: detección de duplicado inesperada — recarga la página</div>`;
-      errorCount++;
-      continue;
-    }
-    if (data.ok === false && data.invalid_sectors) {
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">🚫 ${f.name}: ${data.mensaje}</div>`;
-      errorCount++;
-      continue;
-    }
-    if (data.ok === false && data.validation_failed) {
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">🚫 ${f.name}: ${data.mensaje}</div>`;
-      errorCount++;
-      continue;
-    }
-    if (data.ok === false) {
-      results.innerHTML += `<div class="status-err" style="padding:4px 0; font-size:13px;">❌ ${f.name}: ${data.error || data.mensaje || 'Error desconocido'}</div>`;
-      errorCount++;
-      continue;
-    }
-
-    const kilosText = data.kilos ? ` — ${Math.round(data.kilos).toLocaleString()} kg` : '';
-    let validInfo = '';
-    if (data.filas_rechazadas > 0) validInfo += ` ⚠️ ${data.filas_rechazadas} rechazadas`;
-    if (data.advertencias > 0) validInfo += ` ℹ️ ${data.advertencias} advertencias`;
-    if (data.barras_eliminadas_previo) validInfo += ` ↻ ${data.barras_eliminadas_previo} reemplazadas`;
-    if (data.cod_prod_corregidos > 0) validInfo += ` 🔧 ${data.cod_prod_corregidos} código${data.cod_prod_corregidos > 1 ? 's' : ''} corregido${data.cod_prod_corregidos > 1 ? 's' : ''}`;
-    const statusClass = data.estado === 'ok' ? 'status-ok' : 'status-warn';
-    totalBarrasImported += (data.barras || 0);
-    totalKilosImported += (data.kilos || 0);
-    results.innerHTML += `<div class="${statusClass}" style="padding:4px 0; font-size:13px;">✅ ${f.name}: ${data.barras} barras (${data.proyecto})${kilosText}${validInfo}</div>`;
-    if (data.rejected && data.rejected.length > 0) {
-      results.innerHTML += `<div class="muted" style="padding:2px 0 4px 20px; font-size:11px;">Rechazadas: ${data.rejected.slice(0,5).join(', ')}</div>`;
-    }
-    // Aviso de fundaciones mal catalogadas (sector=FUND en piso != PF).
-    if (data.fund_misplaced && data.fund_misplaced.length > 0) {
-      const detalle = data.fund_misplaced
-        .map(x => `${x.piso}: ${x.barras} barras · ${Math.round(x.kg).toLocaleString('es-CL')} kg`)
-        .join(' · ');
-      results.innerHTML +=
-        `<div style="margin:4px 0 6px 20px; padding:8px 12px; background:#fff3cd; ` +
-        `border:1px solid #ffc107; color:#856404; border-radius:4px; font-size:12px;">` +
-        `⚠️ <strong>Fundaciones mal catalogadas:</strong> hay barras con sector ` +
-        `<code>FUND</code> asignadas a pisos distintos de <code>PF</code> → ${detalle}. ` +
-        `Corrige el piso en la cubicación de origen para reflejar correctamente el nivel base.` +
-        `</div>`;
-    }
-    successCount++;
+// Línea de error de la respuesta del import, o '' si cargó.
+function _importAvisoError(f, data) {
+  if (!data) {
+    // requestJson devuelve null en dos casos: 401 (sesión) o respuesta no-JSON
+    // (error 500 sin body, timeout). Si la sesión sigue viva, fue lo segundo.
+    return `<div class="status-err" style="padding:4px 0; font-size:13px;">❌ ${f.name}: ${_importMotivoSinRespuesta()}</div>`;
   }
+  if (data.ok !== false) return '';
+  if (data.csv_parse_error) {
+    return `<div class="status-err" style="padding:4px 0; font-size:13px;">🚫 ${f.name}: ${data.error}</div>`;
+  }
+  if (data.duplicate_file) {
+    // No debería pasar (ya enviamos forzar=true), pero por si acaso
+    return `<div class="status-err" style="padding:4px 0; font-size:13px;">❌ ${f.name}: detección de duplicado inesperada — recarga la página</div>`;
+  }
+  if (data.invalid_sectors || data.validation_failed) {
+    return `<div class="status-err" style="padding:4px 0; font-size:13px;">🚫 ${f.name}: ${data.mensaje}</div>`;
+  }
+  return `<div class="status-err" style="padding:4px 0; font-size:13px;">❌ ${f.name}: ${data.error || data.mensaje || 'Error desconocido'}</div>`;
+}
 
-  // Consolidated summary — always show
+function _importInfoValidacion(data) {
+  let validInfo = '';
+  if (data.filas_rechazadas > 0) validInfo += ` ⚠️ ${data.filas_rechazadas} rechazadas`;
+  if (data.advertencias > 0) validInfo += ` ℹ️ ${data.advertencias} advertencias`;
+  if (data.barras_eliminadas_previo) validInfo += ` ↻ ${data.barras_eliminadas_previo} reemplazadas`;
+  if (data.cod_prod_corregidos > 0) validInfo += ` 🔧 ${data.cod_prod_corregidos} código${data.cod_prod_corregidos > 1 ? 's' : ''} corregido${data.cod_prod_corregidos > 1 ? 's' : ''}`;
+  return validInfo;
+}
+
+function _importMostrarCarga(f, data, results) {
+  const kilosText = data.kilos ? ` — ${Math.round(data.kilos).toLocaleString()} kg` : '';
+  const validInfo = _importInfoValidacion(data);
+  const statusClass = data.estado === 'ok' ? 'status-ok' : 'status-warn';
+  results.innerHTML += `<div class="${statusClass}" style="padding:4px 0; font-size:13px;">✅ ${f.name}: ${data.barras} barras (${data.proyecto})${kilosText}${validInfo}</div>`;
+  if (data.rejected && data.rejected.length > 0) {
+    results.innerHTML += `<div class="muted" style="padding:2px 0 4px 20px; font-size:11px;">Rechazadas: ${data.rejected.slice(0,5).join(', ')}</div>`;
+  }
+  // Aviso de fundaciones mal catalogadas (sector=FUND en piso != PF).
+  if (data.fund_misplaced && data.fund_misplaced.length > 0) {
+    const detalle = data.fund_misplaced
+      .map(x => `${x.piso}: ${x.barras} barras · ${Math.round(x.kg).toLocaleString('es-CL')} kg`)
+      .join(' · ');
+    results.innerHTML +=
+      `<div style="margin:4px 0 6px 20px; padding:8px 12px; background:#fff3cd; ` +
+      `border:1px solid #ffc107; color:#856404; border-radius:4px; font-size:12px;">` +
+      `⚠️ <strong>Fundaciones mal catalogadas:</strong> hay barras con sector ` +
+      `<code>FUND</code> asignadas a pisos distintos de <code>PF</code> → ${detalle}. ` +
+      `Corrige el piso en la cubicación de origen para reflejar correctamente el nivel base.` +
+      `</div>`;
+  }
+}
+
+async function _importMostrarResumen(cuenta, total, results, progress) {
   try {
+    const { successCount, errorCount, totalBarrasImported, totalKilosImported } = cuenta;
     var summaryParts = [`${successCount}/${total} planillas cargadas`];
     if (totalBarrasImported > 0) summaryParts.push(`${totalBarrasImported.toLocaleString()} barras`);
     if (totalKilosImported > 0) summaryParts.push(`${Math.round(totalKilosImported).toLocaleString()} kg`);
@@ -295,12 +339,9 @@ async function importAllFiles() {
     progress.textContent = '';
     await setGlobalStatus(`Importación completa: ${successCount}/${total} planillas`, successCount === total ? 'ok' : 'warn');
   } catch(e) { console.error('Error mostrando resumen:', e); }
+}
 
-  pendingFiles = [];
-  document.getElementById('csvFile').value = '';
-  btn.disabled = false; btn.style.opacity = '1';
-  renderFileList();
-
+async function _importRefrescarDatos() {
   try {
     if (typeof loadCargas === 'function') await loadCargas();
     if (typeof loadProyectos === 'function') await loadProyectos();
@@ -328,107 +369,107 @@ function _esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-// Modal único acumulador para todas las planillas a importar.
-// 1 fila por piso (colapsando multi-plano dentro del mismo CSV).
-// Por planilla: radios "Importar" / "Omitir" — el usuario debe elegir uno.
-function showImportPreviewModalMulti(previews) {
-  return new Promise(resolve => {
-    // Totales globales
-    let gTotalCsv = 0, gTotalReplace = 0;
-    let gPisosReplace = 0, gPisosAdd = 0;
-    const planosGlobales = new Set();
-    previews.forEach(item => {
-      const s = item.preview.summary || {};
-      gTotalCsv      += s.total_csv || 0;
-      gTotalReplace  += s.total_db_a_reemplazar || 0;
-      gPisosReplace  += s.pisos_a_reemplazar || 0;
-      gPisosAdd      += s.pisos_a_sumar || 0;
-      (item.preview.planos || []).forEach(p => planosGlobales.add(p));
-    });
+// Filas (una por piso) de la tabla de una planilla en el modal de importación.
+function _impPrevFilas(pisos) {
+  let rowsHtml = '';
+  pisos.forEach(r => {
+    let bg, label, icon;
+    if (r.action === 'replace') { bg = '#fff3cd'; label = 'Reemplazar';   icon = '↻'; }
+    else                        { bg = '#e8f5e9'; label = 'Sumar';        icon = '＋'; }
+    rowsHtml += `<tr style="background:${bg};">`
+      + `<td style="padding:3px 8px;">${_esc(r.eje) || '-'}</td>`
+      + `<td style="padding:3px 8px; font-weight:600;">${_esc(r.piso) || '-'}</td>`
+      + `<td style="padding:3px 8px; text-align:right;">${r.existentes_bd || 0}</td>`
+      + `<td style="padding:3px 8px; text-align:right; font-weight:600;">${r.nuevas_csv || 0}</td>`
+      + `<td style="padding:3px 8px; text-align:right;">${(r.editadas_replace || 0) > 0 ? `<b style="color:#c62828;" title="Se reescribirán al importar">✏️ ${r.editadas_replace}</b>` : '<span style="color:#bbb;">—</span>'}</td>`
+      + `<td style="padding:3px 8px; text-align:right; color:#1565C0; font-weight:600;">${r.final || 0}</td>`
+      + `<td style="padding:3px 8px; font-size:11px;">${icon} ${label}</td>`
+      + `</tr>`;
+  });
+  if (!rowsHtml) {
+    rowsHtml = '<tr><td colspan="7" style="padding:8px; text-align:center; color:#888;">El archivo no tiene pisos detectables.</td></tr>';
+  }
+  return rowsHtml;
+}
 
-    // HTML de cada planilla
-    let blocks = '';
-    previews.forEach((item, idx) => {
-      const p = item.preview;
-      const s = p.summary || {};
-      const planosTxt = (p.planos || []).join(', ') || '(sin plano)';
-      const ejesTxt   = (p.ejes   || []).join(', ') || '(sin eje)';
-      const pisos = p.pisos || [];
-
-      let rowsHtml = '';
-      pisos.forEach(r => {
-        let bg, label, icon;
-        if (r.action === 'replace') { bg = '#fff3cd'; label = 'Reemplazar';   icon = '↻'; }
-        else                        { bg = '#e8f5e9'; label = 'Sumar';        icon = '＋'; }
-        rowsHtml += `<tr style="background:${bg};">`
-          + `<td style="padding:3px 8px;">${_esc(r.eje) || '-'}</td>`
-          + `<td style="padding:3px 8px; font-weight:600;">${_esc(r.piso) || '-'}</td>`
-          + `<td style="padding:3px 8px; text-align:right;">${r.existentes_bd || 0}</td>`
-          + `<td style="padding:3px 8px; text-align:right; font-weight:600;">${r.nuevas_csv || 0}</td>`
-          + `<td style="padding:3px 8px; text-align:right;">${(r.editadas_replace || 0) > 0 ? `<b style="color:#c62828;" title="Se reescribirán al importar">✏️ ${r.editadas_replace}</b>` : '<span style="color:#bbb;">—</span>'}</td>`
-          + `<td style="padding:3px 8px; text-align:right; color:#1565C0; font-weight:600;">${r.final || 0}</td>`
-          + `<td style="padding:3px 8px; font-size:11px;">${icon} ${label}</td>`
-          + `</tr>`;
-      });
-      if (!rowsHtml) {
-        rowsHtml = '<tr><td colspan="7" style="padding:8px; text-align:center; color:#888;">El archivo no tiene pisos detectables.</td></tr>';
-      }
-
-      // Warning si hay multi-plano
-      let multiWarning = '';
-      if (p.multi_plano_warning) {
-        const detalle = (p.ejes_multi_plano || [])
-          .map(e => `${_esc(e.eje)}: ${e.planos.map(_esc).join(' / ')}`)
-          .join(' · ');
-        multiWarning = `
+// Warning si hay multi-plano
+function _impPrevAvisoMultiPlano(p) {
+  if (!p.multi_plano_warning) return '';
+  const detalle = (p.ejes_multi_plano || [])
+    .map(e => `${_esc(e.eje)}: ${e.planos.map(_esc).join(' / ')}`)
+    .join(' · ');
+  return `
           <div style="margin-top:4px; font-size:11px; color:#b91c1c; font-weight:600;">
             ⚠ Detectado más de un código de plano en este CSV (bug Detailer).
             Las filas se agrupan por piso para evitar duplicación visual.
             ${detalle ? `<br><span style="font-weight:400;">Detalle: ${detalle}</span>` : ''}
           </div>
         `;
-      }
+}
 
-      // Warning de códigos de producto desfasados respecto al diámetro
-      let codProdWarning = '';
-      const desfasados = p.cod_prod_desfasados || [];
-      if (desfasados.length > 0) {
-        const ejemplos = desfasados.slice(0, 5).map(d =>
-          `Fila ${d.fila}: Ø${d.diam}mm → código actual <b>${_esc(d.cod_actual)}</b>, se corregirá a <b>${_esc(d.cod_esperado)}</b>`
-        ).join('<br>');
-        const resto = desfasados.length > 5 ? `<br><span style="color:#92400e;">...y ${desfasados.length - 5} más</span>` : '';
-        codProdWarning = `
+// Warning de códigos de producto desfasados respecto al diámetro
+function _impPrevAvisoCodProd(p) {
+  const desfasados = p.cod_prod_desfasados || [];
+  if (!(desfasados.length > 0)) return '';
+  const ejemplos = desfasados.slice(0, 5).map(d =>
+    `Fila ${d.fila}: Ø${d.diam}mm → código actual <b>${_esc(d.cod_actual)}</b>, se corregirá a <b>${_esc(d.cod_esperado)}</b>`
+  ).join('<br>');
+  const resto = desfasados.length > 5 ? `<br><span style="color:#92400e;">...y ${desfasados.length - 5} más</span>` : '';
+  return `
           <div style="margin-top:6px; padding:8px 10px; background:#fff3cd; border:1px solid #ffc107; border-radius:4px; font-size:11px; color:#856404;">
             ⚠ <b>${desfasados.length} barra${desfasados.length > 1 ? 's tienen' : ' tiene'} código de producto desfasado.</b>
             Al importar, ArmaHub corregirá automáticamente el código según el diámetro:<br>
             <span style="display:inline-block; margin-top:4px;">${ejemplos}${resto}</span>
           </div>
         `;
-      }
+}
 
-      // 5M.5: aviso DESTACADO — el re-import pisaría barras editadas a mano en la
-      // plataforma. Muestra el total y quién editó qué (para decidir importar/omitir).
-      let editadasWarning = '';
-      const nEditadas = (s.total_editadas_a_reemplazar || 0);
-      if (nEditadas > 0) {
-        const eds = p.editadas_a_reemplazar || [];
-        const ejemplos = eds.slice(0, 6).map(e => {
-          const ubic = [e.piso, e.eje, e.ciclo].filter(Boolean).join('/');
-          const quien = (e.editado_por || '').split('@')[0];
-          const fecha = (typeof formatDateTime === 'function' && e.editado_fecha) ? formatDateTime(e.editado_fecha) : (e.editado_fecha || '');
-          return `• <b>${_esc(e.marca || e.id_unico || '?')}</b> (${_esc(ubic)}) — editó <b>${_esc(quien)}</b>${fecha ? ' · ' + _esc(fecha) : ''}`;
-        }).join('<br>');
-        const resto = eds.length > 6 ? `<br><span style="color:#7f1d1d;">…y ${eds.length - 6} más</span>` : '';
-        editadasWarning = `
+// Una barra editada a mano que el re-import pisaría: marca, ubicación, quién y cuándo.
+function _impPrevEditada(e) {
+  const ubic = [e.piso, e.eje, e.ciclo].filter(Boolean).join('/');
+  const quien = (e.editado_por || '').split('@')[0];
+  const fecha = (typeof formatDateTime === 'function' && e.editado_fecha) ? formatDateTime(e.editado_fecha) : (e.editado_fecha || '');
+  return `• <b>${_esc(e.marca || e.id_unico || '?')}</b> (${_esc(ubic)}) — editó <b>${_esc(quien)}</b>${fecha ? ' · ' + _esc(fecha) : ''}`;
+}
+
+// 5M.5: aviso DESTACADO — el re-import pisaría barras editadas a mano en la
+// plataforma. Muestra el total y quién editó qué (para decidir importar/omitir).
+function _impPrevAvisoEditadas(p, nEditadas) {
+  if (!(nEditadas > 0)) return '';
+  const eds = p.editadas_a_reemplazar || [];
+  const ejemplos = eds.slice(0, 6).map(_impPrevEditada).join('<br>');
+  const resto = eds.length > 6 ? `<br><span style="color:#7f1d1d;">…y ${eds.length - 6} más</span>` : '';
+  return `
           <div style="margin-top:6px; padding:9px 11px; background:#fdecea; border:1px solid #e57373; border-left:4px solid #c62828; border-radius:4px; font-size:11px; color:#7f1d1d;">
             ✏️ <b>Se eliminarán ${nEditadas} barra${nEditadas > 1 ? 's' : ''} editada${nEditadas > 1 ? 's' : ''} a mano en la plataforma</b> si importas este archivo: el re-import borra y reescribe esos ciclos, y esas correcciones manuales se pierden.
             <div style="margin-top:5px; font-weight:400; line-height:1.5;">${ejemplos}${resto}</div>
             <div style="margin-top:5px; font-weight:600;">Revisa antes de importar. Si no quieres perder esas correcciones, <b>omite</b> este archivo.</div>
           </div>
         `;
-      }
+}
 
-      blocks += `
+// Totales de una planilla en el modal: barras del CSV, a reemplazar, pisos y editadas.
+function _impPrevTotales(s, nEditadas) {
+  const editadasTxt = nEditadas > 0 ? ` · <b style="color:#c62828;">✏️ ${nEditadas} editada${nEditadas > 1 ? 's' : ''}</b>` : '';
+  return `CSV: <b>${s.total_csv || 0}</b> barras ·
+                A reemplazar: <b style="color:#92400e;">${s.total_db_a_reemplazar || 0}</b> ·
+                Pisos: <b>${s.pisos_a_reemplazar || 0}</b> reemplazar / <b>${s.pisos_a_sumar || 0}</b> sumar${editadasTxt}`;
+}
+
+// Bloque de una planilla en el modal: cabecera con totales y avisos, radios
+// Importar/Omitir y la tabla por piso.
+function _impPrevBloque(item, idx) {
+  const p = item.preview;
+  const s = p.summary || {};
+  const planosTxt = (p.planos || []).join(', ') || '(sin plano)';
+  const ejesTxt   = (p.ejes   || []).join(', ') || '(sin eje)';
+  const rowsHtml = _impPrevFilas(p.pisos || []);
+  const multiWarning = _impPrevAvisoMultiPlano(p);
+  const codProdWarning = _impPrevAvisoCodProd(p);
+  const nEditadas = (s.total_editadas_a_reemplazar || 0);
+  const editadasWarning = _impPrevAvisoEditadas(p, nEditadas);
+
+  return `
         <div data-block="${idx}" style="margin-bottom:14px; border:1px solid #e0e0e0; border-radius:6px; overflow:hidden;">
           <div style="padding:10px 12px; background:#eef5ff; border-bottom:1px solid #d0d7de; display:flex; align-items:flex-start; gap:12px;">
             <div style="flex:1; min-width:0;">
@@ -438,9 +479,7 @@ function showImportPreviewModalMulti(previews) {
                 Plano(s): <b>${_esc(planosTxt)}</b>
               </div>
               <div style="font-size:11px; color:#555; margin-top:2px;">
-                CSV: <b>${s.total_csv || 0}</b> barras ·
-                A reemplazar: <b style="color:#92400e;">${s.total_db_a_reemplazar || 0}</b> ·
-                Pisos: <b>${s.pisos_a_reemplazar || 0}</b> reemplazar / <b>${s.pisos_a_sumar || 0}</b> sumar${nEditadas > 0 ? ` · <b style="color:#c62828;">✏️ ${nEditadas} editada${nEditadas > 1 ? 's' : ''}</b>` : ''}
+                ${_impPrevTotales(s, nEditadas)}
               </div>
               ${editadasWarning}
               ${multiWarning}
@@ -475,6 +514,30 @@ function showImportPreviewModalMulti(previews) {
           </div>
         </div>
       `;
+}
+
+// Modal único acumulador para todas las planillas a importar.
+// 1 fila por piso (colapsando multi-plano dentro del mismo CSV).
+// Por planilla: radios "Importar" / "Omitir" — el usuario debe elegir uno.
+function showImportPreviewModalMulti(previews) {
+  return new Promise(resolve => {
+    // Totales globales
+    let gTotalCsv = 0, gTotalReplace = 0;
+    let gPisosReplace = 0, gPisosAdd = 0;
+    const planosGlobales = new Set();
+    previews.forEach(item => {
+      const s = item.preview.summary || {};
+      gTotalCsv      += s.total_csv || 0;
+      gTotalReplace  += s.total_db_a_reemplazar || 0;
+      gPisosReplace  += s.pisos_a_reemplazar || 0;
+      gPisosAdd      += s.pisos_a_sumar || 0;
+      (item.preview.planos || []).forEach(p => planosGlobales.add(p));
+    });
+
+    // HTML de cada planilla
+    let blocks = '';
+    previews.forEach((item, idx) => {
+      blocks += _impPrevBloque(item, idx);
     });
 
     const planosListaTxt = Array.from(planosGlobales).join(', ') || '(sin plano)';
