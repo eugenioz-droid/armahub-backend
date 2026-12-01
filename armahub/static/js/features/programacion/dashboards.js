@@ -275,21 +275,24 @@
     // en Render, que no está puesto. Nada lo decía, así que el usuario esperaba que la
     // data se actualizara sola en la mañana y no pasaba. Apagado se avisa; encendido se
     // dice a qué hora toca, que es lo que uno quiere saber cuando el dato se ve viejo.
-    avisoReloj($('dshAviso'), DATA.reloj || {});
-    // Los fallos del RELOJ, que antes no se veían: el aviso sólo miraba el último intento
-    // de cargar ese año a mano. Si el refresco diario falla, hay que decirlo igual.
-    avisoFallosReloj(esp);
-    avisoIntentoFallido(esp, intento);
+    // ORDEN DE LOS AVISOS (30-nov): antes el bloque del espejo vacío iba al final y
+    // siempre pisaba el texto, así que el aviso del reloj y los de fallos nunca se veían.
+    // Ahora: primero el espejo vacío o el reloj, y encima los fallos, que mandan.
+    $('dshAviso').className = 'prgaviso';
+    $('dshAviso').innerHTML = '';
     // Un espejo vacío no es un error, pero tampoco es «no hay trabajo»: hay que decir
     // que falta traer la data, o el usuario lee cero donde hay cientos de toneladas.
     if (!esp.filas_anio) {
-      $('dshAviso').className = 'prgaviso';
       $('dshAviso').innerHTML = 'Todavía no se ha traído nada de aSa para <b>' + DATA.anio +
         '</b>. Pulsa <b>↻ Traer de aSa</b> — se piden los pedidos del año agregados por ' +
         'código de control (unos 5.000, tarda unos segundos).';
     } else {
-      $('dshAviso').innerHTML = '';
+      avisoReloj($('dshAviso'), DATA.reloj || {});
     }
+    // Los fallos del RELOJ, que antes no se veían: el aviso sólo miraba el último intento
+    // de cargar ese año a mano. Si el refresco diario falla, hay que decirlo igual.
+    avisoFallosReloj(esp);
+    avisoIntentoFallido(esp, intento);
     pintarChips();
     pintarObras();
     pintarTablas();
