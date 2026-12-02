@@ -523,9 +523,11 @@ El método RCA se elige al crear o iniciar el análisis del reclamo. No pueden c
 | **Ishikawa** | Si el área tiene su matriz RCA cargada | Categoría + sub-causa + código causa |
 | **5 Por Qué** | Si no hay matriz Ishikawa disponible o se prefiere | Por qué 1→5, causa raíz identificada |
 
-- Si el área tiene matriz Ishikawa → se muestra Ishikawa por defecto.
-- Si no → se muestra 5 Por Qué por defecto.
-- El usuario puede cambiar el método antes de guardar el análisis.
+- **El método lo decide el área, no el usuario (02-dic):** si el área tiene matriz Ishikawa, sólo Ishikawa;
+  si no, sólo 5 Por Qué (método de respaldo). Abrir 5 Por Qué donde hay matriz deja causas que no se pueden
+  tabular. La pantalla muestra sólo el método del área y el servidor rechaza `metodo_rca = '5_por_que'` en un
+  área con matriz (`_exigir_ishikawa_si_hay_matriz`). Sin área rige la matriz general. Ese día se pasaron a
+  Ishikawa 5 reclamos de Cubicaciones marcados 5 Por Qué sin ningún «por qué» escrito.
 
 #### Matrices RCA por área
 
@@ -2549,7 +2551,10 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
 ### 17.2 Cómo se organiza el contenido
 - **Curso**: `objetivo`, `dirigido`, `bibliografia`, `minutos` → **unidades** (`materias`, con
   `resumen` y `objetivos`) → **láminas** (`texto`, `figura` {archivo, pie}, `items`, `tabla`,
-  `puntos`, `ejemplo`, `clave`, `fuentes`). La `bibliografia` es una lista de {id, corta, cita, url}.
+  `puntos`, `ejemplo`, `clave`, `ejercicio`, `fuentes`). La `bibliografia` es una lista de {id, corta, cita, url}.
+- **Ejercicio de redacción** (opcional, 02-dic): `ejercicio` {consigna, situacion?, modelo, criterios[]}. La
+  lámina muestra la consigna, un campo para escribir y «Ver respuesta modelo», que despliega el modelo y los
+  criterios para autoevaluarse. Es práctica: lo escrito no se guarda ni se corrige.
   Más las **evaluaciones**.
 - **Evaluación por unidad** (5 a 7 preguntas), un **caso aplicado** (con `intro`: la situación) y
   un **repaso** que sortea 15 preguntas de todo el curso cada vez. Pregunta de 4 alternativas, una
@@ -2609,10 +2614,15 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   Reemplaza al primer intento («Puentes y BIM», glosario de 52 láminas, en el historial de git).
   **Hecho (encargo del usuario 30-nov):** unidades 8 y 9 sobre el flujo de revisión en el CDE, con
   alternativas para cuando no se cuenta con Autodesk Docs.
-- **Propuestos** (con el material del glosario original): Fundamentos de puentes (tipologías,
-  partes, apoyos, sismo) · Cálculo, cubicación y especificaciones técnicas (cargas, recubrimiento,
-  cuantía, normas) · Armaduras: de la norma a la planilla (calidades, ganchos, traslapos, formas)
-  · La obra pública en Chile (actores, contrato, documentos) · Revit para armaduras (práctico).
+- **2. Análisis de causa raíz de reclamos** (02-dic, curso interno). Objetivo: redactar el análisis de
+  un reclamo en ArmaHub (descripción, causa, explicación y acciones) de forma verificable y coherente con
+  la matriz Ishikawa del área. 6 unidades: Fundamentos (síntoma/causa directa/raíz; tipos de acción de
+  ArmaHub frente a ISO 9000/9001) · Describir el hecho y decidir si aplica · Ishikawa con la matriz del
+  área · 5 Por Qué, el método de respaldo · Redactar la explicación y las acciones · La pantalla del reclamo
+  y su recorrido. 16 láminas, 6 esquemas, 5 ejercicios de redacción, 33 preguntas + caso aplicado (7) +
+  repaso. Errores típicos tomados de reclamos reales de 2026, sin datos de la obra. Sin Pareto (los años
+  anteriores no están validados).
+- No hay más cursos definidos: los que se agreguen los pide el usuario.
 
 ### 17.6 Cómo se agrega un curso
 1. Leer §17.1. Un archivo `armahub/contenido_cursos/<id>.json` con el formato de §17.2 (copiar el
