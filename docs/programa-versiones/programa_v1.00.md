@@ -1221,6 +1221,36 @@ Lista de tareas (la que se pega al pedir «avance»: ☑ hecho, ☐ por hacer).
 | 10.3 | Revisión de seguridad antes del primer cliente | ☐ |
 | 10.4 | Pestaña Terreno (protocolo de entrega) → App | ☐ |
 
+### 8.14 Otros frentes y cursos (2-dic)
+
+Se pega junto con §8.13 al pedir «avance». Un chat por frente (PROTOCOLO_GENERAL_REP §11):
+☐ por hacer · ▶ en curso · ☑ hecho.
+
+| # | Frente | Quién | Estado |
+|---|---|---|---|
+| A | Seguridad, parte del usuario: Supabase Pro (respaldos), doble factor en GitHub/Render/Supabase/Cloudflare/NIC, cuentas UptimeRobot y Sentry | Usuario (guiado) | ☐ |
+| B | Seguridad, parte de Claude: fijar versiones de librerías (con las de producción) + pip-audit; política de contenido (CSP) | Claude | ☐ |
+| C | Ley 21.719 (tarea C.5): DPA de los 5 proveedores, política de privacidad, procedimiento de filtraciones | Ambos | ☐ |
+| D | Correo: respuesta de TI (Cisco / subdominio) y revisión del protocolo de mailing | TI → ambos | ☐ |
+| E | Barra sin peso: bloquearla en todas las entradas (T4) | Claude | ☐ |
+| F | Deep Audit: elegir las reglas C1 | Usuario | ☐ |
+| G | Bugs anotados en 6.27 + guardar el pedido en una sola transacción | Claude | ☐ |
+| H | Design System: KPIs y paletas (pasos 6 y 7) | Claude | ☐ |
+| I | Presentación: correcciones del usuario + versiones ejecutiva y directiva | Ambos | ☐ |
+| J | Palena (Belfi): pedir programa, proyecto definitivo, TDR y si usan ACC | Usuario | ☐ |
+
+| # | Cursos (SPECS §17) | Estado |
+|---|---|---|
+| K1 | Pantalla Cursos, evaluaciones y seguimiento sólo admin | ☑ |
+| K2 | Fundamentos de BIM para hormigón armado (9 unidades, 35 láminas, 69 preguntas) | ☑ |
+| K3 | Prueba del usuario del curso BIM y correcciones | ☐ |
+| K4 | Curso «Fundamentos de puentes» | ☐ |
+| K5 | Curso «Cálculo, cubicación y especificaciones técnicas» | ☐ |
+| K6 | Curso «Armaduras: de la norma a la planilla» | ☐ |
+| K7 | Curso «La obra pública en Chile» | ☐ |
+| K8 | Curso «Revit para armaduras» | ☐ |
+| K9 | Decidir si el estándar de cursos (§17.1) se vuelve skill | ☐ |
+
 ---
 
 ## FASE 9 — Cubicación: consolidar y conectar con Obra
