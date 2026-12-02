@@ -1216,7 +1216,7 @@ Lista de tareas (la que se pega al pedir «avance»: ☑ hecho, ☐ por hacer).
 | 9.1 | Pestaña Programa (tareas_programacion de la obra) | ☐ |
 | 9.2 | Subir plano marca la tarea como cubicada | ☐ |
 | **10** | **Cliente** | |
-| 10.1 | Dominio de ArmaHub pagado y correo propio (usuario) | ☐ |
+| 10.1 | Dominio de ArmaHub pagado y correo propio (usuario) — armahub.cl y notificaciones@armahub.cl operativos 30-nov; falta que TI de Armacero deje pasar el correo | ☑ |
 | 10.2 | Validación del cliente por enlace | ☐ |
 | 10.3 | Revisión de seguridad antes del primer cliente | ☐ |
 | 10.4 | Pestaña Terreno (protocolo de entrega) → App | ☐ |
