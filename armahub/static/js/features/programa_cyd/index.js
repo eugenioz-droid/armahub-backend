@@ -9,8 +9,6 @@
 
   var GRUPOS = ['8', '10', '12', '16', 'g'];
   var NOMBRE = { '8': '8 mm', '10': '10 mm', '12': '12 mm', '16': '16 mm', g: 'Grueso' };
-  var TIPO = { habil: '', sabado: ['Sábado', 'info'], reducido: ['Reducido', 'warning'], cerrado: ['Cerrado', ''],
-               manual: ['Manual', 'review'] };
   var ESTADO_ASA = { Open: ['Por fabricar', 'info'], Processed: ['En proceso', 'warning'], Shipped: ['Despachado', 'success'],
                      Incomplete: ['Incompleto', 'danger'] };
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -67,10 +65,14 @@
   }
   function nivelDe(pct, umbral) { return pct == null ? 'ok' : (pct > 100 ? 'lleno' : (pct >= umbral ? 'alto' : 'ok')); }
 
-  function tagTipo(dia) {
-    if (dia.feriado && dia.tipo === 'cerrado') return tag('Feriado', '');
-    var t = TIPO[dia.tipo];
-    return t ? tag(t[0], t[1]) : '';
+  // El día en rojo si es domingo o feriado (como la planilla de la planta) y, si la capacidad no
+  // está lista, por qué: sin capacidad (vacía o incompleta) o sin validar.
+  function etiquetaDia(dia) {
+    var rojo = dia.domingo || dia.feriado;
+    var nombre = '<span class="' + (rojo ? 'pcyd-rojo' : '') + '">' + esc(fechaCorta(dia.fecha)) + '</span>';
+    if (dia.feriado) nombre += ' ' + tag('Feriado', 'danger');
+    if (!dia.cargada) return nombre + ' ' + tag('Sin capacidad', '');
+    return nombre + (dia.validada ? '' : ' ' + tag('Sin validar', 'warning'));
   }
 
   // ── PROGRAMA ──────────────────────────────────────────────────────────────────
@@ -81,9 +83,9 @@
   }
 
   function filaDia(dia, umbral) {
-    var vacio = dia.tipo === 'cerrado' && total(dia.prog) === 0;
+    var vacio = !dia.cargada && total(dia.prog) === 0;
     return '<tr class="pcyd-clic' + (vacio ? ' pcyd-apagado' : '') + '" data-dia="' + esc(dia.fecha) + '">' +
-      '<td>' + esc(fechaCorta(dia.fecha)) + ' ' + tagTipo(dia) + '</td>' +
+      '<td>' + etiquetaDia(dia) + '</td>' +
       ['8', '10', '12', '16'].map(function (g) { return celdaGrupo(dia, g); }).join('') +
       '<td>' + barraOcupacion(dia.pct_fino, nivelDe(dia.pct_fino, umbral)) + '</td>' +
       celdaGrupo(dia, 'g') +
@@ -91,9 +93,9 @@
       '<td>' + (dia.cambios ? tag(dia.cambios + ' por revisar', 'warning') : '') + '</td></tr>';
   }
 
-  // Los domingos y feriados sin nada programado no se muestran: sólo meten ruido.
+  // Un domingo o feriado sin capacidad ni nada programado no se muestra: sólo mete ruido.
   function visibles(dias) {
-    return dias.filter(function (d) { return d.tipo !== 'cerrado' || total(d.prog) > 0 || d.feriado; });
+    return dias.filter(function (d) { return !(d.domingo || d.feriado) || d.cargada || total(d.prog) > 0; });
   }
 
   function pintarTabla(d) {
@@ -108,7 +110,8 @@
   function pintarKpis(k) {
     $('pcydKpiOcup').textContent = k.ocupacion_pct == null ? '—' : k.ocupacion_pct + ' %';
     $('pcydKpiLlenos').textContent = num(k.dias_llenos);
-    $('pcydKpiLibre').textContent = k.primer_dia_libre ? fechaCorta(k.primer_dia_libre) : 'Sin espacio';
+    $('pcydKpiLibre').textContent = k.primer_dia_libre ? fechaCorta(k.primer_dia_libre) :
+      (k.sin_capacidad ? 'Falta capacidad' : 'Sin espacio');
     $('pcydKpiCambios').textContent = num(k.cambios_pendientes);
     var t = $('pcydSubCambios');
     t.textContent = k.cambios_pendientes;

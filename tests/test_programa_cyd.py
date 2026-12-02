@@ -1,7 +1,7 @@
 """PROGRAMA C&D (2-dic, SPECS §18): las reglas que no se pueden perder.
 
   · el grupo de cada diámetro (fino por diámetro, grueso desde 18 mm);
-  · el tipo de cada día (ajuste > feriado/domingo > sábado > hábil) y la capacidad con margen;
+  · la capacidad de la planta en 7 grupos, en toneladas, y su suma en el programa;
   · la ocupación y su nivel (umbral y sobre 100 %);
   · un pedido cabe sólo si todos sus grupos caben, y nunca un día cerrado;
   · la comparación de fotos: nuevo, fecha, kilos, fecha y kilos, fuera; sin ruido por redondeo;
@@ -19,6 +19,7 @@ os.environ.setdefault("JWT_SECRET", "test-local-secret-que-no-vale-en-produccion
 
 import armahub.programa_cyd as P  # noqa: E402
 import armahub.programa_cyd_cambios as C  # noqa: E402
+import armahub.programa_cyd_capacidad as CA  # noqa: E402
 import armahub.programa_cyd_reportes as R  # noqa: E402
 
 fallos = 0
@@ -42,36 +43,51 @@ check("8 a 16 mm van por diámetro", [P.grupo_de(d) for d in (8, 10, 12, 16)] ==
 check("18 mm y más es grueso", all(P.grupo_de(d) == "g" for d in (18, 22, 25, 28, 32, 36)))
 check("un diámetro raro no entra", P.grupo_de(6) == "" and P.grupo_de(0) == "")
 
-# Tipo de día y capacidad
+# Capacidad de la planta (7 grupos) -> programa (grueso sumado)
 FER = frozenset({date(2026, 12, 8)})
-check("lunes hábil", P.tipo_del_dia(date(2026, 12, 7), FER, {}) == "habil")
-check("feriado cerrado", P.tipo_del_dia(date(2026, 12, 8), FER, {}) == "cerrado")
-check("sábado y domingo", P.tipo_del_dia(date(2026, 12, 5), FER, {}) == "sabado"
-      and P.tipo_del_dia(date(2026, 12, 6), FER, {}) == "cerrado")
-AJ = {date(2026, 12, 24): {"tipo": "reducido", "kg": {}}, date(2026, 12, 8): {"tipo": "habil", "kg": {}}}
-check("el ajuste manda sobre el calendario (feriado trabajado, 24-dic reducido)",
-      P.tipo_del_dia(date(2026, 12, 8), FER, AJ) == "habil" and P.tipo_del_dia(date(2026, 12, 24), FER, AJ) == "reducido")
-PL = {"habil": kg(16000, 12000, 16000, 10500, 47000)}
-check("capacidad sin margen = plantilla", P.capacidad("habil", PL, None, 0) == kg(16000, 12000, 16000, 10500, 47000))
-check("margen de 10 % rebaja todo", P.capacidad("habil", PL, None, 10) == kg(14400, 10800, 14400, 9450, 42300))
-check("día cerrado = 0", P.capacidad("cerrado", PL, None, 0) == kg())
-check("día manual usa sus kilos", P.capacidad("manual", PL, {"tipo": "manual", "kg": kg(1, 2, 3, 4, 5)}, 0) == kg(1, 2, 3, 4, 5))
+CAP7 = {"8": 17000, "10": 13000, "12": 17000, "16": 11500, "18": 22200, "22-25": 16700, "28-32": 10400}
+check("el grueso de la planta se suma (22,2 + 16,7 + 10,4 = 49,3 t)",
+      P.cap_programa(CAP7) == kg(17000, 13000, 17000, 11500, 49300), P.cap_programa(CAP7))
+check("completa con los 7 grupos; un 0 cuenta, vacío no",
+      P.completa(CAP7) and P.completa(dict(CAP7, **{"28-32": 0})) and not P.completa(dict(CAP7, **{"28-32": None}))
+      and not P.completa({}))
+check("toneladas: «17,5» -> 17.500 kg, vacío -> None", CA.toneladas("17,5") == 17500 and CA.toneladas("") is None
+      and CA.toneladas(None) is None and CA.toneladas(8.5) == 8500)
+for malo in ("abc", "-3", "250"):
+    try:
+        CA.toneladas(malo)
+        check("«%s» se rechaza" % malo, False)
+    except P.ErrorPrograma:
+        check("«%s» se rechaza" % malo, True)
+BASE = {"feriados": FER, "config": {"umbral_pct": 85}, "programado": {date(2026, 12, 9): kg(20000)},
+        "sin_confirmar": {}, "capacidad": {date(2026, 12, 7): {"kg": CAP7, "validada_por": "jose"},
+                                           date(2026, 12, 9): {"kg": dict(CAP7, **{"8": None}), "validada_por": None}}}
+DS = P.armar_dias(date(2026, 12, 7), date(2026, 12, 9), BASE)
+check("día cargado y validado", DS[0]["cargada"] and DS[0]["validada"] and DS[0]["cap"]["g"] == 49300)
+check("feriado sin capacidad: no cargado, marcado", DS[1]["feriado"] and not DS[1]["cargada"])
+check("día a medias: no cargado y lo programado queda sobre capacidad", not DS[2]["cargada"] and DS[2]["nivel"] == "lleno")
+check("un día sin capacidad no recibe pedidos", not P.cabe(DS[1], kg(1)))
+fr = CA.fila(date(2026, 12, 6), {"kg": CAP7, "validada_por": None, "validada_el": None}, FER)
+check("fila de capacidad en toneladas con totales", fr["t"]["22-25"] == 16.7 and fr["fino"] == 58.5
+      and fr["grueso"] == 49.3 and fr["total"] == 107.8 and fr["domingo"], fr)
 
 # Ocupación
 check("porcentaje", P.porcentaje(50, 100) == 50 and P.porcentaje(0, 0) is None and P.porcentaje(5, 0) == 999)
 check("nivel ok / alto / lleno", P.nivel([10, 50], 85) == "ok" and P.nivel([86, 0], 85) == "alto"
       and P.nivel([101, None], 85) == "lleno")
-fila = P.fila_dia(date(2026, 12, 15), "habil", kg(16000, 12000, 16000, 10500, 47000),
+fila = P.fila_dia(date(2026, 12, 15), kg(16000, 12000, 16000, 10500, 47000),
                   kg(8228, 1414, 4709, 10037, 11209), kg(), 85)
 check("15-dic de la planilla: libre 8 mm 7.772 y grueso 35.791",
       fila["libre"]["8"] == 7772 and fila["libre"]["g"] == 35791, fila["libre"])
 check("15-dic: fino 45 % y grueso 24 %", fila["pct_fino"] == 45 and fila["pct_grueso"] == 24, fila)
 
 # Cabe
+fila["cargada"] = True
 check("cabe si todos los grupos caben", P.cabe(fila, kg(7000, 0, 0, 0, 30000)))
 check("no cabe si un grupo no cabe", not P.cabe(fila, kg(7000, 0, 0, 1000, 0)))
 check("un pedido sin kilos no cabe", not P.cabe(fila, kg()))
-check("nunca un día cerrado", not P.cabe(dict(fila, tipo="cerrado"), kg(1)))
+fila["cargada"] = True
+check("cabe en un día con capacidad", P.cabe(fila, kg(1)))
 
 # Días hábiles
 check("hábiles del 9 al 30-nov-2026 = 15", P.habiles_entre(date(2026, 11, 9), date(2026, 11, 30), frozenset()) == 15)

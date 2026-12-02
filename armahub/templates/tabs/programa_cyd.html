@@ -47,6 +47,18 @@
   .pcyd .pcyd-modal__caja { background: var(--arm-surface); border-radius: var(--arm-radius-md); width: 92%; max-width: 480px; padding: 16px; }
   .pcyd .pcyd-modal__caja textarea { width: 100%; min-height: 90px; }
   .pcyd .pcyd-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .pcyd .pcyd-kpis--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pcyd .pcyd-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .pcyd .pcyd-ayuda-caja { background: var(--arm-green-tint); border-radius: var(--arm-radius-md); padding: 8px 16px; margin-bottom: 12px; font-size: 13px; }
+  .pcyd .pcyd-ayuda-caja ol { margin: 4px 0 6px; padding-left: 18px; }
+  .pcyd .pcyd-cel { width: 58px; min-height: 28px; padding: 2px 6px; text-align: right; }
+  .pcyd .pcyd-cel.is-error { border-color: var(--arm-danger); }
+  .pcyd tr.pcyd-sinvalidar td { background: #FFF8EC; }
+  .pcyd tr.pcyd-semana td { background: #F5F6F7; font-size: 12px; color: var(--arm-text-muted); font-weight: 600; }
+  .pcyd .pcyd-rojo { color: var(--arm-danger); font-weight: 600; }
+  .pcyd .pcyd-validar { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+  .pcyd .pcyd-modal__caja--ancha { max-width: 860px; }
+  .pcyd #pcydPegarTexto { width: 100%; min-height: 180px; font-family: monospace; font-size: 12px; white-space: pre; }
   @media (max-width: 900px) { .pcyd .pcyd-kpis, .pcyd .pcyd-graficos { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
@@ -131,26 +143,49 @@
       </div>
     </div>
 
-    <!-- CAPACIDAD -->
+    <!-- CAPACIDAD: la manda la planta día por día (t por diámetro); Planificación la escribe o
+         la pega y la valida. Días hacia abajo; los nuevos aparecen vacíos. -->
     <div id="pcydPanelCap" style="display:none;">
-      <div class="arm-card" style="margin-bottom:16px;">
-        <div class="pcyd-barra">
-          <div class="pcyd-titulo">Capacidad por día (kg)</div>
-          <button type="button" class="arm-button arm-button--primary pcyd-derecha" id="pcydCapGuardar">Guardar</button>
-        </div>
-        <div class="pcyd-tabla" id="pcydCapPlantilla"></div>
-        <div class="pcyd-campos" style="margin-top:12px; margin-bottom:0;">
-          <div class="pcyd-campo"><label for="pcydCapMargen">Margen de seguridad (%)</label><input type="number" min="0" max="100" id="pcydCapMargen" class="arm-input"></div>
-          <div class="pcyd-campo"><label for="pcydCapUmbral">Alerta desde (%)</label><input type="number" min="0" max="100" id="pcydCapUmbral" class="arm-input"></div>
-        </div>
+      <div class="pcyd-kpis pcyd-kpis--3" style="margin-bottom:16px;">
+        <div class="arm-kpi"><div class="arm-kpi__label">Validada hasta</div><div class="arm-kpi__value" id="pcydCapKpiHasta">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Días sin validar</div><div class="arm-kpi__value" id="pcydCapKpiSin">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Capacidad del periodo</div><div class="arm-kpi__value" id="pcydCapKpiTotal">—</div></div>
       </div>
       <div class="arm-card">
         <div class="pcyd-barra">
-          <button type="button" class="arm-button" id="pcydCapAnt" aria-label="Mes anterior">‹</button>
-          <div class="pcyd-titulo" id="pcydCapMes"></div>
-          <button type="button" class="arm-button" id="pcydCapSig" aria-label="Mes siguiente">›</button>
+          <div class="pcyd-titulo">Capacidad de planta (t)</div>
+          <button type="button" class="arm-button pcyd-ayuda" id="pcydCapAyudaBtn" aria-expanded="false">? Cómo se llena</button>
+          <div class="pcyd-seg" id="pcydCapSemanas"></div>
+          <input type="date" id="pcydCapDesde" class="arm-input" aria-label="Desde">
+          <label class="pcyd-check"><input type="checkbox" id="pcydCapPend"> Sólo sin validar</label>
+          <span class="pcyd-derecha"></span>
+          <button type="button" class="arm-button" id="pcydCapPegar">Pegar desde Excel</button>
+          <button type="button" class="arm-button arm-button--primary" id="pcydCapValidarTodo">Validar todo</button>
         </div>
-        <div class="pcyd-tabla" id="pcydCapDias"></div>
+        <div class="pcyd-ayuda-caja" id="pcydCapAyuda" style="display:none;">
+          <ol>
+            <li>Escribe las toneladas de cada diámetro tal como las manda la planta. Se guarda al salir de la celda; Enter baja al día siguiente.</li>
+            <li>Para no escribir: en el Excel de la planta copia el bloque de días (desde la fila de fechas hasta 28/32) y usa «Pegar desde Excel».</li>
+            <li>Revisa cada día y marca «Validada». «Validar todo» valida los días completos que estás viendo.</li>
+            <li>Si cambias un día ya validado, vuelve a quedar sin validar. Un día incompleto no cuenta como capacidad en el Programa.</li>
+          </ol>
+          <div class="pcyd-linea">Domingos y feriados en rojo.</div>
+        </div>
+        <div class="pcyd-tabla" id="pcydCapTabla"><div class="pcyd-vacio">Cargando…</div></div>
+      </div>
+    </div>
+
+    <!-- Pegar el bloque del Excel de la planta -->
+    <div class="pcyd-modal" id="pcydPegarModal" style="display:none;">
+      <div class="pcyd-modal__caja pcyd-modal__caja--ancha">
+        <div class="pcyd-titulo" style="margin-bottom:8px;">Pegar desde Excel</div>
+        <textarea id="pcydPegarTexto" class="arm-input" placeholder="Pega aquí el bloque copiado del Excel de la planta"></textarea>
+        <div class="pcyd-linea" id="pcydPegarLeido" style="margin-top:8px;"></div>
+        <div class="pcyd-pie">
+          <span class="pcyd-error" id="pcydPegarError" style="margin-right:auto;"></span>
+          <button type="button" class="arm-button" id="pcydPegarCancelar">Cancelar</button>
+          <button type="button" class="arm-button arm-button--primary" id="pcydPegarGuardar" disabled>Cargar días</button>
+        </div>
       </div>
     </div>
 

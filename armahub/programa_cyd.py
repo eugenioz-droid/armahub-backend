@@ -10,7 +10,9 @@ Lo programado YA está en ArmaHub: `asa_pedidos` (la fecha de fabricación de ge
 2-dic: los kilos del 14, 15 y 16-dic calzan al kilo con la planilla.
 
 GRUPOS: 8, 10, 12 y 16 mm por separado (el fino) y el grueso —18 mm y más— en uno, como la
-planilla. PROGRAMADO = estado «Confirmed» de aSa (el reporte que usaba la planilla); lo
+planilla. La CAPACIDAD la manda la planta día por día en 7 grupos (el grueso en 18, 22-25 y
+28-32); Planificación la escribe o la pega y la valida (programa_cyd_capacidad.py). Acá se suma
+el grueso para compararlo con lo programado. PROGRAMADO = estado «Confirmed» de aSa (el reporte que usaba la planilla); lo
 «Scheduled» se muestra aparte como sin confirmar.
 
 Sin rutas ni fastapi: están en programa_cyd_api.py. La foto y la bandeja de cambios, en
@@ -20,9 +22,10 @@ from datetime import date, timedelta
 
 GRUPOS = ("8", "10", "12", "16", "g")
 FINO = ("8", "10", "12", "16")
-COLUMNA = {"8": "c8", "10": "c10", "12": "c12", "16": "c16", "g": "cg"}
-PLANTILLAS = ("habil", "sabado", "reducido")
-TIPOS_DIA = PLANTILLAS + ("cerrado", "manual")
+# La capacidad de la planta: el grueso en tres grupos, cada uno con su columna en cyd_capacidad.
+CAP_GRUPOS = ("8", "10", "12", "16", "18", "22-25", "28-32")
+CAP_COLUMNA = {"8": "c8", "10": "c10", "12": "c12", "16": "c16", "18": "c18", "22-25": "c22", "28-32": "c28"}
+CAP_GRUESO = ("18", "22-25", "28-32")
 
 ESTADO_PROGRAMADO = "Confirmed"
 ESTADO_POR_CONFIRMAR = "Scheduled"
@@ -89,23 +92,16 @@ def habiles_entre(a: date, b: date, feriados) -> int:
     return n
 
 
-def tipo_del_dia(d: date, feriados, ajustes: dict) -> str:
-    """Lo que Planificación ajustó para ese día manda; si no, el calendario."""
-    if d in ajustes:
-        return ajustes[d]["tipo"]
-    if d in feriados or d.weekday() == 6:
-        return "cerrado"
-    return "sabado" if d.weekday() == 5 else "habil"
+def cap_programa(cap7: dict) -> dict:
+    """La capacidad de la planta (7 grupos, kg) en los grupos del programa: el grueso sumado."""
+    out = {g: float(cap7.get(g) or 0) for g in FINO}
+    out["g"] = sum(float(cap7.get(g) or 0) for g in CAP_GRUESO)
+    return out
 
 
-def capacidad(tipo: str, plantilla: dict, ajuste, margen_pct: float) -> dict:
-    """Los kilos que caben ese día, ya rebajado el margen de seguridad."""
-    if tipo == "manual" and ajuste:
-        base = {g: float(ajuste["kg"].get(g) or 0) for g in GRUPOS}
-    else:
-        base = plantilla.get(tipo) or vacio()
-    factor = max(0.0, 1.0 - float(margen_pct or 0) / 100.0)
-    return {g: round(float(base.get(g) or 0) * factor) for g in GRUPOS}
+def completa(cap7) -> bool:
+    """¿Están los 7 grupos escritos? (un 0 cuenta; vacío no)."""
+    return bool(cap7) and all(cap7.get(g) is not None for g in CAP_GRUPOS)
 
 
 def porcentaje(prog: float, cap: float):
@@ -124,27 +120,29 @@ def nivel(pcts, umbral_pct: float) -> str:
     return "alto" if tope >= umbral_pct else "ok"
 
 
-def fila_dia(d: date, tipo: str, cap: dict, prog: dict, pend: dict, umbral_pct: float) -> dict:
+def fila_dia(d: date, cap: dict, prog: dict, pend: dict, umbral_pct: float) -> dict:
     libre = {g: cap[g] - prog[g] for g in GRUPOS}
     pct_f = porcentaje(fino(prog), fino(cap))
     pct_g = porcentaje(prog["g"], cap["g"])
-    return {"fecha": d.isoformat(), "tipo": tipo, "cap": cap, "prog": prog, "libre": libre,
+    return {"fecha": d.isoformat(), "cap": cap, "prog": prog, "libre": libre,
             "sin_confirmar": pend, "pct_fino": pct_f, "pct_grueso": pct_g,
             "nivel": nivel([pct_f, pct_g], umbral_pct)}
 
 
 def armar_dias(desde: date, hasta: date, base: dict) -> list:
     """Un día por fila, de `desde` a `hasta`. `base` trae lo leído de la base: feriados,
-    ajustes, plantilla, config, programado {fecha: kg} y sin_confirmar {fecha: kg}."""
+    capacidad {fecha: {kg, validada}}, config, programado y sin_confirmar {fecha: kg}."""
     dias, d = [], desde
-    cfg = base["config"]
     while d <= hasta:
-        tipo = tipo_del_dia(d, base["feriados"], base["ajustes"])
-        cap = capacidad(tipo, base["plantilla"], base["ajustes"].get(d), cfg["margen_pct"])
+        c = base["capacidad"].get(d)
+        cap7 = c["kg"] if c else {}
         prog = base["programado"].get(d) or vacio()
         pend = base["sin_confirmar"].get(d) or vacio()
-        fila = fila_dia(d, tipo, cap, prog, pend, cfg["umbral_pct"])
-        fila["feriado"] = d in base["feriados"]
+        # Un día a medio llenar no tiene capacidad: no se programa sobre un número incompleto.
+        cap = cap_programa(cap7) if completa(cap7) else vacio()
+        fila = fila_dia(d, cap, prog, pend, base["config"]["umbral_pct"])
+        fila.update(feriado=d in base["feriados"], domingo=d.weekday() == 6, cargada=completa(cap7),
+                    validada=bool(c and c["validada_por"]))
         dias.append(fila)
         d += timedelta(days=1)
     return dias
@@ -152,7 +150,7 @@ def armar_dias(desde: date, hasta: date, base: dict) -> list:
 
 def cabe(dia: dict, pedido: dict) -> bool:
     """¿El pedido entra completo ese día? Cada grupo pedido tiene que caber en lo libre."""
-    if dia["tipo"] == "cerrado":
+    if not dia["cargada"]:
         return False
     pedidos = [g for g in GRUPOS if float(pedido.get(g) or 0) > 0]
     return bool(pedidos) and all(dia["libre"][g] >= float(pedido[g]) for g in pedidos)
@@ -163,11 +161,12 @@ def resumen(dias: list, hoy: date, feriados, n_habiles: int = 10) -> dict:
     primer día con espacio (bajo el umbral en fino y grueso)."""
     prox = [x for x in dias if x["fecha"] > hoy.isoformat() and es_habil(date.fromisoformat(x["fecha"]), feriados)]
     prox = prox[:n_habiles]
+    con_cap = [x for x in prox if x["cargada"]]
     cap = sum(fino(x["cap"]) + x["cap"]["g"] for x in prox)
     prog = sum(fino(x["prog"]) + x["prog"]["g"] for x in prox)
-    libre = next((x["fecha"] for x in prox if x["nivel"] == "ok"), None)
+    libre = next((x["fecha"] for x in con_cap if x["nivel"] == "ok"), None)
     return {"ocupacion_pct": porcentaje(prog, cap), "dias_llenos": sum(1 for x in prox if x["nivel"] == "lleno"),
-            "primer_dia_libre": libre, "n_habiles": len(prox)}
+            "primer_dia_libre": libre, "n_habiles": len(prox), "sin_capacidad": len(prox) - len(con_cap)}
 
 
 def kg_de_filas(filas) -> dict:
@@ -211,19 +210,19 @@ def leer_config(cur) -> dict:
             return float(crudo.get(clave) or por_defecto)
         except ValueError:
             return por_defecto
-    return {"margen_pct": numero("margen_pct", 0.0), "umbral_pct": numero("umbral_pct", 85.0)}
+    return {"umbral_pct": numero("umbral_pct", 85.0)}
 
 
-def leer_plantilla(cur) -> dict:
-    cur.execute("SELECT tipo, c8, c10, c12, c16, cg FROM cyd_plantilla")
-    return {r[0]: dict(zip(GRUPOS, (float(v or 0) for v in r[1:]))) for r in cur.fetchall()}
-
-
-def leer_ajustes(cur, desde: date, hasta: date) -> dict:
-    cur.execute("""SELECT fecha, tipo, c8, c10, c12, c16, cg, nota FROM cyd_dias
-                    WHERE fecha BETWEEN %s AND %s""", (desde, hasta))
-    return {r[0]: {"tipo": r[1], "kg": dict(zip(GRUPOS, (float(v or 0) for v in r[2:7]))), "nota": r[7] or ""}
-            for r in cur.fetchall()}
+def leer_capacidad(cur, desde: date, hasta: date) -> dict:
+    """{fecha: {"kg": {grupo: kg o None}, "validada_por", "validada_el", "editado_por"}}."""
+    cur.execute("""SELECT fecha, %s, validada_por, validada_el, editado_por FROM cyd_capacidad
+                    WHERE fecha BETWEEN %%s AND %%s""" % ", ".join(CAP_COLUMNA[g] for g in CAP_GRUPOS),
+                (desde, hasta))
+    out = {}
+    for r in cur.fetchall():
+        kg = {g: (float(v) if v is not None else None) for g, v in zip(CAP_GRUPOS, r[1:8])}
+        out[r[0]] = {"kg": kg, "validada_por": r[8], "validada_el": r[9], "editado_por": r[10]}
+    return out
 
 
 def leer_programado(cur, desde: date, hasta: date, estado: str) -> dict:
@@ -254,8 +253,7 @@ def cambios_por_dia(cur, desde: date, hasta: date) -> dict:
 
 
 def base_de(cur, desde: date, hasta: date) -> dict:
-    return {"feriados": feriados(cur), "ajustes": leer_ajustes(cur, desde, hasta),
-            "plantilla": leer_plantilla(cur), "config": leer_config(cur),
+    return {"feriados": feriados(cur), "capacidad": leer_capacidad(cur, desde, hasta), "config": leer_config(cur),
             "programado": leer_programado(cur, desde, hasta, ESTADO_PROGRAMADO),
             "sin_confirmar": leer_programado(cur, desde, hasta, ESTADO_POR_CONFIRMAR)}
 
@@ -318,7 +316,7 @@ def dia(cur, fecha: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Capacidad: plantilla, margen y días ajustados
+# Validación de kilos (los pedidos)
 # ---------------------------------------------------------------------------
 def _kg_valido(v) -> float:
     try:
@@ -328,75 +326,3 @@ def _kg_valido(v) -> float:
     if n < 0 or n > 1_000_000:
         raise ErrorPrograma("Kilos fuera de rango.")
     return round(n)
-
-
-def _pct_valido(v, nombre: str) -> float:
-    try:
-        n = float(v if v not in (None, "") else 0)
-    except (TypeError, ValueError):
-        raise ErrorPrograma("%s: tiene que ser un número." % nombre)
-    if not 0 <= n <= 100:
-        raise ErrorPrograma("%s: va de 0 a 100." % nombre)
-    return n
-
-
-def guardar_plantilla(cur, plantilla: dict, email: str) -> None:
-    for tipo in PLANTILLAS:
-        kg = plantilla.get(tipo)
-        if kg is None:
-            continue
-        vals = [_kg_valido(kg.get(g)) for g in GRUPOS]
-        cur.execute("""INSERT INTO cyd_plantilla (tipo, c8, c10, c12, c16, cg, editado_por, editado_el)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, now())
-                       ON CONFLICT (tipo) DO UPDATE SET c8 = EXCLUDED.c8, c10 = EXCLUDED.c10, c12 = EXCLUDED.c12,
-                         c16 = EXCLUDED.c16, cg = EXCLUDED.cg, editado_por = EXCLUDED.editado_por, editado_el = now()""",
-                    [tipo] + vals + [email])
-
-
-def guardar_config(cur, margen_pct, umbral_pct, email: str) -> None:
-    valores = {"margen_pct": _pct_valido(margen_pct, "Margen de seguridad"),
-               "umbral_pct": _pct_valido(umbral_pct, "Alerta de ocupación")}
-    for clave, valor in valores.items():
-        cur.execute("""INSERT INTO cyd_config (clave, valor, editado_por, editado_el) VALUES (%s, %s, %s, now())
-                       ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, editado_por = EXCLUDED.editado_por,
-                         editado_el = now()""", (clave, str(valor), email))
-
-
-def guardar_dia(cur, fecha: str, tipo: str, kg: dict, nota: str, email: str) -> None:
-    """`tipo` vacío o 'auto' = el día vuelve a seguir al calendario."""
-    try:
-        f = date.fromisoformat(fecha)
-    except (TypeError, ValueError):
-        raise ErrorPrograma("Fecha inválida.")
-    if not tipo or tipo == "auto":
-        cur.execute("DELETE FROM cyd_dias WHERE fecha = %s", (f,))
-        return
-    if tipo not in TIPOS_DIA:
-        raise ErrorPrograma("Tipo de día desconocido.")
-    vals = [(_kg_valido((kg or {}).get(g)) if tipo == "manual" else None) for g in GRUPOS]
-    cur.execute("""INSERT INTO cyd_dias (fecha, tipo, c8, c10, c12, c16, cg, nota, editado_por, editado_el)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
-                   ON CONFLICT (fecha) DO UPDATE SET tipo = EXCLUDED.tipo, c8 = EXCLUDED.c8, c10 = EXCLUDED.c10,
-                     c12 = EXCLUDED.c12, c16 = EXCLUDED.c16, cg = EXCLUDED.cg, nota = EXCLUDED.nota,
-                     editado_por = EXCLUDED.editado_por, editado_el = now()""",
-                [f, tipo] + vals + [(nota or "").strip()[:200] or None, email])
-
-
-def capacidad_mes(cur, mes: str) -> dict:
-    """La plantilla, el margen y cada día del mes con su tipo (ajustado o del calendario)."""
-    try:
-        primero = date.fromisoformat((mes or date.today().strftime("%Y-%m")) + "-01")
-    except ValueError:
-        raise ErrorPrograma("Mes inválido.")
-    ultimo = (primero.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    fer = feriados(cur)
-    ajustes = leer_ajustes(cur, primero, ultimo)
-    plantilla, cfg = leer_plantilla(cur), leer_config(cur)
-    dias, d = [], primero
-    while d <= ultimo:
-        aj = ajustes.get(d)
-        tipo = tipo_del_dia(d, fer, ajustes)
-        dias.append({"fecha": d.isoformat(), "tipo": tipo, "ajustado": aj is not None, "feriado": d in fer,
-                     "kg": capacidad(tipo, plantilla, aj, 0), "nota": (aj or {}).get("nota", "")})
-        d += timedelta(days=1)
-    return {"mes": primero.strftime("%Y-%m"), "plantilla": plantilla, "config": cfg, "dias": dias}

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from . import programa_cyd as P
 from . import programa_cyd_cambios as C
+from . import programa_cyd_capacidad as CAP
 from . import programa_cyd_pedidos as PED
 from . import programa_cyd_reportes as R
 from .asa import AsaError
@@ -138,43 +139,46 @@ def quitar_pedido(pedido_id: int, user=Depends(get_current_user)):
 
 
 # ---------------------------------------------------------------------------
-# Capacidad
+# Capacidad (la manda la planta; Planificación la escribe o la pega y la valida)
 # ---------------------------------------------------------------------------
-class PlantillaBody(BaseModel):
-    plantilla: dict = {}
-    margen_pct: Optional[float] = None
-    umbral_pct: Optional[float] = None
-
-
-class DiaBody(BaseModel):
+class CeldaBody(BaseModel):
     fecha: str
-    tipo: str = "auto"
-    kg: dict = {}
-    nota: Optional[str] = None
+    grupo: str
+    t: Optional[str] = None
+
+
+class LoteBody(BaseModel):
+    dias: list = []
+
+
+class ValidarBody(BaseModel):
+    fechas: list = []
+    valida: bool = True
 
 
 @router.get("/programa-cyd/capacidad")
-def ver_capacidad(mes: Optional[str] = None, user=Depends(get_current_user)):
-    return _hacer(user, P.capacidad_mes, mes)
+def ver_capacidad(desde: Optional[str] = None, semanas: Optional[int] = 4, solo_pendientes: bool = False,
+                  user=Depends(get_current_user)):
+    return _hacer(user, CAP.tabla, desde, semanas, solo_pendientes)
 
 
-def _guardar_plantilla(cur, body: PlantillaBody, email: str):
-    P.guardar_plantilla(cur, body.plantilla, email)
-    P.guardar_config(cur, body.margen_pct, body.umbral_pct, email)
+@router.post("/programa-cyd/capacidad/celda")
+def guardar_celda(body: CeldaBody, user=Depends(get_current_user)):
+    return _hacer(user, CAP.guardar_celda, body.fecha, body.grupo, body.t, _email(user), escribe=True)
 
 
-@router.post("/programa-cyd/capacidad/plantilla")
-def guardar_plantilla(body: PlantillaBody, user=Depends(get_current_user)):
-    _hacer(user, _guardar_plantilla, body, _email(user), escribe=True)
-    audit(_email(user), "programa_cyd_capacidad", "plantilla, margen %s %%" % body.margen_pct)
-    return {"ok": True}
+@router.post("/programa-cyd/capacidad/lote")
+def guardar_lote(body: LoteBody, user=Depends(get_current_user)):
+    n = _hacer(user, CAP.guardar_lote, body.dias, _email(user), escribe=True)
+    audit(_email(user), "programa_cyd_capacidad", "pegados %d días" % n)
+    return {"ok": True, "n": n}
 
 
-@router.post("/programa-cyd/capacidad/dia")
-def guardar_dia(body: DiaBody, user=Depends(get_current_user)):
-    _hacer(user, P.guardar_dia, body.fecha, body.tipo, body.kg, body.nota, _email(user), escribe=True)
-    audit(_email(user), "programa_cyd_dia", "%s → %s" % (body.fecha, body.tipo))
-    return {"ok": True}
+@router.post("/programa-cyd/capacidad/validar")
+def validar_capacidad(body: ValidarBody, user=Depends(get_current_user)):
+    r = _hacer(user, CAP.validar, body.fechas, body.valida, _email(user), escribe=True)
+    audit(_email(user), "programa_cyd_validar", "%s %d días" % ("valida" if body.valida else "quita", r["n"]))
+    return dict(r, ok=True)
 
 
 # ---------------------------------------------------------------------------
