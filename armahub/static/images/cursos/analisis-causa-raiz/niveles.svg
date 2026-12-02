@@ -28,12 +28,12 @@
   <path d="M487,85 L525,85" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
   <text x="253" y="28" class="s c">¿por qué?</text><text x="506" y="28" class="s c">¿por qué?</text>
   <path d="M126,130 L126,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
-  <path d="M379,130 L379,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <path d="M600,130 L420,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
   <path d="M632,130 L632,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
   <rect x="20" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="126" y="193" class="b c">Inmediata</text><text x="126" y="212" class="m c">Reponer con L = 243 cm</text>
+  <text x="126" y="193" class="b c">Inmediata</text><text x="126" y="212" class="m c">Reponer y revisar el despacho</text>
   <rect x="273" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="379" y="193" class="b c">Correctiva</text><text x="379" y="212" class="m c">Revisar el resto del despacho</text>
+  <text x="379" y="193" class="b c">Correctiva</text><text x="379" y="212" class="m c">Comparar largos con el plano</text>
   <rect x="526" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="632" y="193" class="b c">Preventiva</text><text x="632" y="212" class="m c">Comparar largos con el plano</text>
+  <text x="632" y="193" class="b c">Preventiva</text><text x="632" y="212" class="m c">Lo mismo en las reposiciones</text>
 </svg>

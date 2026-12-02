@@ -103,7 +103,7 @@
      ],
      "figura": {
       "archivo": "niveles.svg",
-      "pie": "Del síntoma a la causa raíz: cada nivel responde por qué ocurrió el anterior, y a cada uno le corresponde un tipo de acción."
+      "pie": "Del síntoma a la causa raíz: cada nivel responde por qué ocurrió el anterior. La acción inmediata actúa sobre el síntoma; la correctiva, sobre la causa raíz; la preventiva lleva la medida donde el problema aún no ocurre."
      },
      "tabla": {
       "columnas": [
@@ -139,35 +139,35 @@
      "id": "m1-l3",
      "titulo": "Corrección, acción correctiva y acción preventiva",
      "texto": [
-      "ISO 9000 distingue tres términos. La corrección elimina la no conformidad detectada; la acción correctiva elimina su causa para evitar que se repita; la acción preventiva elimina la causa de una no conformidad que todavía no ha ocurrido.",
-      "ArmaHub registra tres tipos de acción con nombres propios, que no coinciden uno a uno con los de la norma. Conviene leerlos por la pregunta que responde cada uno."
+      "ISO 9000 distingue tres términos. La corrección elimina la no conformidad detectada; la acción correctiva elimina su causa para evitar que se repita; la acción preventiva elimina la causa de una no conformidad potencial, que todavía no ha ocurrido.",
+      "ArmaHub registra los mismos tres tipos. La revisión de elementos similares ya entregados es parte de la reacción ante el defecto, por lo que se registra como inmediata. ISO 9001:2015 ya no trata la acción preventiva como requisito aparte: la incluye en la gestión de riesgos (apartado 6.1)."
      ],
      "tabla": {
       "columnas": [
        "Tipo en ArmaHub",
-       "Pregunta que responde",
-       "Equivalente en las normas"
+       "Término en ISO 9000",
+       "Qué hace"
       ],
       "filas": [
        [
         "Inmediata",
-        "¿Cómo se resuelve el caso reclamado?",
-        "Corrección (ISO 9000, 3.12.3)"
+        "Corrección (3.12.3)",
+        "Elimina el defecto detectado: reposición y revisión de lo ya entregado con el mismo defecto."
        ],
        [
         "Correctiva",
-        "¿Hay otros elementos con el mismo defecto que aún no se detectan?",
-        "Revisión de no conformidades similares (ISO 9001, 10.2.1)"
+        "Acción correctiva (3.12.2)",
+        "Elimina la causa raíz para que el defecto no se repita."
        ],
        [
         "Preventiva",
-        "¿Qué cambia en el método para que la causa no vuelva a producir el defecto?",
-        "Acción correctiva (ISO 9000, 3.12.2)"
+        "Acción preventiva (3.12.1)",
+        "Elimina esa causa donde el defecto todavía no ha ocurrido."
        ]
       ]
      },
-     "ejemplo": "Inmediata: reponer las mallas con L = 243 cm. Correctiva: comparar con el plano los largos del resto del despacho. Preventiva: antes de liberar una cubicación, comparar los largos digitados con el plano.",
-     "clave": "La reposición resuelve el caso; sólo la acción preventiva cambia el proceso.",
+     "ejemplo": "Inmediata: reponer las mallas con L = 243 cm y revisar los largos del resto del despacho. Correctiva: comparar con el plano los largos digitados antes de liberar cada cubicación. Preventiva: aplicar la misma comparación en las reposiciones, que también se digitan a mano y aún no registran errores.",
+     "clave": "La inmediata corrige el caso; la correctiva elimina su causa; la preventiva actúa donde el problema aún no ocurre.",
      "fuentes": [
       "iso9000",
       "iso9001",
@@ -364,7 +364,7 @@
      "titulo": "Elegir la sub-causa",
      "texto": [
       "La sub-causa tiene que ser coherente con la explicación: si el texto dice que el plano tenía medidas contradictorias, el código no puede ser un error de digitación. Quien revisa compara ambos y devuelve el reclamo si no coinciden.",
-      "En 2026 casi todos los reclamos de cubicación se codificaron en Mano de obra. Dekker advierte que el «error humano» no es el final de una investigación sino su punto de partida: hay que explicar qué condición del trabajo hizo posible el error, porque ahí actúa la acción preventiva."
+      "En 2026 casi todos los reclamos de cubicación se codificaron en Mano de obra. Dekker advierte que el «error humano» no es el final de una investigación sino su punto de partida: hay que explicar qué condición del trabajo hizo posible el error, porque ahí actúa la acción correctiva."
      ],
      "tabla": {
       "columnas": [
@@ -601,29 +601,34 @@
        ],
        [
         "Se revisaron resto de muros",
-        "Comparar con el plano el espesor de los muros del ciclo 7 y registrar los que difieren",
-        "Correctiva"
+        "Comparar con el plano el espesor de los muros ya despachados del ciclo 7 y reponer los que difieren",
+        "Inmediata"
        ],
        [
         "Revisión más minuciosa de los planos de fundación",
         "Incluir la revisión de trabas interiores y perimetrales en la verificación previa a liberar fundaciones",
-        "Preventiva"
+        "Correctiva"
        ],
        [
         "Tener más cuidado al digitar",
         "Antes de liberar, comparar diámetro, largo y cantidad de cada marca con el plano",
+        "Correctiva"
+       ],
+       [
+        "Aplicar en otros proyectos",
+        "Aplicar la revisión de trabas interiores en las losas de los demás proyectos en curso",
         "Preventiva"
        ]
       ]
      },
      "puntos": [
       "Sólo acción inmediata: la reposición resuelve el caso, pero el defecto puede repetirse.",
-      "Tipo mal asignado: revisar otros muros del ciclo es correctiva, no preventiva.",
-      "Preventiva que no ataca la causa elegida: si la causa es MO11, la acción debe ayudar a detectar el dato en el plano."
+      "Tipo mal asignado: cambiar la forma de revisar es correctiva; revisar lo ya entregado es inmediata.",
+      "Correctiva que no ataca la causa elegida: si la causa es MO11, la acción debe ayudar a detectar el dato en el plano."
      ],
      "clave": "Si no se puede comprobar que se cumplió, no es una acción: es una intención.",
      "ejercicio": {
-      "consigna": "Escriba una acción preventiva verificable para este caso.",
+      "consigna": "Escriba una acción correctiva verificable para este caso.",
       "situacion": "Causa MO11. En el foso de un ascensor no se cubicaron las trabas de confinamiento de un eje; la información estaba en el plano.",
       "modelo": "Incluir en la verificación previa a liberar cada cubicación de fundaciones la revisión, eje por eje, de las trabas de confinamiento de fosos y cabezales. Responsable: Jefe de Servicio de Cubicaciones. Fecha prevista: la próxima cubicación de fundaciones.",
       "criterios": [
@@ -734,16 +739,16 @@
       "«Aplica» está justificado con evidencia, también cuando no aplica.",
       "La explicación tiene hecho, causa, alcance y respuesta.",
       "La sub-causa es coherente con la explicación.",
-      "Hay acción inmediata y, si aplica, una preventiva que ataca la causa.",
+      "Hay acción inmediata y, si aplica, una correctiva que ataca la causa.",
       "Cada acción tiene responsable y fecha prevista.",
       "Los kilos mal fabricados y las imágenes respaldan el caso."
      ],
-     "ejemplo": "«Devuelto: la explicación indica que el espesor estaba en la planta, pero el código elegido es MO06 (digitación); corresponde MO11. Falta la acción preventiva.»",
+     "ejemplo": "«Devuelto: la explicación indica que el espesor estaba en la planta, pero el código elegido es MO06 (digitación); corresponde MO11. Falta la acción correctiva.»",
      "clave": "Una devolución útil dice qué falta y cómo completarlo.",
      "ejercicio": {
       "consigna": "Redacte el motivo de devolución para este análisis.",
       "situacion": "Explicación: «Se repone material lo antes posible». Código: MO06. Acciones: una inmediata, «Reposición».",
-      "modelo": "Devuelto: la explicación describe la reposición, pero no qué se entregó mal ni por qué ocurrió. Indicar el dato del plano y el entregado, la causa coherente con MO06 y si se revisaron otros elementos. Agregar una acción preventiva con responsable y fecha prevista.",
+      "modelo": "Devuelto: la explicación describe la reposición, pero no qué se entregó mal ni por qué ocurrió. Indicar el dato del plano y el entregado, la causa coherente con MO06 y si se revisaron otros elementos. Agregar una acción correctiva con responsable y fecha prevista.",
       "criterios": [
        "Dice qué falta, parte por parte.",
        "Dice cómo completarlo.",
@@ -805,20 +810,20 @@
     },
     {
      "id": "e1-p4",
-     "texto": "En ArmaHub, ¿qué pregunta responde la acción preventiva?",
+     "texto": "Según ISO 9000, ¿qué hace la acción correctiva?",
      "opciones": [
-      "Cómo se resuelve el caso que reclamó el cliente",
-      "Qué otros elementos tienen el mismo defecto",
-      "Quién revisa y valida el análisis del reclamo",
-      "Qué cambia en el método para que no se repita"
+      "Resuelve el caso que reclamó el cliente en obra",
+      "Actúa donde el problema todavía no ha ocurrido",
+      "Registra quién revisa y valida el análisis",
+      "Elimina la causa para que el defecto no se repita"
      ],
      "correcta": 3,
-     "explicacion": "La preventiva de ArmaHub cambia el proceso; equivale a la acción correctiva de ISO 9000.",
+     "explicacion": "La acción correctiva (ISO 9000, 3.12.2) elimina la causa de la no conformidad para evitar que vuelva a ocurrir.",
      "lamina": "m1-l3"
     },
     {
      "id": "e1-p5",
-     "texto": "Comparar con el plano los largos de las demás marcas del mismo despacho es, en ArmaHub, una acción…",
+     "texto": "Comparar los largos digitados con el plano antes de liberar cada cubicación es una acción…",
      "opciones": [
       "Inmediata",
       "Preventiva",
@@ -826,7 +831,7 @@
       "Correctiva"
      ],
      "correcta": 3,
-     "explicacion": "Busca otros elementos con el mismo defecto que aún no se detectan: es la acción correctiva.",
+     "explicacion": "Elimina la causa raíz (los largos no se comparaban) para que el defecto no se repita: es correctiva.",
      "lamina": "m1-l3"
     },
     {
@@ -966,11 +971,11 @@
      "opciones": [
       "La causa raíz cuando una persona se equivocó",
       "El punto de partida para buscar qué lo permitió",
-      "Una causa que no requiere acción preventiva",
+      "Una causa que no requiere acción correctiva",
       "Un motivo para cerrar el análisis sin revisión"
      ],
      "correcta": 1,
-     "explicacion": "El error de una persona se explica por las condiciones del trabajo; ahí actúa la acción preventiva.",
+     "explicacion": "El error de una persona se explica por las condiciones del trabajo; ahí actúa la acción correctiva.",
      "lamina": "m3-l3"
     },
     {
@@ -1106,7 +1111,7 @@
     },
     {
      "id": "e5-p3",
-     "texto": "¿Cuál es una acción preventiva verificable?",
+     "texto": "¿Cuál es una acción correctiva verificable?",
      "opciones": [
       "Comparar largos y diámetros con el plano antes de liberar",
       "Tener más cuidado al digitar los datos del plano",
@@ -1119,16 +1124,16 @@
     },
     {
      "id": "e5-p4",
-     "texto": "«Se revisaron los demás muros del ciclo.» ¿Qué tipo de acción es?",
+     "texto": "«Aplicar la misma verificación en los demás proyectos en curso, donde aún no hay reclamos.» ¿Qué tipo de acción es?",
      "opciones": [
       "Inmediata",
-      "Preventiva",
       "Correctiva",
+      "Preventiva",
       "De revisión"
      ],
      "correcta": 2,
-     "explicacion": "Busca el mismo defecto en otros elementos: es correctiva. No cambia el método, así que no es preventiva.",
-     "lamina": "m5-l3"
+     "explicacion": "Actúa donde la no conformidad todavía no ha ocurrido: es una acción preventiva (ISO 9000, 3.12.1).",
+     "lamina": "m1-l3"
     },
     {
      "id": "e5-p5",
@@ -1276,20 +1281,20 @@
     },
     {
      "id": "caso-p4",
-     "texto": "¿Cuál es la acción correctiva?",
+     "texto": "Además de reponer, ¿qué acción inmediata corresponde?",
      "opciones": [
       "Comparar con el plano el resto de los muros del despacho",
-      "Reponer las mallas con el largo de 243 cm",
       "Revisar contra su plano todo muro cubicado por copia",
+      "Aplicar esa revisión en los demás proyectos en curso",
       "Informar al cliente la fecha de la reposición"
      ],
      "correcta": 0,
-     "explicacion": "La correctiva busca el mismo defecto en lo ya entregado; reponer es inmediata y cambiar la forma de trabajo es preventiva.",
+     "explicacion": "Buscar el mismo defecto en lo ya entregado es parte de la reacción: inmediata. Cambiar la forma de revisar es correctiva, y llevarla a otros proyectos, preventiva.",
      "lamina": "m1-l3"
     },
     {
      "id": "caso-p5",
-     "texto": "¿Cuál es la acción preventiva más adecuada para el muro copiado?",
+     "texto": "¿Cuál es la acción correctiva más adecuada para el muro copiado?",
      "opciones": [
       "Volver a cubicar el muro copiado según su plano",
       "Evitar copiar muros al cubicar en este proyecto",
@@ -1320,10 +1325,10 @@
       "Aprobar: el código y la acción están registrados",
       "Aprobar y pedir a Calidad que complete el análisis",
       "Devolver: el método debió ser 5 Por Qué",
-      "Devolver: faltan la causa, el alcance y una preventiva"
+      "Devolver: faltan la causa, el alcance y una correctiva"
      ],
      "correcta": 3,
-     "explicacion": "La explicación sólo describe la respuesta y falta la acción preventiva: se devuelve diciendo qué completar.",
+     "explicacion": "La explicación sólo describe la respuesta y falta la acción correctiva: se devuelve diciendo qué completar.",
      "lamina": "m6-l3"
     }
    ]

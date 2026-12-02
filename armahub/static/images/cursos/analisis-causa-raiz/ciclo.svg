@@ -38,13 +38,13 @@
   <text x="441" y="63" class="b c">Revisar casos</text><text x="441" y="80" class="b c">similares</text>
   <path d="M441,100 L441,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
   <rect x="385" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="441" y="168" class="m c">Acción</text><text x="441" y="185" class="m c">correctiva</text>
+  <text x="441" y="168" class="m c">Acción</text><text x="441" y="185" class="m c">inmediata</text>
   <path d="M499,68 L509,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
   <rect x="510" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
   <text x="566" y="63" class="b c">Implementar</text><text x="566" y="80" class="b c">acciones</text>
   <path d="M566,100 L566,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
   <rect x="510" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="566" y="168" class="m c">Acción</text><text x="566" y="185" class="m c">preventiva</text>
+  <text x="566" y="168" class="m c">Correctiva</text><text x="566" y="185" class="m c">y preventiva</text>
   <path d="M624,68 L634,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
   <rect x="635" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
   <text x="691" y="63" class="b c">Revisar</text><text x="691" y="80" class="b c">la eficacia</text>
