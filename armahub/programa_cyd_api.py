@@ -153,7 +153,10 @@ class LoteBody(BaseModel):
 
 class ValidarBody(BaseModel):
     fechas: list = []
-    valida: bool = True
+
+
+class ReabrirBody(BaseModel):
+    fecha: str
 
 
 @router.get("/programa-cyd/capacidad")
@@ -167,17 +170,29 @@ def guardar_celda(body: CeldaBody, user=Depends(get_current_user)):
     return _hacer(user, CAP.guardar_celda, body.fecha, body.grupo, body.t, _email(user), escribe=True)
 
 
+@router.post("/programa-cyd/capacidad/lote/previa")
+def previa_lote(body: LoteBody, user=Depends(get_current_user)):
+    return _hacer(user, CAP.previa_lote, body.dias)
+
+
 @router.post("/programa-cyd/capacidad/lote")
 def guardar_lote(body: LoteBody, user=Depends(get_current_user)):
-    n = _hacer(user, CAP.guardar_lote, body.dias, _email(user), escribe=True)
-    audit(_email(user), "programa_cyd_capacidad", "pegados %d días" % n)
-    return {"ok": True, "n": n}
+    r = _hacer(user, CAP.guardar_lote, body.dias, _email(user), escribe=True)
+    audit(_email(user), "programa_cyd_capacidad", "pegados %d días, %d validados sin tocar" % (r["n"], len(r["bloqueados"])))
+    return dict(r, ok=True)
 
 
 @router.post("/programa-cyd/capacidad/validar")
 def validar_capacidad(body: ValidarBody, user=Depends(get_current_user)):
-    r = _hacer(user, CAP.validar, body.fechas, body.valida, _email(user), escribe=True)
-    audit(_email(user), "programa_cyd_validar", "%s %d días" % ("valida" if body.valida else "quita", r["n"]))
+    r = _hacer(user, CAP.validar, body.fechas, _email(user), escribe=True)
+    audit(_email(user), "programa_cyd_validar", "%d días: %s" % (r["n"], ", ".join(str(f) for f in body.fechas)[:300]))
+    return dict(r, ok=True)
+
+
+@router.post("/programa-cyd/capacidad/reabrir")
+def reabrir_capacidad(body: ReabrirBody, user=Depends(get_current_user)):
+    r = _hacer(user, CAP.reabrir, body.fecha, user, escribe=True)
+    audit(_email(user), "programa_cyd_reabrir", body.fecha)
     return dict(r, ok=True)
 
 

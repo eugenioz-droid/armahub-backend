@@ -1,7 +1,8 @@
 // PROGRAMA C&D › CAPACIDAD (2-dic, SPECS §18.5) — la capacidad que manda la planta, día por día.
 // Una fila por día y una celda por diámetro, en toneladas. Se escribe celda a celda (se guarda al
-// salir; Enter baja al día siguiente) o se pega el bloque del Excel de la planta (pegar.js). Cada
-// día se valida con su check; cambiar un día validado le quita la validación.
+// salir; Enter baja al día siguiente) o se pega el bloque del Excel de la planta (pegar.js), con una
+// vista previa de qué recibe cada día. VALIDAR CIERRA EL DÍA (un ticket): sus celdas quedan de sólo
+// lectura. Un día futuro se «Reabre» a propósito; uno de hoy o anterior es historia (sólo admin).
 (function (global) {
   'use strict';
 
@@ -20,22 +21,32 @@
       (d.feriado ? ' ' + C.tag('Feriado', 'danger') : '') + '</td>';
   }
 
+  function puedeReabrir(d) { return d.bloqueo === 'validado' || global.currentRole === 'admin'; }
+
+  // El ticket: validado (quién y cuándo) con «Reabrir» si corresponde; «Validar» si está completo.
   function celdaValidar(d) {
     if (d.validada_por) {
-      return '<td><label class="pcyd-validar"><input type="checkbox" checked data-validar="' + d.fecha + '"> ' +
-        C.esc(quien(d.validada_por)) + ' · ' + C.esc(C.fechaHora(d.validada_el)) + '</label></td>';
+      var reabrir = puedeReabrir(d) ? ' <button type="button" class="arm-button" data-reabrir="' + d.fecha + '">Reabrir</button>' : '';
+      return '<td class="pcyd-acc"><span class="pcyd-validar">' + C.tag(d.bloqueo === 'historia' ? '🔒 Cerrado' : '✓ Validada', 'success') +
+        ' ' + C.esc(quien(d.validada_por)) + ' · ' + C.esc(C.fechaHora(d.validada_el)) + '</span>' + reabrir + '</td>';
     }
     if (!d.completa) return '<td class="pcyd-linea">' + (d.vacia ? '' : 'Incompleto') + '</td>';
-    return '<td><label class="pcyd-validar"><input type="checkbox" data-validar="' + d.fecha + '"> Validar</label></td>';
+    return '<td class="pcyd-acc"><button type="button" class="arm-button arm-button--primary" data-validar="' + d.fecha +
+      '">Validar</button></td>';
+  }
+
+  // Día validado: el número, sin campo. Si no, la celda para escribir.
+  function celdaGrupo(d, g) {
+    if (d.validada_por) return '<td class="num">' + t1(d.t[g]) + '</td>';
+    return '<td class="num"><input type="text" inputmode="decimal" class="arm-input pcyd-cel" data-f="' + d.fecha +
+      '" data-g="' + g + '" value="' + t1(d.t[g]) + '" aria-label="' + C.esc(d.fecha + ' ' + g + ' mm') + '"></td>';
   }
 
   function sinValidar(d) { return !d.validada_por && !d.vacia; }
 
   function filaDia(d) {
-    return '<tr' + (sinValidar(d) ? ' class="pcyd-sinvalidar"' : '') + '>' + celdaDia(d) + GRUPOS.map(function (g) {
-      return '<td class="num"><input type="text" inputmode="decimal" class="arm-input pcyd-cel" data-f="' + d.fecha +
-        '" data-g="' + g + '" value="' + t1(d.t[g]) + '" aria-label="' + C.esc(d.fecha + ' ' + g + ' mm') + '"></td>';
-    }).join('') + '<td class="num" data-tot="fino">' + t1(d.fino) + '</td><td class="num" data-tot="grueso">' + t1(d.grueso) +
+    return '<tr' + (sinValidar(d) ? ' class="pcyd-sinvalidar"' : '') + '>' + celdaDia(d) +
+      GRUPOS.map(function (g) { return celdaGrupo(d, g); }).join('') + '<td class="num" data-tot="fino">' + t1(d.fino) + '</td><td class="num" data-tot="grueso">' + t1(d.grueso) +
       '</td><td class="num"><b data-tot="total">' + t1(d.total) + '</b></td>' + celdaValidar(d) + '</tr>';
   }
 
@@ -121,11 +132,19 @@
   }
 
   // ── VALIDAR ───────────────────────────────────────────────────────────────────
-  async function validar(fechas, valida) {
-    var r = await global.apiPostJson('/programa-cyd/capacidad/validar', { fechas: fechas, valida: valida });
+  async function validar(fechas) {
+    var r = await global.apiPostJson('/programa-cyd/capacidad/validar', { fechas: fechas });
     if (!r || !r.ok) { C.aviso((r && r.detail) || 'No se pudo validar.'); return; }
-    if (valida && r.incompletos.length) C.aviso(r.incompletos.length + ' días incompletos quedaron sin validar.');
-    else C.ok(valida ? r.n + ' días validados.' : 'Validación quitada.');
+    if (r.incompletos.length) C.aviso(r.incompletos.length + ' días incompletos quedaron sin validar.');
+    else C.ok(r.n === 1 ? 'Día validado y cerrado.' : r.n + ' días validados y cerrados.');
+    await cargar();
+    C.recargarPrograma();
+  }
+
+  async function reabrir(fecha) {
+    var r = await global.apiPostJson('/programa-cyd/capacidad/reabrir', { fecha: fecha });
+    if (!r || !r.ok) { C.aviso((r && r.detail) || 'No se pudo reabrir.'); return; }
+    C.ok('Día reabierto: ya se puede editar.');
     await cargar();
     C.recargarPrograma();
   }
@@ -134,7 +153,7 @@
     var fechas = (EST.datos ? EST.datos.dias : []).filter(function (d) { return d.completa && !d.validada_por; })
       .map(function (d) { return d.fecha; });
     if (!fechas.length) { C.aviso('No hay días completos sin validar en la vista.'); return; }
-    validar(fechas, true);
+    validar(fechas);
   }
 
   // ── PEGAR DESDE EXCEL ─────────────────────────────────────────────────────────
@@ -142,6 +161,7 @@
     EST.leido = null;
     C.$('pcydPegarTexto').value = '';
     C.$('pcydPegarLeido').textContent = '';
+    C.$('pcydPegarPrevia').innerHTML = '';
     C.$('pcydPegarError').textContent = '';
     C.$('pcydPegarGuardar').disabled = true;
     C.$('pcydPegarModal').style.display = '';
@@ -149,13 +169,45 @@
   }
   function cerrarPegar() { C.$('pcydPegarModal').style.display = 'none'; }
 
+  var ESTADO_PEGADO = { nuevo: ['Nuevo', 'info'], reemplaza: ['Reemplaza', 'warning'], igual: ['Sin cambios', ''],
+                        bloqueado: ['Validado: no se toca', 'success'] };
+
+  // La vista previa: cada día leído con sus toneladas y qué le pasará al cargar.
+  function tablaPrevia(dias) {
+    return '<table class="arm-table"><thead><tr><th>Día</th>' + GRUPOS.map(function (g) { return '<th class="num">' + TITULO[g] + '</th>'; }).join('') +
+      '<th></th></tr></thead><tbody>' + dias.map(function (d) {
+        var e = ESTADO_PEGADO[d.estado] || [d.estado, ''];
+        return '<tr><td>' + C.esc(C.fechaCorta(d.fecha)) + '</td>' + GRUPOS.map(function (g) {
+          return '<td class="num">' + t1(d.t[g]) + '</td>'; }).join('') + '<td>' + C.tag(e[0], e[1]) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  function resumenPrevia(dias) {
+    var n = dias.filter(function (d) { return d.estado === 'nuevo' || d.estado === 'reemplaza'; }).length;
+    return dias.length + ' días leídos, del ' + C.fechaCorta(dias[0].fecha) + ' al ' + C.fechaCorta(dias[dias.length - 1].fecha) +
+      ' · se cargan ' + n + '.';
+  }
+
+  var _espera = null;
   function leerPegado() {
+    clearTimeout(_espera);
+    _espera = setTimeout(previa, 300);
+  }
+
+  async function previa() {
     var r = global.PCydPegar.leer(C.$('pcydPegarTexto').value);
-    EST.leido = r.error ? null : r.dias;
+    EST.leido = null;
+    C.$('pcydPegarGuardar').disabled = true;
     C.$('pcydPegarError').textContent = r.error || '';
-    C.$('pcydPegarLeido').textContent = r.error || !r.dias.length ? '' :
-      r.dias.length + ' días leídos: del ' + C.fechaCorta(r.dias[0].fecha) + ' al ' + C.fechaCorta(r.dias[r.dias.length - 1].fecha) + '.';
-    C.$('pcydPegarGuardar').disabled = !EST.leido;
+    C.$('pcydPegarLeido').textContent = '';
+    C.$('pcydPegarPrevia').innerHTML = '';
+    if (r.error || !r.dias.length) return;
+    var p = await global.apiPostJson('/programa-cyd/capacidad/lote/previa', { dias: r.dias });
+    if (!p || !p.dias) { C.$('pcydPegarError').textContent = (p && p.detail) || 'No se pudo revisar lo pegado.'; return; }
+    EST.leido = r.dias;
+    C.$('pcydPegarLeido').textContent = resumenPrevia(p.dias);
+    C.$('pcydPegarPrevia').innerHTML = tablaPrevia(p.dias);
+    C.$('pcydPegarGuardar').disabled = !p.dias.some(function (d) { return d.estado === 'nuevo' || d.estado === 'reemplaza'; });
   }
 
   async function guardarPegado() {
@@ -163,7 +215,8 @@
     var r = await global.apiPostJson('/programa-cyd/capacidad/lote', { dias: EST.leido });
     if (!r || !r.ok) { C.$('pcydPegarError').textContent = (r && r.detail) || 'No se pudo guardar.'; return; }
     cerrarPegar();
-    C.ok(r.n + ' días cargados. Revísalos y valídalos.');
+    C.ok(r.n + ' días cargados' + (r.bloqueados.length ? ' (' + r.bloqueados.length + ' validados sin tocar)' : '') +
+         '. Revísalos y valídalos.');
     EST.desde = EST.leido[0].fecha;
     C.$('pcydCapDesde').value = EST.desde;
     await cargar();
@@ -186,8 +239,10 @@
     var tabla = C.$('pcydCapTabla');
     tabla.addEventListener('focusout', function (e) { if (e.target.matches('.pcyd-cel')) guardarCelda(e.target); });
     tabla.addEventListener('keydown', teclas);
-    tabla.addEventListener('change', function (e) {
-      if (e.target.matches('[data-validar]')) validar([e.target.dataset.validar], e.target.checked);
+    tabla.addEventListener('click', function (e) {
+      var v = e.target.closest('[data-validar]'), r = e.target.closest('[data-reabrir]');
+      if (v) validar([v.dataset.validar]);
+      else if (r) reabrir(r.dataset.reabrir);
     });
     C.$('pcydCapDesde').addEventListener('change', function () { EST.desde = this.value; cargar(); });
     C.$('pcydCapPend').addEventListener('change', function () { EST.pendientes = this.checked; cargar(); });
@@ -200,5 +255,5 @@
   }
 
   C.paneles.cap = { cargar: cargar, enganchar: enganchar };
-  global.__programaCydCapacidadTest = { filaDia: filaDia, actualizarFila: actualizarFila, porSemana: porSemana, lunesDe: lunesDe, celdaValidar: celdaValidar };
+  global.__programaCydCapacidadTest = { filaDia: filaDia, tablaPrevia: tablaPrevia, resumenPrevia: resumenPrevia, actualizarFila: actualizarFila, porSemana: porSemana, lunesDe: lunesDe, celdaValidar: celdaValidar };
 })(window);

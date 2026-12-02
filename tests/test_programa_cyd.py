@@ -67,9 +67,27 @@ check("día cargado y validado", DS[0]["cargada"] and DS[0]["validada"] and DS[0
 check("feriado sin capacidad: no cargado, marcado", DS[1]["feriado"] and not DS[1]["cargada"])
 check("día a medias: no cargado y lo programado queda sobre capacidad", not DS[2]["cargada"] and DS[2]["nivel"] == "lleno")
 check("un día sin capacidad no recibe pedidos", not P.cabe(DS[1], kg(1)))
-fr = CA.fila(date(2026, 12, 6), {"kg": CAP7, "validada_por": None, "validada_el": None}, FER)
+fr = CA.fila(date(2026, 12, 6), {"kg": CAP7, "validada_por": None, "validada_el": None}, FER, date(2026, 12, 2))
 check("fila de capacidad en toneladas con totales", fr["t"]["22-25"] == 16.7 and fr["fino"] == 58.5
       and fr["grueso"] == 49.3 and fr["total"] == 107.8 and fr["domingo"], fr)
+
+# Validar cierra el día
+HOY2 = date(2026, 12, 2)
+check("sin validar: se edita", CA.bloqueo(date(2026, 12, 9), False, HOY2) is None)
+check("validado futuro: se reabre", CA.bloqueo(date(2026, 12, 9), True, HOY2) == "validado")
+check("validado de hoy o antes: historia", CA.bloqueo(HOY2, True, HOY2) == "historia"
+      and CA.bloqueo(date(2026, 12, 1), True, HOY2) == "historia")
+check("pegar no toca un día validado", CA.estado_pegado({"8": 1}, {"kg": {"8": 5}, "validada_por": "j"}) == "bloqueado")
+check("pegar en día vacío = nuevo", CA.estado_pegado({"8": 1}, None) == "nuevo"
+      and CA.estado_pegado({"8": 1}, {"kg": {"8": None}, "validada_por": None}) == "nuevo")
+check("pegar lo mismo = igual; distinto = reemplaza",
+      CA.estado_pegado({"8": 5}, {"kg": {"8": 5.0}, "validada_por": None}) == "igual"
+      and CA.estado_pegado({"8": 6}, {"kg": {"8": 5.0}, "validada_por": None}) == "reemplaza")
+try:
+    CA._exigir_editable(date(2026, 12, 9), {"validada_por": "j"}, HOY2)
+    check("editar un validado se rechaza", False)
+except P.ErrorPrograma as e:
+    check("editar un validado se rechaza (reábrelo)", "reábrelo" in str(e))
 
 # Ocupación
 check("porcentaje", P.porcentaje(50, 100) == 50 and P.porcentaje(0, 0) is None and P.porcentaje(5, 0) == 999)

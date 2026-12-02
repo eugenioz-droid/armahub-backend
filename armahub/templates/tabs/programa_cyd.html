@@ -57,7 +57,8 @@
   .pcyd tr.pcyd-semana td { background: #F5F6F7; font-size: 12px; color: var(--arm-text-muted); font-weight: 600; }
   .pcyd .pcyd-rojo { color: var(--arm-danger); font-weight: 600; }
   .pcyd .pcyd-validar { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
-  .pcyd .pcyd-modal__caja--ancha { max-width: 860px; }
+  .pcyd .pcyd-modal__caja--ancha { max-width: 860px; max-height: 90vh; overflow-y: auto; }
+  .pcyd .pcyd-previa { max-height: 40vh; overflow-y: auto; margin-top: 8px; }
   .pcyd #pcydPegarTexto { width: 100%; min-height: 180px; font-family: monospace; font-size: 12px; white-space: pre; }
   @media (max-width: 900px) { .pcyd .pcyd-kpis, .pcyd .pcyd-graficos { grid-template-columns: minmax(0, 1fr); } }
 </style>
@@ -165,9 +166,9 @@
         <div class="pcyd-ayuda-caja" id="pcydCapAyuda" style="display:none;">
           <ol>
             <li>Escribe las toneladas de cada diámetro tal como las manda la planta. Se guarda al salir de la celda; Enter baja al día siguiente.</li>
-            <li>Para no escribir: en el Excel de la planta copia el bloque de días (desde la fila de fechas hasta 28/32) y usa «Pegar desde Excel».</li>
-            <li>Revisa cada día y marca «Validada». «Validar todo» valida los días completos que estás viendo.</li>
-            <li>Si cambias un día ya validado, vuelve a quedar sin validar. Un día incompleto no cuenta como capacidad en el Programa.</li>
+            <li>Para no escribir: en el Excel de la planta copia el bloque de días, incluida la fila de fechas (01-dic…), hasta 28/32, y usa «Pegar desde Excel». Cada columna va al día de su fecha; antes de cargar ves qué recibe cada día.</li>
+            <li>Revisa cada día y pulsa «Validar»: el día queda cerrado y no se edita ni se pisa al pegar. «Validar todo» cierra los días completos que estás viendo.</li>
+            <li>Para corregir un día futuro validado, «Reabrir». Un día de hoy o anterior ya validado es historia: sólo administración lo reabre.</li>
           </ol>
           <div class="pcyd-linea">Domingos y feriados en rojo.</div>
         </div>
@@ -181,6 +182,7 @@
         <div class="pcyd-titulo" style="margin-bottom:8px;">Pegar desde Excel</div>
         <textarea id="pcydPegarTexto" class="arm-input" placeholder="Pega aquí el bloque copiado del Excel de la planta"></textarea>
         <div class="pcyd-linea" id="pcydPegarLeido" style="margin-top:8px;"></div>
+        <div class="pcyd-tabla pcyd-previa" id="pcydPegarPrevia"></div>
         <div class="pcyd-pie">
           <span class="pcyd-error" id="pcydPegarError" style="margin-right:auto;"></span>
           <button type="button" class="arm-button" id="pcydPegarCancelar">Cancelar</button>
