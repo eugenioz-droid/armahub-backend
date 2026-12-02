@@ -1,0 +1,1338 @@
+{
+ "id": "analisis-causa-raiz",
+ "orden": 2,
+ "titulo": "Análisis de causa raíz de reclamos",
+ "area": "Calidad",
+ "resumen": "Cómo describir, analizar y responder un reclamo en ArmaHub para que la causa sea la verdadera y las acciones eviten que se repita.",
+ "objetivo": "Redactar el análisis de causa raíz de un reclamo en ArmaHub —descripción del hecho, causa, explicación y acciones— de forma verificable y coherente con la matriz Ishikawa del área, de modo que pueda revisarse, validarse y tabularse.",
+ "dirigido": "Quienes analizan reclamos en ArmaHub (cubicadores y miembros de cada área), los Jefes de Servicio que los revisan y el área de Calidad que los valida.",
+ "version": "2026-12-02",
+ "minutos": 50,
+ "bibliografia": [
+  {
+   "id": "iso9001",
+   "corta": "ISO 9001:2015",
+   "cita": "ISO 9001:2015. Sistemas de gestión de la calidad — Requisitos. Ginebra: ISO, 2015. Apartado 10.2, No conformidad y acción correctiva."
+  },
+  {
+   "id": "iso9000",
+   "corta": "ISO 9000:2015",
+   "cita": "ISO 9000:2015. Sistemas de gestión de la calidad — Fundamentos y vocabulario. Ginebra: ISO, 2015. Apartado 3.12, términos relativos a la acción."
+  },
+  {
+   "id": "ishikawa",
+   "corta": "Ishikawa (1982)",
+   "cita": "Ishikawa, K. Guide to Quality Control. 2.ª edición revisada. Tokio: Asian Productivity Organization, 1982."
+  },
+  {
+   "id": "andersen",
+   "corta": "Andersen y Fagerhaug (2006)",
+   "cita": "Andersen, B. y Fagerhaug, T. Root Cause Analysis: Simplified Tools and Techniques. 2.ª edición. Milwaukee: ASQ Quality Press, 2006."
+  },
+  {
+   "id": "kt",
+   "corta": "Kepner y Tregoe (1981)",
+   "cita": "Kepner, C. H. y Tregoe, B. B. The New Rational Manager. Princeton: Princeton Research Press, 1981. Capítulo 2, Problem Analysis."
+  },
+  {
+   "id": "ohno",
+   "corta": "Ohno (1988)",
+   "cita": "Ohno, T. Toyota Production System: Beyond Large-Scale Production. Portland: Productivity Press, 1988. «Repeating why five times»."
+  },
+  {
+   "id": "card",
+   "corta": "Card (2017)",
+   "cita": "Card, A. J. The problem with «5 whys». BMJ Quality & Safety, 26(8), 671-677, 2017.",
+   "url": "https://doi.org/10.1136/bmjqs-2016-005849"
+  },
+  {
+   "id": "dekker",
+   "corta": "Dekker (2014)",
+   "cita": "Dekker, S. The Field Guide to Understanding «Human Error». 3.ª edición. Surrey: Ashgate, 2014."
+  },
+  {
+   "id": "doran",
+   "corta": "Doran (1981)",
+   "cita": "Doran, G. T. There's a S.M.A.R.T. way to write management's goals and objectives. Management Review, 70(11), 35-36, 1981."
+  },
+  {
+   "id": "armahub",
+   "corta": "ArmaHub (2026)",
+   "cita": "Armacero. ArmaHub, módulo de Reclamos: pantalla de análisis, matriz Ishikawa del área Cubicaciones y flujo de revisión y validación. Sistema interno, diciembre de 2026."
+  },
+  {
+   "id": "reclamos2026",
+   "corta": "Reclamos 2026",
+   "cita": "Armacero. Reclamos de clientes de 2026 cerrados en ArmaHub: explicaciones y acciones registradas. Registro interno, 2026. Se citan sin nombres de clientes, obras ni personas."
+  }
+ ],
+ "materias": [
+  {
+   "id": "m1",
+   "titulo": "Fundamentos",
+   "resumen": "La no conformidad, sus niveles de causa y los tipos de acción.",
+   "objetivos": [
+    "Distinguir síntoma, causa directa y causa raíz de un reclamo.",
+    "Relacionar los tipos de acción de ArmaHub con los conceptos de ISO 9000 e ISO 9001."
+   ],
+   "laminas": [
+    {
+     "id": "m1-l1",
+     "titulo": "El reclamo como no conformidad",
+     "texto": [
+      "Una no conformidad es el incumplimiento de un requisito: una barra más corta que la del plano, un diámetro distinto o una entrega fuera del programa. El reclamo del cliente es la forma en que la no conformidad llega a Armacero, y su análisis es el registro de cómo se respondió.",
+      "ISO 9001 ordena esa respuesta en una secuencia: reaccionar y corregir, analizar el hecho, determinar la causa, revisar si hay casos similares, implementar acciones y revisar su eficacia, conservando el registro. El módulo de reclamos de ArmaHub sigue la misma secuencia."
+     ],
+     "figura": {
+      "archivo": "ciclo.svg",
+      "pie": "Secuencia de respuesta a una no conformidad y el campo de ArmaHub que corresponde a cada paso. Adaptado de ISO 9001:2015, apartado 10.2."
+     },
+     "ejemplo": "Una obra informa que llegaron barras cerca de un metro más cortas. Reaccionar es reponerlas; analizar es averiguar por qué se digitó un largo distinto; revisar casos similares es comparar con el plano los demás largos del mismo despacho.",
+     "clave": "Analizar un reclamo no es contar lo que se hizo: es explicar por qué ocurrió y qué evita que se repita.",
+     "fuentes": [
+      "iso9001",
+      "armahub"
+     ]
+    },
+    {
+     "id": "m1-l2",
+     "titulo": "Síntoma, causa directa y causa raíz",
+     "texto": [
+      "El síntoma es lo que observa el cliente. La causa directa es el hecho que produjo el síntoma. La causa raíz es la condición del proceso que permitió esa causa directa y que, si no se modifica, volverá a producir el mismo defecto.",
+      "Un análisis que se detiene en la causa directa sólo explica este caso. Para que las acciones eviten la repetición, el análisis tiene que llegar a la condición del método, de la información o del entorno que dejó pasar el error."
+     ],
+     "figura": {
+      "archivo": "niveles.svg",
+      "pie": "Del síntoma a la causa raíz: cada nivel responde por qué ocurrió el anterior, y a cada uno le corresponde un tipo de acción."
+     },
+     "tabla": {
+      "columnas": [
+       "Nivel",
+       "Pregunta",
+       "Ejemplo"
+      ],
+      "filas": [
+       [
+        "Síntoma",
+        "¿Qué observó el cliente?",
+        "Mallas horizontales cerca de 1 m más cortas en dos ejes."
+       ],
+       [
+        "Causa directa",
+        "¿Qué hecho lo produjo?",
+        "Se digitó un largo de 143 cm donde el plano indicaba 243 cm."
+       ],
+       [
+        "Causa raíz",
+        "¿Qué condición permitió ese hecho?",
+        "Los largos digitados no se comparan con el plano antes de liberar."
+       ]
+      ]
+     },
+     "clave": "La causa raíz es aquella que, al eliminarse, impide que el defecto se repita.",
+     "fuentes": [
+      "andersen",
+      "reclamos2026"
+     ]
+    },
+    {
+     "id": "m1-l3",
+     "titulo": "Corrección, acción correctiva y acción preventiva",
+     "texto": [
+      "ISO 9000 distingue tres términos. La corrección elimina la no conformidad detectada; la acción correctiva elimina su causa para evitar que se repita; la acción preventiva elimina la causa de una no conformidad que todavía no ha ocurrido.",
+      "ArmaHub registra tres tipos de acción con nombres propios, que no coinciden uno a uno con los de la norma. Conviene leerlos por la pregunta que responde cada uno."
+     ],
+     "tabla": {
+      "columnas": [
+       "Tipo en ArmaHub",
+       "Pregunta que responde",
+       "Equivalente en las normas"
+      ],
+      "filas": [
+       [
+        "Inmediata",
+        "¿Cómo se resuelve el caso reclamado?",
+        "Corrección (ISO 9000, 3.12.3)"
+       ],
+       [
+        "Correctiva",
+        "¿Hay otros elementos con el mismo defecto que aún no se detectan?",
+        "Revisión de no conformidades similares (ISO 9001, 10.2.1)"
+       ],
+       [
+        "Preventiva",
+        "¿Qué cambia en el método para que la causa no vuelva a producir el defecto?",
+        "Acción correctiva (ISO 9000, 3.12.2)"
+       ]
+      ]
+     },
+     "ejemplo": "Inmediata: reponer las mallas con L = 243 cm. Correctiva: comparar con el plano los largos del resto del despacho. Preventiva: antes de liberar una cubicación, comparar los largos digitados con el plano.",
+     "clave": "La reposición resuelve el caso; sólo la acción preventiva cambia el proceso.",
+     "fuentes": [
+      "iso9000",
+      "iso9001",
+      "armahub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m2",
+   "titulo": "Describir el hecho y decidir si aplica",
+   "resumen": "La descripción con hechos verificables y la decisión de «Aplica».",
+   "objetivos": [
+    "Redactar la descripción de un reclamo con hechos verificables.",
+    "Justificar con evidencia que un reclamo aplica, no aplica o aplica en parte."
+   ],
+   "laminas": [
+    {
+     "id": "m2-l1",
+     "titulo": "Describir el problema con hechos",
+     "texto": [
+      "Antes de buscar causas hay que fijar qué ocurrió. Kepner y Tregoe proponen especificar el problema en cuatro dimensiones: qué objeto y qué defecto, dónde, cuándo y cuánto. Una descripción así permite que otra persona entienda el caso sin abrir los correos.",
+      "La descripción contiene hechos que se pueden comprobar (código de control, eje, diámetro, largo, kilos, fechas) y no opiniones, instrucciones ni juicios sobre personas."
+     ],
+     "items": [
+      [
+       "Qué",
+       "El elemento y el defecto: estribos de Ø8 mm donde el plano indica Ø10 mm."
+      ],
+      [
+       "Dónde",
+       "Elemento, eje o ciclo y código de control (CC)."
+      ],
+      [
+       "Cuándo",
+       "Fecha del despacho y fecha en que se detectó."
+      ],
+      [
+       "Cuánto",
+       "Piezas y kilos afectados; kilos de la reposición."
+      ]
+     ],
+     "ejemplo": "Insuficiente: «Error de cubicación, revisar». Suficiente: «Los estribos de los pilares del eje B, ciclo 3, se cubicaron de Ø8 mm; el plano y los cortes indican Ø10 mm. Se detectó en obra al armar y afecta 52 kg».",
+     "clave": "Si la descripción no dice qué, dónde, cuándo y cuánto, el análisis empieza sin base.",
+     "ejercicio": {
+      "consigna": "Reescriba esta descripción con hechos verificables: «Llegaron fierros cortos, favor revisar bien los planos».",
+      "situacion": "Despacho del 9 de septiembre. Mallas horizontales de los ejes Z3 y Z4 del subterráneo 1, cerca de 1 m más cortas. El plano indica L = 243 cm. Se detectó en obra al instalarlas.",
+      "modelo": "Las mallas horizontales de los ejes Z3 y Z4 del subterráneo 1, despachadas el 9 de septiembre, llegaron cerca de 1 m más cortas que lo indicado en el plano (L = 243 cm). El defecto se detectó en obra al instalarlas.",
+      "criterios": [
+       "Nombra el elemento y su ubicación (ejes y nivel).",
+       "Indica la medida del plano y la diferencia observada.",
+       "Da la fecha del despacho y cuándo se detectó.",
+       "No contiene instrucciones ni juicios («revisar bien»)."
+      ]
+     },
+     "fuentes": [
+      "kt",
+      "andersen"
+     ]
+    },
+    {
+     "id": "m2-l2",
+     "titulo": "Aplica, no aplica o aplica en parte",
+     "texto": [
+      "El primer campo del análisis es «Aplica». Un reclamo aplica cuando el defecto se originó en el área analizada y no aplica cuando el origen está fuera de ella: un cambio pedido después por el cliente, un plano posterior o un daño en obra. Ambas decisiones se justifican con evidencia.",
+      "Cuando un reclamo agrupa varios elementos puede aplicar sólo en parte. Se marca «Sí aplica» y la explicación separa lo que aplica, con su causa y sus acciones, de lo que no aplica, con la evidencia que lo respalda."
+     ],
+     "puntos": [
+      "Aplica: se identifica la causa y se registran las acciones.",
+      "No aplica: se cita la evidencia (correo, revisión del plano, fecha de la solicitud).",
+      "En parte: «Sí aplica», y los dos grupos separados en la explicación."
+     ],
+     "ejemplo": "«Aplica en parte. Las fundaciones del muro R1-R2 quedaron fuera de la cubicación porque se interpretó que el muro se empotraba en una losa existente. Las fundaciones de los pórticos no son un faltante: el cliente las solicitó después de la cubicación.»",
+     "clave": "«No aplica» también exige evidencia; sin ella, el reclamo vuelve.",
+     "fuentes": [
+      "armahub",
+      "reclamos2026"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m3",
+   "titulo": "Ishikawa con la matriz del área",
+   "resumen": "El diagrama de causa y efecto, la matriz del área y la elección de la sub-causa.",
+   "objetivos": [
+    "Explicar la estructura del diagrama de causa y efecto y sus seis categorías.",
+    "Seleccionar de la matriz del área la sub-causa coherente con la explicación."
+   ],
+   "laminas": [
+    {
+     "id": "m3-l1",
+     "titulo": "El diagrama de causa y efecto",
+     "texto": [
+      "Kaoru Ishikawa propuso un diagrama que ordena las causas posibles de un efecto en categorías, como las espinas de un pescado. En la industria se usan seis categorías, conocidas como las 6M: mano de obra, método, material, máquina, medición y medio ambiente.",
+      "El diagrama sirve para no quedarse con la primera explicación: obliga a preguntar, categoría por categoría, qué pudo contribuir al defecto antes de elegir la causa."
+     ],
+     "figura": {
+      "archivo": "ishikawa.svg",
+      "pie": "Diagrama de causa y efecto con las seis categorías y una sub-causa de la matriz de Cubicaciones en cada una. Elaborado a partir de Ishikawa (1982)."
+     },
+     "items": [
+      [
+       "Mano de obra",
+       "Lo que hizo o dejó de hacer la persona: digitar, interpretar, revisar."
+      ],
+      [
+       "Método",
+       "El procedimiento: lo que no está escrito, no está estandarizado o el protocolo no pide."
+      ],
+      [
+       "Material",
+       "La información de entrada: planos, programa de obra, ciclos, digitaciones."
+      ],
+      [
+       "Máquina",
+       "Las herramientas: aSa Studio, planillas de importación, conexión."
+      ],
+      [
+       "Medición",
+       "La lectura de medidas: cotas, escalas, contradicciones entre planta y elevación."
+      ],
+      [
+       "Medio ambiente",
+       "Las condiciones de trabajo: interrupciones y urgencias no planificadas."
+      ]
+     ],
+     "clave": "Revisar las seis categorías antes de elegir evita culpar por costumbre a la primera.",
+     "fuentes": [
+      "ishikawa",
+      "andersen",
+      "armahub"
+     ]
+    },
+    {
+     "id": "m3-l2",
+     "titulo": "La matriz del área",
+     "texto": [
+      "En ArmaHub cada área tiene su matriz: las seis categorías y, dentro de cada una, sub-causas con código, por ejemplo MO06 «Error al digitar o transcribir datos». El análisis elige una sola sub-causa: la que mejor explica el caso.",
+      "La matriz es una lista cerrada a propósito. Si todos eligen de la misma lista, los reclamos se pueden contar por causa y comparar entre meses y obras; un texto libre no se puede tabular. Por eso, cuando el área tiene matriz, ArmaHub ofrece sólo Ishikawa."
+     ],
+     "tabla": {
+      "columnas": [
+       "Código",
+       "Sub-causa (matriz de Cubicaciones)"
+      ],
+      "filas": [
+       [
+        "MO06",
+        "Error al digitar o transcribir datos"
+       ],
+       [
+        "MO08",
+        "Error de interpretación o criterio técnico"
+       ],
+       [
+        "MO10",
+        "No revisa todos los antecedentes técnicos y/o actualizaciones de planos"
+       ],
+       [
+        "MO11",
+        "Información o detalle técnico relevante no detectado durante la revisión del plano"
+       ],
+       [
+        "MO12",
+        "Revisión de plano no realizada o incompleta"
+       ],
+       [
+        "MD02",
+        "Criterios de cubicación no estandarizados entre proyectos"
+       ],
+       [
+        "MT03",
+        "Planos complejos o indefinidos"
+       ],
+       [
+        "ME03",
+        "Inconsistencia entre planta y elevación no detectada al cubicar"
+       ],
+       [
+        "MA05",
+        "Actividades no planificadas que interrumpen la cubicación"
+       ]
+      ]
+     },
+     "ejemplo": "Si ninguna sub-causa describe bien el caso, se elige la más cercana, se explica la diferencia en el texto y se informa a Calidad para que evalúe ajustar la matriz.",
+     "clave": "Un código por reclamo, el que explica el caso: es lo que permite después contar las causas.",
+     "fuentes": [
+      "armahub"
+     ]
+    },
+    {
+     "id": "m3-l3",
+     "titulo": "Elegir la sub-causa",
+     "texto": [
+      "La sub-causa tiene que ser coherente con la explicación: si el texto dice que el plano tenía medidas contradictorias, el código no puede ser un error de digitación. Quien revisa compara ambos y devuelve el reclamo si no coinciden.",
+      "En 2026 casi todos los reclamos de cubicación se codificaron en Mano de obra. Dekker advierte que el «error humano» no es el final de una investigación sino su punto de partida: hay que explicar qué condición del trabajo hizo posible el error, porque ahí actúa la acción preventiva."
+     ],
+     "tabla": {
+      "columnas": [
+       "Error típico",
+       "Ejemplo",
+       "Cómo corregirlo"
+      ],
+      "filas": [
+       [
+        "Código incoherente con el texto",
+        "Texto: «se separaron elementos en códigos de control distintos y quedaron duplicados»; código MO06.",
+        "El texto describe un criterio de trabajo: MO08 o MD02."
+       ],
+       [
+        "Código sin explicación",
+        "Código MA01 (interrupciones) y texto «Cubicaciones regularizadas».",
+        "Explicar qué interrupciones hubo y cómo atrasaron la entrega."
+       ],
+       [
+        "Elegir por costumbre",
+        "Todo faltante se codifica MO12.",
+        "Distinguir: no se revisó (MO12), se revisó y no se vio (MO11), se vio y se interpretó mal (MO08)."
+       ]
+      ]
+     },
+     "clave": "El código y la explicación cuentan la misma historia.",
+     "ejercicio": {
+      "consigna": "Elija el código de la matriz de Cubicaciones para esta explicación y justifíquelo en una frase.",
+      "situacion": "«El muro se cubicó con espesor 30 cm; su espesor real era 20 cm. Se venía cubicando una secuencia de muros de 30 cm y no se advirtió el cambio de espesor indicado en la planta.»",
+      "modelo": "MO11, información o detalle técnico relevante no detectado durante la revisión del plano: el espesor de 20 cm estaba indicado en la planta y no se advirtió al cubicar, por arrastre de los muros anteriores.",
+      "criterios": [
+       "El código corresponde a lo que dice el texto: el dato estaba en el plano.",
+       "Distingue entre no revisar (MO12), no detectar (MO11) e interpretar mal (MO08).",
+       "La justificación cabe en una frase."
+      ]
+     },
+     "fuentes": [
+      "dekker",
+      "armahub",
+      "reclamos2026"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m4",
+   "titulo": "5 Por Qué, el método de respaldo",
+   "resumen": "Cuándo se usa la cadena de 5 Por Qué, cómo se comprueba y sus limitaciones.",
+   "objetivos": [
+    "Aplicar la cadena de 5 Por Qué a un reclamo de un área sin matriz.",
+    "Reconocer las limitaciones del método y cómo compensarlas."
+   ],
+   "laminas": [
+    {
+     "id": "m4-l1",
+     "titulo": "Cuándo y cómo se usa",
+     "texto": [
+      "El método de los 5 Por Qué, difundido por Taiichi Ohno en Toyota, consiste en preguntar por qué ocurrió el defecto y, a cada respuesta, volver a preguntar por qué, hasta llegar a una causa sobre la que se pueda actuar. El número cinco es orientativo.",
+      "En ArmaHub es el método de respaldo: aparece sólo cuando el área del reclamo no tiene matriz Ishikawa. Cada respuesta se escribe en una línea, hasta cinco, y la última es la causa raíz."
+     ],
+     "figura": {
+      "archivo": "cincopq.svg",
+      "pie": "Cadena de 5 Por Qué en un reclamo interno: cada respuesta es la causa de la anterior, y la cadena se comprueba leyéndola hacia arriba con «por lo tanto»."
+     },
+     "ejemplo": "Lectura de comprobación: la lista de antecedentes no incluye los planos de detalle, por lo tanto no se solicitaron, por lo tanto faltaron al cubicar, por lo tanto la cubicación se liberó tarde y la entrega a Producción se atrasó.",
+     "clave": "Cada «porque» tiene que ser un hecho comprobable, no una suposición.",
+     "fuentes": [
+      "ohno",
+      "andersen",
+      "armahub"
+     ]
+    },
+    {
+     "id": "m4-l2",
+     "titulo": "Limitaciones del método",
+     "texto": [
+      "Card (2017) señala que los 5 Por Qué reducen el análisis a una sola cadena, cuando la mayoría de los defectos tienen varias causas que actúan juntas, y que dos personas pueden llegar a cadenas distintas para el mismo caso. Por eso no lo recomienda como método único.",
+      "Para compensarlo: comprobar cada respuesta con evidencia, revisar si otra rama también explica el defecto y no detenerse en una persona, sino en la condición que hizo posible el error."
+     ],
+     "tabla": {
+      "columnas": [
+       "Error típico",
+       "Ejemplo",
+       "Cómo corregirlo"
+      ],
+      "filas": [
+       [
+        "Detenerse en la persona",
+        "«Porque el analista se equivocó.»",
+        "Preguntar qué permitió que el error pasara sin detectarse."
+       ],
+       [
+        "Saltar un eslabón",
+        "De «faltó el plano» a «falta personal».",
+        "Cada respuesta explica sólo la anterior."
+       ],
+       [
+        "Respuesta sin evidencia",
+        "«Porque seguramente el cliente cambió el plano.»",
+        "Verificar la revisión del plano y su fecha."
+       ]
+      ]
+     },
+     "clave": "5 Por Qué sirve cuando no hay matriz, pero su resultado depende de quien lo hace y no se puede tabular.",
+     "fuentes": [
+      "card",
+      "dekker"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m5",
+   "titulo": "Redactar la explicación y las acciones",
+   "resumen": "La explicación en cuatro partes, los errores típicos y las acciones verificables.",
+   "objetivos": [
+    "Redactar la explicación de un reclamo con hecho, causa, alcance y respuesta.",
+    "Formular acciones verificables y clasificarlas por tipo."
+   ],
+   "laminas": [
+    {
+     "id": "m5-l1",
+     "titulo": "La explicación en cuatro partes",
+     "texto": [
+      "El campo «Explicación / Justificación» es lo que leen quien revisa, quien valida y, a veces, el cliente. Una explicación completa responde, en este orden: qué ocurrió, por qué ocurrió, qué más quedó afectado y qué se hizo.",
+      "Se escribe en tercera persona, con datos y sin adjetivos. No narra la búsqueda ni repite la descripción completa del reclamo; tampoco incluye disculpas ni juicios sobre personas."
+     ],
+     "items": [
+      [
+       "Hecho",
+       "Qué se cubicó o entregó mal, con el dato del plano y el entregado."
+      ],
+      [
+       "Causa",
+       "Por qué ocurrió, coherente con la sub-causa elegida."
+      ],
+      [
+       "Alcance",
+       "Qué otros elementos se revisan y qué se encontró."
+      ],
+      [
+       "Respuesta",
+       "Reposición, código de control y kilos."
+      ]
+     ],
+     "ejemplo": "«Reclamo aplica. Al digitar las mallas horizontales de los ejes Z4 y Z3 se ingresó un largo de 143 cm; el plano indica 243 cm. Esto explica la diferencia de cerca de 1 m informada por la obra. Se revisarán los largos del resto del despacho. Se generó la reposición con el largo correcto.»",
+     "clave": "Hecho, causa, alcance y respuesta: si falta una parte, la explicación queda incompleta.",
+     "ejercicio": {
+      "consigna": "Redacte la explicación con sus cuatro partes a partir de estos datos.",
+      "situacion": "Pilares del eje B, ciclo 3. Estribos cubicados de Ø8 mm; el plano y los cortes indican Ø10 mm. Al digitar se repitió el diámetro de la fila anterior. Reposición de 52 kg. Aún no se revisan los demás pilares del ciclo.",
+      "modelo": "Reclamo aplica. Los estribos de los pilares del eje B, ciclo 3, se cubicaron de Ø8 mm; el plano y los cortes indican Ø10 mm. El error se produjo al digitar, al repetirse el diámetro de la fila anterior. Se revisarán los demás pilares del ciclo para descartar el mismo error. Se generó la reposición de 52 kg en Ø10 mm.",
+      "criterios": [
+       "Dice qué indicaba el plano y qué se entregó.",
+       "Explica por qué ocurrió, no sólo qué ocurrió.",
+       "Indica el alcance: qué más se revisa.",
+       "Indica la respuesta con su cantidad.",
+       "No usa adjetivos ni juicios sobre personas."
+      ]
+     },
+     "fuentes": [
+      "andersen",
+      "reclamos2026"
+     ]
+    },
+    {
+     "id": "m5-l2",
+     "titulo": "Errores típicos en la explicación",
+     "texto": [
+      "Las explicaciones que se devuelven en revisión fallan casi siempre de pocas maneras, y la más frecuente es describir la reparación en lugar de la causa. Los ejemplos siguientes provienen de reclamos de 2026, sin datos que identifiquen la obra."
+     ],
+     "tabla": {
+      "columnas": [
+       "Error",
+       "Ejemplo real",
+       "Cómo debe quedar"
+      ],
+      "filas": [
+       [
+        "Sin causa",
+        "«Cubicaciones regularizadas, reclamo aplica.»",
+        "Indicar por qué no se entregó a tiempo y qué se hizo."
+       ],
+       [
+        "La acción en lugar de la causa",
+        "«Se ajusta medida a 35.»",
+        "Explicar por qué se usó una medida distinta de la respuesta del cliente."
+       ],
+       [
+        "El síntoma como causa",
+        "«Muro no fue contemplado en aSa.»",
+        "Explicar por qué no se contempló: estaba marcado como cubicado en el plano sin estarlo."
+       ],
+       [
+        "Sin datos",
+        "«Llegaron piezas en diámetro menor.»",
+        "Diámetro del plano, diámetro entregado, elemento y kilos."
+       ],
+       [
+        "Culpa individual",
+        "«No se tuvo cuidado al cubicar.»",
+        "Describir la condición que permitió el error: arrastre, falta de revisión."
+       ],
+       [
+        "Narración en primera persona",
+        "«Revisando cubicaciones me di cuenta del error…»",
+        "Tercera persona y en orden: hecho, causa, alcance, respuesta."
+       ]
+      ]
+     },
+     "clave": "Si la explicación sólo dice qué se hizo, falta el análisis.",
+     "fuentes": [
+      "reclamos2026",
+      "dekker"
+     ]
+    },
+    {
+     "id": "m5-l3",
+     "titulo": "Acciones que se pueden verificar",
+     "texto": [
+      "Cada acción se registra con tipo, descripción, responsable y fecha prevista, y después se actualiza su estado: pendiente, en proceso o completada. Una acción está bien escrita cuando otra persona puede comprobar si se cumplió.",
+      "Doran (1981) propuso que un objetivo sea específico, medible, asignable, realista y con plazo. Aplicado a una acción: un verbo concreto, el objeto sobre el que actúa, quién la hace y cuándo. «Reforzar», «tener más cuidado» o «revisar más minuciosamente» no cumplen esos criterios."
+     ],
+     "tabla": {
+      "columnas": [
+       "Poco verificable",
+       "Verificable",
+       "Tipo"
+      ],
+      "filas": [
+       [
+        "Reposición",
+        "Reponer 24 barras Ø18 L = 1070 cm del eje 1C en el CC de reposición",
+        "Inmediata"
+       ],
+       [
+        "Se revisaron resto de muros",
+        "Comparar con el plano el espesor de los muros del ciclo 7 y registrar los que difieren",
+        "Correctiva"
+       ],
+       [
+        "Revisión más minuciosa de los planos de fundación",
+        "Incluir la revisión de trabas interiores y perimetrales en la verificación previa a liberar fundaciones",
+        "Preventiva"
+       ],
+       [
+        "Tener más cuidado al digitar",
+        "Antes de liberar, comparar diámetro, largo y cantidad de cada marca con el plano",
+        "Preventiva"
+       ]
+      ]
+     },
+     "puntos": [
+      "Sólo acción inmediata: la reposición resuelve el caso, pero el defecto puede repetirse.",
+      "Tipo mal asignado: revisar otros muros del ciclo es correctiva, no preventiva.",
+      "Preventiva que no ataca la causa elegida: si la causa es MO11, la acción debe ayudar a detectar el dato en el plano."
+     ],
+     "clave": "Si no se puede comprobar que se cumplió, no es una acción: es una intención.",
+     "ejercicio": {
+      "consigna": "Escriba una acción preventiva verificable para este caso.",
+      "situacion": "Causa MO11. En el foso de un ascensor no se cubicaron las trabas de confinamiento de un eje; la información estaba en el plano.",
+      "modelo": "Incluir en la verificación previa a liberar cada cubicación de fundaciones la revisión, eje por eje, de las trabas de confinamiento de fosos y cabezales. Responsable: Jefe de Servicio de Cubicaciones. Fecha prevista: la próxima cubicación de fundaciones.",
+      "criterios": [
+       "Ataca la causa elegida (lo no detectado), no sólo este caso.",
+       "Tiene un verbo concreto y un objeto.",
+       "Se puede comprobar si se cumplió.",
+       "Indica responsable y fecha prevista."
+      ]
+     },
+     "fuentes": [
+      "doran",
+      "iso9001",
+      "armahub",
+      "reclamos2026"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m6",
+   "titulo": "La pantalla del reclamo y su recorrido",
+   "resumen": "Cómo se completa el análisis en ArmaHub y qué ocurre en revisión y validación.",
+   "objetivos": [
+    "Completar en ArmaHub el análisis de un reclamo en el orden de la pantalla.",
+    "Describir las etapas de revisión y validación y redactar un motivo de devolución."
+   ],
+   "laminas": [
+    {
+     "id": "m6-l1",
+     "titulo": "Completar el análisis en la pantalla",
+     "texto": [
+      "El análisis se completa en el bloque «Análisis Causa Raíz» del reclamo. El orden de la pantalla sigue el del razonamiento: primero si aplica, luego la explicación y la causa y, al final, las acciones.",
+      "Para enviar a revisión, ArmaHub exige «Aplica» marcado (sí o no), la explicación escrita y al menos una acción. «Guardar análisis» guarda sin enviar; «Enviar a revisión» entrega el reclamo a la etapa siguiente y fija sola la fecha de fin de análisis."
+     ],
+     "figura": {
+      "archivo": "pantalla.svg",
+      "pie": "Campos del bloque «Análisis Causa Raíz», numerados en el orden en que se completan."
+     },
+     "tabla": {
+      "columnas": [
+       "Campo",
+       "Qué se registra"
+      ],
+      "filas": [
+       [
+        "Aplica",
+        "Sí, no o pendiente; al enviar no puede quedar pendiente."
+       ],
+       [
+        "Explicación / Justificación",
+        "Hecho, causa, alcance y respuesta."
+       ],
+       [
+        "Área responsable y fecha de análisis",
+        "El área donde se originó y el día en que se analizó."
+       ],
+       [
+        "Método",
+        "Ishikawa si el área tiene matriz; 5 Por Qué si no la tiene."
+       ],
+       [
+        "Causa Ishikawa",
+        "Se elige con la lupa: categoría, sub-causa y código."
+       ],
+       [
+        "Kilos mal fabricados",
+        "Los kilos que se fabricaron con el defecto."
+       ],
+       [
+        "Imágenes de respuesta",
+        "El plano marcado u otra evidencia de la causa."
+       ],
+       [
+        "Acciones",
+        "Tipo, descripción, responsable, fecha prevista y estado."
+       ]
+      ]
+     },
+     "clave": "Guardar no envía: el reclamo avanza sólo con «Enviar a revisión».",
+     "fuentes": [
+      "armahub"
+     ]
+    },
+    {
+     "id": "m6-l2",
+     "titulo": "Revisión, validación y cierre",
+     "texto": [
+      "En las áreas con etapa de revisión, como Cubicaciones, el reclamo pasa del analista al Jefe de Servicio, que lo aprueba o lo devuelve; luego llega a Calidad, que lo valida y cierra o lo devuelve a revisión. En las áreas sin esa etapa va directo del análisis a la validación.",
+      "Aprobar y devolver exigen escribir una explicación, que queda en el seguimiento del reclamo junto con cada cambio de estado. Un reclamo devuelto vuelve a la etapa anterior con el motivo a la vista."
+     ],
+     "figura": {
+      "archivo": "estados.svg",
+      "pie": "Estados de un reclamo en un área con etapa de revisión, con las devoluciones y el camino de las áreas sin revisión."
+     },
+     "clave": "Cada aprobación y cada devolución deja su motivo en el seguimiento.",
+     "fuentes": [
+      "armahub"
+     ]
+    },
+    {
+     "id": "m6-l3",
+     "titulo": "Qué mira quien revisa y valida",
+     "texto": [
+      "La revisión y la validación comprueban que el análisis sea suficiente para cerrar el caso y para contarlo después. No rehacen el análisis: verifican que se sostenga y, si no, lo devuelven con un motivo que diga qué falta."
+     ],
+     "puntos": [
+      "La descripción dice qué, dónde, cuándo y cuánto.",
+      "«Aplica» está justificado con evidencia, también cuando no aplica.",
+      "La explicación tiene hecho, causa, alcance y respuesta.",
+      "La sub-causa es coherente con la explicación.",
+      "Hay acción inmediata y, si aplica, una preventiva que ataca la causa.",
+      "Cada acción tiene responsable y fecha prevista.",
+      "Los kilos mal fabricados y las imágenes respaldan el caso."
+     ],
+     "ejemplo": "«Devuelto: la explicación indica que el espesor estaba en la planta, pero el código elegido es MO06 (digitación); corresponde MO11. Falta la acción preventiva.»",
+     "clave": "Una devolución útil dice qué falta y cómo completarlo.",
+     "ejercicio": {
+      "consigna": "Redacte el motivo de devolución para este análisis.",
+      "situacion": "Explicación: «Se repone material lo antes posible». Código: MO06. Acciones: una inmediata, «Reposición».",
+      "modelo": "Devuelto: la explicación describe la reposición, pero no qué se entregó mal ni por qué ocurrió. Indicar el dato del plano y el entregado, la causa coherente con MO06 y si se revisaron otros elementos. Agregar una acción preventiva con responsable y fecha prevista.",
+      "criterios": [
+       "Dice qué falta, parte por parte.",
+       "Dice cómo completarlo.",
+       "Se refiere al análisis, no a la persona."
+      ]
+     },
+     "fuentes": [
+      "armahub",
+      "andersen"
+     ]
+    }
+   ]
+  }
+ ],
+ "evaluaciones": [
+  {
+   "id": "e1",
+   "titulo": "Unidad 1 · Fundamentos",
+   "materia": "m1",
+   "preguntas": [
+    {
+     "id": "e1-p1",
+     "texto": "En la terminología de ISO 9000, ¿qué es una corrección?",
+     "opciones": [
+      "Una acción que elimina la no conformidad detectada",
+      "Una acción que elimina la causa de la no conformidad",
+      "Una acción sobre una no conformidad que aún no ocurre",
+      "La revisión de la eficacia de las acciones tomadas"
+     ],
+     "correcta": 0,
+     "explicacion": "La corrección (ISO 9000, 3.12.3) elimina la no conformidad detectada; la acción correctiva elimina su causa.",
+     "lamina": "m1-l3"
+    },
+    {
+     "id": "e1-p2",
+     "texto": "¿Qué distingue la causa raíz de la causa directa?",
+     "opciones": [
+      "Es el hecho que produjo el defecto observado por el cliente",
+      "Es lo que el cliente informa en su reclamo",
+      "Es la condición del proceso que permitió el hecho",
+      "Es la persona que cometió el error en el proceso"
+     ],
+     "correcta": 2,
+     "explicacion": "La causa directa es el hecho; la causa raíz es la condición que lo permitió y que, si no cambia, lo repetirá.",
+     "lamina": "m1-l2"
+    },
+    {
+     "id": "e1-p3",
+     "texto": "Una obra recibe estribos de Ø8 mm donde el plano indica Ø10 mm. ¿Cuál es la causa directa?",
+     "opciones": [
+      "Los estribos llegaron con un diámetro menor",
+      "Se digitó Ø8 mm al cubicar los estribos",
+      "Los datos no se comparan con el plano",
+      "Se generó una reposición en Ø10 mm"
+     ],
+     "correcta": 1,
+     "explicacion": "El diámetro menor es el síntoma; el hecho que lo produjo es la digitación de Ø8 mm. La falta de comparación con el plano es la causa raíz.",
+     "lamina": "m1-l2"
+    },
+    {
+     "id": "e1-p4",
+     "texto": "En ArmaHub, ¿qué pregunta responde la acción preventiva?",
+     "opciones": [
+      "Cómo se resuelve el caso que reclamó el cliente",
+      "Qué otros elementos tienen el mismo defecto",
+      "Quién revisa y valida el análisis del reclamo",
+      "Qué cambia en el método para que no se repita"
+     ],
+     "correcta": 3,
+     "explicacion": "La preventiva de ArmaHub cambia el proceso; equivale a la acción correctiva de ISO 9000.",
+     "lamina": "m1-l3"
+    },
+    {
+     "id": "e1-p5",
+     "texto": "Comparar con el plano los largos de las demás marcas del mismo despacho es, en ArmaHub, una acción…",
+     "opciones": [
+      "Inmediata",
+      "Preventiva",
+      "De validación",
+      "Correctiva"
+     ],
+     "correcta": 3,
+     "explicacion": "Busca otros elementos con el mismo defecto que aún no se detectan: es la acción correctiva.",
+     "lamina": "m1-l3"
+    },
+    {
+     "id": "e1-p6",
+     "texto": "Según ISO 9001, ¿qué paso sigue a implementar las acciones?",
+     "opciones": [
+      "Reaccionar ante la no conformidad y corregirla",
+      "Revisar la eficacia de las acciones tomadas",
+      "Determinar las causas de la no conformidad",
+      "Revisar si existen no conformidades similares"
+     ],
+     "correcta": 1,
+     "explicacion": "La secuencia termina con la revisión de la eficacia: comprobar que las acciones funcionaron.",
+     "lamina": "m1-l1"
+    }
+   ]
+  },
+  {
+   "id": "e2",
+   "titulo": "Unidad 2 · Describir el hecho y decidir si aplica",
+   "materia": "m2",
+   "preguntas": [
+    {
+     "id": "e2-p1",
+     "texto": "¿Qué cuatro dimensiones especifican un problema según Kepner y Tregoe?",
+     "opciones": [
+      "Quién, qué, por qué y cómo",
+      "Causa, efecto, acción y plazo",
+      "Qué, dónde, cuándo y cuánto",
+      "Hecho, causa, alcance y respuesta"
+     ],
+     "correcta": 2,
+     "explicacion": "El problema se especifica por el objeto y el defecto, el lugar, el momento y la magnitud.",
+     "lamina": "m2-l1"
+    },
+    {
+     "id": "e2-p2",
+     "texto": "¿Cuál de estas descripciones es suficiente?",
+     "opciones": [
+      "Estribos del eje B, ciclo 3, de Ø8 mm; el plano indica Ø10 mm",
+      "Error de cubicación en los estribos del pilar, revisar con urgencia",
+      "Los estribos llegaron mal y la obra está detenida",
+      "Se cubicaron mal los estribos por un error del analista"
+     ],
+     "correcta": 0,
+     "explicacion": "Sólo la primera dice qué, dónde y cuánto con datos comprobables, sin juicios ni instrucciones.",
+     "lamina": "m2-l1"
+    },
+    {
+     "id": "e2-p3",
+     "texto": "¿Cuándo un reclamo no aplica?",
+     "opciones": [
+      "Cuando el material ya fue repuesto al cliente en la obra",
+      "Cuando el defecto se originó fuera del área analizada",
+      "Cuando el cliente no adjunta fotografías del defecto",
+      "Cuando los kilos afectados son de poca cuantía"
+     ],
+     "correcta": 1,
+     "explicacion": "«Aplica» depende del origen del defecto, no de si ya se repuso ni de su magnitud.",
+     "lamina": "m2-l2"
+    },
+    {
+     "id": "e2-p4",
+     "texto": "Un reclamo agrupa un faltante de cubicación y elementos que el cliente pidió después. ¿Cómo se responde?",
+     "opciones": [
+      "Se marca «No aplica» porque una parte no corresponde",
+      "Se analiza sólo el faltante y se omite el resto",
+      "Se deja «Aplica» en pendiente hasta aclararlo",
+      "Se marca «Sí aplica» y se separan ambos grupos"
+     ],
+     "correcta": 3,
+     "explicacion": "Aplica en parte: se marca «Sí aplica» y la explicación separa lo que aplica de lo que no, con su evidencia.",
+     "lamina": "m2-l2"
+    },
+    {
+     "id": "e2-p5",
+     "texto": "Al marcar «No aplica», ¿qué exige un buen análisis?",
+     "opciones": [
+      "La evidencia que muestra el origen externo",
+      "Una acción preventiva con su responsable",
+      "La sub-causa Ishikawa del área responsable",
+      "Los kilos mal fabricados del elemento"
+     ],
+     "correcta": 0,
+     "explicacion": "«No aplica» se sostiene con evidencia: el correo, la revisión del plano o la fecha de la solicitud.",
+     "lamina": "m2-l2"
+    }
+   ]
+  },
+  {
+   "id": "e3",
+   "titulo": "Unidad 3 · Ishikawa con la matriz del área",
+   "materia": "m3",
+   "preguntas": [
+    {
+     "id": "e3-p1",
+     "texto": "¿Cuáles son las seis categorías del diagrama de Ishikawa que usa ArmaHub?",
+     "opciones": [
+      "Mano de obra, método, material, máquina, cliente y plazo",
+      "Planos, programa, personas, software, obra y clima",
+      "Mano de obra, método, material, máquina, medición y medio ambiente",
+      "Diseño, cubicación, fabricación, despacho, montaje en obra y cliente"
+     ],
+     "correcta": 2,
+     "explicacion": "Son las 6M de la industria, que ArmaHub usa en todas las matrices de área.",
+     "lamina": "m3-l1"
+    },
+    {
+     "id": "e3-p2",
+     "texto": "¿Por qué la matriz del área es una lista cerrada?",
+     "opciones": [
+      "Para poder contar y comparar los reclamos por causa",
+      "Para que el analista escriba menos en la explicación",
+      "Para que Calidad elija la causa en lugar del analista",
+      "Para limitar los reclamos que se marcan como aplica"
+     ],
+     "correcta": 0,
+     "explicacion": "Si todos eligen de la misma lista, las causas se pueden tabular; un texto libre no.",
+     "lamina": "m3-l2"
+    },
+    {
+     "id": "e3-p3",
+     "texto": "Texto: «el espesor del muro estaba en la planta y no se advirtió al cubicar». ¿Qué código corresponde?",
+     "opciones": [
+      "MO06 · Error al digitar o transcribir datos",
+      "MT03 · Planos complejos o indefinidos",
+      "MO11 · Detalle técnico no detectado en el plano",
+      "MQ02 · aSa Studio inestable"
+     ],
+     "correcta": 2,
+     "explicacion": "El dato estaba en el plano y no se detectó: MO11. No es digitación ni un plano indefinido.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p4",
+     "texto": "Según Dekker, ¿qué representa el «error humano» en un análisis?",
+     "opciones": [
+      "La causa raíz cuando una persona se equivocó",
+      "El punto de partida para buscar qué lo permitió",
+      "Una causa que no requiere acción preventiva",
+      "Un motivo para cerrar el análisis sin revisión"
+     ],
+     "correcta": 1,
+     "explicacion": "El error de una persona se explica por las condiciones del trabajo; ahí actúa la acción preventiva.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p5",
+     "texto": "Explicación: «se separaron elementos en códigos de control distintos y quedaron duplicados»; código MO06. ¿Qué observa quien revisa?",
+     "opciones": [
+      "La explicación es correcta y el código también",
+      "Faltan los kilos mal fabricados en el texto",
+      "El método debió ser 5 Por Qué y no Ishikawa",
+      "El código no coincide con lo que dice la explicación"
+     ],
+     "correcta": 3,
+     "explicacion": "El texto describe un criterio de trabajo, no una digitación: el código no es coherente.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p6",
+     "texto": "Si el área tiene matriz Ishikawa, ¿qué método ofrece ArmaHub?",
+     "opciones": [
+      "Ishikawa o 5 Por Qué, a elección",
+      "Sólo 5 Por Qué",
+      "Ninguno, la causa va en el texto",
+      "Sólo Ishikawa"
+     ],
+     "correcta": 3,
+     "explicacion": "Con matriz, ArmaHub ofrece sólo Ishikawa, para que las causas se puedan tabular.",
+     "lamina": "m3-l2"
+    }
+   ]
+  },
+  {
+   "id": "e4",
+   "titulo": "Unidad 4 · 5 Por Qué, el método de respaldo",
+   "materia": "m4",
+   "preguntas": [
+    {
+     "id": "e4-p1",
+     "texto": "¿Cuándo ofrece ArmaHub el método de 5 Por Qué?",
+     "opciones": [
+      "Cuando el analista lo prefiere sobre Ishikawa",
+      "Cuando el área del reclamo no tiene matriz",
+      "Cuando el reclamo es de un cliente externo",
+      "Cuando Calidad devuelve el análisis"
+     ],
+     "correcta": 1,
+     "explicacion": "5 Por Qué es el método de respaldo: sólo aparece en áreas sin matriz Ishikawa.",
+     "lamina": "m4-l1"
+    },
+    {
+     "id": "e4-p2",
+     "texto": "¿Cómo se comprueba una cadena de 5 Por Qué?",
+     "opciones": [
+      "Contando que tenga exactamente cinco respuestas",
+      "Pidiendo al cliente que confirme cada paso",
+      "Leyéndola hacia atrás con «por lo tanto»",
+      "Comparando la última respuesta con la matriz"
+     ],
+     "correcta": 2,
+     "explicacion": "Si al leerla desde la causa con «por lo tanto» se llega al efecto, la cadena se sostiene.",
+     "lamina": "m4-l1"
+    },
+    {
+     "id": "e4-p3",
+     "texto": "¿Cuál es la principal crítica de Card (2017) al método?",
+     "opciones": [
+      "Reduce a una cadena un problema con varias causas",
+      "Requiere hacer más de cinco preguntas en cada caso analizado",
+      "Sólo puede aplicarse en la industria automotriz",
+      "Exige una matriz de causas aprobada por Calidad"
+     ],
+     "correcta": 0,
+     "explicacion": "Card señala que simplifica en exceso: los defectos suelen tener varias causas que actúan juntas.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p4",
+     "texto": "En una cadena, la respuesta 3 dice «porque el analista no tuvo cuidado». ¿Qué corresponde?",
+     "opciones": [
+      "Cerrar la cadena: es la causa raíz del caso",
+      "Preguntar qué permitió que no se detectara",
+      "Agregar una acción para tener más cuidado",
+      "Cambiar el método a Ishikawa en el reclamo"
+     ],
+     "correcta": 1,
+     "explicacion": "Detenerse en la persona es un error típico: hay que seguir hasta la condición que permitió el error.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p5",
+     "texto": "¿Qué condición debe cumplir cada respuesta de la cadena?",
+     "opciones": [
+      "Nombrar a la persona responsable del paso",
+      "Coincidir con una sub-causa de la matriz",
+      "Proponer la acción que resuelve el defecto",
+      "Ser un hecho comprobable que explique la anterior"
+     ],
+     "correcta": 3,
+     "explicacion": "Cada «porque» es un hecho verificable y explica sólo el eslabón anterior.",
+     "lamina": "m4-l1"
+    }
+   ]
+  },
+  {
+   "id": "e5",
+   "titulo": "Unidad 5 · Redactar la explicación y las acciones",
+   "materia": "m5",
+   "preguntas": [
+    {
+     "id": "e5-p1",
+     "texto": "¿Qué cuatro partes tiene una explicación completa?",
+     "opciones": [
+      "Hecho, causa, alcance y respuesta",
+      "Qué, dónde, cuándo y cuánto",
+      "Descripción, código, fecha y kilos",
+      "Síntoma, cliente, kilos y reposición"
+     ],
+     "correcta": 0,
+     "explicacion": "«Qué, dónde, cuándo y cuánto» es la descripción; la explicación agrega causa, alcance y respuesta.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "e5-p2",
+     "texto": "«Cubicaciones regularizadas, reclamo aplica.» ¿Qué falta principalmente?",
+     "opciones": [
+      "El código de la sub-causa en el texto",
+      "La fecha en que se regularizó la entrega",
+      "El hecho y la causa del reclamo",
+      "El nombre de quien hizo la regularización"
+     ],
+     "correcta": 2,
+     "explicacion": "La frase sólo dice que se resolvió: no explica qué ocurrió ni por qué.",
+     "lamina": "m5-l2"
+    },
+    {
+     "id": "e5-p3",
+     "texto": "¿Cuál es una acción preventiva verificable?",
+     "opciones": [
+      "Comparar largos y diámetros con el plano antes de liberar",
+      "Tener más cuidado al digitar los datos del plano",
+      "Reforzar la revisión de todas las cubicaciones del área afectada",
+      "Aumentar el uso de herramientas de verificación"
+     ],
+     "correcta": 0,
+     "explicacion": "Sólo la primera dice qué se hace, sobre qué y cuándo, de modo que se puede comprobar.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "e5-p4",
+     "texto": "«Se revisaron los demás muros del ciclo.» ¿Qué tipo de acción es?",
+     "opciones": [
+      "Inmediata",
+      "Preventiva",
+      "Correctiva",
+      "De revisión"
+     ],
+     "correcta": 2,
+     "explicacion": "Busca el mismo defecto en otros elementos: es correctiva. No cambia el método, así que no es preventiva.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "e5-p5",
+     "texto": "Según Doran (1981), ¿qué debe tener una acción bien formulada?",
+     "opciones": [
+      "Ser general para que sirva a todas las áreas",
+      "Ser específica, medible, asignable, realista y con plazo",
+      "Tener el visto bueno del cliente antes de registrarse",
+      "Repetir la causa raíz además de la acción"
+     ],
+     "correcta": 1,
+     "explicacion": "Los criterios de Doran permiten comprobar si la acción se cumplió.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "e5-p6",
+     "texto": "¿Qué frase corresponde a la parte «causa» de una explicación?",
+     "opciones": [
+      "Se generó la reposición de 52 kg en Ø10 mm",
+      "Los estribos del eje B se cubicaron de Ø8 mm",
+      "Se revisarán los demás pilares del ciclo",
+      "Al digitar se repitió el diámetro de la fila anterior"
+     ],
+     "correcta": 3,
+     "explicacion": "La causa explica por qué ocurrió; las otras frases son la respuesta, el hecho y el alcance.",
+     "lamina": "m5-l1"
+    }
+   ]
+  },
+  {
+   "id": "e6",
+   "titulo": "Unidad 6 · La pantalla del reclamo y su recorrido",
+   "materia": "m6",
+   "preguntas": [
+    {
+     "id": "e6-p1",
+     "texto": "¿Qué exige ArmaHub para enviar un reclamo a revisión?",
+     "opciones": [
+      "Causa Ishikawa, imágenes y kilos mal fabricados",
+      "La aprobación previa del Jefe de Servicio",
+      "Todas las acciones en estado completada",
+      "«Aplica» marcado, la explicación y una acción"
+     ],
+     "correcta": 3,
+     "explicacion": "Al enviar se exigen «Aplica» en sí o no, la explicación escrita y al menos una acción.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p2",
+     "texto": "¿Qué hace el botón «Guardar análisis»?",
+     "opciones": [
+      "Envía el reclamo a la etapa de revisión",
+      "Guarda lo escrito sin enviar el reclamo",
+      "Cierra el reclamo y fija su fecha de cierre",
+      "Notifica al cliente la respuesta del análisis"
+     ],
+     "correcta": 1,
+     "explicacion": "Guardar no envía; el reclamo avanza sólo con «Enviar a revisión».",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p3",
+     "texto": "En un área con etapa de revisión, ¿en qué orden pasa el reclamo?",
+     "opciones": [
+      "Análisis, validación, revisión y cierre",
+      "Revisión, análisis, validación y cierre",
+      "Análisis, revisión, validación y cierre",
+      "Análisis, cierre, revisión y validación"
+     ],
+     "correcta": 2,
+     "explicacion": "El analista envía al Jefe de Servicio, que aprueba hacia Calidad, que valida y cierra.",
+     "lamina": "m6-l2"
+    },
+    {
+     "id": "e6-p4",
+     "texto": "¿Qué queda registrado al aprobar o devolver un reclamo?",
+     "opciones": [
+      "La explicación de quien decide, en el seguimiento",
+      "Sólo la fecha del cambio de estado",
+      "Una copia del análisis enviada al cliente",
+      "La firma del analista que hizo el análisis"
+     ],
+     "correcta": 0,
+     "explicacion": "Aprobar y devolver exigen una explicación, que queda en el seguimiento con el cambio de estado.",
+     "lamina": "m6-l2"
+    },
+    {
+     "id": "e6-p5",
+     "texto": "Un análisis trae código MO06 y una explicación sobre un plano contradictorio. ¿Qué motivo de devolución es más útil?",
+     "opciones": [
+      "Análisis incompleto, favor corregir y reenviar a revisión cuanto antes",
+      "El texto describe un plano contradictorio; revisar el código",
+      "No corresponde, revisar nuevamente el reclamo",
+      "Se devuelve por observaciones de Calidad"
+     ],
+     "correcta": 1,
+     "explicacion": "Una devolución útil dice qué falta y cómo completarlo.",
+     "lamina": "m6-l3"
+    }
+   ]
+  },
+  {
+   "id": "caso",
+   "titulo": "Caso aplicado · Un reclamo de cubicación de principio a fin",
+   "intro": "Una constructora informa que las mallas horizontales de dos ejes de un muro del subterráneo llegaron cerca de un metro más cortas. Al revisarlas, el analista constata que se digitó L = 143 cm donde el plano indica 243 cm. Al preparar la reposición encuentra, además, que otro muro del mismo despacho se cubicó copiando un muro vecino como base, y su armadura no coincide con la de su plano. El reclamo es del área Cubicaciones, que tiene matriz Ishikawa y etapa de revisión.",
+   "preguntas": [
+    {
+     "id": "caso-p1",
+     "texto": "¿Qué corresponde marcar en «Aplica»?",
+     "opciones": [
+      "No aplica: el plano tenía información contradictoria",
+      "Pendiente: falta la confirmación del cliente",
+      "Sí aplica, pero sólo para el muro copiado",
+      "Sí aplica: ambos defectos se originaron al cubicar"
+     ],
+     "correcta": 3,
+     "explicacion": "Los dos defectos nacen en la cubicación; ninguno tiene origen externo.",
+     "lamina": "m2-l2"
+    },
+    {
+     "id": "caso-p2",
+     "texto": "¿Qué sub-causa corresponde al largo de 143 cm?",
+     "opciones": [
+      "MO06 · Error al digitar o transcribir datos",
+      "MO12 · Revisión de plano no realizada o incompleta",
+      "ME01 · Error en la lectura de cotas del plano",
+      "MT05 · Medidas contradictorias entre planta y elevación"
+     ],
+     "correcta": 0,
+     "explicacion": "El plano indicaba 243 cm y se ingresó 143 cm: es una digitación, no una lectura ni un plano contradictorio.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "caso-p3",
+     "texto": "¿Qué método muestra la pantalla para este reclamo?",
+     "opciones": [
+      "5 Por Qué, porque hay dos defectos distintos",
+      "Ambos, y el analista elige el más adecuado",
+      "Ishikawa, porque Cubicaciones tiene matriz",
+      "Ninguno hasta que Calidad defina la causa"
+     ],
+     "correcta": 2,
+     "explicacion": "Con matriz en el área, ArmaHub ofrece sólo Ishikawa.",
+     "lamina": "m3-l2"
+    },
+    {
+     "id": "caso-p4",
+     "texto": "¿Cuál es la acción correctiva?",
+     "opciones": [
+      "Comparar con el plano el resto de los muros del despacho",
+      "Reponer las mallas con el largo de 243 cm",
+      "Revisar contra su plano todo muro cubicado por copia",
+      "Informar al cliente la fecha de la reposición"
+     ],
+     "correcta": 0,
+     "explicacion": "La correctiva busca el mismo defecto en lo ya entregado; reponer es inmediata y cambiar la forma de trabajo es preventiva.",
+     "lamina": "m1-l3"
+    },
+    {
+     "id": "caso-p5",
+     "texto": "¿Cuál es la acción preventiva más adecuada para el muro copiado?",
+     "opciones": [
+      "Volver a cubicar el muro copiado según su plano",
+      "Evitar copiar muros al cubicar en este proyecto",
+      "Revisar contra su propio plano todo muro cubicado por copia",
+      "Pedir al cliente planos con menos muros similares"
+     ],
+     "correcta": 2,
+     "explicacion": "Ataca la condición que permitió el error y se puede verificar; volver a cubicar es la respuesta inmediata.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "caso-p6",
+     "texto": "¿Qué explicación es la más adecuada?",
+     "opciones": [
+      "Se repuso el material con el largo correcto en el despacho siguiente a la obra",
+      "Se digitó 143 cm en lugar de 243 cm, y un muro se cubicó copiando otro",
+      "Error del cubicador por falta de cuidado al digitar los largos",
+      "La obra informó fierros cortos y se revisó el plano con atención"
+     ],
+     "correcta": 1,
+     "explicacion": "Es la única que dice el hecho y su causa; las demás describen la respuesta, culpan a una persona o narran la búsqueda.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "caso-p7",
+     "texto": "El Jefe de Servicio recibe: explicación «Se generó reposición», código MO06 y sólo una acción inmediata. ¿Qué corresponde?",
+     "opciones": [
+      "Aprobar: el código y la acción están registrados",
+      "Aprobar y pedir a Calidad que complete el análisis",
+      "Devolver: el método debió ser 5 Por Qué",
+      "Devolver: faltan la causa, el alcance y una preventiva"
+     ],
+     "correcta": 3,
+     "explicacion": "La explicación sólo describe la respuesta y falta la acción preventiva: se devuelve diciendo qué completar.",
+     "lamina": "m6-l3"
+    }
+   ]
+  },
+  {
+   "id": "final",
+   "titulo": "Repaso: 15 preguntas al azar",
+   "mezcla": 15
+  }
+ ],
+ "autoria": "Elaboración: Armacero, a partir de las fuentes citadas en cada lámina. Ejemplos tomados de reclamos de 2026, sin datos que identifiquen la obra. Esquemas: elaboración propia."
+}

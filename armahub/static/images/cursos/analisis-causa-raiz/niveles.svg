@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="Síntoma, causa directa y causa raíz de un reclamo, con la acción que corresponde a cada nivel">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="250" fill="#FFFFFF"/>
+
+  <rect x="20" y="40" width="213" height="90" rx="6" fill="#FDECEC" stroke="#DC2626" stroke-width="1.2"/>
+  <text x="126" y="66" class="t c">Síntoma</text>
+  <text x="126" y="90" class="m c">Mallas cerca de 1 m</text><text x="126" y="107" class="m c">más cortas en dos ejes</text>
+  <rect x="273" y="40" width="213" height="90" rx="6" fill="#FEF3E2" stroke="#D97706" stroke-width="1.2"/>
+  <text x="379" y="66" class="t c">Causa directa</text>
+  <text x="379" y="90" class="m c">Se digitó L = 143 cm;</text><text x="379" y="107" class="m c">el plano indica 243 cm</text>
+  <rect x="526" y="40" width="213" height="90" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="632" y="66" class="t c">Causa raíz</text>
+  <text x="632" y="90" class="m c">Los largos no se comparan</text><text x="632" y="107" class="m c">con el plano antes de liberar</text>
+  <path d="M234,85 L272,85" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M487,85 L525,85" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <text x="253" y="28" class="s c">¿por qué?</text><text x="506" y="28" class="s c">¿por qué?</text>
+  <path d="M126,130 L126,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <path d="M379,130 L379,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <path d="M632,130 L632,170" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="20" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="126" y="193" class="b c">Inmediata</text><text x="126" y="212" class="m c">Reponer con L = 243 cm</text>
+  <rect x="273" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="379" y="193" class="b c">Correctiva</text><text x="379" y="212" class="m c">Revisar el resto del despacho</text>
+  <rect x="526" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="632" y="193" class="b c">Preventiva</text><text x="632" y="212" class="m c">Comparar largos con el plano</text>
+</svg>

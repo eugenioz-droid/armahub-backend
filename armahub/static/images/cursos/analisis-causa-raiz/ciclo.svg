@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 215" role="img" aria-label="Secuencia de respuesta a una no conformidad según ISO 9001 y el campo de ArmaHub que corresponde a cada paso">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="215" fill="#FFFFFF"/>
+  <text x="10" y="24" class="s">ISO 9001:2015, apartado 10.2</text>
+  <text x="78" y="128" class="s">En ArmaHub</text>
+  <rect x="10" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="66" y="63" class="b c">Reaccionar</text><text x="66" y="80" class="b c">y corregir</text>
+  <path d="M66,100 L66,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="10" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="66" y="168" class="m c">Acción</text><text x="66" y="185" class="m c">inmediata</text>
+  <path d="M124,68 L134,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="135" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="191" y="63" class="b c">Analizar</text><text x="191" y="80" class="b c">el hecho</text>
+  <path d="M191,100 L191,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="135" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="191" y="168" class="m c">Descripción</text><text x="191" y="185" class="m c">y «Aplica»</text>
+  <path d="M249,68 L259,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="260" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="316" y="63" class="b c">Determinar</text><text x="316" y="80" class="b c">la causa</text>
+  <path d="M316,100 L316,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="260" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="316" y="168" class="m c">Causa Ishikawa</text><text x="316" y="185" class="m c">o 5 Por Qué</text>
+  <path d="M374,68 L384,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="385" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="441" y="63" class="b c">Revisar casos</text><text x="441" y="80" class="b c">similares</text>
+  <path d="M441,100 L441,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="385" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="441" y="168" class="m c">Acción</text><text x="441" y="185" class="m c">correctiva</text>
+  <path d="M499,68 L509,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="510" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="566" y="63" class="b c">Implementar</text><text x="566" y="80" class="b c">acciones</text>
+  <path d="M566,100 L566,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="510" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="566" y="168" class="m c">Acción</text><text x="566" y="185" class="m c">preventiva</text>
+  <path d="M624,68 L634,68" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="635" y="36" width="113" height="64" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="691" y="63" class="b c">Revisar</text><text x="691" y="80" class="b c">la eficacia</text>
+  <path d="M691,100 L691,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
+  <rect x="635" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="691" y="168" class="m c">Estado de</text><text x="691" y="185" class="m c">las acciones</text>
+</svg>

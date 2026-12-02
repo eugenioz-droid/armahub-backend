@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" role="img" aria-label="Estados de un reclamo en un área con etapa de revisión: análisis, revisión, validación y cierre, con las devoluciones">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="240" fill="#FFFFFF"/>
+
+  <path d="M95,74 C95,28 476,28 476,70" stroke="#98A2B3" stroke-width="1.3" stroke-dasharray="5 4" fill="none" marker-end="url(#f)"/>
+  <text x="286" y="22" class="s c">Áreas sin etapa de revisión</text>
+  <rect x="20" y="76" width="150" height="58" rx="6" fill="#FEF3E2" stroke="#D97706" stroke-width="1.2"/>
+  <text x="95" y="100" class="b c">En análisis</text><text x="95" y="119" class="m c">Analista</text>
+  <rect x="213" y="76" width="150" height="58" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="288" y="100" class="b c">En revisión</text><text x="288" y="119" class="m c">Jefe de Servicio</text>
+  <rect x="406" y="76" width="150" height="58" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="481" y="100" class="b c">En validación</text><text x="481" y="119" class="m c">Calidad</text>
+  <rect x="599" y="76" width="140" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="669" y="110" class="b c">Cerrado</text>
+  <g stroke="#667085" stroke-width="1.5" fill="none">
+    <path d="M171,105 L212,105" marker-end="url(#f)"/><path d="M364,105 L405,105" marker-end="url(#f)"/>
+    <path d="M557,105 L598,105" marker-end="url(#f)"/>
+  </g>
+  <g stroke="#DC2626" stroke-width="1.3" fill="none">
+    <path d="M268,135 C268,180 115,180 115,139" marker-end="url(#f)"/>
+    <path d="M461,135 C461,180 308,180 308,139" marker-end="url(#f)"/>
+  </g>
+  <text x="191" y="194" class="s c">Devolver</text><text x="384" y="194" class="s c">Devolver</text>
+  <text x="20" y="226" class="s">Aprobar y devolver exigen una explicación, que queda en el seguimiento del reclamo.</text>
+</svg>

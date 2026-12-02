@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-label="Cadena de cinco por qué de un atraso en la entrega a Producción, que se comprueba leyéndola hacia arriba">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="290" fill="#FFFFFF"/>
+  <rect x="20" y="16" width="610" height="38" rx="6" fill="#FDECEC" stroke="#DC2626" stroke-width="1.2"/>
+  <text x="36" y="40" class="r"><tspan class="b">Efecto:</tspan> la entrega a Producción se atrasó dos días.</text>
+  <rect x="20" y="70" width="610" height="38" rx="6" fill="#F3F4F6" stroke="#98A2B3" stroke-width="1.2"/>
+  <text x="36" y="94" class="r"><tspan class="b">1 ¿Por qué?</tspan> La cubicación se liberó dos días después de lo programado.</text>
+  <path d="M325,55 L325,69" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="20" y="124" width="610" height="38" rx="6" fill="#F3F4F6" stroke="#98A2B3" stroke-width="1.2"/>
+  <text x="36" y="148" class="r"><tspan class="b">2 ¿Por qué?</tspan> Faltaba el plano de detalle de las vigas.</text>
+  <path d="M325,109 L325,123" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="20" y="178" width="610" height="38" rx="6" fill="#F3F4F6" stroke="#98A2B3" stroke-width="1.2"/>
+  <text x="36" y="202" class="r"><tspan class="b">3 ¿Por qué?</tspan> No se solicitó al recibir el proyecto.</text>
+  <path d="M325,163 L325,177" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <rect x="20" y="232" width="610" height="38" rx="6" fill="#E8F1FB" stroke="#1769C2" stroke-width="1.2"/>
+  <text x="36" y="256" class="r"><tspan class="b">4 ¿Por qué?</tspan> La lista de antecedentes de inicio no incluye los planos de detalle.</text>
+  <path d="M325,217 L325,231" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M655,262 L655,30" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <text x="668" y="120" class="s">Se comprueba</text><text x="668" y="136" class="s">hacia arriba</text>
+  <text x="668" y="152" class="s">con «por lo</text><text x="668" y="168" class="s">tanto»</text>
+</svg>

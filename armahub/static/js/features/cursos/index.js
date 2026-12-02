@@ -220,8 +220,29 @@
     },
     function (l) { return l.ejemplo ? '<div class="cur-ejemplo"><b>Ejemplo</b>' + esc(l.ejemplo) + '</div>' : ''; },
     function (l) { return l.clave ? '<div class="cur-clave"><b>Clave</b>' + esc(l.clave) + '</div>' : ''; },
+    ejercicioLamina,
     fuentesLamina
   ];
+
+  // Ejercicio de redacción: se escribe, y después se compara con la respuesta modelo y sus
+  // criterios. Es práctica: lo escrito no se guarda ni se corrige.
+  function ejercicioLamina(l) {
+    var ej = l.ejercicio;
+    if (!ej) return '';
+    var criterios = (ej.criterios || []).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('');
+    return '<div class="cur-ejercicio"><b>Ejercicio</b><p>' + esc(ej.consigna) + '</p>' +
+      (ej.situacion ? '<div class="cur-caso">' + esc(ej.situacion) + '</div>' : '') +
+      '<textarea class="arm-input" rows="4" aria-label="Respuesta"></textarea>' +
+      '<div class="cur-pie"><button type="button" class="arm-button" data-ej="1">Ver respuesta modelo</button></div>' +
+      '<div class="cur-ej-modelo" hidden><b>Respuesta modelo</b><p>' + esc(ej.modelo) + '</p>' +
+      (criterios ? '<b>Revise que su respuesta</b><ul>' + criterios + '</ul>' : '') + '</div></div>';
+  }
+
+  function alternarModelo(boton) {
+    var caja = boton.closest('.cur-ejercicio').querySelector('.cur-ej-modelo');
+    caja.hidden = !caja.hidden;
+    boton.textContent = caja.hidden ? 'Ver respuesta modelo' : 'Ocultar respuesta modelo';
+  }
 
   // Las fuentes de la lámina, por su nombre corto en la bibliografía; el esquema, elaboración propia.
   function fuentesLamina(l) {
@@ -507,10 +528,11 @@
 
   // ── EVENTOS ───────────────────────────────────────────────────────────────────
   function clic(e) {
-    var b = e.target.closest('[data-curso],[data-mat],[data-lam],[data-nav],[data-ir],[data-practicar],[data-quiz]');
+    var b = e.target.closest('[data-curso],[data-mat],[data-lam],[data-nav],[data-ir],[data-practicar],[data-quiz],[data-ej]');
     if (!b || b.disabled) return;
     var d = b.dataset;
-    if (d.curso) abrirCurso(d.curso);
+    if (d.ej) alternarModelo(b);
+    else if (d.curso) abrirCurso(d.curso);
     else if (d.mat) { CUR.abiertas[d.mat] = !CUR.abiertas[d.mat]; pintarIndice(); }
     else if (d.lam) irALamina(d.lam);
     else if (d.nav) irA(CUR.pos + Number(d.nav));

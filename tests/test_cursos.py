@@ -101,6 +101,8 @@ pr = C.problemas(roto)
 check("un esquema que no existe, una pregunta que apunta a una lámina inexistente y una fuente fuera de la bibliografía",
       any("falta la figura no-existe.svg" in x for x in pr) and any("m9-l9" in x for x in pr)
       and any("la fuente inventada no está en la bibliografía" in x for x in pr))
+roto["materias"][0]["laminas"][1]["ejercicio"] = {"consigna": "Redacte…", "criterios": ["algo"]}
+check("un ejercicio de redacción sin respuesta modelo", any("el ejercicio no trae" in x for x in C.problemas(roto)))
 
 print("Lo que va a la pantalla")
 s = C.sin_respuestas(curso)

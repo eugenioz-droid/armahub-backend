@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" role="img" aria-label="Diagrama de causa y efecto con las seis categorías y una sub-causa de la matriz de Cubicaciones en cada una">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="320" fill="#FFFFFF"/>
+
+  <path d="M30,165 L598,165" stroke="#667085" stroke-width="2.5" fill="none" marker-end="url(#f)"/>
+  <rect x="600" y="130" width="145" height="70" rx="6" fill="#FDECEC" stroke="#DC2626" stroke-width="1.2"/>
+  <text x="672" y="160" class="t c">Efecto</text><text x="672" y="180" class="m c">Defecto reclamado</text>
+  <g stroke="#98A2B3" stroke-width="1.8" fill="none">
+    <path d="M90,55 L160,165"/><path d="M280,55 L350,165"/><path d="M470,55 L540,165"/>
+    <path d="M90,275 L160,165"/><path d="M280,275 L350,165"/><path d="M470,275 L540,165"/>
+  </g>
+  <text x="90" y="44" class="b c">Mano de obra</text><text x="280" y="44" class="b c">Método</text><text x="470" y="44" class="b c">Material</text>
+  <text x="90" y="295" class="b c">Máquina</text><text x="280" y="295" class="b c">Medición</text><text x="470" y="295" class="b c">Medio ambiente</text>
+  <text x="136" y="114" class="s">MO06 · digitación</text>
+  <text x="326" y="114" class="s">MD02 · criterios</text>
+  <text x="516" y="114" class="s">MT03 · planos indefinidos</text>
+  <text x="130" y="226" class="s">MQ02 · aSa inestable</text>
+  <text x="320" y="226" class="s">ME03 · planta y elevación</text>
+  <text x="510" y="226" class="s">MA05 · urgencias</text>
+</svg>
