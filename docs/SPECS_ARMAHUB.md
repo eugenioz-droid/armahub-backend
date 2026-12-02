@@ -2646,8 +2646,8 @@ nada cambia en el programa sin que Planificación lo vea en la bandeja de Cambio
 **Quién entra.** admin, admin_calidad y el área **Planificación** (registry.js `areas` +
 `programa_cyd.AREAS`; el servidor niega con 403). Revisión general de accesos: §8.14 fila L.
 
-**Grupos.** 8, 10, 12 y 16 mm por separado (fino) y el grueso (18 mm y más) en uno, como la
-planilla (usuario 2-dic: «por ahora»). Programado = «Confirmed»; «Scheduled» se muestra aparte
+**Grupos.** En el programa, 8, 10, 12 y 16 mm por separado (fino) y el grueso (18 mm y más) en
+uno, como la planilla. La capacidad de la planta llega en 7 grupos (§18.5) y su grueso se suma. Programado = «Confirmed»; «Scheduled» se muestra aparte
 como sin confirmar; anulados fuera.
 
 ### 18.1 Menú
@@ -2680,14 +2680,32 @@ hábiles desde el correo; «Registrar» lo guarda (`cyd_pedidos`). El registro r
 10 quedan marcados; filtro «Más de 10 días hábiles». El historial de la planilla se trae con
 `scripts/importar_planilla_programa_cyd.py --aplicar` (origen 'excel', no se puede quitar).
 
-### 18.5 Capacidad (lo único que se escribe a mano)
-Plantilla en kg por grupo para día hábil, sábado y día reducido (parte con los valores de la
-planilla: 16.000/12.000/16.000/10.500/47.000 · 7.500/5.500/7.500/4.700/24.000 ·
-3.300/2.200/3.300/1.900/10.000). **Margen de seguridad (%)**: campo que llena Planificación; rebaja
-toda la capacidad (vacío = 0). **Alerta desde (%)**: 85 por defecto. Calendario por mes: cada día
-sigue al calendario (domingo y feriados de la tabla `feriados` = cerrado, sábado, hábil) o se
-ajusta a Hábil/Sábado/Reducido/Cerrado/Manual (kg propios) con nota. Reemplaza los pantallazos
-«Cap_mes».
+### 18.5 Capacidad (rehecha 2-dic tras la reunión con Planificación)
+**La capacidad es un dato de la planta, día por día.** La planta manda, para cada día, las
+toneladas por diámetro en 7 grupos: 8, 10, 12, 16, 18, 22-25 y 28-32 (el 32 y el 36 van en 28-32
+por ahora; puede que después se abran). Planificación las escribe o las pega y **valida cada
+día**. Sin plantilla de día hábil/sábado/reducido; el margen de seguridad vendrá después, en
+toneladas (usuario: «es medio al ojo»). Tabla `cyd_capacidad` (mig 190, kg; la pantalla en t).
+
+- **Días hacia abajo** (escala sin fin, los 7 diámetros fijos en pantalla), con una línea por
+  semana con sus totales. Columnas: día · 8 · 10 · 12 · 16 · 18 · 22-25 · 28-32 · fino · grueso ·
+  total · validada. Indicadores: validada hasta (racha desde hoy) · días sin validar · capacidad
+  del periodo.
+- **Celdas:** toneladas con un decimal, como la planta; se guarda al salir de la celda; Enter baja
+  al día siguiente. Un día nuevo aparece vacío.
+- **Pegar desde Excel** (`pegar.js`, prueba `tests/test_programa_cyd_pegar.js`): se copia del Excel
+  de la planta el bloque de días con los días a lo ancho (fila de fechas «01-dic», total, fino,
+  4 finos, grueso, 3 gruesos) y ArmaHub lo da vuelta. También acepta sólo las 7 filas de
+  diámetros y el bloque con los días hacia abajo. El año de «01-dic» es el más cercano a hoy.
+- **Validar:** check por día (queda quién y cuándo) y «Validar todo» (los días completos que se
+  ven). Sólo se valida un día con los 7 grupos escritos (0 cuenta, vacío no). **Cambiar una celda
+  de un día validado le quita la validación.** Filtro «Sólo sin validar»; periodo 2 semanas,
+  4 semanas o 3 meses desde una fecha.
+- **Domingos y feriados en rojo** (feriado con etiqueta), editables: se trabaja muchas veces de
+  corrido con varios turnos.
+- **«? Cómo se llena»**: la explicación para el usuario, plegada.
+- **En el Programa:** se compara con lo programado sumando el grueso. Un día vacío o incompleto
+  = «Sin capacidad» (no recibe pedidos); uno completo sin validar = «Sin validar».
 
 ### 18.6 Reportes
 Periodo: próximas 4 semanas, últimas 4, últimos 3 meses. Ocupación por semana (barras apiladas
@@ -2705,21 +2723,24 @@ fino verde / grueso azul contra la capacidad en línea gris) · cambios por obra
   construido; espera que los correos de armahub.cl pasen el filtro (§8.14 D).
 - **Cerrar semana** (congelar el programa y medir los cambios contra esa foto): propuesto.
 
-### 18.8 Para la reunión con Planificación
-1. Margen de seguridad: ¿cuánto? ¿Los valores de la plantilla ya lo traen (la planilla usaba
-   16.000/12.000/16.000/10.500/47.000 contra 17/13/17/11,5/49 t del pantallazo)?
-2. Grueso: ¿un bloque o 18 / 22-25 / 28-32 (como el pantallazo de capacidad)?
-3. Cambios de fecha y CC nuevos: si los hace él mismo al programar en aSa, ¿los quiere en la
+### 18.8 Abierto con Planificación
+Reunión hecha el 2-dic: capacidad diaria de la planta con validación (§18.5); grueso de la
+capacidad en 18 / 22-25 / 28-32; margen después, en toneladas. Siguiente: la pestaña de trabajo
+(capacidad contra lo programado y elegir el CC a programar), por diseñar con el usuario. Quedan:
+1. Cambios de fecha y CC nuevos: si los hace él mismo al programar en aSa, ¿los quiere en la
    bandeja o sólo los de kilos y los que salen del programa?
-4. «+ 10 días»: ¿se cuenta del correo a la fecha programada, o de la solicitada a la programada?
-5. ¿Un pedido puede repartirse en varios días al buscar fecha, o siempre entero?
-6. ¿Programado vs fabricado le sirve? (decide si se le pide el servicio a aSa).
-7. ¿Quién más debe ver la caluga (Producción, Logística, USC)?
+2. «+ 10 días»: ¿se cuenta del correo a la fecha programada, o de la solicitada a la programada?
+3. ¿Un pedido puede repartirse en varios días al buscar fecha, o siempre entero?
+4. ¿Programado vs fabricado le sirve? (los datos de fabricación se verifican con el catálogo de
+   endpoints de aSa que tiene el usuario).
+5. ¿Quién más debe ver la caluga (Producción, Logística, USC)?
 
-**Código.** `programa_cyd.py` (capacidad, programa, día), `programa_cyd_cambios.py` (foto y
+**Código.** `programa_cyd.py` (programa y día), `programa_cyd_capacidad.py` (la tabla de la planta),
+`programa_cyd_cambios.py` (foto y
 bandeja; el reloj llama `revisar_en_reloj`), `programa_cyd_pedidos.py`, `programa_cyd_reportes.py`
-(gráficos y Excel), `programa_cyd_api.py` (rutas `/programa-cyd/*`), mig 189 (`cyd_*`),
-`features/programa_cyd/*.js`, `tabs/programa_cyd.html`. Prueba: `python tests/test_programa_cyd.py`.
+(gráficos y Excel), `programa_cyd_api.py` (rutas `/programa-cyd/*`), mig 189 y 190 (`cyd_*`),
+`features/programa_cyd/*.js`, `tabs/programa_cyd.html`. Pruebas: `python tests/test_programa_cyd.py`
+y `node tests/test_programa_cyd_pegar.js`.
 
 ---
 

@@ -1266,8 +1266,11 @@ Se pega junto con §8.13 al pedir «avance». Un chat por frente (PROTOCOLO_GENE
 |---|---|---|
 | P1 | Versión 1: Programa, Cambios, Pedidos, Capacidad y Reportes desde los espejos de aSa | ☑ |
 | P2 | Traer el historial «+ 10 días» y los días especiales de diciembre desde la planilla | ☑ |
-| P3 | Reunión con Planificación: margen, grueso, qué cambios ve, regla de los 10 días (§18.8) | ☐ |
-| P4 | Ajustes tras la reunión y prueba de José | ☐ |
+| P3 | Reunión con Planificación (2-dic): capacidad diaria de la planta con validación | ☑ |
+| P4 | Capacidad rehecha: tabla día × diámetro (7 grupos, t), pegar desde Excel, validar (§18.5) | ☑ |
+| P7 | Pestaña de trabajo: capacidad contra lo programado y elegir el CC a programar (por diseñar) | ☐ |
+| P8 | Margen de seguridad en toneladas | ☐ |
+| P9 | Guardar el catálogo completo de endpoints de aSa en docs/asa_campos.md (pedirlo al usuario) | ☐ |
 | P5 | Aviso por correo al cubicador en «Revisar» (espera filtro de correo, fila D) | ☐ |
 | P6 | Programado vs fabricado: pedir a aSa el servicio de producción | ☐ |
 
