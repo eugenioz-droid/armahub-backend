@@ -138,6 +138,7 @@ def _una_corrida():
     except Exception as e:
         log.error("aSa reloj: falló la sincronización de obras: %s", e)
     _cc_confirmados()
+    _programa_cyd()
     _revisar_barras()
     # Después de los syncs: comprobar usa aSa en vivo, pero el aviso de fabricación lee
     # `asa_pedidos`, que el sync acaba de refrescar.
@@ -154,6 +155,16 @@ def _cc_confirmados():
         log.info("CC confirmados: %s", r)
     except Exception as e:
         log.error("CC confirmados: falló la revisión (%s)", e)
+
+
+def _programa_cyd():
+    """Programa C&D › Cambios, en CADA turno: sólo lee los espejos recién refrescados (sin
+    llamadas a aSa), toma la foto de lo confirmado y deja en la bandeja lo que se movió."""
+    try:
+        from .programa_cyd_cambios import revisar_en_reloj
+        log.info("Programa C&D: %s", revisar_en_reloj())
+    except Exception as e:
+        log.error("Programa C&D: falló la revisión de cambios (%s)", e)
 
 
 # LA REVISIÓN DE BARRAS, UNA VEZ AL DÍA (8-oct). Va DESPUÉS de sincronizar, porque lo que

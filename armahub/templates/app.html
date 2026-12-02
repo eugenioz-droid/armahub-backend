@@ -157,6 +157,7 @@
       <button class="tab-btn mod-armascanner" onclick="switchTab('asc_versiones')" style="display:none;">Versiones</button>
       <!-- Admin tabs -->
       <button class="tab-btn mod-material" onclick="switchTab('material')" style="display:none;">♻️ Material disponible</button>
+      <button class="tab-btn mod-programa-cyd" onclick="switchTab('programa_cyd')" style="display:none;">🏭 Programa C&amp;D</button>
       <button class="tab-btn mod-cursos" onclick="switchTab('cursos')" style="display:none;">🎓 Cursos</button>
       <button class="tab-btn mod-admin" onclick="switchTab('admin')" style="display:none;">⚙️ Admin</button>
     </div>
@@ -180,6 +181,7 @@
     {% include 'tabs/admin.html' %}
     {% include 'tabs/armascanner.html' %}
     {% include 'tabs/material.html' %}
+    {% include 'tabs/programa_cyd.html' %}
     {% include 'tabs/cursos.html' %}
   </div>
 
@@ -382,6 +384,11 @@
 <script src="/static/js/features/auditorias/deep_audit.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/material/index.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/material/asignar.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/programa_cyd/index.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/programa_cyd/cambios.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/programa_cyd/pedidos.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/programa_cyd/capacidad.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/programa_cyd/reportes.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/cursos/index.js?v={{ cache_bust }}"></script>
 <script src="/static/js/app/registry.js?v={{ cache_bust }}"></script>
 <script src="/static/js/app/shell.js?v={{ cache_bust }}"></script>

@@ -30,6 +30,7 @@
     asc_desarrollo: 'Desarrollo',
     asc_versiones: 'Versiones',
     material: 'Material disponible',
+    programa_cyd: 'Programa C&D',
     cursos: 'Cursos'
   };
 
@@ -129,6 +130,7 @@
     asc_desarrollo: 'ascCargarDesarrollo',
     asc_versiones: 'ascCargarVersiones',
     material: 'loadMaterial',           // Material disponible (25-nov, SPECS §15)
+    programa_cyd: 'loadProgramaCyd',    // Programa C&D (2-dic, SPECS §18)
     cursos: 'loadCursos'                // Cursos (28-nov, SPECS §17)
   };
 

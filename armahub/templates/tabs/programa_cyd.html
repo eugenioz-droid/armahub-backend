@@ -1,0 +1,185 @@
+<!-- PROGRAMA C&D (2-dic, SPECS §18) — capacidad de la planta de C&D contra lo confirmado en aSa.
+     Programa (el día a día) · Cambios (lo que se movió, para aceptar o revisar) · Pedidos (buscar
+     fecha y registro) · Capacidad (plantilla, margen y días) · Reportes.
+     Sistema de Diseño Armacero (.arm-ds), como Material disponible.
+     Lógica: features/programa_cyd/*.js; servidor: programa_cyd*.py. -->
+<style>
+  .pcyd { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .pcyd .pcyd-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .pcyd .pcyd-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .pcyd .pcyd-derecha { margin-left: auto; }
+  .pcyd .pcyd-titulo { font-size: 14px; font-weight: 700; }
+  .pcyd .pcyd-linea { font-size: 12px; color: var(--arm-text-muted); }
+  .pcyd .pcyd-vacio { padding: 24px; text-align: center; color: var(--arm-text-muted); font-size: 13px; }
+  .pcyd .arm-button, .pcyd .arm-input { font-size: 13px; }
+  .pcyd .pcyd-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+  .pcyd .pcyd-seg .arm-button { min-height: 30px; padding: 3px 10px; font-weight: 500; font-size: 12px; }
+  .pcyd .pcyd-seg .arm-button.is-on { background: var(--arm-green-tint); border-color: var(--arm-green); color: #3F6B12; font-weight: 600; }
+  .pcyd .pcyd-tabla { overflow-x: auto; }
+  .pcyd .arm-table :is(th, td) { padding: 6px 8px; white-space: nowrap; }
+  .pcyd .arm-table th.num, .pcyd .arm-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pcyd .arm-table tfoot td { font-weight: 700; background: #F5F6F7; }
+  .pcyd tr.pcyd-clic { cursor: pointer; }
+  .pcyd tr.pcyd-clic:hover td { background: var(--arm-green-tint); }
+  .pcyd tr.pcyd-apagado td { color: var(--arm-text-muted); background: #FAFAFB; }
+  .pcyd .pcyd-libre { font-weight: 700; }
+  .pcyd .pcyd-neg { color: var(--arm-danger); }
+  .pcyd .pcyd-sub { display: block; font-size: 11px; color: var(--arm-text-muted); font-weight: 400; }
+  .pcyd .pcyd-ocup { display: flex; align-items: center; gap: 6px; min-width: 110px; }
+  .pcyd .pcyd-ocup__barra { flex: 1; height: 8px; background: #EEF0F3; border-radius: 4px; overflow: hidden; }
+  .pcyd .pcyd-ocup__barra i { display: block; height: 100%; }
+  .pcyd .pcyd-ocup b { font-size: 12px; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+  .pcyd .nivel-ok { background: var(--arm-green); }
+  .pcyd .nivel-alto { background: var(--arm-warning); }
+  .pcyd .nivel-lleno { background: var(--arm-danger); }
+  .pcyd .pcyd-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .pcyd .pcyd-campo label { display: block; font-size: 12px; color: var(--arm-text-muted); margin-bottom: 4px; }
+  .pcyd .pcyd-campo .arm-input { width: 100%; }
+  .pcyd .pcyd-campo--ancho { grid-column: span 2; }
+  .pcyd .pcyd-kg { width: 96px; min-height: 30px; padding: 3px 6px; text-align: right; }
+  .pcyd .pcyd-acc .arm-button { min-height: 26px; padding: 2px 10px; font-size: 12px; }
+  .pcyd .pcyd-graficos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .pcyd .pcyd-graficos .arm-card--ancha { grid-column: 1 / -1; }
+  .pcyd .pcyd-lienzo { position: relative; height: 260px; }
+  .pcyd .pcyd-error { color: var(--arm-danger); font-size: 12px; }
+  .pcyd .pcyd-modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 950; display: flex;
+                      align-items: center; justify-content: center; }
+  .pcyd .pcyd-modal__caja { background: var(--arm-surface); border-radius: var(--arm-radius-md); width: 92%; max-width: 480px; padding: 16px; }
+  .pcyd .pcyd-modal__caja textarea { width: 100%; min-height: 90px; }
+  .pcyd .pcyd-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  @media (max-width: 900px) { .pcyd .pcyd-kpis, .pcyd .pcyd-graficos { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<div id="tab-programa_cyd" class="tab-content">
+  <div class="arm-ds pcyd">
+    <div class="arm-tabs" role="tablist" id="pcydSubs">
+      <button type="button" class="arm-tab is-active" role="tab" aria-selected="true" data-sub="prog">Programa</button>
+      <button type="button" class="arm-tab" role="tab" aria-selected="false" data-sub="cambios">Cambios <span class="arm-tag arm-tag--warning" id="pcydSubCambios" style="display:none;"></span></button>
+      <button type="button" class="arm-tab" role="tab" aria-selected="false" data-sub="pedidos">Pedidos</button>
+      <button type="button" class="arm-tab" role="tab" aria-selected="false" data-sub="cap">Capacidad</button>
+      <button type="button" class="arm-tab" role="tab" aria-selected="false" data-sub="rep">Reportes</button>
+    </div>
+
+    <!-- PROGRAMA -->
+    <div id="pcydPanelProg">
+      <div class="pcyd-kpis" style="margin-bottom:16px;">
+        <div class="arm-kpi"><div class="arm-kpi__label">Ocupación 10 días hábiles</div><div class="arm-kpi__value" id="pcydKpiOcup">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Días sobre capacidad</div><div class="arm-kpi__value" id="pcydKpiLlenos">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Primer día con espacio</div><div class="arm-kpi__value" id="pcydKpiLibre">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Cambios por revisar</div><div class="arm-kpi__value" id="pcydKpiCambios">—</div></div>
+      </div>
+      <div class="arm-card" id="pcydLista">
+        <div class="pcyd-barra">
+          <div class="pcyd-titulo">Programa</div>
+          <div class="pcyd-seg" id="pcydSemanas"></div>
+          <input type="date" id="pcydDesde" class="arm-input" aria-label="Desde">
+          <span class="pcyd-derecha pcyd-linea" id="pcydActualizado"></span>
+          <button type="button" class="arm-button arm-button--primary" id="pcydTraer">↻ Traer de aSa</button>
+        </div>
+        <div class="pcyd-tabla" id="pcydTabla"><div class="pcyd-vacio">Cargando…</div></div>
+        <div class="pcyd-linea" style="margin-top:8px;">Libre en negrita · programado / capacidad debajo, en kg</div>
+      </div>
+      <div class="arm-card" id="pcydDetalle" style="display:none;">
+        <div class="pcyd-barra">
+          <button type="button" class="arm-button" id="pcydVolver">← Todo el programa</button>
+          <div class="pcyd-titulo" id="pcydDetTitulo"></div>
+        </div>
+        <div id="pcydDetCuerpo"></div>
+      </div>
+    </div>
+
+    <!-- CAMBIOS -->
+    <div id="pcydPanelCambios" style="display:none;">
+      <div class="arm-card">
+        <div class="pcyd-barra">
+          <div class="pcyd-titulo">Cambios · <span id="pcydCamN">0</span></div>
+          <div class="pcyd-seg" id="pcydCamEstado"></div>
+          <div class="pcyd-seg" id="pcydCamTipo"></div>
+          <button type="button" class="arm-button arm-button--primary pcyd-derecha" id="pcydCamAceptar" disabled>Aceptar seleccionados</button>
+        </div>
+        <div class="pcyd-tabla" id="pcydCamTabla"></div>
+      </div>
+    </div>
+
+    <!-- PEDIDOS -->
+    <div id="pcydPanelPedidos" style="display:none;">
+      <div class="arm-card" style="margin-bottom:16px;">
+        <div class="pcyd-titulo" style="margin-bottom:12px;">Buscar fecha</div>
+        <div class="pcyd-campos">
+          <div class="pcyd-campo pcyd-campo--ancho"><label for="pcydPedCliente">Cliente u obra</label><input type="text" id="pcydPedCliente" class="arm-input"></div>
+          <div class="pcyd-campo"><label for="pcydPedCorreo">Fecha del correo</label><input type="date" id="pcydPedCorreo" class="arm-input"></div>
+          <div class="pcyd-campo"><label for="pcydPedSolicitada">Fecha solicitada</label><input type="date" id="pcydPedSolicitada" class="arm-input"></div>
+          <div class="pcyd-campo"><label for="pcydPed8">8 mm (kg)</label><input type="number" min="0" id="pcydPed8" class="arm-input" data-kg="8"></div>
+          <div class="pcyd-campo"><label for="pcydPed10">10 mm (kg)</label><input type="number" min="0" id="pcydPed10" class="arm-input" data-kg="10"></div>
+          <div class="pcyd-campo"><label for="pcydPed12">12 mm (kg)</label><input type="number" min="0" id="pcydPed12" class="arm-input" data-kg="12"></div>
+          <div class="pcyd-campo"><label for="pcydPed16">16 mm (kg)</label><input type="number" min="0" id="pcydPed16" class="arm-input" data-kg="16"></div>
+          <div class="pcyd-campo"><label for="pcydPedG">Grueso (kg)</label><input type="number" min="0" id="pcydPedG" class="arm-input" data-kg="g"></div>
+          <div class="pcyd-campo pcyd-campo--ancho"><label for="pcydPedComentario">Comentario</label><input type="text" id="pcydPedComentario" class="arm-input"></div>
+        </div>
+        <div class="pcyd-barra" style="margin-bottom:0;">
+          <span class="pcyd-error" id="pcydPedError"></span>
+          <button type="button" class="arm-button arm-button--primary pcyd-derecha" id="pcydPedBuscar">Buscar fecha</button>
+        </div>
+        <div id="pcydPedCandidatos" style="margin-top:12px;"></div>
+      </div>
+      <div class="arm-card">
+        <div class="pcyd-barra">
+          <div class="pcyd-titulo">Pedidos registrados · <span id="pcydPedN">0</span></div>
+          <div class="pcyd-seg" id="pcydPedFiltro"></div>
+        </div>
+        <div class="pcyd-tabla" id="pcydPedTabla"></div>
+      </div>
+    </div>
+
+    <!-- CAPACIDAD -->
+    <div id="pcydPanelCap" style="display:none;">
+      <div class="arm-card" style="margin-bottom:16px;">
+        <div class="pcyd-barra">
+          <div class="pcyd-titulo">Capacidad por día (kg)</div>
+          <button type="button" class="arm-button arm-button--primary pcyd-derecha" id="pcydCapGuardar">Guardar</button>
+        </div>
+        <div class="pcyd-tabla" id="pcydCapPlantilla"></div>
+        <div class="pcyd-campos" style="margin-top:12px; margin-bottom:0;">
+          <div class="pcyd-campo"><label for="pcydCapMargen">Margen de seguridad (%)</label><input type="number" min="0" max="100" id="pcydCapMargen" class="arm-input"></div>
+          <div class="pcyd-campo"><label for="pcydCapUmbral">Alerta desde (%)</label><input type="number" min="0" max="100" id="pcydCapUmbral" class="arm-input"></div>
+        </div>
+      </div>
+      <div class="arm-card">
+        <div class="pcyd-barra">
+          <button type="button" class="arm-button" id="pcydCapAnt" aria-label="Mes anterior">‹</button>
+          <div class="pcyd-titulo" id="pcydCapMes"></div>
+          <button type="button" class="arm-button" id="pcydCapSig" aria-label="Mes siguiente">›</button>
+        </div>
+        <div class="pcyd-tabla" id="pcydCapDias"></div>
+      </div>
+    </div>
+
+    <!-- REPORTES -->
+    <div id="pcydPanelRep" style="display:none;">
+      <div class="pcyd-barra">
+        <div class="pcyd-seg" id="pcydRepPeriodo"></div>
+        <button type="button" class="arm-button pcyd-derecha" id="pcydRepExcel">Descargar Excel</button>
+      </div>
+      <div class="pcyd-graficos">
+        <div class="arm-card arm-card--ancha"><div class="pcyd-titulo">Ocupación por semana (kg)</div><div class="pcyd-lienzo"><canvas id="pcydGrSemanas"></canvas></div></div>
+        <div class="arm-card"><div class="pcyd-titulo">Cambios por obra</div><div class="pcyd-lienzo"><canvas id="pcydGrObra"></canvas></div></div>
+        <div class="arm-card"><div class="pcyd-titulo">Cambios por cubicador</div><div class="pcyd-lienzo"><canvas id="pcydGrCub"></canvas></div></div>
+        <div class="arm-card"><div class="pcyd-titulo" id="pcydGrPedTitulo">Pedidos por mes</div><div class="pcyd-lienzo"><canvas id="pcydGrPed"></canvas></div></div>
+        <div class="arm-card"><div class="pcyd-titulo">Resumen semanal</div><div class="pcyd-tabla" id="pcydRepTabla"></div></div>
+      </div>
+    </div>
+
+    <!-- Nota para «Revisar» -->
+    <div class="pcyd-modal" id="pcydModal" style="display:none;">
+      <div class="pcyd-modal__caja">
+        <div class="pcyd-titulo" style="margin-bottom:8px;">Revisar</div>
+        <textarea id="pcydModalNota" class="arm-input" placeholder="Qué hay que revisar"></textarea>
+        <div class="pcyd-pie">
+          <span class="pcyd-error" id="pcydModalError" style="margin-right:auto;"></span>
+          <button type="button" class="arm-button" id="pcydModalCancelar">Cancelar</button>
+          <button type="button" class="arm-button arm-button--primary" id="pcydModalGuardar">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

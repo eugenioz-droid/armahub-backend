@@ -46,6 +46,7 @@ from .armascanner import router as armascanner_router
 from .armascanner_chat import router as armascanner_chat_router
 # Material disponible (25-nov, SPECS §15): reciclar barras.
 from .material_api import router as material_router
+from .programa_cyd_api import router as programa_cyd_router
 from .cursos_api import router as cursos_router
 
 
@@ -190,6 +191,7 @@ def create_app() -> FastAPI:
         armascanner_chat_router,
         material_router,
         cursos_router,   # Cursos (28-nov, SPECS §17)
+        programa_cyd_router,   # Programa C&D (2-dic, SPECS §18)
     ]
     for r in _api_routers:
         app.include_router(r, prefix="/api/v1")

@@ -201,6 +201,25 @@
     hubIcon: '♻️'
   });
 
+  // PROGRAMA C&D (2-dic, SPECS §18). Capacidad de la planta de cortado y doblado contra lo
+  // confirmado en aSa, con la bandeja de cambios, pedidos, capacidad y reportes. Reemplaza la
+  // planilla de Planificación. La abre administración y el área Planificación: la misma lista
+  // que programa_cyd.AREAS en el servidor, que es quien de verdad deja pasar.
+  registerModule({
+    id: 'programa_cyd',
+    title: 'Programa C&D',
+    css: 'mod-programa-cyd',
+    defaultTab: 'programa_cyd',
+    allowedRoles: ['admin', 'admin_calidad'],
+    areas: ['Planificación'],
+    loaderFunction: 'loadProgramaCydModule',
+    hubCardId: 'hubCardProgramaCyd',
+    hubOrder: 13,
+    hubDescription: 'Capacidad de la planta C&D contra lo programado en aSa, con control de cambios.',
+    hubAccent: '#7EBA27',
+    hubIcon: '🏭'
+  });
+
   // CURSOS (28-nov, SPECS §17). Capacitación técnica: cursos por materias y láminas, con
   // evaluaciones de práctica. Para todo el personal interno (el cliente no).
   registerModule({
