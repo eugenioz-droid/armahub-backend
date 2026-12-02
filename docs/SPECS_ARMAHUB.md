@@ -2697,10 +2697,14 @@ toneladas (usuario: «es medio al ojo»). Tabla `cyd_capacidad` (mig 190, kg; la
   de la planta el bloque de días con los días a lo ancho (fila de fechas «01-dic», total, fino,
   4 finos, grueso, 3 gruesos) y ArmaHub lo da vuelta. También acepta sólo las 7 filas de
   diámetros y el bloque con los días hacia abajo. El año de «01-dic» es el más cercano a hoy.
-- **Validar:** check por día (queda quién y cuándo) y «Validar todo» (los días completos que se
-  ven). Sólo se valida un día con los 7 grupos escritos (0 cuenta, vacío no). **Cambiar una celda
-  de un día validado le quita la validación.** Filtro «Sólo sin validar»; periodo 2 semanas,
-  4 semanas o 3 meses desde una fecha.
+  **Cada columna va al día de su fecha** y antes de grabar se ve una vista previa día por día:
+  Nuevo · Reemplaza · Sin cambios · Validado: no se toca.
+- **Validar = un ticket que cierra el día** (usuario 2-dic): botón «Validar» (queda quién y
+  cuándo) y «Validar todo» (los días completos que se ven). Sólo se valida un día con los 7
+  grupos escritos (0 cuenta, vacío no). Un día validado queda de sólo lectura y el pegado no lo
+  pisa. **Futuro:** «Reabrir» lo abre a propósito (audit_log). **Hoy y anterior:** es historia
+  del programa; sólo administración lo reabre (bloqueo duro). Filtro «Sólo sin validar»;
+  periodo 2 semanas, 4 semanas o 3 meses desde una fecha.
 - **Domingos y feriados en rojo** (feriado con etiqueta), editables: se trabaja muchas veces de
   corrido con varios turnos.
 - **«? Cómo se llena»**: la explicación para el usuario, plegada.
