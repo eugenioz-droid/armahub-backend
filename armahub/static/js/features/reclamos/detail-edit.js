@@ -1059,29 +1059,23 @@ function _ishikawaTieneCategorias() {
   });
 }
 
-// Método RCA con que abre el reclamo: se respeta el guardado, pero sin matriz Ishikawa en el
-// área no se puede usar ese método y se fuerza 5 Por Qué (p.ej. la matriz se vació o el método
-// quedó mal seteado). Sin método guardado, Ishikawa.
+// El método lo decide el área, no el usuario (usuario 02-dic): con matriz Ishikawa, Ishikawa;
+// sin matriz, 5 Por Qué, que es el método de respaldo. Abrir 5 Por Qué donde hay matriz deja
+// causas que no se pueden tabular. El servidor exige lo mismo (_exigir_ishikawa_si_hay_matriz).
 function _metodoRcaInicial(data, hayMatriz) {
-  var guardado = data.metodo_rca;
-  if (!hayMatriz) return '5_por_que';
-  return guardado || 'ishikawa';
+  return hayMatriz ? 'ishikawa' : '5_por_que';
 }
 
-// Atenuar visualmente la opción Ishikawa cuando no hay matriz.
-function _atenuarOpcionIshikawa(hayMatriz) {
-  var radioIsh = document.getElementById('recRcaRadioIshikawa');
-  var labelIsh = radioIsh ? radioIsh.closest('label') : null;
-  if (!labelIsh) return;
-  labelIsh.style.opacity = hayMatriz ? '' : '0.45';
-  labelIsh.title = hayMatriz ? '' : 'Esta área no tiene matriz Ishikawa configurada';
-  labelIsh.style.cursor = hayMatriz ? 'pointer' : 'not-allowed';
+// Sólo se muestra el método que corresponde al área.
+function _mostrarSoloMetodoDelArea(hayMatriz) {
+  [['recRcaRadioIshikawa', hayMatriz], ['recRcaRadio5PQ', !hayMatriz]].forEach(function(par) {
+    var radio = document.getElementById(par[0]);
+    var label = radio ? radio.closest('label') : null;
+    if (label) label.style.display = par[1] ? '' : 'none';
+  });
 }
 
-// Decide el método RCA al abrir un reclamo:
-//  - Si el reclamo ya tiene metodo_rca guardado, se respeta.
-//  - Si NO tiene método y el área no tiene matriz Ishikawa → 5 Por Qué.
-//  - Si el área no tiene matriz, Ishikawa queda deshabilitado (no seleccionable).
+// Decide el método RCA al abrir un reclamo: Ishikawa si el área tiene matriz; si no, 5 Por Qué.
 async function _initRcaMetodoParaReclamo(data) {
   var areaId = data && data.area_id;
   await _cargarMatrizIshikawa(areaId);
@@ -1092,7 +1086,7 @@ async function _initRcaMetodoParaReclamo(data) {
   window._areaSinMatrizIshikawa = !hayMatriz;
 
   var metodo = _metodoRcaInicial(data, hayMatriz);
-  _atenuarOpcionIshikawa(hayMatriz);
+  _mostrarSoloMetodoDelArea(hayMatriz);
 
   _setRcaMetodo(metodo);
   if (metodo === '5_por_que') {

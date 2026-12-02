@@ -122,13 +122,13 @@ function _permisosHeaderDetalle(data) {
 }
 
 // Método RCA (Ishikawa / 5 por qué), lupa de Ishikawa y controles de 5 por qué.
-// El radio/botón de Ishikawa además se deshabilita si el área no tiene matriz
+// Sólo queda habilitado el método del área: Ishikawa con matriz, 5 Por Qué sin ella
 // (lo decide _initRcaMetodoParaReclamo y lo deja en window._areaSinMatrizIshikawa).
 function _permisosMetodoRca(puedeResponder) {
   var sinMatrizIsh = (typeof window._areaSinMatrizIshikawa !== 'undefined') ? window._areaSinMatrizIshikawa : false;
   document.querySelectorAll('input[name="recMetodoRca"]').forEach(function(el) {
     var esIsh = el.value === 'ishikawa';
-    el.disabled = !puedeResponder || (esIsh && sinMatrizIsh);
+    el.disabled = !puedeResponder || (esIsh === sinMatrizIsh);
   });
   // La lupa queda activa aunque el reclamo ya no se pueda editar: abre la matriz en
   // modo consulta (ver la causa elegida frente a las alternativas), sin confirmar.

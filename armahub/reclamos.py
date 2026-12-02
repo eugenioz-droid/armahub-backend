@@ -2360,6 +2360,30 @@ class _Cambios:
         return [s.split(" =")[0] for s in self.sets if s != "fecha_actualizacion = %s"]
 
 
+def area_tiene_matriz_ishikawa(cur, area_id) -> bool:
+    """Si el área tiene matriz Ishikawa usable (al menos una sub-causa activa). Sin área
+    rige la matriz general (ISHIKAWA_SUBCAUSAS), así que también hay matriz."""
+    if not area_id:
+        return True
+    cur.execute("""
+        SELECT EXISTS (SELECT 1 FROM area_rca_categorias k
+                       JOIN area_rca_subcausas s ON s.categoria_id = k.id AND s.activo = TRUE
+                       WHERE k.area_id = %s)
+    """, (area_id,))
+    return bool(cur.fetchone()[0])
+
+
+def _exigir_ishikawa_si_hay_matriz(cur, body, rec):
+    """5 Por Qué es el método de respaldo: sólo se ofrece cuando el área del reclamo no
+    tiene matriz Ishikawa (usuario 02-dic). Con matriz, el análisis va por Ishikawa,
+    que es lo que permite tabular las causas."""
+    if body.metodo_rca != "5_por_que":
+        return
+    area = body.area_id if "area_id" in body.__fields_set__ and body.area_id else rec.get("area_id")
+    if area_tiene_matriz_ishikawa(cur, area):
+        raise HTTPException(status_code=400, detail="Esta área tiene matriz Ishikawa: el análisis se hace con Ishikawa. 5 Por Qué sólo se usa en áreas sin matriz.")
+
+
 def _validar_valores_de_actualizacion(body):
     """Los valores de catálogo que vienen en el PATCH tienen que ser de la lista."""
     revisiones = (
@@ -2683,6 +2707,7 @@ def _escribir_actualizacion(cur, reclamo_id, body, user, rec, estado_anterior, a
     _adoptar_obra_del_job(cur, body, email)
     enviados = {f for f in body.__fields_set__ if getattr(body, f) is not None}
     _exigir_permiso_de_edicion(role, rec, email, estado_anterior, enviados)
+    _exigir_ishikawa_si_hay_matriz(cur, body, rec)
 
     # Validaciones de completitud del análisis: aplican al PRIMER envío hacia
     # adelante (desde abierto/en_analisis), sea a en_revision (Flujo A) o a
