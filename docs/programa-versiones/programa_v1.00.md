@@ -1247,6 +1247,7 @@ Se pega junto con §8.13 al pedir «avance». Un chat por frente (PROTOCOLO_GENE
 | H | Design System: KPIs y paletas (pasos 6 y 7) | Claude | ☐ |
 | I | Presentación: correcciones del usuario + versiones ejecutiva y directiva | Ambos | ☐ |
 | J | Palena (Belfi): pedir programa, proyecto definitivo, TDR y si usan ACC | Usuario | ☐ |
+| L | Revisión de accesos: qué ve hoy cada usuario (rol + áreas) en cada caluga y cómo debería ser | Ambos | ☐ |
 
 | # | Cursos (SPECS §17) | Estado |
 |---|---|---|
@@ -1259,6 +1260,15 @@ Se pega junto con §8.13 al pedir «avance». Un chat por frente (PROTOCOLO_GENE
 | K7 | Curso «La obra pública en Chile» | ☐ |
 | K8 | Curso «Revit para armaduras» | ☐ |
 | K9 | Decidir si el estándar de cursos (§17.1) se vuelve skill | ☐ |
+
+| # | Programa C&D (SPECS §18) | Estado |
+|---|---|---|
+| P1 | Versión 1: Programa, Cambios, Pedidos, Capacidad y Reportes desde los espejos de aSa | ☑ |
+| P2 | Traer el historial «+ 10 días» y los días especiales de diciembre desde la planilla | ☑ |
+| P3 | Reunión con Planificación: margen, grueso, qué cambios ve, regla de los 10 días (§18.8) | ☐ |
+| P4 | Ajustes tras la reunión y prueba de José | ☐ |
+| P5 | Aviso por correo al cubicador en «Revisar» (espera filtro de correo, fila D) | ☐ |
+| P6 | Programado vs fabricado: pedir a aSa el servicio de producción | ☐ |
 
 ---
 

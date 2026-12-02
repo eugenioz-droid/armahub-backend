@@ -2623,4 +2623,94 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
 
 ---
 
+## 18. CALUGA: PROGRAMA C&D (2-dic, versión 1 publicada)
+
+**Para qué.** Reemplazar la planilla «Pedidos programados ASA Studio» de Planificación (key user:
+José Acacio). Hoy pega el reporte de aSa, copia los kilos a la hoja de capacidad y la rehace entera
+cada vez que alguien cambia un pedido ya programado. ArmaHub ya tiene esos datos: `asa_pedidos`
+(fecha de fabricación de getScheduling, estado «Confirmed») × `asa_consumo` (kilos de C&D por
+diámetro), refrescados por el reloj en cada turno (06/11/14/20). **Medido 2-dic: los kilos del 14,
+15 y 16-dic calzan al kilo con la planilla.** Principio: el trabajo manual se va, el control no:
+nada cambia en el programa sin que Planificación lo vea en la bandeja de Cambios.
+
+**Quién entra.** admin, admin_calidad y el área **Planificación** (registry.js `areas` +
+`programa_cyd.AREAS`; el servidor niega con 403). Revisión general de accesos: §8.14 fila L.
+
+**Grupos.** 8, 10, 12 y 16 mm por separado (fino) y el grueso (18 mm y más) en uno, como la
+planilla (usuario 2-dic: «por ahora»). Programado = «Confirmed»; «Scheduled» se muestra aparte
+como sin confirmar; anulados fuera.
+
+### 18.1 Menú
+Programa · Cambios · Pedidos · Capacidad · Reportes (subpestañas, como Material disponible).
+
+### 18.2 Programa
+Indicadores: ocupación de los próximos 10 días hábiles · días sobre capacidad · primer día con
+espacio (bajo la alerta en fino y grueso) · cambios por revisar. Tabla, un día por fila: libre por
+diámetro en negrita y «programado / capacidad» debajo; barra de ocupación de fino y de grueso
+(verde, naranja desde la alerta, rojo sobre 100 %); cambios por revisar del día. Periodo 2/4/8
+semanas desde una fecha. Domingos y días cerrados sin nada no se muestran. Clic en el día → los
+CC que lo llenan (obra, descripción, cubicador, estado en aSa, kg por grupo, totales) y los sin
+confirmar; «← Todo el programa» vuelve. «↻ Traer de aSa» = el refresco del reloj + revisión de
+cambios, sin esperar el turno.
+
+### 18.3 Cambios (el control)
+En cada carga (reloj o botón) se toma una FOTO de los CC confirmados desde ayer (fecha y kg por
+grupo, `cyd_foto`) y se compara con la anterior (`programa_cyd_cambios.comparar`): **Nuevo**,
+**Fecha**, **Kilos** (tolerancia 1 kg), **Fecha y kilos**, **Fuera del programa** (se desprogramó
+o se anuló). La primera corrida sólo toma la foto. Cada cambio queda «Por revisar» hasta que
+Planificación lo **Acepta** (uno o varios) o lo marca **Revisar** con nota obligatoria. Muestra
+antes/después, el cubicador (aSa no informa quién editó, §14) y «Día sobre capacidad» si el día
+afectado quedó sobre el 100 %. Filtros: estado y tipo.
+
+### 18.4 Pedidos
+«Buscar fecha»: cliente u obra, fecha del correo, fecha solicitada, kg por grupo → los 5 primeros
+días (desde la solicitada o mañana, hasta dos meses) donde el pedido cabe entero, con los días
+hábiles desde el correo; «Registrar» lo guarda (`cyd_pedidos`). El registro reemplaza la hoja
+«+ 10 días»: los días hábiles (correo → programada, sin feriados) se calculan solos y los de más de
+10 quedan marcados; filtro «Más de 10 días hábiles». El historial de la planilla se trae con
+`scripts/importar_planilla_programa_cyd.py --aplicar` (origen 'excel', no se puede quitar).
+
+### 18.5 Capacidad (lo único que se escribe a mano)
+Plantilla en kg por grupo para día hábil, sábado y día reducido (parte con los valores de la
+planilla: 16.000/12.000/16.000/10.500/47.000 · 7.500/5.500/7.500/4.700/24.000 ·
+3.300/2.200/3.300/1.900/10.000). **Margen de seguridad (%)**: campo que llena Planificación; rebaja
+toda la capacidad (vacío = 0). **Alerta desde (%)**: 85 por defecto. Calendario por mes: cada día
+sigue al calendario (domingo y feriados de la tabla `feriados` = cerrado, sábado, hábil) o se
+ajusta a Hábil/Sábado/Reducido/Cerrado/Manual (kg propios) con nota. Reemplaza los pantallazos
+«Cap_mes».
+
+### 18.6 Reportes
+Periodo: próximas 4 semanas, últimas 4, últimos 3 meses. Ocupación por semana (barras apiladas
+fino verde / grueso azul contra la capacidad en línea gris) · cambios por obra y por cubicador
+(ranking) · pedidos registrados por mes y los de más de 10 días · resumen semanal ·
+«Descargar Excel» con el programa día a día (como la hoja «Programado»).
+
+### 18.7 Fuera de esta versión
+- **Fabricado real (hoja «ASA fabricado»).** Verificado 2-dic: con la llave de ArmaHub, aSa no
+  entrega fabricación diaria (los nombres de servicio desconocidos responden 401, igual que los que
+  no tenemos permitidos). Sólo hay despachos (`getShippingTickets`, kg por guía) y el estado
+  Processed del CC sin fecha. Para «programado vs fabricado» hay que pedir a aSa el servicio de
+  producción (o seguir pegando ese reporte).
+- **Aviso por correo al cubicador** cuando un cambio se marca «Revisar»: **propuesto**, no
+  construido; espera que los correos de armahub.cl pasen el filtro (§8.14 D).
+- **Cerrar semana** (congelar el programa y medir los cambios contra esa foto): propuesto.
+
+### 18.8 Para la reunión con Planificación
+1. Margen de seguridad: ¿cuánto? ¿Los valores de la plantilla ya lo traen (la planilla usaba
+   16.000/12.000/16.000/10.500/47.000 contra 17/13/17/11,5/49 t del pantallazo)?
+2. Grueso: ¿un bloque o 18 / 22-25 / 28-32 (como el pantallazo de capacidad)?
+3. Cambios de fecha y CC nuevos: si los hace él mismo al programar en aSa, ¿los quiere en la
+   bandeja o sólo los de kilos y los que salen del programa?
+4. «+ 10 días»: ¿se cuenta del correo a la fecha programada, o de la solicitada a la programada?
+5. ¿Un pedido puede repartirse en varios días al buscar fecha, o siempre entero?
+6. ¿Programado vs fabricado le sirve? (decide si se le pide el servicio a aSa).
+7. ¿Quién más debe ver la caluga (Producción, Logística, USC)?
+
+**Código.** `programa_cyd.py` (capacidad, programa, día), `programa_cyd_cambios.py` (foto y
+bandeja; el reloj llama `revisar_en_reloj`), `programa_cyd_pedidos.py`, `programa_cyd_reportes.py`
+(gráficos y Excel), `programa_cyd_api.py` (rutas `/programa-cyd/*`), mig 189 (`cyd_*`),
+`features/programa_cyd/*.js`, `tabs/programa_cyd.html`. Prueba: `python tests/test_programa_cyd.py`.
+
+---
+
 *Fin del documento. Actualizar al cerrar cada caluga o al cambiar flujos, permisos o decisiones de diseño.*
