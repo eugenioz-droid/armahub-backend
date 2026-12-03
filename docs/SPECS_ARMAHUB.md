@@ -2738,6 +2738,20 @@ capacidad en 18 / 22-25 / 28-32; margen después, en toneladas. Siguiente: la pe
 4. ¿Programado vs fabricado le sirve? (los datos de fabricación se verifican con el catálogo de
    endpoints de aSa que tiene el usuario).
 5. ¿Quién más debe ver la caluga (Producción, Logística, USC)?
+6. **La fecha de despacho de aSa (`ProjShipDate`) ¿es la fecha que pidió el cliente?** aSa trae
+   además `RequestedDate` (solicitada) y `PromisedDeliveryDate` (comprometida). La fecha de
+   fabricación debe quedar como máximo 2 días antes del despacho para cumplir la entrega.
+
+**Reglas de datos confirmadas por Planificación (3-dic):**
+- **Por programar** = CC en estado `Scheduled` con fecha de despacho asignada.
+- **Programado** (ocupa capacidad) = CC en estado `Confirmed` con fecha de fabricación; esa fecha
+  la pone José al programar.
+- **Exceso:** cuando un CC no cabe, lo que sobra pasa al día siguiente **por fino y por grueso**
+  (no diámetro a diámetro); si la diferencia es mucha, José lo programa entero en otro día con
+  espacio. Se sigue su lógica; el detalle por diámetro se mantiene a la vista.
+- Medido 3-dic: `Scheduled`+`Open` con despacho = 88 CC, algunos desde 2021 (hay que acotar a
+  los vigentes); `Scheduled`+`Processed` = 331 (por aclarar). En los `Confirmed` del último mes,
+  fabricación → despacho: 2 días en 253 CC, 3-6 días en 273, 1 día en 26.
 
 **Código.** `programa_cyd.py` (programa y día), `programa_cyd_capacidad.py` (la tabla de la planta),
 `programa_cyd_cambios.py` (foto y
