@@ -1233,6 +1233,22 @@ pero el render pasa a ser SVG iso para todas.)
 > enviarse a una APP) para que el cliente pueda ir a hacer sus revisiones en terreno».*
 > Sin maqueta: se construye directo en la página (usuario 19-nov, respuesta 16).
 
+> **Obras y Proyectos son dos calugas distintas (decisión 3-dic).** [Usuario 3-dic: «el proyecto no
+> debiera aplicar si es solo C&D, ese es como nuestro servicio de línea… Proyecto es para el servicio de
+> detallamiento, BIM o donde creamos planos por los que cobramos… son 2 calugas distintas, proyectos y
+> obras. En obras va el protocolo»; «el protocolo no ha cambiado» (Excel 20250326 - Protocolo 2025)]
+> - **Obras** = el suministro: corte y doblado (la línea base), y se amplía con secciones de pre-armado y
+>   mallas cuando la obra los lleva (en el pre-armado los planos no se cobran). Es la obra de aSa. Aquí van
+>   el **protocolo de cubicación** (lo primero), planos, pedidos, y después aprobaciones del cliente
+>   (cubicaciones, recepción de material, protocolos de instalación) y control documental. «Mis obras»
+>   de la caluga ArmaScanner se muda aquí. La ven cubicadores y USC; el cliente, partes, más adelante.
+>   El protocolo lo llena el cubicador desde esta caluga, proyectándolo en la reunión con el cliente; el
+>   registro de acuerdos alimenta después al escáner de muros.
+> - **Proyectos** (futura) = servicios donde se cobran los planos: detallamiento, BIM. Control documental
+>   y modelo con incidencias (IFC + BCF, CDE simplificado según ISO 19650). Puede apuntar a una obra.
+> - **CRM** (futura) = oportunidades; una ganada pasa a obra (suministro) o a proyecto, según el servicio.
+> - Nombre en la base: la tabla `proyectos` guarda **obras** (aSa); la caluga Proyectos usará otra tabla.
+
 ### 5.1 Propósito
 
 Un solo lugar por obra donde trabajan el área de cubicación, la obra y, después, el cliente:
