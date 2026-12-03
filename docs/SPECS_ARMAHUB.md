@@ -2755,8 +2755,10 @@ Más la columna de cambios por revisar del día. Indicadores arriba (ocupación 
 días hábiles, días sobre capacidad, primer día con espacio, cambios por revisar); «↻ Traer de aSa».
 
 **Periodo y orden (usuario, 3-dic; igual en Capacidad):** lo más nuevo arriba. Al entrar, «Hoy» =
-6 semanas alrededor de hoy (1 atrás, 5 adelante: no se corta a fin de mes, cuando más se programa
-hacia adelante), con la fila de hoy marcada y centrada. «‹ mes ›» muestra meses enteros (desde
+6 semanas completas de lunes a domingo (2 atrás, la en curso y 3 adelante: no se corta a fin de mes,
+cuando más se programa hacia adelante), con la fila de hoy marcada y centrada. Los días futuros vacíos
+del final no se muestran. Cada semana abre con su fila («Semana 49 · 30-nov al 06-dic», línea gruesa
+arriba) con capacidad y programado en t y el resumen por fino y grueso; fondo alterno entre semanas. «‹ mes ›» muestra meses enteros (desde
 «Hoy», ‹ abre el mes en curso y › el siguiente). Clic en el día → los CC que lo llenan por los 7 grupos
 y los sin confirmar; «← Todo el programa» vuelve. El Excel sale con las mismas columnas.
 
