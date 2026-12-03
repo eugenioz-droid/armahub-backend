@@ -23,7 +23,8 @@
     clientes: 'Clientes',
     catalogo: 'Catálogo',
     admin: 'Admin',
-    asc_obras: 'Mis obras',
+    obr_obras: 'Mis obras',
+    obr_plantilla: 'Plantilla',
     asc_instalar: 'Instalar',
     asc_licencias: 'Licencias',
     asc_uso: 'Uso',
@@ -123,8 +124,9 @@
     catalogo: 'loadCatalogoModule',
     agregar2: 'loadAgregarCubicacion2', // 5N.20: creador de lotes v2 (contexto real)
     muros: 'loadMurosTab',              // muros consolidados de la obra (despiece banderado)
-    asc_obras: 'ascCargarObras',        // ArmaScanner (19-nov): cada pestaña carga lo suyo
-    asc_instalar: 'ascCargarInstalar',
+    obr_obras: 'obrCargarObras',        // Obras (3-dic): Mis obras, que vino de ArmaScanner
+    obr_plantilla: 'obrCargarPlantilla',  // Obras: la plantilla del protocolo (administración)
+    asc_instalar: 'ascCargarInstalar',  // ArmaScanner (19-nov): cada pestaña carga lo suyo
     asc_licencias: 'ascCargarLicencias',
     asc_uso: 'ascCargarUso',
     asc_desarrollo: 'ascCargarDesarrollo',
@@ -175,6 +177,9 @@
     }
     if (mod === 'armascanner') {
       ajustarVisibilidadArmaScanner();
+    }
+    if (mod === 'obras') {
+      ajustarVisibilidadObras();
     }
     if (mod === 'admin') {
       ajustarVisibilidadAdmin();
@@ -234,6 +239,14 @@
       document.querySelectorAll("[onclick=\"switchTab('" + t + "')\"]").forEach(function (b) {
         b.style.display = adminAsc ? '' : 'none';
       });
+    });
+  }
+
+  function ajustarVisibilidadObras() {
+    // La plantilla del protocolo: sólo administración (el backend lo valida igual).
+    var admin = ['admin', 'admin_calidad'].indexOf(window.currentRole) !== -1;
+    document.querySelectorAll("[onclick=\"switchTab('obr_plantilla')\"]").forEach(function (b) {
+      b.style.display = admin ? '' : 'none';
     });
   }
 

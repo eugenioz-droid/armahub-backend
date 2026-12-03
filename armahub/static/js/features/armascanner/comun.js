@@ -1,13 +1,13 @@
 /* armascanner/comun.js — lo que comparten las pestañas de la caluga ArmaScanner: el estado de la página,
  * el formato de números y fechas, y los pedidos a ArmaHub. Se carga primero; cada pestaña está en su
  * archivo y lo toma de global.Asc (lo que una pestaña usa de otra también pasa por ahí). Ver index.js.
+ * Los formatos y pedidos también los usa la caluga Obras (mis_obras/comun.js): Mis obras salió de acá el 3-dic.
  */
 (function (global) {
   'use strict';
 
-  var est = { obras: [], obra: null, sec: 'planos', planos: [], asa: null, usuarios: null, combo: null,
-              usuarioElegido: null, licencias: [], plElemento: '', plBuscar: '', verBarras: null, listo: false,
-              admin: false, asaObras: null, dev: null, devVer: 'abiertos', devEditando: null };
+  var est = { usuarios: null, combo: null, usuarioElegido: null, licencias: [], dev: null, devVer: 'abiertos',
+              devEditando: null };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -31,7 +31,7 @@
   function sinTildes(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
   function mb(bytes) { return bytes ? (bytes / 1e6).toFixed(1).replace('.', ',') + ' MB' : ''; }
 
-  // ── KPIs: los de toda la página (Obras, despieces) ──
+  // ── KPIs: los de la caluga Obras (Mis obras) ──
   //   PPI = Peso Promedio por Ítem = kg / ítems · Ø prom = Σ(φ·kg)/Σkg · kg/m² = kg / m² de losa
   // Vienen calculados del servidor (armascanner.kpis_de); acá sólo se escriben, con el formato de Obras.
   function kpiKg(k) { return k && k.kg ? entero(k.kg) : '—'; }

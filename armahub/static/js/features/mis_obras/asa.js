@@ -1,10 +1,10 @@
-/* armascanner/asa.js — la sección aSa de la ventana de la obra: por plano, qué parte de sus kilos tiene
+/* mis_obras/asa.js — la sección aSa de la ventana de la obra: por plano, qué parte de sus kilos tiene
  * código en aSa y cuáles son (cruce por sector, piso y ciclo con la descripción del código;
  * armascanner.cruce_asa).
  */
 (function (global) {
   'use strict';
-  var A = global.Asc;
+  var A = global.Obr;
   var est = A.est, esc = A.esc, entero = A.entero, poner = A.poner;
 
   var ESTADO_CC = { Open: 'arm-tag arm-tag--info', Processed: 'arm-tag arm-tag--success', Shipped: 'arm-tag' };
@@ -22,29 +22,29 @@
 
   function celdaPlanoAsa(x) {
     var p = A.planoDe(est.obra, x.plano) || { plano: x.plano };
-    return '<td><div class="asc-pl__num">' + esc(p.numero || p.plano) + '</div>' +
-      '<div class="asc-linea asc-pl__tit" title="' + esc(p.titulo || p.plano) + '">' + esc(p.titulo || p.plano) + '</div></td>';
+    return '<td><div class="obr-pl__num">' + esc(p.numero || p.plano) + '</div>' +
+      '<div class="obr-linea obr-pl__tit" title="' + esc(p.titulo || p.plano) + '">' + esc(p.titulo || p.plano) + '</div></td>';
   }
 
   // Lo que el plano tiene en aSa: sus kilos, qué parte está en aSa, los códigos que calzan y lo que falta.
   function celdasCruce(x) {
     var pct = x.pct == null ? null : Math.max(0, Math.min(100, Number(x.pct)));
     var codigos = (x.codigos || []).map(function (c) {
-      return '<div class="asc-cc"><b>' + esc(c.cc) + '</b><span>' + esc(c.descr) + '</span><span class="asc-linea">' +
+      return '<div class="obr-cc"><b>' + esc(c.cc) + '</b><span>' + esc(c.descr) + '</span><span class="obr-linea">' +
         entero(c.kg) + ' kg</span>' + (c.estado ? '<span class="' + (ESTADO_CC[c.estado] || 'arm-tag') + '">' + esc(c.estado) +
         '</span>' : '') + '</div>';
     }).join('');
-    var faltan = (x.faltan || []).map(function (f) { return '<div class="asc-linea">' + esc(f) + '</div>'; }).join('');
+    var faltan = (x.faltan || []).map(function (f) { return '<div class="obr-linea">' + esc(f) + '</div>'; }).join('');
     return '<td class="num">' + (x.kg ? entero(x.kg) : '—') + '</td>' +
-      '<td>' + (pct == null ? '—' : pct + ' %<div class="asc-avance"><div style="width:' + pct + '%;"></div></div>') + '</td>' +
+      '<td>' + (pct == null ? '—' : pct + ' %<div class="obr-avance"><div style="width:' + pct + '%;"></div></div>') + '</td>' +
       '<td>' + (codigos || '—') + '</td><td>' + faltan + '</td>';
   }
 
   function pintarAsa() {
-    var a = est.asa, tabla = document.getElementById('ascAsaTabla'), vacio = document.getElementById('ascAsaVacio');
+    var a = est.asa, tabla = document.getElementById('obrAsaTabla'), vacio = document.getElementById('obrAsaVacio');
     var filas = filasAsa(a);
-    poner('ascAsaLinea', lineaAsa(a));
-    document.getElementById('ascAsa').innerHTML = filas.map(filaAsa).join('');
+    poner('obrAsaLinea', lineaAsa(a));
+    document.getElementById('obrAsa').innerHTML = filas.map(filaAsa).join('');
     tabla.style.display = filas.length ? '' : 'none';
     vacio.style.display = filas.length ? 'none' : '';
     vacio.textContent = est.cargandoObra ? 'Cargando…' : !a ? 'No se pudo leer lo de aSa. Recarga la página.'

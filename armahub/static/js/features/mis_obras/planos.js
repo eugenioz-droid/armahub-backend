@@ -1,11 +1,11 @@
-/* armascanner/planos.js — la sección Planos de la ventana de la obra: la lista con su estado, sus KPIs y su
+/* mis_obras/planos.js — la sección Planos de la ventana de la obra: la lista con su estado, sus KPIs y su
  * pedido; ver PDF, descargar DWG, ver barras, responder un pedido de reemplazo, enviar pedido, eliminar.
  * Desde el 25-nov (mig 183), un plano en revisión trae el estado de cada ciclo y cada ciclo completo se pide
  * solo; uno que cambió después del pedido se reenvía con lo que cambió a la vista.
  */
 (function (global) {
   'use strict';
-  var A = global.Asc;
+  var A = global.Obr;
   var est = A.est, esc = A.esc, entero = A.entero, quien = A.quien, decimal = A.decimal, dec = A.dec, enc = A.enc,
       kpiKg = A.kpiKg, kpiM2 = A.kpiM2, postJson = A.postJson;
 
@@ -72,8 +72,8 @@
         esc(revDeTexto(planoDe(p.obra, p.relacion_de), p.relacion_de)) + '</span>' : '') +
       (reemplazoDe(p) ? '<span class="arm-tag">Por ' + esc(revDeTexto(reemplazoDe(p))) + '</span>' : '');
     var version = e[0] === 'en_revision' && p.entrega ? ' (v' + p.entrega.version + ')' : '';
-    return '<div class="asc-tags"><span class="' + e[2] + '">' + e[1] + version + '</span></div>' +
-      (tags ? '<div class="asc-tags">' + tags + '</div>' : '');
+    return '<div class="obr-tags"><span class="' + e[2] + '">' + e[1] + version + '</span></div>' +
+      (tags ? '<div class="obr-tags">' + tags + '</div>' : '');
   }
 
   // El estado de cada ciclo (grupo): enviado, completo (se puede pedir), con cambios después del pedido o en revisión.
@@ -88,7 +88,7 @@
 
   function celdaPedido(p) {
     if (p.etapa === 'cargado') return '';
-    if ((p.grupos || []).length) return '<div class="asc-tags">' + p.grupos.map(tagGrupo).join('') + '</div>';
+    if ((p.grupos || []).length) return '<div class="obr-tags">' + p.grupos.map(tagGrupo).join('') + '</div>';
     if (p.pedido === 'enviado') {
       return '<span class="arm-tag arm-tag--success" title="' + esc([p.pedido_el, p.pedido_version ? 'v' + p.pedido_version : '',
         p.pedido_por].filter(Boolean).join(' · ')) + '">Enviado</span>';
@@ -101,15 +101,15 @@
     var i = est.planos.indexOf(p), r = p.resumen || {};
     var total = Number(r.barras) || 0;
     return '<tr>' +
-      '<td><div class="asc-pl__num">' + esc(p.numero || p.plano) +
-        (p.revision ? ' <span class="asc-linea">Rev. ' + esc(p.revision) + '</span>' : '') + '</div>' +
-        '<div class="asc-linea asc-pl__tit" title="' + esc(p.titulo || p.plano) + '">' + esc(p.titulo || p.plano) + '</div></td>' +
+      '<td><div class="obr-pl__num">' + esc(p.numero || p.plano) +
+        (p.revision ? ' <span class="obr-linea">Rev. ' + esc(p.revision) + '</span>' : '') + '</div>' +
+        '<div class="obr-linea obr-pl__tit" title="' + esc(p.titulo || p.plano) + '">' + esc(p.titulo || p.plano) + '</div></td>' +
       '<td>' + (p.elemento ? '<span class="arm-tag">' + esc(p.elemento) + '</span>' : '') + '</td>' +
       '<td>' + celdaEstado(p, r) + '</td>' +
       celdasKpi(p.kpis) +
-      '<td>' + esc(quien(p.guardado_por)) + '<div class="asc-linea">' + esc(p.guardado_el) + '</div></td>' +
+      '<td>' + esc(quien(p.guardado_por)) + '<div class="obr-linea">' + esc(p.guardado_el) + '</div></td>' +
       '<td>' + celdaPedido(p) + '</td>' +
-      '<td class="asc-acciones"><div>' + accionesPlano(p, i, total) + '</div></td></tr>';
+      '<td class="obr-acciones"><div>' + accionesPlano(p, i, total) + '</div></td></tr>';
   }
 
   // Los KPIs del plano (sin KPIs, un plano sólo cargado): ítems, kg, PPI, m².
@@ -125,35 +125,36 @@
     // Con un reemplazo pedido, lo que destaca es responderlo (el autor o el administrador). Con uno
     // aceptado el plano está por cambiar: el pedido espera la versión nueva (puede_enviar viene en false).
     // «Ver PDF» siempre a la vista: sin PDF va apagado (nace al «Terminar» en ArmaScanner)
-    return (p.pdf ? '<button type="button" class="arm-button" onclick="ascVerPlanoDe(' + i + ')">Ver PDF</button>'
+    return (p.pdf ? '<button type="button" class="arm-button" onclick="obrVerPlanoDe(' + i + ')">Ver PDF</button>'
       : '<button type="button" class="arm-button" disabled title="Se genera al terminar el plano en ArmaScanner">Ver PDF</button>') +
-      '<button type="button" class="arm-button" onclick="ascDescargarDwg(' + i + ', this)">Descargar DWG</button>' +
-      (total > 0 ? '<button type="button" class="arm-button" onclick="ascVerBarras(' + i + ')">Ver barras</button>' : '') +
-      (pendiente && p.puede_responder
-        ? '<button type="button" class="arm-button arm-button--primary" onclick="ascResponderReemplazo(' + i + ', true)">Aceptar reemplazo</button>' +
-          '<button type="button" class="arm-button" onclick="ascResponderReemplazo(' + i + ', false)">Rechazar</button>' : '') +
+      '<button type="button" class="arm-button" onclick="obrDescargarDwg(' + i + ', this)">Descargar DWG</button>' +
+      (total > 0 ? '<button type="button" class="arm-button" onclick="obrVerBarras(' + i + ')">Ver barras</button>' : '') +
+      (pendiente && p.puede_responder && est.trabaja
+        ? '<button type="button" class="arm-button arm-button--primary" onclick="obrResponderReemplazo(' + i + ', true)">Aceptar reemplazo</button>' +
+          '<button type="button" class="arm-button" onclick="obrResponderReemplazo(' + i + ', false)">Rechazar</button>' : '') +
       botonesPedido(p, i, total) +
-      (p.puede_eliminar ? '<button type="button" class="arm-button arm-button--danger" onclick="ascEliminarPlano(' + i + ')">Eliminar</button>' : '');
+      (p.puede_eliminar ? '<button type="button" class="arm-button arm-button--danger" onclick="obrEliminarPlano(' + i + ')">Eliminar</button>' : '');
   }
 
   // El pedido: con ciclos, uno por ciclo completo («Enviar C1») o con cambios después del pedido («Reenviar
   // C1»); sin ciclos (ArmaScanner anteriores), el del plano entero.
   function botonesPedido(p, i, total) {
+    if (!est.trabaja) return '';  // sin licencia de ArmaScanner (USC): ve la obra, no pide (3-dic)
     if ((p.grupos || []).length) {
       return p.puede_enviar_grupos ? p.grupos.filter(function (g) { return g.estado === 'completo' || g.estado === 'cambios'; })
         .map(function (g) {
-          return '<button type="button" class="arm-button arm-button--primary" onclick="ascEnviarGrupo(' + i + ', \'' +
+          return '<button type="button" class="arm-button arm-button--primary" onclick="obrEnviarGrupo(' + i + ', \'' +
             esc(g.grupo) + '\')">' + (g.estado === 'cambios' ? 'Reenviar ' : 'Enviar ') + esc(g.grupo) + '</button>';
         }).join('') : '';
     }
     return p.puede_enviar && total > 0
-      ? '<button type="button" class="arm-button arm-button--primary" onclick="ascEnviarPedido(' + i + ')">Enviar pedido</button>' : '';
+      ? '<button type="button" class="arm-button arm-button--primary" onclick="obrEnviarPedido(' + i + ')">Enviar pedido</button>' : '';
   }
 
   function pintarPlanos() {
     var filas = planosFiltrados();
-    document.getElementById('ascPlanos').innerHTML = filas.map(filaPlano).join('');
-    var vacio = document.getElementById('ascPlanosVacio');
+    document.getElementById('obrPlanos').innerHTML = filas.map(filaPlano).join('');
+    var vacio = document.getElementById('obrPlanosVacio');
     vacio.style.display = filas.length ? 'none' : '';
     vacio.textContent = est.cargandoObra ? 'Cargando…' : est.plSinRespuesta ? 'No se pudieron leer los planos. Recarga la página.'
       : est.planos.length ? 'Sin planos con este filtro.' : 'Sin planos en esta obra.';
@@ -162,11 +163,11 @@
       cuenta[''] += 1;
       (p.elemento || '').split(', ').forEach(function (el) { cuenta[el] = (cuenta[el] || 0) + 1; });
     });
-    document.querySelectorAll('#ascPlElemento .arm-button').forEach(function (b) {
+    document.querySelectorAll('#obrPlElemento .arm-button').forEach(function (b) {
       var el = b.getAttribute('data-el') || '';
       b.textContent = (el || 'Todos') + ' ' + (cuenta[el] || 0);
     });
-    var tab = document.querySelector('#ascObraTabs .arm-tab[data-sec="planos"]');
+    var tab = document.querySelector('#obrObraTabs .arm-tab[data-sec="planos"]');
     if (tab) tab.textContent = 'Planos ' + entero(est.planos.length);
   }
 
@@ -186,16 +187,16 @@
     if (!v) return;
     var cuenta = { '': v.barras.length, aprobada: 0, duda: 0, pendiente: 0 };
     v.barras.forEach(function (b) { cuenta[revDe(b)] += 1; });
-    document.getElementById('ascBarrasFiltro').innerHTML = FILTROS_REV.map(function (f) {
+    document.getElementById('obrBarrasFiltro').innerHTML = FILTROS_REV.map(function (f) {
       return '<button type="button" class="arm-button' + (f[0] === v.filtro ? ' is-on' : '') + '" data-rev="' + f[0] + '">' +
         f[1] + ' ' + entero(cuenta[f[0]]) + '</button>';
     }).join('');
     var filas = v.barras.filter(function (b) { return !v.filtro || revDe(b) === v.filtro; });
     var nombreFiltro = FILTROS_REV.filter(function (f) { return f[0] === v.filtro; })[0][1];
-    document.getElementById('ascBarrasTitulo').textContent =
+    document.getElementById('obrBarrasTitulo').textContent =
       (v.plano.numero || v.plano.plano) + ' — ' + (v.plano.obra_nombre || v.plano.obra) +
       (v.version ? ' · v' + v.version : '') + ' · ' + nombreFiltro;
-    document.getElementById('ascBarras').innerHTML = filas.map(function (b) {
+    document.getElementById('obrBarras').innerHTML = filas.map(function (b) {
       var r = REV[revDe(b)];
       return '<tr><td>' + esc(b.id) + '</td><td>' + esc(b.marca) + '</td>' +
         '<td class="num">' + esc(b.diam) + '</td><td class="num">' + (b.cant == null ? '' : entero(b.cant)) + '</td>' +
@@ -204,17 +205,17 @@
         '<td>' + esc(b.ciclo) + '</td><td>' + esc(b.eje) + '</td>' +
         '<td><span class="' + r.tag + '">' + r.txt + '</span></td><td>' + esc(b.motivo) + '</td></tr>';
     }).join('');
-    var vacio = document.getElementById('ascBarrasVacio');
+    var vacio = document.getElementById('obrBarrasVacio');
     vacio.style.display = filas.length ? 'none' : '';
     vacio.textContent = v.barras.length ? 'Sin barras con este filtro.' : 'Sin barras en esta versión.';
   }
 
   function cerrarBarras() {
     est.verBarras = null;
-    global.hideModal('ascBarrasModal');
+    global.hideModal('obrBarrasModal');
   }
 
-  global.ascVerBarras = async function (i) {
+  global.obrVerBarras = async function (i) {
     var p = est.planos[i];
     if (!p) return;
     var d = await global.apiGet('/armascanner/planos-linea/barras?obra=' + enc(p.obra) + '&plano=' + enc(p.plano));
@@ -223,14 +224,14 @@
     est.verBarras = { plano: p, version: d.version, barras: barras,
                       filtro: barras.some(function (b) { return b.rev === 'duda'; }) ? 'duda' : '' };
     pintarBarras();
-    global.showModal('ascBarrasModal');
+    global.showModal('obrBarrasModal');
   };
 
-  // Ver PDF: el PDF que ArmaScanner subió con el plano. La ventana es de visor.js (ascVerPlano).
-  global.ascVerPlanoDe = function (i) {
+  // Ver PDF: el PDF que ArmaScanner subió con el plano. La ventana es de visor.js (obrVerPlano).
+  global.obrVerPlanoDe = function (i) {
     var p = est.planos[i];
-    if (!p || !global.ascVerPlano) return;
-    global.ascVerPlano(p.obra, p.plano, (p.numero || p.plano) + ' — ' + (p.obra_nombre || p.obra));
+    if (!p || !global.obrVerPlano) return;
+    global.obrVerPlano(p.obra, p.plano, (p.numero || p.plano) + ' — ' + (p.obra_nombre || p.obra));
   };
 
   // Descargar DWG: ArmaHub lo saca del paquete del plano (la copia de trabajo o el del calculista).
@@ -241,7 +242,7 @@
     return m ? m[1] : '';
   }
 
-  global.ascDescargarDwg = async function (i, boton) {
+  global.obrDescargarDwg = async function (i, boton) {
     var p = est.planos[i];
     if (!p) return;
     var texto = boton ? boton.textContent : '';
@@ -278,7 +279,7 @@
   // Aceptar o rechazar el reemplazo pedido (el más antiguo, si hay más de uno): el autor de la
   // versión o, en su lugar, el administrador. Aceptar no borra nada: la versión sigue hasta que el
   // solicitante suba la suya. ArmaHub le avisa la respuesta.
-  global.ascResponderReemplazo = async function (i, acepta) {
+  global.obrResponderReemplazo = async function (i, acepta) {
     var p = est.planos[i];
     var x = p && pendientesDe(p)[0];
     if (!x) return;
@@ -294,7 +295,7 @@
     await A.recargarObra(true);
   };
 
-  global.ascEnviarPedido = async function (i) {
+  global.obrEnviarPedido = async function (i) {
     var p = est.planos[i];
     if (!p) return;
     var r = p.resumen || {};
@@ -323,7 +324,7 @@
     return lineas.length ? lineas.join('\n') : 'Sin diferencias con lo enviado.';
   }
 
-  global.ascEnviarGrupo = async function (i, grupo) {
+  global.obrEnviarGrupo = async function (i, grupo) {
     var p = est.planos[i];
     if (!p) return;
     var g = (p.grupos || []).filter(function (x) { return x.grupo === grupo; })[0];
@@ -347,7 +348,7 @@
     await A.recargarObra(true);
   };
 
-  global.ascEliminarPlano = async function (i) {
+  global.obrEliminarPlano = async function (i) {
     var p = est.planos[i];
     if (!p) return;
     var texto = '¿Eliminar ' + (p.numero || p.plano) + ' de ArmaHub?\n\nSe eliminan su registro y sus archivos' +
@@ -365,14 +366,14 @@
   // Los filtros con botones (pocas opciones, skill armacero-ui), uno encendido: el elemento de los
   // planos de la obra y la revisión de la ventana de barras.
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('#ascPlElemento .arm-button');
+    var b = ev.target.closest && ev.target.closest('#obrPlElemento .arm-button');
     if (b) {
       est.plElemento = b.getAttribute('data-el') || '';
-      document.querySelectorAll('#ascPlElemento .arm-button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+      document.querySelectorAll('#obrPlElemento .arm-button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
       pintarPlanos();
       return;
     }
-    var f = ev.target.closest && ev.target.closest('#ascBarrasFiltro .arm-button');
+    var f = ev.target.closest && ev.target.closest('#obrBarrasFiltro .arm-button');
     if (f && est.verBarras) {
       est.verBarras.filtro = f.getAttribute('data-rev') || '';
       pintarBarras();

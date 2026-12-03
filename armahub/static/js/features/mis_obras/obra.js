@@ -1,9 +1,10 @@
-/* armascanner/obra.js — la ventana de la obra (Mis obras): su cabecera con los KPIs, la tabla Por piso,
- * las secciones y la recarga de sus planos y de aSa. Las secciones Planos y aSa están en planos.js y asa.js.
+/* mis_obras/obra.js — la ventana de la obra (Mis obras): su cabecera con los KPIs, la tabla Por piso,
+ * las secciones y la recarga de sus planos y de aSa. Las secciones Planos, aSa y Protocolo están en planos.js,
+ * asa.js y protocolo.js (el protocolo se lee al abrir su sección).
  */
 (function (global) {
   'use strict';
-  var A = global.Asc;
+  var A = global.Obr;
   var est = A.est, esc = A.esc, entero = A.entero, poner = A.poner, dec = A.dec, enc = A.enc, kpiM2 = A.kpiM2;
 
   // ── La ventana de la obra ──
@@ -13,10 +14,10 @@
 
   function pintarCabeza() {
     var o = obraActual() || { nombre: est.obra, kpis: {} };
-    poner('ascObraTitulo', o.nombre || est.obra);
-    document.getElementById('ascObraLimpiar').style.display = est.admin ? '' : 'none';
-    document.getElementById('ascObraEliminar').style.display = est.admin ? '' : 'none';
-    poner('ascObraDatos', datosObra(o));
+    poner('obrObraTitulo', o.nombre || est.obra);
+    document.getElementById('obrObraLimpiar').style.display = est.admin ? '' : 'none';
+    document.getElementById('obrObraEliminar').style.display = est.admin ? '' : 'none';
+    poner('obrObraDatos', datosObra(o));
     pintarKpisObra(o.kpis || {});
     pintarPisos(o.por_piso);
   }
@@ -27,15 +28,15 @@
   }
 
   function pintarKpisObra(k) {
-    poner('ascObKg', k.kg ? entero(k.kg) + ' kg' : '—');
-    poner('ascObM2', kpiM2(k));
-    poner('ascObKgM2', dec(k.kg_m2, 1));
-    poner('ascObPpi', k.ppi != null ? dec(k.ppi, 1) + ' kg' : '—');
-    poner('ascObDiam', k.diam_prom != null ? dec(k.diam_prom, 1) + ' mm' : '—');
+    poner('obrObKg', k.kg ? entero(k.kg) + ' kg' : '—');
+    poner('obrObM2', kpiM2(k));
+    poner('obrObKgM2', dec(k.kg_m2, 1));
+    poner('obrObPpi', k.ppi != null ? dec(k.ppi, 1) + ' kg' : '—');
+    poner('obrObDiam', k.diam_prom != null ? dec(k.diam_prom, 1) + ' mm' : '—');
     // las fundaciones, aparte (no entran al kg/m²): su KPI sólo si la obra tiene
-    document.getElementById('ascObFundKpi').style.display = k.kg_fund ? '' : 'none';
-    document.getElementById('ascObKpis').classList.toggle('con-fund', !!k.kg_fund);
-    poner('ascObFund', k.kg_fund ? entero(k.kg_fund) + ' kg' : '—');
+    document.getElementById('obrObFundKpi').style.display = k.kg_fund ? '' : 'none';
+    document.getElementById('obrObKpis').classList.toggle('con-fund', !!k.kg_fund);
+    poner('obrObFund', k.kg_fund ? entero(k.kg_fund) + ' kg' : '—');
   }
 
   // ── Por piso: el kg de cada piso según el piso de la etiqueta de cada barra, de todos los planos de la
@@ -52,46 +53,50 @@
         '<td class="num">' + dec(x.kg_m2, 1) + '</td></tr>';
     });
     if (t.fund) {
-      filas.push('<tr class="asc-pisos__fund"><td>Fundaciones</td><td></td><td></td><td></td><td class="num">' + entero(t.fund) +
+      filas.push('<tr class="obr-pisos__fund"><td>Fundaciones</td><td></td><td></td><td></td><td class="num">' + entero(t.fund) +
                  '</td><td></td><td></td></tr>');
     }
-    document.getElementById('ascPisos').innerHTML = filas.join('');
-    document.getElementById('ascPisosTabla').style.display = filas.length ? '' : 'none';
-    var vacio = document.getElementById('ascPisosVacio');
+    document.getElementById('obrPisos').innerHTML = filas.join('');
+    document.getElementById('obrPisosTabla').style.display = filas.length ? '' : 'none';
+    var vacio = document.getElementById('obrPisosVacio');
     vacio.style.display = filas.length ? 'none' : '';
     vacio.textContent = 'Sin planos terminados.';
   }
 
   function elegirSeccion(sec) {
     est.sec = sec;
-    document.querySelectorAll('#ascObraTabs .arm-tab').forEach(function (b) {
+    document.querySelectorAll('#obrObraTabs .arm-tab').forEach(function (b) {
       var on = b.getAttribute('data-sec') === sec;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    document.querySelectorAll('#ascObraModal .asc-sec').forEach(function (s) {
+    document.querySelectorAll('#obrObraModal .obr-sec').forEach(function (s) {
       s.style.display = s.getAttribute('data-sec') === sec ? '' : 'none';
     });
+    if (sec === 'protocolo' && est.obra && A.protocolo.obra() !== est.obra) A.protocolo.cargar(est.obra);
   }
 
   async function abrirObra(id) {
     est.obra = id;
     est.planos = []; est.asa = null;
+    A.protocolo.olvidar();
     est.plElemento = ''; est.plBuscar = '';
-    document.getElementById('ascPlBuscar').value = '';
-    document.querySelectorAll('#ascPlElemento .arm-button').forEach(function (x) { x.classList.toggle('is-on', !x.getAttribute('data-el')); });
+    document.getElementById('obrPlBuscar').value = '';
+    document.querySelectorAll('#obrPlElemento .arm-button').forEach(function (x) { x.classList.toggle('is-on', !x.getAttribute('data-el')); });
     elegirSeccion('planos');
     pintarCabeza();
     est.cargandoObra = true;
     A.pintarPlanos(); A.pintarAsa();
-    global.showModal('ascObraModal');
-    document.getElementById('ascObraCerrar').focus();
+    global.showModal('obrObraModal');
+    document.getElementById('obrObraCerrar').focus();
     await recargarObra(false);
   }
 
+  // Con respuestas del protocolo sin guardar, se pregunta antes de cerrar.
   function cerrarObra() {
+    if (!A.protocolo.salir()) return;
     est.obra = null;
-    global.hideModal('ascObraModal');
+    global.hideModal('obrObraModal');
   }
 
   // Los planos y lo de aSa de la obra abierta. Tras una acción (pedido, reemplazo, eliminar) se

@@ -148,8 +148,10 @@
       <button class="tab-btn mod-clientes" onclick="switchTab('clientes')" style="display:none;">🏢 Clientes</button>
       <!-- Catálogo Armacero tab -->
       <button class="tab-btn mod-catalogo" onclick="switchTab('catalogo')" style="display:none;">🔧 Catálogo</button>
-      <!-- ArmaScanner (19-nov): Licencias y Uso sólo administración (shell.js) -->
-      <button class="tab-btn mod-armascanner" onclick="switchTab('asc_obras')" style="display:none;">Mis obras</button>
+      <!-- Obras (3-dic, SPECS §5): Mis obras (vino de ArmaScanner) y la plantilla del protocolo, sólo administración (shell.js) -->
+      <button class="tab-btn mod-obras" onclick="switchTab('obr_obras')" style="display:none;">Mis obras</button>
+      <button class="tab-btn mod-obras" onclick="switchTab('obr_plantilla')" style="display:none;">Plantilla</button>
+      <!-- ArmaScanner (19-nov): Licencias, Uso, Desarrollo y Versiones sólo administración (shell.js) -->
       <button class="tab-btn mod-armascanner" onclick="switchTab('asc_instalar')" style="display:none;">Instalar</button>
       <button class="tab-btn mod-armascanner" onclick="switchTab('asc_licencias')" style="display:none;">Licencias</button>
       <button class="tab-btn mod-armascanner" onclick="switchTab('asc_uso')" style="display:none;">Uso</button>
@@ -180,6 +182,7 @@
     {% include 'tabs/catalogo.html' %}
     {% include 'tabs/admin.html' %}
     {% include 'tabs/armascanner.html' %}
+    {% include 'tabs/mis_obras.html' %}
     {% include 'tabs/material.html' %}
     {% include 'tabs/programa_cyd.html' %}
     {% include 'tabs/cursos.html' %}
@@ -361,17 +364,21 @@
 <script src="/static/js/shared/toast.js?v={{ cache_bust }}"></script>
 <script src="/static/js/shared/uploads.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/comun.js?v={{ cache_bust }}"></script>
-<script src="/static/js/features/armascanner/obras.js?v={{ cache_bust }}"></script>
-<script src="/static/js/features/armascanner/obra.js?v={{ cache_bust }}"></script>
-<script src="/static/js/features/armascanner/planos.js?v={{ cache_bust }}"></script>
-<script src="/static/js/features/armascanner/asa.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/instalar.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/licencias.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/uso.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/desarrollo.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/versiones.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/armascanner/index.js?v={{ cache_bust }}"></script>
-<script src="/static/js/features/armascanner/visor.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/comun.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/obras.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/obra.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/planos.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/asa.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/protocolo.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/plantilla.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/visor.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/mis_obras/index.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/programacion/index.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/programacion/dashboards.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/programacion/mensual.js?v={{ cache_bust }}"></script>

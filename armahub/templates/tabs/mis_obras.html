@@ -1,0 +1,292 @@
+<!-- OBRAS (3-dic, SPECS §5) — la caluga de la obra de suministro (corte y doblado; después pre-armado y mallas).
+     «Mis obras» vino de la caluga ArmaScanner (se mudó, no se duplicó): la lista de obras con sus KPIs y la
+     ventana de cada obra con Planos, Por piso, aSa, Protocolo y Terreno. Las rutas siguen siendo /armascanner/...
+     Protocolo de cubicación (programa 8.1-8.2): en la ventana de la obra; la plantilla de la empresa, en la
+     pestaña «Plantilla», sólo administración (shell.js). La ven los usuarios internos; el cliente, todavía no.
+     Sistema de Diseño Armacero (.arm-ds). Estilos colgados de «.obr» (tests/test_estilos_pestanas.py).
+     Lógica: features/mis_obras/. -->
+<style>
+  .obr { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .obr .obr-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .obr .obr-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .obr .obr-rotulo { font-size: 12px; color: var(--arm-text-muted); }
+  .obr .obr-derecha { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .obr .obr-cabeza-acciones { display: flex; gap: 8px; }
+  .obr .obr-modal__caja.obr-agregar { max-width: 760px; }
+  .obr .arm-button, .obr .arm-input { font-size: 13px; }
+  .obr .obr-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+  .obr .obr-seg .arm-button { min-height: 32px; padding: 4px 12px; font-weight: 500; }
+  .obr .arm-button.is-on { background: var(--arm-green-tint); border-color: var(--arm-green); color: #3F6B12; font-weight: 600; }
+  .obr .arm-button.is-on:disabled { opacity: 1; }
+  .obr .arm-table td.num, .obr .arm-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .obr .obr-vacio { padding: 24px; text-align: center; color: var(--arm-text-muted); font-size: 13px; }
+  .obr .obr-vacio .arm-button { margin: 12px 4px 0; }
+  .obr h3 { margin: 0 0 12px 0; font-size: 15px; }
+  .obr .obr-linea { font-size: 12px; color: var(--arm-text-muted); font-weight: 400; }
+  .obr .obr-avance { width: 90px; height: 4px; background: var(--arm-border); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .obr .obr-avance > div { height: 100%; background: var(--arm-green); }
+  .obr .obr-acciones { text-align: right; }
+  .obr .obr-acciones > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .obr .obr-acciones .arm-button { min-height: 28px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
+  .obr .obr-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .obr .obr-tags + .obr-tags, .obr .obr-tags + .obr-avance { margin-top: 4px; }
+  .obr .obr-modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 950; align-items: flex-start;
+                    justify-content: center; padding: 24px 0; overflow-y: auto; }
+  .obr .obr-modal__caja { background: var(--arm-surface); border-radius: var(--arm-radius-md); width: 96%; max-width: 1100px;
+                          margin: auto; padding: 16px; }
+  .obr .obr-modal__cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .obr .obr-modal__cabeza h3 { margin: 0; }
+  .obr .obr-tejas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .obr .obr-teja { display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--arm-surface);
+                   border: 1px solid var(--arm-border); border-radius: var(--arm-radius-md); font-size: 13px; }
+  .obr .obr-teja--inactiva { background: var(--arm-background); color: var(--arm-text-muted); font-weight: 600; }
+  /* Mis obras: la lista (fila = obra, se abre con «Abrir» o con un clic) y la ventana de la obra. */
+  .obr .obr-obras tbody tr { cursor: pointer; }
+  .obr .obr-obras tbody tr:hover td { background: var(--arm-green-tint); }
+  .obr .obr-obras td.obr-obra__nom { font-weight: 600; }
+  .obr .obr-obras td.obr-obra__nom .obr-linea { font-weight: 400; }
+  .obr .obr-modal__caja.obr-obra { max-width: 1280px; }
+  .obr .obr-obra .obr-modal__cabeza { align-items: flex-start; }
+  .obr .obr-obra .obr-modal__cabeza h3 { font-size: 17px; }
+  .obr .obr-obra .obr-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .obr .obr-obra .obr-kpis.con-fund { grid-template-columns: repeat(6, minmax(0, 1fr)); }  /* + Fundaciones */
+  .obr .obr-obra .arm-kpi { padding: 8px 12px; }
+  .obr .obr-obra .arm-kpi__value { font-size: 20px; }
+  .obr .obr-obra .arm-tabs { margin-bottom: 16px; }
+  .obr .obr-obra .arm-table td { vertical-align: top; }
+  .obr .obr-pl__num { font-weight: 700; white-space: nowrap; }
+  .obr .obr-pl__tit { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .obr .obr-cc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+  .obr .obr-cc b { font-variant-numeric: tabular-nums; }
+  /* Por piso: tabla angosta; la fila de fundaciones, separada de los pisos */
+  .obr .obr-pisos { max-width: 760px; }
+  .obr .obr-pisos tr.obr-pisos__fund td { border-top: 2px solid var(--arm-border); }
+  @media (max-width: 900px) {
+    .obr .obr-kpis, .obr .obr-obra .obr-kpis, .obr .obr-obra .obr-kpis.con-fund { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  /* Protocolo de la obra (programa 8.2): barra de acciones a la vista y un criterio por fila. */
+  .obr .obr-vista { display: flex; flex-direction: column; gap: 16px; }
+  .obr .obr-mini { min-height: 28px; padding: 2px 10px; font-size: 12px; font-weight: 500; }
+  .obr .obr-tag-neutra { background: #EEF0F3; color: #475467; }
+  .obr textarea.arm-input { resize: vertical; line-height: 1.4; width: 100%; max-width: 760px; display: block; }
+  .obr .obr-barra-prot { position: sticky; top: -24px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center;
+                         gap: 8px 16px; padding: 12px 16px; }
+  .obr .obr-grupo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .obr .obr-ficha { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 13px; }
+  .obr .obr-ficha b { font-weight: 600; }
+  .obr .obr-seccion > h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-bottom: 8px; margin: 0; }
+  .obr .obr-criterio { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 12px 0;
+                       border-top: 1px solid var(--arm-border); }
+  .obr .obr-n { width: 24px; height: 24px; border-radius: 12px; border: 1px solid var(--arm-border); display: inline-flex;
+                align-items: center; justify-content: center; font-size: 12px; color: var(--arm-text-muted);
+                font-variant-numeric: tabular-nums; background: var(--arm-surface); }
+  .obr .obr-criterio.is-ok .obr-n { background: var(--arm-green-tint); border-color: var(--arm-green); color: #3F6B12; font-weight: 600; }
+  .obr .obr-criterio__cuerpo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .obr .obr-criterio__cabeza { display: flex; align-items: flex-start; gap: 8px 16px; }
+  .obr .obr-criterio__cabeza > .obr-seg, .obr .obr-criterio__cabeza > .obr-num-fila { flex: none; flex-wrap: nowrap; }
+  .obr .obr-criterio__cabeza > .obr-mini { flex: none; }
+  .obr .obr-criterio__texto { flex: 1; font-size: 13px; font-weight: 600; line-height: 1.4; padding-top: 3px; }
+  .obr .obr-num-fila { display: flex; align-items: center; gap: 8px; }
+  .obr .obr-ayuda { font-size: 12px; color: var(--arm-text-muted); }
+  .obr .obr-croquis { max-width: 100%; max-height: 180px; align-self: flex-start; border: 1px solid var(--arm-border);
+                      border-radius: var(--arm-radius-sm); background: #fff; }
+  .obr .obr-opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .obr .obr-opcion { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px;
+                     padding: 8px; background: #fff; border: 1px solid var(--arm-border); border-radius: var(--arm-radius-md);
+                     font: inherit; color: inherit; cursor: pointer; }
+  .obr .obr-opcion img { max-width: 100%; max-height: 200px; object-fit: contain; }
+  .obr .obr-opcion__texto { font-size: 13px; font-weight: 600; padding: 2px 12px; border-radius: var(--arm-radius-sm); }
+  .obr .obr-opcion:hover:not(:disabled) { border-color: var(--arm-green); }
+  .obr .obr-opcion:focus-visible { outline: 2px solid var(--arm-blue); outline-offset: 2px; }
+  .obr .obr-opcion.is-on { border-color: var(--arm-green); box-shadow: inset 0 0 0 2px var(--arm-green); }
+  .obr .obr-opcion.is-on .obr-opcion__texto { background: var(--arm-green-tint); color: #3F6B12; }
+  .obr .obr-opcion:disabled { cursor: default; }
+  .obr .obr-opcion:disabled:not(.is-on) { opacity: .5; }
+  .obr .obr-num { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+  .obr .obr-tabla { width: auto; align-self: flex-start; border: 0; }
+  .obr .obr-tabla th, .obr .obr-tabla td { padding: 4px 6px; }
+  .obr .obr-tabla .arm-input { min-height: 30px; width: 120px; padding: 4px 8px; }
+  .obr .obr-tabla td.obr-fija { font-weight: 600; white-space: nowrap; }
+  .obr .obr-obs { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--arm-border); padding-left: 8px;
+                  font-size: 13px; }
+  .obr .obr-obs > div { white-space: pre-wrap; }
+  .obr .arm-input:disabled, .obr textarea:disabled { background: #F9FAFB; color: var(--arm-text); opacity: 1; }
+
+  /* Plantilla (programa 8.1, administración). */
+  .obr .obr-pl-titulo { flex: 1; min-width: 200px; max-width: 420px; font-weight: 600; }
+  .obr .obr-pl-criterio { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--arm-border); }
+  .obr .obr-pl-criterio__texto { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .obr .obr-pl-criterio__texto.is-vacio { color: var(--arm-text-muted); font-style: italic; }
+  .obr .obr-editor { display: flex; flex-direction: column; gap: 12px; padding: 12px; margin-bottom: 8px; background: #F9FAFB;
+                     border: 1px solid var(--arm-border); border-radius: var(--arm-radius-md); }
+  .obr .obr-campo { display: flex; flex-direction: column; gap: 4px; }
+  .obr .obr-campo > span { font-size: 12px; color: var(--arm-text-muted); }
+  .obr .obr-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .obr .obr-fila .arm-input { flex: 1; min-width: 160px; max-width: 420px; }
+  .obr .obr-fila .arm-input.obr-corto { flex: 0 0 110px; min-width: 110px; }
+  .obr .obr-pie { padding-top: 8px; border-top: 1px solid var(--arm-border); }
+  .obr .obr-miniatura { width: 96px; height: 64px; object-fit: contain; border: 1px solid var(--arm-border);
+                        border-radius: var(--arm-radius-sm); background: #fff; flex: none; }
+  .obr .obr-miniatura--vacia { display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+                               color: var(--arm-text-muted); border-style: dashed; }
+</style>
+
+<div id="tab-obr_obras" class="tab-content">
+  <div class="arm-ds obr">
+    <div class="obr-kpis">
+      <div class="arm-kpi"><div class="arm-kpi__label">Obras</div><div class="arm-kpi__value" id="obrKpiObras">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Planos terminados</div><div class="arm-kpi__value" id="obrKpiTerminados">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="obrKpiKg">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="obrKpiM2">—</div></div>
+    </div>
+    <div class="arm-card">
+      <div class="obr-barra">
+        <input type="text" id="obrObraBuscar" class="arm-input" placeholder="Buscar obra"
+               autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+               data-lpignore="true" data-form-type="other" style="width:260px;">
+        <button type="button" class="arm-button arm-button--primary obr-derecha" id="obrAgregarObra">Agregar obra</button>
+      </div>
+      <table class="arm-table obr-obras">
+        <thead><tr>
+          <th>Obra</th><th class="num">Terminados</th><th class="num">Kg</th><th class="num">m²</th>
+          <th class="num">kg/m²</th><th class="num">PPI</th><th class="num">Ø prom</th><th>Protocolo</th><th>Pendiente</th><th></th>
+        </tr></thead>
+        <tbody id="obrObras"></tbody>
+      </table>
+      <div id="obrObrasVacio" class="obr-vacio" style="display:none;"></div>
+    </div>
+
+    <div id="obrAgregarModal" class="obr-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="obrAgregarTitulo">
+      <div class="obr-modal__caja obr-agregar">
+        <div class="obr-modal__cabeza">
+          <h3 id="obrAgregarTitulo">Agregar obra</h3>
+          <button type="button" class="arm-button" id="obrAgregarCerrar">Cerrar</button>
+        </div>
+        <div class="obr-barra">
+          <input type="text" id="obrAgregarBuscar" class="arm-input" placeholder="Buscar en aSa Studio"
+                 autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 data-lpignore="true" data-form-type="other" style="width:320px;">
+        </div>
+        <table class="arm-table">
+          <thead><tr><th>Obra</th><th>Cliente</th><th>Código aSa</th><th></th></tr></thead>
+          <tbody id="obrAgregarLista"></tbody>
+        </table>
+        <div id="obrAgregarVacio" class="obr-vacio" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div id="obrObraModal" class="obr-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="obrObraTitulo">
+      <div class="obr-modal__caja obr-obra">
+        <div class="obr-modal__cabeza">
+          <div>
+            <h3 id="obrObraTitulo"></h3>
+            <div class="obr-linea" id="obrObraDatos"></div>
+          </div>
+          <div class="obr-cabeza-acciones">
+            <button type="button" class="arm-button arm-button--danger" id="obrObraLimpiar" style="display:none;">Limpiar</button>
+            <button type="button" class="arm-button arm-button--danger" id="obrObraEliminar" style="display:none;">Eliminar obra</button>
+            <button type="button" class="arm-button" id="obrObraCerrar">Cerrar</button>
+          </div>
+        </div>
+        <div class="obr-kpis" id="obrObKpis">
+          <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="obrObKg">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="obrObM2">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">kg/m²</div><div class="arm-kpi__value" id="obrObKgM2">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">PPI</div><div class="arm-kpi__value" id="obrObPpi">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">Ø prom</div><div class="arm-kpi__value" id="obrObDiam">—</div></div>
+          <div class="arm-kpi" id="obrObFundKpi" style="display:none;"><div class="arm-kpi__label">Fundaciones</div><div class="arm-kpi__value" id="obrObFund">—</div></div>
+        </div>
+        <div class="arm-tabs" role="tablist" id="obrObraTabs">
+          <button type="button" class="arm-tab is-active" role="tab" data-sec="planos">Planos</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="pisos">Por piso</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="asa">aSa</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="protocolo">Protocolo</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="terreno">Terreno</button>
+        </div>
+
+        <div class="obr-sec" data-sec="planos">
+          <div class="obr-barra">
+            <span class="obr-seg" id="obrPlElemento">
+              <button type="button" class="arm-button is-on" data-el="">Todos</button>
+              <button type="button" class="arm-button" data-el="FUND">FUND</button>
+              <button type="button" class="arm-button" data-el="ELEV">ELEV</button>
+              <button type="button" class="arm-button" data-el="VCIELO">VCIELO</button>
+              <button type="button" class="arm-button" data-el="LCIELO">LCIELO</button>
+            </span>
+            <input type="text" id="obrPlBuscar" class="arm-input" placeholder="Buscar plano" autocomplete="off"
+                   spellcheck="false" style="width:200px; margin-left:8px;">
+          </div>
+          <table class="arm-table">
+            <thead><tr>
+              <th>Plano</th><th>Elemento</th><th>Estado</th><th class="num">Ítems</th><th class="num">Kg</th>
+              <th class="num">PPI</th><th class="num">m²</th><th>Subido</th><th>Pedido</th><th></th>
+            </tr></thead>
+            <tbody id="obrPlanos"></tbody>
+          </table>
+          <div id="obrPlanosVacio" class="obr-vacio" style="display:none;"></div>
+        </div>
+
+        <div class="obr-sec" data-sec="pisos" style="display:none;">
+          <table class="arm-table obr-pisos" id="obrPisosTabla">
+            <thead><tr>
+              <th>Piso</th><th class="num">Kg losa</th><th class="num">Kg vigas</th><th class="num">Kg elevación</th><th class="num">Kg total</th>
+              <th class="num">m²</th><th class="num">kg/m²</th>
+            </tr></thead>
+            <tbody id="obrPisos"></tbody>
+          </table>
+          <div id="obrPisosVacio" class="obr-vacio" style="display:none;"></div>
+        </div>
+
+        <div class="obr-sec" data-sec="asa" style="display:none;">
+          <div class="obr-barra"><span class="obr-linea" id="obrAsaLinea"></span></div>
+          <table class="arm-table" id="obrAsaTabla">
+            <thead><tr>
+              <th>Plano</th><th>Pedido</th><th class="num">Kg</th><th>En aSa</th><th>Códigos (CC)</th><th>Sin código</th>
+            </tr></thead>
+            <tbody id="obrAsa"></tbody>
+          </table>
+          <div id="obrAsaVacio" class="obr-vacio" style="display:none;"></div>
+        </div>
+
+        <div class="obr-sec" data-sec="protocolo" style="display:none;">
+          <div id="obrProtocolo" class="obr-vista"></div>
+        </div>
+
+        <div class="obr-sec" data-sec="terreno" style="display:none;">
+          <div class="obr-tejas">
+            <div class="obr-teja obr-teja--inactiva" aria-disabled="true">Llegada del camión</div>
+            <div class="obr-teja obr-teja--inactiva" aria-disabled="true">Protocolo de lo instalado</div>
+            <div class="obr-teja obr-teja--inactiva" aria-disabled="true">Certificados</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="obrBarrasModal" class="obr-modal" style="display:none;">
+      <div class="obr-modal__caja">
+        <div class="obr-modal__cabeza">
+          <div class="obr-seg" id="obrBarrasFiltro"></div>
+          <button type="button" class="arm-button" id="obrBarrasCerrar">Cerrar</button>
+        </div>
+        <h3 id="obrBarrasTitulo"></h3>
+        <table class="arm-table">
+          <thead><tr>
+            <th>ID</th><th>Marca</th><th class="num">φ</th><th class="num">Cant.</th><th class="num">Largo</th>
+            <th class="num">Kg</th><th>Ciclo</th><th>Eje</th><th>Revisión</th><th>Motivo</th>
+          </tr></thead>
+          <tbody id="obrBarras"></tbody>
+        </table>
+        <div id="obrBarrasVacio" class="obr-vacio" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div id="tab-obr_plantilla" class="tab-content">
+  <div class="arm-ds obr">
+    <div id="obrPlantilla" class="obr-vista"></div>
+    <input type="file" id="obrCroquisArchivo" accept="image/png,image/jpeg,image/webp" style="display:none;">
+  </div>
+</div>

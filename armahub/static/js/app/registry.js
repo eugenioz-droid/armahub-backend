@@ -164,22 +164,40 @@
     hubIcon: '🗓️'
   });
 
-  // ARMASCANNER (19-nov, SPECS §13). La herramienta de escritorio: mis obras con lo subido,
-  // instalar, y para la administración licencias y uso. La ve quien tiene licencia, sea cual
-  // sea su rol (`licencia`), y el administrador.
+  // ARMASCANNER (19-nov, SPECS §13). La herramienta de escritorio: instalar, y para la administración
+  // licencias, uso, desarrollo y versiones. La ve quien tiene licencia, sea cual sea su rol
+  // (`licencia`), y el administrador. Mis obras se mudó a la caluga Obras (3-dic).
   registerModule({
     id: 'armascanner',
     title: 'ArmaScanner',
     css: 'mod-armascanner',
-    defaultTab: 'asc_obras',
+    defaultTab: 'asc_instalar',
     allowedRoles: ['admin', 'admin_calidad'],
     licencia: 'armascanner',
     loaderFunction: 'loadArmaScannerModule',
     hubCardId: 'hubCardArmaScanner',
     hubOrder: 14,
-    hubDescription: 'Planos subidos por obra, instalación y licencias.',
+    hubDescription: 'La herramienta de escritorio: instalación, licencias y versiones.',
     hubAccent: '#7EBA27',
     hubIcon: '🛰️'
+  });
+
+  // OBRAS (3-dic, SPECS §5). La obra de suministro (corte y doblado; después pre-armado y mallas): Mis
+  // obras, que vino de la caluga ArmaScanner, con la ventana de cada obra (Planos, aSa, Protocolo…), y la
+  // plantilla del protocolo de cubicación (sólo administración, shell.js). Para los usuarios internos
+  // (cubicadores y USC); el cliente, todavía no (el backend lo niega igual).
+  registerModule({
+    id: 'obras',
+    title: 'Obras',
+    css: 'mod-obras',
+    defaultTab: 'obr_obras',
+    allowedRoles: ['admin', 'admin_calidad', 'jefe_servicio', 'miembro', 'cubicador', 'usc', 'externo'],
+    loaderFunction: 'loadObrasModule',
+    hubCardId: 'hubCardObras',
+    hubOrder: 11,
+    hubDescription: 'Obras de suministro: planos, aSa y protocolo de cubicación.',
+    hubAccent: '#7EBA27',
+    hubIcon: '📐'
   });
 
   // MATERIAL DISPONIBLE (25-nov, SPECS §15). Reciclar barras: devoluciones, mal fabricadas,

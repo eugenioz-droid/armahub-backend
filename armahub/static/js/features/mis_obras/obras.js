@@ -1,15 +1,16 @@
-/* armascanner/obras.js — la pestaña Mis obras: la lista de obras con sus KPIs, «Agregar obra» (de la
- * lista de aSa) y Limpiar / Eliminar obra (administrador). La ventana de la obra está en obra.js.
+/* mis_obras/obras.js — la pestaña Mis obras de la caluga Obras (vino de ArmaScanner el 3-dic): la lista de obras
+ * con sus KPIs y el estado de su protocolo, «Agregar obra» (de la lista de aSa; con licencia de ArmaScanner o
+ * administrador) y Limpiar / Eliminar obra (administrador). La ventana de la obra está en obra.js.
  */
 (function (global) {
   'use strict';
-  var A = global.Asc;
+  var A = global.Obr;
   var est = A.est, esc = A.esc, entero = A.entero, poner = A.poner, dec = A.dec, sinTildes = A.sinTildes,
       kpiKg = A.kpiKg, kpiM2 = A.kpiM2, postJson = A.postJson;
 
   // ── Mis obras: la lista ──
   function obrasFiltradas() {
-    var q = (document.getElementById('ascObraBuscar').value || '').trim().toLowerCase();
+    var q = (document.getElementById('obrObraBuscar').value || '').trim().toLowerCase();
     return est.obras.filter(function (o) {
       return !q || (o.nombre + ' ' + o.cliente + ' ' + o.constructora + ' ' + o.asa).toLowerCase().indexOf(q) !== -1;
     });
@@ -23,84 +24,99 @@
         (o.sin_enviar === 1 ? ' pedido sin enviar' : ' pedidos sin enviar') + '</span>' : '');
   }
 
+  // El protocolo de la obra: su estado y cuántos criterios tienen respuesta.
+  function celdaProtocolo(p) {
+    if (!p) return '<span class="arm-tag obr-tag-neutra">Sin protocolo</span>';
+    var pct = p.total ? Math.round(100 * p.respondidos / p.total) : 0;
+    return '<div class="obr-tags">' + A.tagEstado(p.estado) + '<span class="obr-linea">v' + esc(p.version) + '</span></div>' +
+      '<div class="obr-linea">' + entero(p.respondidos) + ' de ' + entero(p.total) + '</div>' +
+      '<div class="obr-avance"><div style="width:' + pct + '%;"></div></div>';
+  }
+
   function pintarObras() {
     var filas = obrasFiltradas();
     var t = { terminados: 0, kg: 0, m2: 0 };
-    document.getElementById('ascObras').innerHTML = filas.map(function (o) {
+    document.getElementById('obrObras').innerHTML = filas.map(function (o) {
       var k = o.kpis || {};
       t.terminados += o.terminados; t.kg += Number(k.kg) || 0; t.m2 += Number(k.m2) || 0;
       var sub = [o.cliente, o.asa ? 'aSa ' + o.asa : ''].filter(Boolean).join(' · ');
       return '<tr data-obra="' + esc(o.id) + '">' +
-        '<td class="asc-obra__nom">' + esc(o.nombre) + (sub ? '<div class="asc-linea">' + esc(sub) + '</div>' : '') + '</td>' +
+        '<td class="obr-obra__nom">' + esc(o.nombre) + (sub ? '<div class="obr-linea">' + esc(sub) + '</div>' : '') + '</td>' +
         '<td class="num">' + entero(o.terminados) + ' de ' + entero(o.planos) + '</td>' +
         '<td class="num">' + kpiKg(k) + '</td>' +
         '<td class="num">' + kpiM2(k) + '</td>' +
         '<td class="num">' + dec(k.kg_m2, 1) + '</td>' +
         '<td class="num">' + dec(k.ppi, 1) + '</td>' +
         '<td class="num">' + dec(k.diam_prom, 1) + '</td>' +
-        '<td><div class="asc-tags">' + pendientesObra(o) + '</div></td>' +
-        '<td class="asc-acciones"><div><button type="button" class="arm-button">Abrir</button></div></td>' +
+        '<td>' + celdaProtocolo(est.protocolos[o.id]) + '</td>' +
+        '<td><div class="obr-tags">' + pendientesObra(o) + '</div></td>' +
+        '<td class="obr-acciones"><div><button type="button" class="arm-button">Abrir</button></div></td>' +
         '</tr>';
     }).join('');
-    var vacio = document.getElementById('ascObrasVacio');
+    var vacio = document.getElementById('obrObrasVacio');
     vacio.style.display = filas.length ? 'none' : '';
     // Si ArmaHub no contestó, se dice: la lista vacía haría creer que no hay nada subido.
     vacio.textContent = est.sinRespuesta ? 'No se pudieron leer las obras. Recarga la página.'
       : est.obras.length ? 'Sin obras con ese nombre.' : 'Sin obras agregadas.';
-    poner('ascKpiObras', entero(filas.length));
-    poner('ascKpiTerminados', entero(t.terminados));
-    poner('ascKpiKg', entero(t.kg) + ' kg');
-    poner('ascKpiM2', t.m2 ? dec(t.m2, 1) : '—');
+    poner('obrKpiObras', entero(filas.length));
+    poner('obrKpiTerminados', entero(t.terminados));
+    poner('obrKpiKg', entero(t.kg) + ' kg');
+    poner('obrKpiM2', t.m2 ? dec(t.m2, 1) : '—');
   }
 
   function prepararPantalla() {
     if (est.listo) return;
     est.listo = true;
-    document.getElementById('ascObraBuscar').addEventListener('input', pintarObras);
-    document.getElementById('ascObras').addEventListener('click', function (ev) {
+    document.getElementById('obrObraBuscar').addEventListener('input', pintarObras);
+    document.getElementById('obrObras').addEventListener('click', function (ev) {
       var tr = ev.target.closest('tr[data-obra]');
       if (tr) A.abrirObra(tr.getAttribute('data-obra'));
     });
-    document.getElementById('ascObraCerrar').addEventListener('click', A.cerrarObra);
-    document.getElementById('ascObraLimpiar').addEventListener('click', function () { quitarObra(false); });
-    document.getElementById('ascObraEliminar').addEventListener('click', function () { quitarObra(true); });
-    document.getElementById('ascAgregarObra').addEventListener('click', abrirAgregar);
-    document.getElementById('ascAgregarCerrar').addEventListener('click', cerrarAgregar);
-    document.getElementById('ascAgregarModal').addEventListener('click', function (ev) {
+    document.getElementById('obrObraCerrar').addEventListener('click', A.cerrarObra);
+    document.getElementById('obrObraLimpiar').addEventListener('click', function () { quitarObra(false); });
+    document.getElementById('obrObraEliminar').addEventListener('click', function () { quitarObra(true); });
+    document.getElementById('obrAgregarObra').addEventListener('click', abrirAgregar);
+    document.getElementById('obrAgregarCerrar').addEventListener('click', cerrarAgregar);
+    document.getElementById('obrAgregarModal').addEventListener('click', function (ev) {
       if (ev.target === this) cerrarAgregar();
     });
-    document.getElementById('ascAgregarBuscar').addEventListener('input', pintarAgregar);
-    document.getElementById('ascAgregarLista').addEventListener('click', function (ev) {
+    document.getElementById('obrAgregarBuscar').addEventListener('input', pintarAgregar);
+    document.getElementById('obrAgregarLista').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-asa]');
       if (b) agregarObra(b.getAttribute('data-asa'), b);
     });
-    document.getElementById('ascObraModal').addEventListener('click', function (ev) {
+    document.getElementById('obrObraModal').addEventListener('click', function (ev) {
       if (ev.target === this) A.cerrarObra();
     });
-    document.getElementById('ascObraTabs').addEventListener('click', function (ev) {
+    document.getElementById('obrObraTabs').addEventListener('click', function (ev) {
       var b = ev.target.closest('.arm-tab');
       if (b) A.elegirSeccion(b.getAttribute('data-sec'));
     });
-    document.getElementById('ascPlBuscar').addEventListener('input', function () { est.plBuscar = this.value; A.pintarPlanos(); });
-    document.getElementById('ascBarrasCerrar').addEventListener('click', A.cerrarBarras);
-    document.getElementById('ascBarrasModal').addEventListener('click', function (ev) {
+    document.getElementById('obrPlBuscar').addEventListener('input', function () { est.plBuscar = this.value; A.pintarPlanos(); });
+    document.getElementById('obrBarrasCerrar').addEventListener('click', A.cerrarBarras);
+    document.getElementById('obrBarrasModal').addEventListener('click', function (ev) {
       if (ev.target === this) A.cerrarBarras();
     });
     // Esc cierra lo de más arriba: las barras y, si no, la obra (el PDF lo cierra visor.js, que va encima)
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Escape' || !global.isModalOpen || global.isModalOpen('ascVisorModal')) return;
-      if (global.isModalOpen('ascBarrasModal')) A.cerrarBarras();
-      else if (global.isModalOpen('ascAgregarModal')) cerrarAgregar();
-      else if (global.isModalOpen('ascObraModal')) A.cerrarObra();
+      if (ev.key !== 'Escape' || !global.isModalOpen || global.isModalOpen('obrVisorModal')) return;
+      if (global.isModalOpen('obrBarrasModal')) A.cerrarBarras();
+      else if (global.isModalOpen('obrAgregarModal')) cerrarAgregar();
+      else if (global.isModalOpen('obrObraModal')) A.cerrarObra();
     });
   }
 
   async function cargarObras() {
     prepararPantalla();
-    var d = await global.apiGet('/armascanner/obras-linea');
+    var res = await Promise.all([global.apiGet('/armascanner/obras-linea'), global.apiGet('/protocolo/obras')]);
+    var d = res[0], p = res[1];
     est.obras = (d && d.obras) || [];
     est.admin = !!(d && d.admin);
+    est.trabaja = !!(d && d.trabaja);
     est.sinRespuesta = !d;
+    est.protocolos = (p && p.obras) || {};
+    est.hayPlantilla = !p || !!p.hay_plantilla;
+    A.el('obrAgregarObra').style.display = est.trabaja ? '' : 'none';
     pintarObras();
     if (est.obra) A.pintarCabeza();
   }
@@ -111,31 +127,31 @@
   var MAX_AGREGAR = 60;  // la lista de aSa es larga: se ven las primeras y se afina con el filtro
 
   async function abrirAgregar() {
-    document.getElementById('ascAgregarBuscar').value = '';
-    global.showModal('ascAgregarModal');
-    document.getElementById('ascAgregarBuscar').focus();
+    document.getElementById('obrAgregarBuscar').value = '';
+    global.showModal('obrAgregarModal');
+    document.getElementById('obrAgregarBuscar').focus();
     if (!est.asaObras) {
-      document.getElementById('ascAgregarLista').innerHTML = '';
-      poner('ascAgregarVacio', 'Cargando obras de aSa…');
-      document.getElementById('ascAgregarVacio').style.display = '';
+      document.getElementById('obrAgregarLista').innerHTML = '';
+      poner('obrAgregarVacio', 'Cargando obras de aSa…');
+      document.getElementById('obrAgregarVacio').style.display = '';
       var d = await global.apiGet('/armascanner/obras-asa');
       est.asaObras = (d && d.obras) || null;
     }
     pintarAgregar();
   }
 
-  function cerrarAgregar() { global.hideModal('ascAgregarModal'); }
+  function cerrarAgregar() { global.hideModal('obrAgregarModal'); }
 
   function pintarAgregar() {
-    var vacio = document.getElementById('ascAgregarVacio');
-    var palabras = sinTildes(document.getElementById('ascAgregarBuscar').value).split(/\s+/).filter(Boolean);
+    var vacio = document.getElementById('obrAgregarVacio');
+    var palabras = sinTildes(document.getElementById('obrAgregarBuscar').value).split(/\s+/).filter(Boolean);
     var filas = (est.asaObras || []).filter(function (o) {
       var t = sinTildes(o.nombre + ' ' + o.cliente + ' ' + o.asa);
       return palabras.every(function (w) { return t.indexOf(w) !== -1; });
     });
-    document.getElementById('ascAgregarLista').innerHTML = filas.slice(0, MAX_AGREGAR).map(function (o) {
+    document.getElementById('obrAgregarLista').innerHTML = filas.slice(0, MAX_AGREGAR).map(function (o) {
       return '<tr><td>' + esc(o.nombre) + '</td><td>' + esc(o.cliente) + '</td><td>' + esc(o.asa) + '</td>' +
-        '<td class="asc-acciones"><div>' + (o.agregada ? '<span class="arm-tag">Agregada</span>'
+        '<td class="obr-acciones"><div>' + (o.agregada ? '<span class="arm-tag">Agregada</span>'
           : '<button type="button" class="arm-button arm-button--primary" data-asa="' + esc(o.asa) + '">Agregar</button>') +
         '</div></td></tr>';
     }).join('');

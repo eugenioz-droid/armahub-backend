@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from ..auth import get_current_user, require_admin_or_admin_calidad
 from ..db import audit, get_conn
 from ..licencias import _bearer
-from .acceso import _con_licencia_o_admin, _es_admin, _usuario
+from .acceso import _es_admin, _interno, _usuario
 from .comun import DESCARGA_SEGUNDOS, _avisar, _borrar, _cuando, _nombres, _texto
 from .datos import (NO_ESTA, _eliminar_plano, _entrega, _entrega_dict, _entregas, _enviados, _fila_base, _recalcular,
                     _reemplazos, _reemplazos_dict, _rotulo)
@@ -496,9 +496,9 @@ def planos_linea(obra: str, user=Depends(get_current_user)):
     obligatoria: sin ella devolvía los planos de todas las obras (programa 6.18)."""
     if not obra.strip():
         raise HTTPException(status_code=422, detail="Falta la obra.")
+    _interno(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            _con_licencia_o_admin(cur, user)
             cur.execute("""
                 SELECT p.id_proyecto, COALESCE(pr.nombre_proyecto, p.id_proyecto), p.plano, COALESCE(p.numero, ''),
                        COALESCE(p.titulo, ''), COALESCE(p.revision, ''), COALESCE(p.elemento, ''), p.version, p.tamano,
@@ -526,9 +526,9 @@ def planos_linea(obra: str, user=Depends(get_current_user)):
 def barras_del_plano(obra: str, plano: str, user=Depends(get_current_user)):
     """Las barras de la entrega del plano como las mandó ArmaScanner (no son despieces de la obra
     hasta «Enviar pedido»)."""
+    _interno(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            _con_licencia_o_admin(cur, user)
             cur.execute("SELECT version, barras_json FROM planos_obra WHERE id_proyecto = %s AND plano = %s",
                         (obra, plano))
             fila = cur.fetchone()
@@ -542,9 +542,9 @@ def pdf_del_plano(obra: str, plano: str, user=Depends(get_current_user)):
     """El enlace al PDF del plano en R2 (dura minutos; el navegador lo muestra en la página, no lo
     descarga). Sin PDF, `url` va null (visor.js dice «Este plano no tiene PDF»; un 404 lo haría fallar)."""
     from .. import storage
+    _interno(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            _con_licencia_o_admin(cur, user)
             cur.execute("SELECT pdf FROM planos_obra WHERE id_proyecto = %s AND plano = %s", (obra, plano))
             fila = cur.fetchone()
     if not fila or not fila[0]:
@@ -559,9 +559,9 @@ def dwg_del_plano(obra: str, plano: str, user=Depends(get_current_user)):
     web, más adelante)»]"""
     from urllib.parse import quote
     from fastapi.responses import Response
+    _interno(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            _con_licencia_o_admin(cur, user)
             entrega = _entrega(cur, obra, plano)
             fila = _fila_base(cur, obra, plano)
     archivo = (entrega and entrega["archivo"]) or (fila and fila["archivo"])
