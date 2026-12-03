@@ -358,7 +358,7 @@
      "titulo": "Cómo se lee una etiqueta de barra",
      "texto": [
       "La etiqueta resume la barra: cantidad o espaciamiento, diámetro en milímetros y largo total en centímetros; los parciales entre paréntesis son los lados de la figura. «a16» significa una barra cada 16 cm, y la cantidad hay que calcularla.",
-      "En los muros la armadura repartida se indica en conjunto: «M.H.A. e=30, D.M. H Ø12a20, V Ø12a10» describe un muro de hormigón armado de 30 cm con doble malla, horizontales Ø12 cada 20 cm y verticales Ø12 cada 10 cm."
+      "En los muros la armadura repartida se indica en conjunto. «M.H.A.» es muro de hormigón armado; «D.M.», doble malla; MH, malla horizontal, y MV, malla vertical. «M.H.A. e=30, D.M. Ø12a20» indica que la malla horizontal y la vertical llevan Ø12 cada 20 cm. Si difieren, se escriben por separado: «D.M. MH Ø8a20, D.M. MV Ø10a15». La notación varía entre proyectos."
      ],
      "figura": {
       "archivo": "etiqueta.svg",
