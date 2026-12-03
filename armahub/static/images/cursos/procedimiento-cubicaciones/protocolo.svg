@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 335" role="img" aria-label="Partes del acta de inicio de cubicaciones: datos de la obra, losas, mallas horizontales, mallas verticales, cambio de espesor, check list y notas, con un ejemplo de encuentro en L.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .w { fill: #FFFFFF; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="335" fill="#FFFFFF"/>
+  <rect x="20" y="12" width="720" height="34" rx="6" fill="#292D32"/>
+  <text x="36" y="34" class="b w">Acta de inicio de cubicaciones</text>
+  <text x="724" y="34" class="m w" text-anchor="end">Firman: obra · cubicador · USC</text>
+  <rect x="20" y="58" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="58" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="79" class="b">Datos de la obra</text>
+  <text x="200" y="79" class="m">Responsables, pisos, m², toneladas y ciclos</text>
+  <rect x="20" y="96" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="96" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="117" class="b">Losas</text>
+  <text x="200" y="117" class="m">Trabas de muro, soportes y reparticiones</text>
+  <rect x="20" y="134" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="134" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="155" class="b">Mallas horizontales</text>
+  <text x="200" y="155" class="m">Muro simple y encuentros en L y en T</text>
+  <rect x="20" y="172" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="172" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="193" class="b">Mallas verticales</text>
+  <text x="200" y="193" class="m">Remates superiores e inferiores</text>
+  <rect x="20" y="210" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="210" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="231" class="b">Cambio de espesor</text>
+  <text x="200" y="231" class="m">Disminución concéntrica o excéntrica</text>
+  <rect x="20" y="248" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="248" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="269" class="b">Check list</text>
+  <text x="200" y="269" class="m">15 criterios a confirmar con la obra</text>
+  <rect x="20" y="286" width="440" height="32" rx="4" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <rect x="20" y="286" width="6" height="32" fill="#7EBA27"/>
+  <text x="36" y="307" class="b">Notas y observaciones</text>
+  <text x="200" y="307" class="m">Acuerdos de la reunión de inicio</text>
+  <text x="490" y="74" class="b">Ejemplo: encuentro en L</text>
+  <polygon points="500,180 640,180 640,92 672,92 672,300 640,300 640,212 500,212" fill="#F2F4F7" stroke="#98A2B3" stroke-width="1.2"/>
+  <path d="M500,189 L663,189 L663,262" fill="none" stroke="#2F6FB3" stroke-width="3"/>
+  <path d="M500,203 L649,203 L649,248" fill="none" stroke="#7EBA27" stroke-width="3"/>
+  <circle cx="649" cy="189" r="3.5" fill="#D92D20"/>
+  <circle cx="663" cy="203" r="3.5" fill="#D92D20"/>
+  <text x="500" y="168" class="m">Retorno + gancho 90°</text>
+  <line x1="572" y1="172" x2="600" y2="186" stroke="#667085" stroke-width="1"/>
+  <text x="490" y="322" class="s">El tipo de remate lo fija el protocolo.</text>
+
+</svg>

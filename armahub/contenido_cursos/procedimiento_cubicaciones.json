@@ -1,0 +1,1472 @@
+{
+ "id": "procedimiento-cubicaciones",
+ "orden": 4,
+ "titulo": "Procedimiento de cubicaciones (PR-CUB4-01)",
+ "area": "Cubicaciones",
+ "resumen": "Qué exige el procedimiento de Cubicaciones desde la entrega de antecedentes hasta la carga del código de control, con sus plazos y registros.",
+ "objetivo": "Aplicar el procedimiento PR-CUB4-01 en una obra: verificar los requisitos de inicio, acordar el protocolo, ordenar la obra en secciones y ciclos, ingresar y revisar la cubicación con trazabilidad, y cumplir los plazos y registros del servicio.",
+ "dirigido": "Cubicadores, Jefes de Servicio de Cubicaciones y ejecutivos de la USC que coordinan con ellos.",
+ "version": "2026-12-03",
+ "minutos": 45,
+ "bibliografia": [
+  {
+   "id": "prcub",
+   "corta": "PR-CUB4-01 (2025)",
+   "cita": "Armacero. PR-CUB4-01 Procedimiento de Cubicaciones. Revisión 1.1, 17 de noviembre de 2025. Elaborado por el Jefe de Ingeniería; revisado por la Encargada de Calidad. Documento interno."
+  },
+  {
+   "id": "protocolo",
+   "corta": "Protocolo de cubicación",
+   "cita": "Armacero. Acta de inicio de cubicaciones (protocolo de cubicación). Anexo 3 de PR-CUB4-01, Revisión 1.1, 2025. Formato interno."
+  },
+  {
+   "id": "iso9001",
+   "corta": "ISO 9001:2015",
+   "cita": "ISO 9001:2015. Sistemas de gestión de la calidad — Requisitos. Ginebra: ISO, 2015. Apartados 7.5 (información documentada), 8.5.1 (control de la producción y de la provisión del servicio) y 8.5.2 (identificación y trazabilidad)."
+  },
+  {
+   "id": "armahub",
+   "corta": "ArmaHub (2026)",
+   "cita": "Armacero. ArmaHub, módulo de Reclamos: análisis de causa raíz con la matriz Ishikawa del área Cubicaciones. Sistema interno, diciembre de 2026."
+  }
+ ],
+ "materias": [
+  {
+   "id": "m1",
+   "titulo": "El procedimiento y su recorrido",
+   "resumen": "Para qué existe PR-CUB4-01, qué abarca y cuáles son las tres formas de ingresar barras.",
+   "objetivos": [
+    "Describir el objetivo y el alcance del procedimiento de cubicaciones.",
+    "Ordenar las etapas del servicio desde la entrega de antecedentes hasta la carga del código de control.",
+    "Distinguir cubicación, digitación e importación según quién origina los datos y su plazo."
+   ],
+   "laminas": [
+    {
+     "id": "m1-l1",
+     "titulo": "Objetivo y alcance",
+     "texto": [
+      "PR-CUB4-01 establece un criterio uniforme para ejecutar y controlar el servicio de cubicaciones en todos los tipos de proyecto. Fija requisitos mínimos y recomendaciones para la planimetría, los programas de obra y de cubicación, la metodología, las digitaciones e importaciones, la creación de barras, la revisión de elementos y los sistemas digitales.",
+      "Un procedimiento documentado permite que el servicio se preste de la misma forma sin importar quién lo ejecute, y deja registros que muestran que se cumplió. ISO 9001 lo pide para los procesos que afectan la conformidad del producto."
+     ],
+     "figura": {
+      "archivo": "flujo.svg",
+      "pie": "Recorrido de una cubicación según PR-CUB4-01: de la entrega de antecedentes a la carga del código de control en la plataforma de gestión documental."
+     },
+     "clave": "La cubicación termina cuando el detalle está en aSa Studio y el código de control está cargado en BShark, en su hito.",
+     "fuentes": [
+      "prcub",
+      "iso9001"
+     ]
+    },
+    {
+     "id": "m1-l2",
+     "titulo": "Cubicar, digitar o importar",
+     "texto": [
+      "El procedimiento distingue tres formas de ingresar barras al sistema. En la cubicación el cubicador obtiene las barras de los planos. En la digitación y en la importación el cliente entrega su propia cubicación: en la primera el cubicador la transcribe; en la segunda la carga directamente con la planilla de importación de Armacero."
+     ],
+     "tabla": {
+      "columnas": [
+       "Forma",
+       "Quién define las barras",
+       "Plazo del procedimiento"
+      ],
+      "filas": [
+       [
+        "Cubicación",
+        "El cubicador, desde planos y especificaciones",
+        "7 días hábiles desde la reunión de inicio para los primeros volúmenes"
+       ],
+       [
+        "Digitación",
+        "El cliente; el cubicador transcribe",
+        "2 días hábiles si no hubo aviso previo"
+       ],
+       [
+        "Importación",
+        "El cliente, en la planilla de importación",
+        "1 día hábil"
+       ]
+      ]
+     },
+     "ejemplo": "Una obra envía su propia lista de barras en el formato de importación de Armacero: es una importación. Si la envía en un formato propio y hay que ingresarla barra por barra, es una digitación.",
+     "clave": "En la cubicación el cubicador responde por el detalle; en la digitación y la importación, por transcribir o cargar fielmente lo que entregó el cliente.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m1-l3",
+     "titulo": "Sistemas digitales",
+     "texto": [
+      "El procedimiento exige trabajar con sistemas digitales y declara el nivel de dominio esperado. aSa Studio recibe el detalle de las barras y lo pasa a fabricación; BShark guarda los antecedentes, las consultas y los códigos de control; AutoCAD permite extraer datos de los planos.",
+      "La herramienta de cubicación sobre planos DWG que menciona la revisión 1.1, Cubicad, hoy fue reemplazada por A Detailer. El cambio se incorporará en la próxima revisión del procedimiento."
+     ],
+     "tabla": {
+      "columnas": [
+       "Sistema",
+       "Uso en el servicio",
+       "Dominio que pide"
+      ],
+      "filas": [
+       [
+        "aSa Studio",
+        "Detalle de barras y paso a fabricación (Line Entry)",
+        "Operación del sistema"
+       ],
+       [
+        "BShark",
+        "Antecedentes, consultas, protocolo y códigos de control",
+        "Avanzado"
+       ],
+       [
+        "AutoCAD",
+        "Lectura y extracción de datos de los planos",
+        "Básico"
+       ],
+       [
+        "A Detailer (antes Cubicad)",
+        "Cubicación sobre planos DWG",
+        "Avanzado"
+       ]
+      ]
+     },
+     "clave": "Lo que no queda en BShark no tiene respaldo: antecedentes, consultas, respuestas y códigos de control se registran ahí.",
+     "fuentes": [
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m2",
+   "titulo": "Antes de cubicar",
+   "resumen": "Requisitos de inicio, antecedentes mínimos, protocolo de cubicación y reunión de inicio.",
+   "objetivos": [
+    "Verificar que se cumplen los requisitos mínimos para iniciar una cubicación.",
+    "Explicar la función del protocolo de cubicación y su prioridad frente a los antecedentes.",
+    "Identificar los criterios que el protocolo fija para los elementos que los planos no detallan."
+   ],
+   "laminas": [
+    {
+     "id": "m2-l1",
+     "titulo": "Requisitos para iniciar",
+     "texto": [
+      "El cubicador no comienza a cubicar sin una base completa. La obra debe estar creada en aSa Studio y en BShark, la USC debe haber cargado los antecedentes, los ciclos deben estar definidos y el protocolo debe estar firmado.",
+      "Antes de empezar, el cubicador cuenta con 3 días hábiles para revisar todos los antecedentes y completar el protocolo. Si falta algo, informa a la USC y lo solicita."
+     ],
+     "tabla": {
+      "columnas": [
+       "Requisito",
+       "Responsable",
+       "Dónde queda"
+      ],
+      "filas": [
+       [
+        "Obra creada en aSa Studio y en BShark",
+        "USC",
+        "Plataformas web"
+       ],
+       [
+        "Ciclos de avance (plano con esquema por piso)",
+        "USC, con cubicador y cliente",
+        "BShark"
+       ],
+       [
+        "Programa de obra (pedidos y fechas)",
+        "USC, con el cliente",
+        "BShark"
+       ],
+       [
+        "Listado de planos vigentes",
+        "USC, con el cliente",
+        "BShark"
+       ],
+       [
+        "Planos y especificaciones técnicas (DWG)",
+        "USC, con el cliente",
+        "BShark"
+       ],
+       [
+        "Protocolo de cubicación firmado (PDF)",
+        "Cubicador",
+        "BShark"
+       ],
+       [
+        "Reunión de inicio de cubicaciones",
+        "USC",
+        "Presencial, en obra"
+       ]
+      ]
+     },
+     "clave": "Sin antecedentes completos en BShark y sin protocolo firmado, no se cubica.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m2-l2",
+     "titulo": "Antecedentes mínimos",
+     "texto": [
+      "Los planos de edificación son esquemáticos: combinan barras detalladas en losas y elevaciones con elementos que el cubicador debe completar según criterios de diseño. Por eso la revisión no se limita a las láminas de enfierradura: incluye especificaciones, formas, detalles y cortes."
+     ],
+     "puntos": [
+      "Planos de especificaciones técnicas",
+      "Planos de formas",
+      "Planos de enfierradura de losas y de elevaciones",
+      "Planos de vigas y de vigas ornamentales",
+      "Otros elementos (escaleras, estanques, PEAS u otros)",
+      "Listado de planos vigentes",
+      "Ciclos constructivos",
+      "Programa de obra"
+     ],
+     "ejemplo": "La obra cargó los planos de elevaciones pero no el listado de planos vigentes. El cubicador no puede saber si trabaja con la última revisión: lo solicita a la USC antes de comenzar.",
+     "clave": "El listado de planos vigentes es lo que asegura que se cubica la revisión correcta.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m2-l3",
+     "titulo": "El protocolo de cubicación",
+     "texto": [
+      "El protocolo resume las indicaciones que no vienen explícitas en las láminas de enfierradura: mallas de muros, trabas, soportes de losa, reparticiones, remates y encuentros. Cada criterio se extrae de las especificaciones técnicas y lo valida el profesional de obra.",
+      "Lo indicado en el protocolo prevalece sobre cualquier detalle que no esté claramente indicado en los antecedentes. Lo firman la obra, el cubicador y la USC, y el cubicador lo sube a BShark."
+     ],
+     "figura": {
+      "archivo": "protocolo.svg",
+      "pie": "Partes del acta de inicio de cubicaciones (protocolo). Elaborado a partir del Anexo 3 de PR-CUB4-01."
+     },
+     "tabla": {
+      "columnas": [
+       "Sección",
+       "Qué se define"
+      ],
+      "filas": [
+       [
+        "Datos de la obra",
+        "Responsables de obra, pisos, superficie, toneladas proyectadas, entrega de ciclos"
+       ],
+       [
+        "Trabas de muro",
+        "Diámetro, ángulos α y β, largo b por espesor; cantidad por m²; si abrazan la horizontal o la vertical"
+       ],
+       [
+        "Soportes de losa",
+        "Parámetros a, b y c por piso y espesor"
+       ],
+       [
+        "Reparticiones",
+        "Diámetro; según geometría o en barras de 12 m"
+       ],
+       [
+        "Mallas horizontales",
+        "Muro simple y encuentros en L y en T: retorno y gancho de 90° o 135°"
+       ],
+       [
+        "Mallas verticales",
+        "Remates superiores e inferiores, en muros perimetrales e interiores"
+       ],
+       [
+        "Cambio de espesor",
+        "Disminución concéntrica o excéntrica del muro"
+       ],
+       [
+        "Check list",
+        "15 criterios a confirmar con la obra"
+       ]
+      ]
+     },
+     "clave": "Para lo que el plano no dice, manda el protocolo firmado.",
+     "fuentes": [
+      "protocolo",
+      "prcub"
+     ]
+    },
+    {
+     "id": "m2-l4",
+     "titulo": "Check list y reunión de inicio",
+     "texto": [
+      "El check list del protocolo obliga a decidir con la obra los criterios que más errores producen. Algunos traen una regla por defecto, que se aplica salvo que la obra indique otra.",
+      "La reunión de inicio la gestiona la USC, es presencial salvo en obras de difícil acceso y se hace cuando los antecedentes están cargados y pasaron los 3 días de revisión. En ella el cubicador explica el protocolo y obtiene el visto bueno y la firma del cliente. El registro se conserva al menos 6 meses después del último despacho."
+     ],
+     "tabla": {
+      "columnas": [
+       "Criterio del check list",
+       "Regla por defecto del protocolo"
+      ],
+      "filas": [
+       [
+        "Lados menores a 10 veces el diámetro o no definidos",
+        "Se ajustan a 10 veces el diámetro, salvo cuadro de NCh 211 o criterio del cliente"
+       ],
+       [
+        "Empalmes de mallas horizontales y verticales",
+        "60 veces el diámetro + 10, salvo criterio distinto"
+       ],
+       [
+        "Diámetro de las trabas",
+        "El de la malla del muro, o siempre 8 mm"
+       ],
+       [
+        "Barras variables",
+        "Ajustar para que no queden en milímetros"
+       ],
+       [
+        "Cabezales y otros elementos",
+        "Prevalece el detalle específico sobre las indicaciones generales"
+       ]
+      ]
+     },
+     "clave": "Un criterio que no se acordó en el check list se vuelve una consulta, o un reclamo.",
+     "ejercicio": {
+      "consigna": "Redacte la indicación que dejaría en «Notas y observaciones» del protocolo para este caso.",
+      "situacion": "Las especificaciones dicen que los empalmes de mallas «serán según tabla», pero la tabla no aparece en los planos entregados. El profesional de obra indica en la reunión que se use 60 veces el diámetro + 10.",
+      "modelo": "Empalmes de mallas horizontales y verticales: 60 φ + 10 cm, según indicación del profesional de obra en la reunión de inicio, por no estar la tabla de empalmes en los planos entregados. Aplica a todos los muros mientras no se entregue la tabla.",
+      "criterios": [
+       "Dice qué criterio se aplica, con el valor.",
+       "Indica quién lo definió y por qué.",
+       "Dice a qué elementos aplica y hasta cuándo."
+      ]
+     },
+     "fuentes": [
+      "protocolo",
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m3",
+   "titulo": "Ordenar la obra",
+   "resumen": "Sección constructiva, nombre del código de control, ciclos de avance y usos de barras.",
+   "objetivos": [
+    "Nombrar un código de control con la nomenclatura del procedimiento.",
+    "Aconsejar al cliente una definición de ciclos eficiente.",
+    "Aplicar las reglas del procedimiento ante un cambio de ciclos.",
+    "Asignar el uso de barra que corresponde a cada elemento."
+   ],
+   "laminas": [
+    {
+     "id": "m3-l1",
+     "titulo": "Sección constructiva y nombre del código",
+     "texto": [
+      "La sección constructiva separa las cubicaciones de forma lógica y espacial, según la naturaleza de los elementos y su plano de trabajo. En edificación las secciones son fijas; en infraestructura se acuerdan con el cliente en la reunión de inicio, por ejemplo por puente, por cepa o por tramo.",
+      "El nombre de cada código de control lleva la sección constructiva y se escribe en el campo «Description» de la sección «Main» de aSa Studio."
+     ],
+     "figura": {
+      "archivo": "nombre_cc.svg",
+      "pie": "Nomenclatura del código de control en edificación y en infraestructura, según PR-CUB4-01, apartado 5.1.1."
+     },
+     "tabla": {
+      "columnas": [
+       "Sigla",
+       "Sección constructiva en edificación"
+      ],
+      "filas": [
+       [
+        "PILA",
+        "Pilas de socalzado"
+       ],
+       [
+        "FUND",
+        "Fundaciones"
+       ],
+       [
+        "ELEV",
+        "Elevaciones"
+       ],
+       [
+        "VC",
+        "Vigas cielo"
+       ],
+       [
+        "LC",
+        "Losas cielo"
+       ],
+       [
+        "OTROS",
+        "Vigas de segunda etapa, PEAS, estanques u otros"
+       ]
+      ]
+     },
+     "clave": "El nombre del código dice qué es y dónde va: sección, piso y ciclo.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m3-l2",
+     "titulo": "Ciclos de avance",
+     "texto": [
+      "El ciclo de avance subdivide la planta según el avance de la obra. Lo define el cliente, pero el cubicador, como especialista, debe guiarlo hacia la definición más eficiente: un ciclo debe ser lo bastante grande como para generar un despacho completo, por ejemplo un camión de 12 o de 24 toneladas.",
+      "Muchos ciclos pequeños multiplican los pedidos que gestionan el cubicador y la USC y desordenan el material en obra. Conviene también que los ciclos varíen lo menos posible entre pisos y entre losas y elevaciones."
+     ],
+     "figura": {
+      "archivo": "ciclos.svg",
+      "pie": "Planta de piso tipo dividida en cuatro ciclos de avance. Esquema de elaboración propia."
+     },
+     "clave": "Ciclos pocos, parejos y del tamaño de un despacho.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m3-l3",
+     "titulo": "Cambio de ciclos",
+     "texto": [
+      "Si el cliente cambia ciclos ya entregados, primero se revisa el avance de la cubicación. La recomendación es aplicar el cambio desde el piso inmediatamente superior al avance, para no recubicar ni alterar los plazos de producción y despacho."
+     ],
+     "tabla": {
+      "columnas": [
+       "Situación",
+       "Qué indica el procedimiento"
+      ],
+      "filas": [
+       [
+        "El piso no tiene avance de cubicación",
+        "Se aplica la nueva disposición"
+       ],
+       [
+        "El piso tiene avance",
+        "El cambio rige desde el piso siguiente; se informa a la USC"
+       ],
+       [
+        "El cliente exige cambiar el piso en curso",
+        "Se recubica con 5 días hábiles; se informan plazos y costo de recubicación"
+       ],
+       [
+        "Afecta a más de un piso o supera el 50 % del volumen semanal",
+        "El cubicador estudia el plazo y lo informa a la USC en 1 día hábil"
+       ],
+       [
+        "La cubicación va 2 o 3 pisos más arriba",
+        "El plazo puede superar 7 días hábiles, con su cobro"
+       ]
+      ]
+     },
+     "clave": "Un cambio de ciclos tiene plazo y costo: se informa antes de recubicar.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m3-l4",
+     "titulo": "Usos de barras",
+     "texto": [
+      "El uso de barra clasifica cada barra según su función en el elemento. En edificación se usan los códigos del procedimiento; en infraestructura cada barra suele venir con su marca en el cuadro de barras, y esa marca es su identificador. Si la obra no trae cuadros de barras, se aplican los usos de edificación o se acuerda una definición propia."
+     ],
+     "tabla": {
+      "columnas": [
+       "Código",
+       "Uso",
+       "Código",
+       "Uso"
+      ],
+      "filas": [
+       [
+        "PI / PS",
+        "Parrilla inferior / superior",
+        "MV / MH",
+        "Malla vertical / horizontal"
+       ],
+       [
+        "CBi",
+        "Cabezal, capa i (CB1, CB2…)",
+        "TR",
+        "Traba de muro"
+       ],
+       [
+        "ES",
+        "Estribo",
+        "TC",
+        "Traba de confinamiento"
+       ],
+       [
+        "LT",
+        "Lateral",
+        "EC",
+        "Estribo de confinamiento"
+       ],
+       [
+        "RE",
+        "Repartición",
+        "SE",
+        "Separador"
+       ],
+       [
+        "Mi(i) / Mi(s)",
+        "Malla inferior de losa, capa inferior / superior",
+        "Ms(i) / Ms(s)",
+        "Malla superior de losa, capa inferior / superior"
+       ]
+      ]
+     },
+     "clave": "En edificación el uso dice qué función cumple la barra; en infraestructura, la marca del cuadro la identifica.",
+     "fuentes": [
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m4",
+   "titulo": "Ingresar la cubicación",
+   "resumen": "El ingreso en aSa Studio, las consultas, la trazabilidad en el plano y la revisión de lo ingresado.",
+   "objetivos": [
+    "Aplicar los requisitos y el orden de ingreso de una cubicación en aSa Studio.",
+    "Redactar un requerimiento de información con trazabilidad.",
+    "Aplicar un método de marcaje que asegure que todas las barras se ingresaron.",
+    "Verificar lo ingresado en Line Entry y en una carga masiva."
+   ],
+   "laminas": [
+    {
+     "id": "m4-l1",
+     "titulo": "El ingreso en aSa Studio",
+     "texto": [
+      "El ingreso comienza creando el código de control en aSa Studio, con el ID de la obra informado por la USC, y llenando el formulario «Line Entry», a mano o por importación. Cada ítem debe quedar completo: figura, diámetro, cantidad, parámetros dimensionales (largos, ángulos y radios) y marca.",
+      "Si una figura no existe en el catálogo, el cubicador gestiona su creación. Si tiene geometría compleja, como varios radios, más de dos dimensiones o ángulos complejos, verifica con producción si hace falta una muestra."
+     ],
+     "tabla": {
+      "columnas": [
+       "Campo",
+       "Lo que se verifica"
+      ],
+      "filas": [
+       [
+        "Figura",
+        "Existe en el catálogo Armacero; si no, se gestiona"
+       ],
+       [
+        "Diámetro",
+        "El del plano o del protocolo"
+       ],
+       [
+        "Cantidad",
+        "Por elemento y por ciclo"
+       ],
+       [
+        "Parámetros",
+        "Largos, ángulos y radios de cada lado"
+       ],
+       [
+        "Marca",
+        "Uso de barra o marca del cuadro"
+       ]
+      ]
+     },
+     "clave": "Un ítem está bien detallado cuando sus cinco campos coinciden con los antecedentes.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m4-l2",
+     "titulo": "Consultas y requerimientos de información",
+     "texto": [
+      "Cuando los antecedentes no permiten definir figura, diámetro, cantidad, parámetros o marca, el cubicador consulta. Las consultas se ingresan como requerimientos de información (RDI) en BShark, y la USC gestiona la respuesta con el cliente a tiempo para no atrasar la programación.",
+      "La respuesta también queda en BShark. Así existe respaldo de los nuevos antecedentes y trazabilidad de por qué una barra se cubicó como se cubicó, que es lo que ISO 9001 pide conservar como información documentada."
+     ],
+     "ejemplo": "Un muro del eje 4 muestra en la elevación un cambio de espesor de 25 a 20 cm sin el detalle del remate de la malla vertical, y el protocolo tiene dos tipos posibles. Se ingresa un RDI con el eje, la lámina y la pregunta, y el muro queda pendiente hasta la respuesta.",
+     "clave": "Una consulta por correo o por teléfono no deja respaldo: se hace por BShark.",
+     "ejercicio": {
+      "consigna": "Redacte el requerimiento de información para este caso.",
+      "situacion": "En la planta de losa del piso 3, el refuerzo de una pasada de shaft indica «4 φ12» sin largo, y las especificaciones no definen un largo para refuerzos de pasadas.",
+      "modelo": "Piso 3, planta de losa (lámina 2xx, revisión vigente), pasada de shaft entre ejes C y D: el refuerzo se indica como 4 φ12 sin largo, y las especificaciones técnicas no lo definen. Se solicita indicar el largo de estas barras o el criterio a aplicar (por ejemplo, ancho de la pasada más dos largos de anclaje).",
+      "criterios": [
+       "Ubica el caso: piso, lámina con su revisión y ejes.",
+       "Describe qué falta, con los datos que sí trae el plano.",
+       "Hace una pregunta concreta, que admite una respuesta única.",
+       "Se ingresa en BShark, no por correo."
+      ]
+     },
+     "fuentes": [
+      "prcub",
+      "iso9001"
+     ]
+    },
+    {
+     "id": "m4-l3",
+     "titulo": "Lectura y marcaje en el plano",
+     "texto": [
+      "Al leer los planos, el cubicador aplica un método de trazabilidad que asegure que todas las barras se revisaron e ingresaron. El método puede variar, pero debe incluir un marcaje visual: en AutoCAD, un bloque, una línea de tachado o un cambio de color del texto; en papel, lápiz o resaltador.",
+      "Cada barra debe tener su etiqueta en el plano según el ciclo al que pertenece. Si una misma etiqueta se repite en varios ciclos, se duplica en cada uno para no omitirla después. Los elementos sin etiqueta, como soportes de losa, trabas de muro y reparticiones, se ingresan según el protocolo."
+     ],
+     "clave": "Marca sólo lo que ya está ingresado: el plano marcado es la prueba de que no falta nada.",
+     "fuentes": [
+      "prcub",
+      "iso9001"
+     ]
+    },
+    {
+     "id": "m4-l4",
+     "titulo": "Revisar lo ingresado",
+     "texto": [
+      "aSa Studio funciona por internet y, al avanzar de casilla, puede quedar un dato en el campo equivocado si se digita más rápido de lo que el sistema responde. Además, toda digitación manual admite errores. Por eso el procedimiento obliga a revisar cada ítem después de llenar «Line Entry» y de aceptar los datos.",
+      "En una carga masiva se comprueba que la cantidad de ítems en el sistema sea la misma de la planilla, y antes de cargar se revisa que todas las figuras existan en el catálogo: el sistema no reconoce las demás."
+     ],
+     "puntos": [
+      "Figura, cantidad, diámetro y parámetros: iguales a los antecedentes.",
+      "Marca: la denominación correcta de la barra.",
+      "Carga masiva: misma cantidad de ítems que la planilla.",
+      "Carga masiva: sólo figuras del catálogo Armacero.",
+      "Singularidades o errores de criterio del cliente: se consultan antes de cargar."
+     ],
+     "ejemplo": "Una barra de losa indicada en el plano con φ18 quedó ingresada con φ8. El dato pasó la aceptación del formulario; sólo la revisión posterior de lo ingresado contra el plano lo habría detectado.",
+     "clave": "Ingresar no es terminar: lo ingresado se compara con el plano.",
+     "fuentes": [
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m5",
+   "titulo": "Programa, plazos y entregas",
+   "resumen": "Programa de obra, reunión de programación, plazos, nuevas entregas y obras que no son de edificación.",
+   "objetivos": [
+    "Aplicar los plazos del procedimiento a cada tipo de requerimiento.",
+    "Planificar el adelanto de cubicación según el programa de obra.",
+    "Procesar una nueva entrega o una modificación de planos sin afectar lo programado.",
+    "Reconocer qué cambia en la cubicación de obras que no son de edificación."
+   ],
+   "laminas": [
+    {
+     "id": "m5-l1",
+     "titulo": "Plazos del procedimiento",
+     "texto": [
+      "El procedimiento fija plazos en días hábiles para cada tipo de requerimiento. Los 7 días de la primera cubicación corren desde la reunión de inicio y deben quedar en el programa semanal; después, el cubicador avanza según los volúmenes semanales acordados."
+     ],
+     "figura": {
+      "archivo": "plazos.svg",
+      "pie": "Plazos de inicio de una cubicación según PR-CUB4-01, en días hábiles."
+     },
+     "tabla": {
+      "columnas": [
+       "Requerimiento",
+       "Plazo"
+      ],
+      "filas": [
+       [
+        "Revisar antecedentes y completar el protocolo",
+        "3 días hábiles"
+       ],
+       [
+        "Primeros volúmenes de una cubicación",
+        "7 días hábiles desde la reunión de inicio"
+       ],
+       [
+        "Digitación sin aviso previo",
+        "2 días hábiles"
+       ],
+       [
+        "Importación con la planilla de Armacero",
+        "1 día hábil"
+       ],
+       [
+        "Recubicar un piso por cambio de ciclos",
+        "5 días hábiles"
+       ],
+       [
+        "Aumento sin aviso de más del 50 % del volumen semanal",
+        "5 días hábiles para reajustar el plan"
+       ],
+       [
+        "Rectificar elementos ya digitados por modificación de planos",
+        "5 días hábiles"
+       ]
+      ]
+     },
+     "clave": "Cada plazo corre desde un hito: identificar el hito es parte de cumplirlo.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m5-l2",
+     "titulo": "Programa de obra y programación semanal",
+     "texto": [
+      "El programa de obra es obligatorio para comenzar: el cubicador lo exige a la USC y debe cubrir al menos un mes de trabajo. Una vez por semana, la USC y Cubicaciones se reúnen; la USC informa el volumen de la semana siguiente por cliente y sus prioridades, y el cubicador cumple esos volúmenes en la fecha señalada.",
+      "El cubicador debe ir adelantado respecto de la obra. Se suelen fijar 2 pisos, pero el adelanto se define al inicio en pisos o en toneladas: un hospital o un edificio comercial puede concentrar mucho tonelaje en un solo piso."
+     ],
+     "ejemplo": "Una obra comercial tiene 180 t en su primer piso. Fijar «2 pisos de adelanto» sería exigir casi toda la obra de una vez: se acuerda un adelanto en toneladas coherente con el programa de obra.",
+     "clave": "El programa semanal refleja el programa de obra; si la obra cambia, se pide un programa nuevo.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m5-l3",
+     "titulo": "Recepción de nuevas entregas",
+     "texto": [
+      "Una nueva entrega trae planos sin relación con los anteriores y da origen a una cubicación nueva. Una modificación de entrega reemplaza láminas ya entregadas y puede obligar a recubicar o a redigitar. Una modificación de cubicación es un cambio puntual, que se resuelve rápido.",
+      "Al recibir antecedentes, el cubicador verifica que sean modificaciones reales y no versiones repetidas, y revisa si afectan elementos ya cubicados, programados o fabricados. Si es así, informa a la USC, que acuerda con el cliente cómo proceder."
+     ],
+     "tabla": {
+      "columnas": [
+       "Paso",
+       "Quién",
+       "Punto clave"
+      ],
+      "filas": [
+       [
+        "Cargar antecedentes",
+        "Cliente o USC",
+        "Sólo planos con modificaciones, en DWG o PDF"
+       ],
+       [
+        "Revisar la entrega",
+        "Cubicador",
+        "Rechazarla si no cumple; informar si toca pedidos programados o en producción"
+       ],
+       [
+        "Cubicar según programa",
+        "Cubicador",
+        "Identificar modificaciones que afecten lo programado e informar a la USC"
+       ]
+      ]
+     },
+     "clave": "Antes de cubicar una entrega nueva, se revisa qué toca de lo ya programado o fabricado.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m5-l4",
+     "titulo": "Otras obras",
+     "texto": [
+      "En obras que no son de edificación se aplica todo el procedimiento salvo el protocolo, que sólo se usa si la obra se parece a una de edificación, como un hospital, un aeropuerto o el edificio administrativo de una planta. El cubicador y la USC deciden si se aplica.",
+      "Estas obras suelen detallarse con cuadros de barras y marcas. Si los planos sólo traen definiciones esquemáticas, el cubicador avisa a la USC y al ejecutivo de ventas para que se soliciten al cliente los planos con el detalle."
+     ],
+     "clave": "En infraestructura no se cubica un esquema: se piden los planos con el detalle.",
+     "fuentes": [
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m6",
+   "titulo": "Sistema de gestión",
+   "resumen": "Análisis de causa raíz de reclamos y capacitación semanal rotativa.",
+   "objetivos": [
+    "Describir lo que el procedimiento exige al analizar un reclamo de cubicación.",
+    "Preparar una capacitación semanal a partir de un error real."
+   ],
+   "laminas": [
+    {
+     "id": "m6-l1",
+     "titulo": "Análisis de causa raíz",
+     "texto": [
+      "Cada reclamo de cubicación se analiza para identificar su causa raíz y definir acciones. El análisis incluye los antecedentes técnicos, una evaluación fundamentada de si corresponde a un error de cubicación, la clasificación de la causa según el diagrama de Ishikawa y las acciones del caso.",
+      "El procedimiento fija un plazo de 24 horas desde la recepción del reclamo; las acciones inmediatas pueden adelantarse si la obra lo necesita y está claro que el reclamo aplica. Hoy el análisis se registra en el módulo de Reclamos de ArmaHub, con la matriz del área Cubicaciones."
+     ],
+     "ejemplo": "La forma de redactar la explicación, elegir la sub-causa y escribir acciones verificables se trata en el curso «Análisis de causa raíz de reclamos».",
+     "clave": "Reclamo recibido, análisis en 24 horas; la reposición puede ir antes si el error es claro.",
+     "fuentes": [
+      "prcub",
+      "armahub"
+     ]
+    },
+    {
+     "id": "m6-l2",
+     "titulo": "Capacitación semanal rotativa",
+     "texto": [
+      "Cada semana un cubicador, por turno, presenta al equipo un error ocurrido en la operación. El objetivo es formativo: fomentar la discusión técnica, compartir buenas prácticas y reforzar la aplicación del procedimiento. El encargado del área lleva el calendario y el registro de las capacitaciones."
+     ],
+     "puntos": [
+      "Antecedentes técnicos del caso.",
+      "El análisis de causa raíz registrado del reclamo.",
+      "El origen del error y su clasificación según la causa raíz.",
+      "Las acciones definidas en el tratamiento de la falla.",
+      "Las lecciones aprendidas y recomendaciones para evitar que se repita."
+     ],
+     "clave": "Un error contado al equipo evita que otro lo repita.",
+     "fuentes": [
+      "prcub"
+     ]
+    }
+   ]
+  }
+ ],
+ "evaluaciones": [
+  {
+   "id": "e1",
+   "titulo": "Unidad 1 · El procedimiento y su recorrido",
+   "materia": "m1",
+   "preguntas": [
+    {
+     "id": "e1-p1",
+     "texto": "¿Cuándo se considera terminada una cubicación según PR-CUB4-01?",
+     "opciones": [
+      "Con el detalle en aSa Studio y el código de control cargado en BShark",
+      "Cuando el cubicador termina de marcar todas las barras del plano impreso",
+      "Cuando la USC informa al cliente la fecha del primer despacho",
+      "Cuando la obra firma el protocolo en la reunión de inicio"
+     ],
+     "correcta": 0,
+     "explicacion": "La cubicación termina cuando el detalle está en aSa Studio y el código de control está cargado en BShark, en su hito.",
+     "lamina": "m1-l1"
+    },
+    {
+     "id": "e1-p2",
+     "texto": "Una obra entrega su lista de barras en un formato propio y el cubicador la ingresa ítem por ítem. ¿Qué es?",
+     "opciones": [
+      "Una importación",
+      "Una cubicación",
+      "Una digitación",
+      "Una re-cubicación"
+     ],
+     "correcta": 2,
+     "explicacion": "El cliente define las barras y el cubicador las transcribe: es una digitación.",
+     "lamina": "m1-l2"
+    },
+    {
+     "id": "e1-p3",
+     "texto": "¿Qué plazo da el procedimiento para una importación con la planilla de Armacero?",
+     "opciones": [
+      "2 días hábiles",
+      "1 día hábil",
+      "3 días hábiles",
+      "7 días hábiles"
+     ],
+     "correcta": 1,
+     "explicacion": "La importación tiene 1 día hábil; la digitación sin aviso previo, 2.",
+     "lamina": "m1-l2"
+    },
+    {
+     "id": "e1-p4",
+     "texto": "¿En qué sistema quedan los antecedentes, las consultas y los códigos de control?",
+     "opciones": [
+      "aSa Studio",
+      "AutoCAD",
+      "A Detailer",
+      "BShark"
+     ],
+     "correcta": 3,
+     "explicacion": "BShark es la plataforma de gestión documental: ahí queda el respaldo.",
+     "lamina": "m1-l3"
+    },
+    {
+     "id": "e1-p5",
+     "texto": "¿Qué herramienta reemplazó a Cubicad para cubicar sobre planos DWG?",
+     "opciones": [
+      "aSa Studio",
+      "BShark",
+      "AutoCAD",
+      "A Detailer"
+     ],
+     "correcta": 3,
+     "explicacion": "Cubicad fue reemplazada por A Detailer; el cambio entra en la próxima revisión del procedimiento.",
+     "lamina": "m1-l3"
+    },
+    {
+     "id": "e1-p6",
+     "texto": "En una digitación, ¿de qué responde el cubicador?",
+     "opciones": [
+      "De rediseñar las barras según su propio criterio técnico",
+      "De transcribir fielmente lo que entregó el cliente",
+      "De aprobar el proyecto de cálculo de la obra completa",
+      "De definir los ciclos de avance en lugar del cliente"
+     ],
+     "correcta": 1,
+     "explicacion": "En la digitación las barras las define el cliente: el cubicador responde por transcribirlas sin errores.",
+     "lamina": "m1-l2"
+    }
+   ]
+  },
+  {
+   "id": "e2",
+   "titulo": "Unidad 2 · Antes de cubicar",
+   "materia": "m2",
+   "preguntas": [
+    {
+     "id": "e2-p1",
+     "texto": "¿Cuántos días hábiles tiene el cubicador para revisar los antecedentes y completar el protocolo?",
+     "opciones": [
+      "1",
+      "5",
+      "3",
+      "7"
+     ],
+     "correcta": 2,
+     "explicacion": "El procedimiento da 3 días hábiles para la revisión, y el protocolo se completa dentro de ese plazo.",
+     "lamina": "m2-l1"
+    },
+    {
+     "id": "e2-p2",
+     "texto": "Falta el listado de planos vigentes. ¿Qué corresponde?",
+     "opciones": [
+      "Solicitarlo a la USC antes de comenzar a cubicar",
+      "Cubicar con los planos que haya y ajustar después",
+      "Pedirlo al calculista directamente por correo",
+      "Usar la revisión más alta que aparezca en BShark"
+     ],
+     "correcta": 0,
+     "explicacion": "Sin el listado vigente no se sabe si se cubica la revisión correcta: se pide a la USC antes de empezar.",
+     "lamina": "m2-l2"
+    },
+    {
+     "id": "e2-p3",
+     "texto": "Un detalle no está claramente indicado en los planos, pero sí en el protocolo firmado. ¿Qué prevalece?",
+     "opciones": [
+      "El criterio personal del cubicador",
+      "El protocolo de cubicación",
+      "La última consulta hecha por teléfono",
+      "El criterio de la obra anterior similar"
+     ],
+     "correcta": 1,
+     "explicacion": "Lo indicado en el protocolo prevalece sobre cualquier detalle que no esté claramente indicado en los antecedentes.",
+     "lamina": "m2-l3"
+    },
+    {
+     "id": "e2-p4",
+     "texto": "¿De dónde se extraen los criterios del protocolo?",
+     "opciones": [
+      "De la experiencia del cubicador en obras anteriores del mismo cliente",
+      "Del catálogo de figuras de aSa Studio",
+      "Del programa de obra entregado por la USC",
+      "De las especificaciones técnicas, validadas por el profesional de obra"
+     ],
+     "correcta": 3,
+     "explicacion": "Todas las indicaciones del protocolo se extraen de las especificaciones técnicas y las valida el profesional de obra.",
+     "lamina": "m2-l3"
+    },
+    {
+     "id": "e2-p5",
+     "texto": "Según el check list, si un lado de barra es menor a 10 veces el diámetro y no hay otro criterio, ¿qué se hace?",
+     "opciones": [
+      "Se ajusta a 10 veces el diámetro",
+      "Se elimina ese lado de la figura",
+      "Se deja con la medida del plano",
+      "Se consulta al calculista por correo"
+     ],
+     "correcta": 0,
+     "explicacion": "La regla por defecto del protocolo ajusta esos lados a 10 veces el diámetro, salvo cuadro de NCh 211 o criterio del cliente.",
+     "lamina": "m2-l4"
+    },
+    {
+     "id": "e2-p6",
+     "texto": "¿Quién gestiona la reunión de inicio de cubicaciones?",
+     "opciones": [
+      "El cubicador",
+      "El cliente",
+      "La USC",
+      "Producción"
+     ],
+     "correcta": 2,
+     "explicacion": "La USC la gestiona; el cubicador explica el protocolo y obtiene la firma del cliente.",
+     "lamina": "m2-l4"
+    },
+    {
+     "id": "e2-p7",
+     "texto": "¿Cuánto tiempo se conserva el registro de la reunión de inicio?",
+     "opciones": [
+      "Al menos 6 meses después del último despacho",
+      "Hasta que se firma el protocolo con la obra y la USC",
+      "Durante el primer mes de cubicación",
+      "Hasta la primera reunión de programación"
+     ],
+     "correcta": 0,
+     "explicacion": "El registro de trazabilidad se conserva al menos 6 meses después del último despacho de la obra.",
+     "lamina": "m2-l4"
+    }
+   ]
+  },
+  {
+   "id": "e3",
+   "titulo": "Unidad 3 · Ordenar la obra",
+   "materia": "m3",
+   "preguntas": [
+    {
+     "id": "e3-p1",
+     "texto": "¿Cuál es el nombre correcto de un código de control de elevaciones del piso 1, ciclo 1, en edificación?",
+     "opciones": [
+      "P1 – C1 – ELEV",
+      "C1 – ELEV – P1",
+      "ELEV P1 – C1",
+      "EDIF – P1 – C1"
+     ],
+     "correcta": 2,
+     "explicacion": "En edificación el orden es sección constructiva, piso y ciclo de avance.",
+     "lamina": "m3-l1"
+    },
+    {
+     "id": "e3-p2",
+     "texto": "En una obra vial con varios puentes, ¿cómo se define la sección constructiva?",
+     "opciones": [
+      "Se usan siempre las secciones fijas de edificación",
+      "Se acuerda con el cliente en la reunión de inicio",
+      "La define el cubicador sin consultar",
+      "Se deja para después del primer despacho"
+     ],
+     "correcta": 1,
+     "explicacion": "En infraestructura la sección es más genérica y se acuerda con el cliente, por ejemplo por puente, cepa o tramo.",
+     "lamina": "m3-l1"
+    },
+    {
+     "id": "e3-p3",
+     "texto": "¿Qué tamaño debe tener un ciclo de avance?",
+     "opciones": [
+      "El menor posible, para despachar con más frecuencia",
+      "Exactamente un piso completo en todas las obras",
+      "El que defina producción según su capacidad",
+      "El suficiente para generar un despacho completo"
+     ],
+     "correcta": 3,
+     "explicacion": "Un ciclo debe ser lo bastante grande como para generar un despacho completo, por ejemplo un camión de 12 o 24 t.",
+     "lamina": "m3-l2"
+    },
+    {
+     "id": "e3-p4",
+     "texto": "¿Por qué se evitan los ciclos pequeños?",
+     "opciones": [
+      "Aumentan el peso de cada despacho por sobre el camión",
+      "Impiden usar las secciones constructivas del procedimiento",
+      "Obligan a firmar un protocolo distinto para cada ciclo",
+      "Multiplican los pedidos y desordenan el material en obra"
+     ],
+     "correcta": 3,
+     "explicacion": "Muchos ciclos pequeños multiplican los pedidos que gestionan el cubicador y la USC, y desordenan el material en obra.",
+     "lamina": "m3-l2"
+    },
+    {
+     "id": "e3-p5",
+     "texto": "El cliente cambia los ciclos de un piso que ya tiene avance de cubicación. ¿Qué indica el procedimiento?",
+     "opciones": [
+      "Recubicar el piso de inmediato sin informar plazos ni costos",
+      "Aplicar el cambio desde el piso siguiente e informar a la USC",
+      "Rechazar el cambio de ciclos en todos los casos",
+      "Cambiar sólo el nombre de los códigos de control"
+     ],
+     "correcta": 1,
+     "explicacion": "Si el piso tiene avance, el cambio rige desde el piso siguiente; si el cliente lo exige igual, se recubica con 5 días hábiles.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p6",
+     "texto": "Un cambio de ciclos supera el 50 % del volumen semanal. ¿Qué hace el cubicador?",
+     "opciones": [
+      "Recubica todo el volumen dentro de los 5 días hábiles",
+      "Espera a la siguiente reunión de programación",
+      "Estudia el plazo y lo informa a la USC en 1 día hábil",
+      "Pide al cliente que mantenga los ciclos anteriores"
+     ],
+     "correcta": 2,
+     "explicacion": "Si afecta a más de un piso o supera el 50 % del volumen semanal, el cubicador estudia el plazo y lo informa a la USC en 1 día hábil.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p7",
+     "texto": "¿Qué código de uso corresponde a una traba de confinamiento?",
+     "opciones": [
+      "TC",
+      "TR",
+      "EC",
+      "CB"
+     ],
+     "correcta": 0,
+     "explicacion": "TR es traba de muro; TC, traba de confinamiento; EC, estribo de confinamiento.",
+     "lamina": "m3-l4"
+    },
+    {
+     "id": "e3-p8",
+     "texto": "En una obra de infraestructura con cuadros de barras, ¿cómo se identifica cada barra?",
+     "opciones": [
+      "Con el uso de barra de edificación",
+      "Con la marca del cuadro de barras",
+      "Con el número del ciclo de avance",
+      "Con el código de la sección constructiva"
+     ],
+     "correcta": 1,
+     "explicacion": "En infraestructura la marca del cuadro de barras es el identificador de la barra.",
+     "lamina": "m3-l4"
+    }
+   ]
+  },
+  {
+   "id": "e4",
+   "titulo": "Unidad 4 · Ingresar la cubicación",
+   "materia": "m4",
+   "preguntas": [
+    {
+     "id": "e4-p1",
+     "texto": "¿Qué cinco campos debe tener completos cada ítem ingresado?",
+     "opciones": [
+      "Obra, ciclo, piso, sección y fecha",
+      "Diámetro, kilos, plano, eje y responsable",
+      "Figura, kilos, camión, fecha y cliente",
+      "Figura, diámetro, cantidad, parámetros y marca"
+     ],
+     "correcta": 3,
+     "explicacion": "Cada ítem queda correctamente detallado con figura, diámetro, cantidad, parámetros dimensionales y marca.",
+     "lamina": "m4-l1"
+    },
+    {
+     "id": "e4-p2",
+     "texto": "Una figura con varios radios y ángulos complejos, ¿qué requiere?",
+     "opciones": [
+      "Verificar con producción si hace falta una muestra",
+      "Ingresarla como barra recta y avisar al cliente por correo",
+      "Reemplazarla por la figura más parecida",
+      "Dejarla fuera del código de control"
+     ],
+     "correcta": 0,
+     "explicacion": "Para figuras de geometría compleja se verifica con producción si se requiere hacer una muestra.",
+     "lamina": "m4-l1"
+    },
+    {
+     "id": "e4-p3",
+     "texto": "¿Dónde se ingresa una consulta sobre un dato que falta en el plano?",
+     "opciones": [
+      "Por correo directo al profesional de obra",
+      "Por teléfono con el calculista del proyecto",
+      "En BShark, como requerimiento de información",
+      "En el campo de observaciones de aSa Studio"
+     ],
+     "correcta": 2,
+     "explicacion": "Las consultas y sus respuestas se registran en BShark, para respaldo y trazabilidad.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p4",
+     "texto": "¿Quién gestiona con el cliente la respuesta a un requerimiento de información?",
+     "opciones": [
+      "La USC",
+      "El cubicador",
+      "Producción",
+      "Calidad"
+     ],
+     "correcta": 0,
+     "explicacion": "El cubicador ingresa el requerimiento y exige a la USC que gestione la respuesta a tiempo.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p5",
+     "texto": "¿Qué significa una barra marcada en el plano?",
+     "opciones": [
+      "Que el cubicador tiene dudas sobre esa barra",
+      "Que la barra fue despachada a la obra",
+      "Que ya está ingresada en aSa Studio en su código",
+      "Que la barra requiere una muestra física"
+     ],
+     "correcta": 2,
+     "explicacion": "El marcaje visual representa que la barra ya está ingresada en su código de control.",
+     "lamina": "m4-l3"
+    },
+    {
+     "id": "e4-p6",
+     "texto": "Una misma etiqueta aparece en dos ciclos constructivos. ¿Qué indica el procedimiento?",
+     "opciones": [
+      "Ingresarla sólo en el primer ciclo",
+      "Duplicarla y ubicarla en cada ciclo",
+      "Borrarla del plano una vez ingresada",
+      "Unir ambos ciclos en un solo código"
+     ],
+     "correcta": 1,
+     "explicacion": "La etiqueta se duplica en cada ciclo para evitar omisiones en cubicaciones posteriores.",
+     "lamina": "m4-l3"
+    },
+    {
+     "id": "e4-p7",
+     "texto": "¿Por qué el procedimiento obliga a revisar lo ingresado después de aceptar los datos?",
+     "opciones": [
+      "Porque aSa Studio borra los datos no revisados al día siguiente",
+      "Porque la USC no puede ver los datos sin revisión",
+      "Porque el catálogo cambia después de cada ingreso",
+      "Porque un dato puede quedar en otro campo o mal digitado"
+     ],
+     "correcta": 3,
+     "explicacion": "Al ser un sistema por internet, un dato puede quedar en el campo equivocado; además, toda digitación manual admite errores.",
+     "lamina": "m4-l4"
+    },
+    {
+     "id": "e4-p8",
+     "texto": "En una carga masiva, ¿qué se comprueba después de cargar?",
+     "opciones": [
+      "Que el peso total coincida con la capacidad del camión",
+      "Que el cliente haya firmado el protocolo otra vez",
+      "Que todas las barras tengan el mismo diámetro",
+      "Que la cantidad de ítems sea la misma de la planilla"
+     ],
+     "correcta": 3,
+     "explicacion": "Se revisa que la cantidad de ítems ingresados sea la misma indicada en la planilla de carga.",
+     "lamina": "m4-l4"
+    }
+   ]
+  },
+  {
+   "id": "e5",
+   "titulo": "Unidad 5 · Programa, plazos y entregas",
+   "materia": "m5",
+   "preguntas": [
+    {
+     "id": "e5-p1",
+     "texto": "¿Desde cuándo corren los 7 días hábiles para los primeros volúmenes de una cubicación?",
+     "opciones": [
+      "Desde la creación de la obra",
+      "Desde la reunión de inicio",
+      "Desde la firma del contrato",
+      "Desde el primer despacho"
+     ],
+     "correcta": 1,
+     "explicacion": "El plazo de cubicación corre a partir de la reunión de inicio.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "e5-p2",
+     "texto": "Una modificación de planos toca elementos ya digitados. ¿Qué plazo se informa al cliente para rectificar?",
+     "opciones": [
+      "1 día hábil",
+      "2 días hábiles",
+      "5 días hábiles",
+      "24 horas"
+     ],
+     "correcta": 2,
+     "explicacion": "Se informa al cliente un plazo de 5 días hábiles para rectificar cubicaciones ya digitadas.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "e5-p3",
+     "texto": "¿Qué período mínimo debe cubrir el programa de obra?",
+     "opciones": [
+      "Un mes de trabajo",
+      "Una semana de trabajo",
+      "Toda la obra gruesa",
+      "Los dos primeros pisos"
+     ],
+     "correcta": 0,
+     "explicacion": "El programa de obra debe informar los volúmenes requeridos para al menos un mes de trabajo.",
+     "lamina": "m5-l2"
+    },
+    {
+     "id": "e5-p4",
+     "texto": "En un hospital con mucho tonelaje en un solo piso, ¿cómo se define el adelanto de cubicación?",
+     "opciones": [
+      "Siempre en dos pisos, igual que en cualquier edificación",
+      "En toneladas coherentes con el programa de obra",
+      "En un ciclo de avance por semana",
+      "Según lo que alcance a cubicar el cubicador"
+     ],
+     "correcta": 1,
+     "explicacion": "Cuando un piso concentra mucho tonelaje, el adelanto se fija en toneladas y no en pisos.",
+     "lamina": "m5-l2"
+    },
+    {
+     "id": "e5-p5",
+     "texto": "La USC pide sin aviso un aumento de más del 50 % del volumen semanal. ¿Qué corresponde?",
+     "opciones": [
+      "Cumplirlo en la misma semana sin cambiar el programa de obra",
+      "Rechazar el aumento hasta el mes siguiente",
+      "Reducir el volumen de los demás clientes",
+      "Dar 5 días hábiles y pedir un programa de obra nuevo"
+     ],
+     "correcta": 3,
+     "explicacion": "Se otorgan 5 días hábiles para reajustar el plan y el cubicador solicita un programa de obra que refleje los nuevos volúmenes.",
+     "lamina": "m5-l2"
+    },
+    {
+     "id": "e5-p6",
+     "texto": "El cliente vuelve a cargar planos que ya estaban cargados, sin cambios. ¿Qué hace el cubicador?",
+     "opciones": [
+      "Avisa a la USC para que capacite al cliente",
+      "Los vuelve a cubicar completos desde el inicio",
+      "Los descarta sin informar a nadie",
+      "Los sube él mismo como nueva entrega"
+     ],
+     "correcta": 0,
+     "explicacion": "Si se cargan versiones repetidas, el cubicador avisa a la USC para que capacite al cliente.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "e5-p7",
+     "texto": "Una modificación de planos afecta barras ya fabricadas. ¿Qué corresponde?",
+     "opciones": [
+      "Recubicar y despachar sin consultar",
+      "Ignorarla porque ya se fabricó",
+      "Informar a la USC, que resuelve con el cliente",
+      "Pedir a producción que corrija"
+     ],
+     "correcta": 2,
+     "explicacion": "Si los nuevos antecedentes generan contingencias, el cubicador informa a la USC, que resuelve con el cliente cómo proceder.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "e5-p8",
+     "texto": "En una obra industrial, los planos sólo traen definiciones esquemáticas. ¿Qué hace el cubicador?",
+     "opciones": [
+      "Avisa a la USC y al ejecutivo de ventas para pedir el detalle",
+      "Completa el detalle con su propio criterio técnico y lo informa",
+      "Aplica el protocolo de edificación sin consultar",
+      "Cubica sólo los elementos que vienen detallados"
+     ],
+     "correcta": 0,
+     "explicacion": "En infraestructura no se cubica un esquema: se piden al cliente los planos con el detalle.",
+     "lamina": "m5-l4"
+    }
+   ]
+  },
+  {
+   "id": "e6",
+   "titulo": "Unidad 6 · Sistema de gestión",
+   "materia": "m6",
+   "preguntas": [
+    {
+     "id": "e6-p1",
+     "texto": "¿En qué plazo debe completarse el análisis de causa raíz de un reclamo?",
+     "opciones": [
+      "5 días hábiles desde la reposición",
+      "Una semana, en la capacitación rotativa",
+      "24 horas desde la recepción del reclamo",
+      "Al cierre del mes, en el informe de calidad"
+     ],
+     "correcta": 2,
+     "explicacion": "El procedimiento fija un plazo máximo de 24 horas desde la recepción del reclamo.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p2",
+     "texto": "¿Puede hacerse la reposición antes de terminar el análisis?",
+     "opciones": [
+      "No, nunca antes de que Calidad revise y valide el análisis completo",
+      "Sí, si la obra lo requiere y está claro que el reclamo aplica",
+      "Sí, en todos los casos y sin revisar si aplica",
+      "No, sólo después de la capacitación semanal"
+     ],
+     "correcta": 1,
+     "explicacion": "Las acciones inmediatas pueden adelantarse si el problema en obra lo requiere y está claro que el reclamo aplica.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p3",
+     "texto": "¿Con qué herramienta se clasifica la causa de un reclamo de cubicación?",
+     "opciones": [
+      "El protocolo de cubicación",
+      "El programa de obra",
+      "El catálogo de barras",
+      "El diagrama de Ishikawa del área"
+     ],
+     "correcta": 3,
+     "explicacion": "La causa se clasifica según el diagrama de Ishikawa; en ArmaHub, con la matriz del área Cubicaciones.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p4",
+     "texto": "¿Qué presenta el cubicador en la capacitación semanal rotativa?",
+     "opciones": [
+      "Un resumen de las toneladas cubicadas en la semana",
+      "Una obra nueva y su protocolo de cubicación firmado",
+      "El programa de obra del mes siguiente",
+      "Un error real, con su análisis, acciones y lecciones"
+     ],
+     "correcta": 3,
+     "explicacion": "Cada semana un cubicador presenta un error ocurrido en la operación, con su análisis, acciones y lecciones aprendidas.",
+     "lamina": "m6-l2"
+    },
+    {
+     "id": "e6-p5",
+     "texto": "¿Quién lleva el registro de las capacitaciones semanales?",
+     "opciones": [
+      "El cubicador que expone",
+      "El encargado del área",
+      "La USC",
+      "El cliente"
+     ],
+     "correcta": 1,
+     "explicacion": "El encargado del área lleva el calendario y el registro de las capacitaciones realizadas.",
+     "lamina": "m6-l2"
+    }
+   ]
+  },
+  {
+   "id": "caso",
+   "titulo": "Caso aplicado · El inicio de una obra",
+   "intro": "Una obra de edificación de 18 pisos y 2 subterráneos inicia con Armacero. La USC creó la obra en aSa Studio y en BShark y cargó planos de formas, de losas y de elevaciones. Faltan las especificaciones técnicas y el listado de planos vigentes. El cliente propone ciclos de un muro por ciclo y quiere el primer despacho de fundaciones en 5 días hábiles.",
+   "preguntas": [
+    {
+     "id": "caso-p1",
+     "texto": "¿Qué hace primero el cubicador?",
+     "opciones": [
+      "Comienza a cubicar las fundaciones para ganar tiempo con la obra",
+      "Completa el protocolo con criterios de una obra anterior",
+      "Solicita a la USC las especificaciones y el listado vigente",
+      "Pide al cliente que posponga la reunión de inicio"
+     ],
+     "correcta": 2,
+     "explicacion": "Sin especificaciones técnicas ni listado vigente no se cumplen los antecedentes mínimos: se solicitan antes de comenzar.",
+     "lamina": "m2-l2"
+    },
+    {
+     "id": "caso-p2",
+     "texto": "¿Qué responde el cubicador a la propuesta de ciclos?",
+     "opciones": [
+      "Aconseja ciclos del tamaño de un despacho completo",
+      "Acepta los ciclos de un muro, porque los define el cliente",
+      "Define él mismo los ciclos sin consultar al cliente",
+      "Propone un ciclo por piso en todas las secciones"
+     ],
+     "correcta": 0,
+     "explicacion": "Los define el cliente, pero el cubicador debe guiarlo: ciclos pequeños multiplican pedidos y desordenan el material en obra.",
+     "lamina": "m3-l2"
+    },
+    {
+     "id": "caso-p3",
+     "texto": "¿Es posible cumplir el primer despacho en 5 días hábiles?",
+     "opciones": [
+      "Sí: los 7 días hábiles corren desde la creación de la obra",
+      "No: hay 3 días de revisión y luego 7 desde la reunión",
+      "Sí: si se omite la reunión de inicio con la obra",
+      "No: el primer despacho siempre se hace al mes"
+     ],
+     "correcta": 1,
+     "explicacion": "Primero corren los 3 días de revisión y, desde la reunión de inicio, 7 días hábiles para los primeros volúmenes.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "caso-p4",
+     "texto": "En la reunión, la obra define que las trabas sean de 8 mm en todos los muros. ¿Dónde queda?",
+     "opciones": [
+      "En un correo del profesional de obra a la USC",
+      "En una nota dentro del código de control",
+      "En la memoria del cubicador que asistió",
+      "En el protocolo firmado, que se sube a BShark"
+     ],
+     "correcta": 3,
+     "explicacion": "Los criterios acordados quedan en el protocolo firmado por obra, cubicador y USC, que el cubicador sube a BShark.",
+     "lamina": "m2-l3"
+    },
+    {
+     "id": "caso-p5",
+     "texto": "Al cubicar el piso 3, un refuerzo de pasada no trae largo. ¿Qué hace el cubicador?",
+     "opciones": [
+      "Ingresa un requerimiento de información en BShark",
+      "Usa el largo que le parece razonable",
+      "Deja la barra fuera sin avisar",
+      "Llama al profesional de obra y anota el dato"
+     ],
+     "correcta": 0,
+     "explicacion": "Lo que el plano y el protocolo no definen se consulta por BShark, para que la respuesta quede respaldada.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "caso-p6",
+     "texto": "Tras cargar el piso 3, ¿qué falta para darlo por terminado?",
+     "opciones": [
+      "Esperar a que la obra confirme la recepción",
+      "Imprimir el plano marcado y archivarlo",
+      "Revisar lo ingresado y cargar el código en BShark",
+      "Avisar a producción que ya puede fabricar"
+     ],
+     "correcta": 2,
+     "explicacion": "Lo ingresado se revisa contra el plano, y la cubicación termina al cargar el código de control en su hito de BShark.",
+     "lamina": "m4-l4"
+    }
+   ]
+  },
+  {
+   "id": "final",
+   "titulo": "Repaso: 15 preguntas al azar",
+   "mezcla": 15
+  }
+ ],
+ "autoria": "Elaboración: Armacero, a partir de PR-CUB4-01 Revisión 1.1 (2025) y de las fuentes citadas en cada lámina. Esquemas: elaboración propia."
+}

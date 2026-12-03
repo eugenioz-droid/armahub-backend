@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" role="img" aria-label="A la izquierda, la planta de una losa con una viga y la línea de corte A-A. A la derecha, el corte A-A: lo que se ve al cortar la losa por esa línea, con la viga descolgada y las barras en sección.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="270" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Planta y corte</text>
+  <rect x="40" y="60" width="260" height="160" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="158" y="60" width="24" height="160" fill="none" stroke="#667085" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="170" y="236" class="s c">Viga (bajo la losa)</text>
+  <line x1="24" y1="140" x2="316" y2="140" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="10 4 2 4"/>
+  <path d="M30,140 L30,158" stroke="#DC2626" stroke-width="2" marker-end="url(#f)"/>
+  <path d="M310,140 L310,158" stroke="#DC2626" stroke-width="2" marker-end="url(#f)"/>
+  <text x="30" y="132" class="b c" style="fill:#DC2626">A</text><text x="310" y="132" class="b c" style="fill:#DC2626">A</text>
+  <text x="170" y="52" class="s c">Planta</text>
+  <path d="M330,140 L380,140" stroke="#667085" stroke-width="1.5" marker-end="url(#f)"/>
+  <text x="565" y="70" class="b c">Corte A-A</text>
+  <path d="M400,100 L730,100 L730,124 L580,124 L580,180 L550,180 L550,124 L400,124 Z" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <line x1="404" y1="106" x2="726" y2="106" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/><line x1="404" y1="118" x2="726" y2="118" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="556" cy="106" r="3.5" fill="#1F5FAD"/><circle cx="574" cy="106" r="3.5" fill="#1F5FAD"/>
+  <circle cx="556" cy="174" r="3.5" fill="#1F5FAD"/><circle cx="574" cy="174" r="3.5" fill="#1F5FAD"/>
+  <rect x="553" y="103" width="24" height="74" fill="none" stroke="#1F5FAD" stroke-width="1.5"/>
+  <text x="400" y="214" class="m">El corte muestra lo que toca el plano A-A,</text>
+  <text x="400" y="232" class="m">visto en la dirección de las flechas.</text>
+</svg>

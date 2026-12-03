@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-label="Lectura de dos etiquetas. F = fi 18 a 16 s, L = 600 (55 + 490 + 55): uso, diámetro, espaciamiento, capa, largo total y parciales. 3 fi 22 L = 500: cantidad, diámetro y largo.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="330" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Cómo se lee una etiqueta</text>
+  <text x="380" y="70" class="c" style="font-size:22px;font-weight:700;fill:#1F5FAD">F = Ø18 a16 s L = 600 (55 + 490 + 55)</text>
+  <path d="M232,78 L80,112" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M282,78 L200,112" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M330,78 L318,112" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M358,78 L436,112" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M436,78 L556,112" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M560,78 L676,112" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <rect x="26" y="114" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="80" y="133" class="b c">F</text><text x="80" y="151" class="s c">uso: fundación</text>
+  <rect x="146" y="114" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="200" y="133" class="b c">Ø18</text><text x="200" y="151" class="s c">diámetro, mm</text>
+  <rect x="266" y="114" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="320" y="133" class="b c">a16</text><text x="320" y="151" class="s c">cada 16 cm</text>
+  <rect x="386" y="114" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="440" y="133" class="b c">s</text><text x="440" y="151" class="s c">capa superior</text>
+  <rect x="506" y="114" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="560" y="133" class="b c">L = 600</text><text x="560" y="151" class="s c">largo total, cm</text>
+  <rect x="626" y="114" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="680" y="133" class="b c">55+490+55</text><text x="680" y="151" class="s c">parciales, cm</text>
+  <text x="380" y="222" class="c" style="font-size:22px;font-weight:700;fill:#1F5FAD">3 Ø22 L = 500</text>
+  <path d="M338,230 L260,262" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M380,230 L380,262" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <path d="M430,230 L500,262" stroke="#667085" stroke-width="1" marker-end="url(#f)"/>
+  <rect x="206" y="264" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="260" y="283" class="b c">3</text><text x="260" y="301" class="s c">cantidad, unid.</text>
+  <rect x="326" y="264" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="380" y="283" class="b c">Ø22</text><text x="380" y="301" class="s c">diámetro, mm</text>
+  <rect x="446" y="264" width="108" height="46" rx="6" fill="#F9FAFB" stroke="#D0D5DD"/>
+  <text x="500" y="283" class="b c">L = 500</text><text x="500" y="301" class="s c">largo total, cm</text>
+  <text x="20" y="324" class="s">La etiqueta indica cantidad o espaciamiento, nunca ambos: con «a» se calcula la cantidad.</text>
+</svg>

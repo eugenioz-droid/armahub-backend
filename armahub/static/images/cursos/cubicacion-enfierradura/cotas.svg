@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" role="img" aria-label="Corte de una fundación bajo un muro con sus niveles: nivel de terreno, nivel de fundación (cara superior), sello de fundación (cara inferior) y sello de excavación. El alto de la fundación es NF menos NSF.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="320" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Niveles de una fundación</text>
+  <path d="M150,70 L290,70 L290,250 L520,250 L520,70 L660,70" fill="none" stroke="#8B6B3E" stroke-width="2"/>
+  <rect x="290" y="250" width="230" height="10" fill="#D1D5DB"/>
+  <rect x="300" y="160" width="210" height="90" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="390" y="50" width="30" height="110" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <line x1="200" y1="160" x2="300" y2="160" stroke="#667085" stroke-width="1" fill="none" stroke-dasharray="3 3"/>
+  <line x1="200" y1="250" x2="300" y2="250" stroke="#667085" stroke-width="1" fill="none" stroke-dasharray="3 3"/>
+  <line x1="200" y1="260" x2="290" y2="260" stroke="#667085" stroke-width="1" fill="none" stroke-dasharray="3 3"/>
+  <path d="M150,70 l-7,-10 l14,0 z" fill="#292D32"/><text x="138" y="67" class="m e">NT ±0,00</text>
+  <path d="M212,160 l-7,-10 l14,0 z" fill="#292D32"/><text x="200" y="157" class="m e">NF −3,20</text>
+  <path d="M212,250 l-7,-10 l14,0 z" fill="#292D32"/><text x="200" y="247" class="m e">NSF −4,20</text>
+  <path d="M212,270 l-7,-10 l14,0 z" fill="#292D32"/><text x="200" y="267" class="m e">NSE −4,30</text>
+  <line x1="540" y1="160" x2="540" y2="250" stroke="#667085" stroke-width="1" fill="none" marker-start="url(#f)" marker-end="url(#f)"/>
+  <text x="550" y="200" class="b">100 cm</text>
+  <text x="550" y="218" class="s">−3,20 − (−4,20)</text>
+  <text x="300" y="296" class="s">NT terreno natural · NF cara superior de la fundación · NSF cara inferior ·</text>
+  <text x="300" y="312" class="s">NSE fondo de la excavación (aquí, bajo un emplantillado de 10 cm)</text>
+</svg>

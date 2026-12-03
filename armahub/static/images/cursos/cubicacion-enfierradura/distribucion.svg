@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-label="Distribución de barras a un espaciamiento s sobre un largo L, descontado el recubrimiento en cada extremo. La cantidad es L dividido por s, redondeado hacia arriba, más una barra.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="290" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Cantidad de barras por espaciamiento</text>
+  <rect x="70" y="80" width="620" height="96" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <line x1="90" y1="96" x2="90" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="130" y1="96" x2="130" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="170" y1="96" x2="170" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="210" y1="96" x2="210" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="250" y1="96" x2="250" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="290" y1="96" x2="290" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="550" y1="96" x2="550" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="590" y1="96" x2="590" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="630" y1="96" x2="630" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="670" y1="96" x2="670" y2="160" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <text x="420" y="134" class="b c">· · ·</text>
+  <line x1="70" y1="196" x2="90" y2="196" stroke="#667085" stroke-width="1" fill="none"/><text x="80" y="214" class="s c">r</text>
+  <line x1="670" y1="196" x2="690" y2="196" stroke="#667085" stroke-width="1" fill="none"/><text x="680" y="214" class="s c">r</text>
+  <line x1="90" y1="196" x2="670" y2="196" stroke="#667085" stroke-width="1" fill="none" marker-start="url(#f)" marker-end="url(#f)"/>
+  <text x="380" y="214" class="b c">L = largo de distribución</text>
+  <line x1="90" y1="70" x2="130" y2="70" stroke="#667085" stroke-width="1" fill="none" marker-start="url(#f)" marker-end="url(#f)"/>
+  <text x="110" y="62" class="b c">s</text>
+  <text x="380" y="246" class="b c" style="fill:#1F5FAD">n = L / s (redondeado hacia arriba) + 1</text>
+  <text x="380" y="272" class="s c">Ejemplo: L = 500 − 2·5 = 490 cm; s = 16 cm → 490/16 = 30,6 → 31 espacios → 32 barras</text>
+</svg>

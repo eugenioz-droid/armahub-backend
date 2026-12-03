@@ -1,0 +1,1569 @@
+{
+ "id": "cubicacion-enfierradura",
+ "orden": 3,
+ "titulo": "Cubicación de enfierradura",
+ "area": "Cubicaciones",
+ "resumen": "Leer un proyecto de cálculo y traducirlo a barras: planos, especificaciones, cantidades, largos y kilos.",
+ "objetivo": "Interpretar los planos y las especificaciones técnicas de un proyecto de hormigón armado y cubicar su enfierradura —cantidad, diámetro, largo, figura y uso de cada barra— organizada por sección constructiva y ciclo, verificada contra el plano antes de liberarla.",
+ "dirigido": "Cubicadores nuevos y quienes apoyan la cubicación (USC, programación, calidad) y necesitan leer un plano de enfierradura.",
+ "version": "2026-12-03",
+ "minutos": 60,
+ "bibliografia": [
+  {
+   "id": "nilson",
+   "corta": "Nilson, Darwin y Dolan (2010)",
+   "cita": "Nilson, A. H., Darwin, D. y Dolan, C. W. Design of Concrete Structures. 14.ª edición. Nueva York: McGraw-Hill, 2010. Capítulos 1 y 2: el hormigón armado y sus materiales."
+  },
+  {
+   "id": "nch204",
+   "corta": "NCh204:2020",
+   "cita": "Instituto Nacional de Normalización. NCh204:2020 Acero — Barras laminadas en caliente para hormigón armado. Santiago: INN, 2020."
+  },
+  {
+   "id": "nch211",
+   "corta": "NCh211:2012",
+   "cita": "Instituto Nacional de Normalización. NCh211:2012 Acero — Enfierradura para uso en hormigón armado — Requisitos. Santiago: INN, 2012. Tabla 7, ganchos."
+  },
+  {
+   "id": "nch430",
+   "corta": "NCh430:2008",
+   "cita": "Instituto Nacional de Normalización. NCh430:2008 Hormigón armado — Requisitos de diseño y cálculo. Santiago: INN, 2008. Adopta por referencia el código ACI 318-05."
+  },
+  {
+   "id": "aci318",
+   "corta": "ACI 318-05",
+   "cita": "ACI Committee 318. Building Code Requirements for Structural Concrete (ACI 318-05) and Commentary. Farmington Hills: American Concrete Institute, 2005. Capítulo 7 (detalles del refuerzo) y apartado 21.1 (gancho sísmico)."
+  },
+  {
+   "id": "nch3417",
+   "corta": "NCh3417:2016",
+   "cita": "Instituto Nacional de Normalización. NCh3417:2016 Estructuras — Requisitos para proyectos de cálculo estructural. Santiago: INN, 2016."
+  },
+  {
+   "id": "nch1156",
+   "corta": "NCh1156/1:1999",
+   "cita": "Instituto Nacional de Normalización. NCh1156/1:1999 Especificaciones técnicas — Ordenación y designación de partidas — Parte 1: Generalidades. Santiago: INN, 1999."
+  },
+  {
+   "id": "prcub",
+   "corta": "PR-CUB4-01 (2025)",
+   "cita": "Armacero. PR-CUB4-01 Procedimiento de Cubicaciones, revisión 1.1, 17 de noviembre de 2025. Apartados 5.1 y 5.2 y anexos 1 a 3. Documento interno."
+  },
+  {
+   "id": "capacitacion",
+   "corta": "Capacitación de Cubicaciones (2024)",
+   "cita": "Armacero. Curso de Cubicaciones de Enfierradura: clases 1 a 3 y talleres. Presentaciones internas, agosto y octubre de 2024. Incluye láminas de un proyecto de edificación, citadas sin datos que lo identifiquen."
+  },
+  {
+   "id": "reclamos2026",
+   "corta": "Reclamos 2026",
+   "cita": "Armacero. Reclamos de clientes de 2026 cerrados en ArmaHub. Registro interno, 2026. Se citan sin nombres de clientes, obras ni personas."
+  }
+ ],
+ "materias": [
+  {
+   "id": "m1",
+   "titulo": "El hormigón armado y el acero de refuerzo",
+   "resumen": "Por qué el hormigón lleva armadura y qué datos de la barra registra el cubicador.",
+   "objetivos": [
+    "Explicar la función de la armadura en un elemento de hormigón armado.",
+    "Identificar el grado, el diámetro nominal y la masa nominal de una barra de refuerzo."
+   ],
+   "laminas": [
+    {
+     "id": "m1-l1",
+     "titulo": "Por qué el hormigón lleva armadura",
+     "texto": [
+      "El hormigón resiste bien la compresión, pero su resistencia a la tracción es una fracción pequeña de la anterior: bajo flexión, tracción o corte se fisura. Las barras de acero, ubicadas donde el elemento se tracciona, toman esos esfuerzos y dan al conjunto la capacidad de deformarse sin romper de golpe.",
+      "El calculista define cuánta armadura lleva cada sección. La cuantía es la razón entre el área de acero y el área de hormigón de la sección; el diseño la fija entre un mínimo y un máximo para que el elemento falle de forma dúctil."
+     ],
+     "items": [
+      [
+       "Compresión",
+       "Esfuerzo que acorta el material; el hormigón lo resiste bien."
+      ],
+      [
+       "Tracción",
+       "Esfuerzo que alarga el material; lo toma la armadura."
+      ],
+      [
+       "Cuantía",
+       "Área de acero dividida por el área de hormigón de la sección."
+      ],
+      [
+       "Ductilidad",
+       "Capacidad de deformarse antes de fallar, con aviso."
+      ]
+     ],
+     "clave": "Una barra omitida o de diámetro menor reduce la cuantía que diseñó el calculista: el error de cubicación es un error estructural.",
+     "fuentes": [
+      "nilson",
+      "nch430"
+     ]
+    },
+    {
+     "id": "m1-l2",
+     "titulo": "Las barras de refuerzo",
+     "texto": [
+      "NCh204:2020 fija los requisitos de las barras laminadas en caliente para hormigón armado. Las barras con resaltes se designan por su grado, por ejemplo A630-420H, cuya tensión de fluencia mínima es 420 MPa, o A440-280H.",
+      "El diámetro nominal es el de una barra lisa circular con la misma masa nominal. Con la densidad del acero, 7 850 kg/m³, la masa por metro es 0,00617 · Ø² (Ø en mm). Es el dato que convierte metros de barra en kilos."
+     ],
+     "tabla": {
+      "columnas": [
+       "Ø (mm)",
+       "kg/m",
+       "Ø (mm)",
+       "kg/m"
+      ],
+      "filas": [
+       [
+        "8",
+        "0,395",
+        "22",
+        "2,98"
+       ],
+       [
+        "10",
+        "0,617",
+        "25",
+        "3,85"
+       ],
+       [
+        "12",
+        "0,888",
+        "28",
+        "4,83"
+       ],
+       [
+        "16",
+        "1,58",
+        "32",
+        "6,31"
+       ],
+       [
+        "18",
+        "2,00",
+        "36",
+        "7,99"
+       ]
+      ]
+     },
+     "ejemplo": "Una barra Ø18 de 6,00 m pesa 6,00 × 2,00 = 12,0 kg. Confundir Ø18 con Ø8 cambia el peso de esa barra a 2,4 kg: menos de la cuarta parte del acero diseñado.",
+     "clave": "Diámetro y largo determinan los kilos; un error en cualquiera de los dos cambia el acero que llega a la obra.",
+     "fuentes": [
+      "nch204"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m2",
+   "titulo": "Normas y proyecto de cálculo",
+   "resumen": "Las normas que gobiernan la enfierradura y cómo se organiza el set de planos.",
+   "objetivos": [
+    "Reconocer qué norma regula cada aspecto de la enfierradura que se cubica.",
+    "Ubicar en el set de planos de cálculo la información que necesita cada elemento."
+   ],
+   "laminas": [
+    {
+     "id": "m2-l1",
+     "titulo": "Las normas que usa el cubicador",
+     "texto": [
+      "El calculista diseña con NCh430, que adopta el código ACI 318-05; las barras cumplen NCh204 y la enfierradura fabricada cumple NCh211. El cubicador no diseña: lee el diseño y lo traduce a barras que se pueden fabricar, sin cambiar lo que el calculista definió."
+     ],
+     "tabla": {
+      "columnas": [
+       "Norma",
+       "Materia",
+       "Qué le aporta al cubicador"
+      ],
+      "filas": [
+       [
+        "NCh204:2020",
+        "Barras laminadas en caliente",
+        "Grados, diámetros y masas nominales"
+       ],
+       [
+        "NCh211:2012",
+        "Enfierradura para hormigón armado",
+        "Requisitos de la barra fabricada, entre ellos los ganchos (tabla 7)"
+       ],
+       [
+        "NCh430:2008",
+        "Diseño y cálculo de hormigón armado",
+        "Recubrimientos, doblados, ganchos y empalmes que aplica el calculista"
+       ],
+       [
+        "NCh3417:2016",
+        "Proyectos de cálculo estructural",
+        "Lo que debe contener el proyecto que se recibe"
+       ],
+       [
+        "NCh1156/1:1999",
+        "Especificaciones técnicas",
+        "Las especificaciones complementan los planos"
+       ]
+      ]
+     },
+     "clave": "El cubicador aplica el diseño; cuando el proyecto no basta para definir una barra, consulta en lugar de suponer.",
+     "fuentes": [
+      "nch204",
+      "nch211",
+      "nch430",
+      "aci318",
+      "nch3417",
+      "nch1156"
+     ]
+    },
+    {
+     "id": "m2-l2",
+     "titulo": "El set de planos de cálculo",
+     "texto": [
+      "El proyecto de cálculo es el conjunto de láminas con que el calculista entrega la geometría de cada elemento de hormigón, la disposición de sus barras y las especificaciones técnicas. En edificación las láminas suelen agruparse en series, aunque cada proyecto define la suya en su listado de planos.",
+      "Para cubicar un elemento se cruza más de una serie: la forma sale de la planta y la armadura, de la elevación o de la planta de enfierradura."
+     ],
+     "tabla": {
+      "columnas": [
+       "Serie habitual",
+       "Contenido"
+      ],
+      "filas": [
+       [
+        "000",
+        "Especificaciones técnicas de cálculo y notas generales"
+       ],
+       [
+        "100",
+        "Plantas de formas: geometría de los elementos de hormigón"
+       ],
+       [
+        "200",
+        "Enfierradura en planta de fundaciones y losas"
+       ],
+       [
+        "300",
+        "Enfierradura en elevaciones de ejes: muros y confinamiento"
+       ],
+       [
+        "400",
+        "Elevaciones de vigas no detalladas en los ejes"
+       ]
+      ]
+     },
+     "ejemplo": "Un muro del eje G: su espesor y largo se leen en la planta de formas (100), su malla y sus cabezales en la elevación del eje (300) y su recubrimiento en las especificaciones (000).",
+     "clave": "Antes de cubicar se revisa el listado de planos vigentes: se cubica sólo con la última revisión de cada lámina.",
+     "fuentes": [
+      "capacitacion",
+      "nch3417",
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m3",
+   "titulo": "Lectura de planos",
+   "resumen": "Plantas de cielo, elevaciones, cortes, niveles y etiquetas de barra.",
+   "objetivos": [
+    "Interpretar plantas de cielo, elevaciones y cortes para ubicar cada elemento en su nivel.",
+    "Calcular alturas a partir de cotas de nivel.",
+    "Leer una etiqueta de barra: cantidad o espaciamiento, diámetro, largo y parciales."
+   ],
+   "laminas": [
+    {
+     "id": "m3-l1",
+     "titulo": "Planta de cielo y nivel",
+     "texto": [
+      "La planta representa un nivel visto desde arriba. En los proyectos de cálculo la planta se ubica en la parte superior del nivel al que se refiere, por eso se habla de «planta de cielo del piso 1».",
+      "Un piso comprende todo lo que está entre su nivel de piso y su cielo. La planta de cielo P1 muestra los muros y pilares del piso 1 y la losa que lo cubre; un elemento que nace en el piso 2 aparece en la planta de cielo P2."
+     ],
+     "figura": {
+      "archivo": "niveles.svg",
+      "pie": "La planta de cielo de un piso muestra lo que está entre su nivel de piso y su cielo."
+     },
+     "clave": "Planta de cielo P1 = lo que se construye en el piso 1, incluida la losa que lo cierra.",
+     "fuentes": [
+      "prcub",
+      "capacitacion"
+     ]
+    },
+    {
+     "id": "m3-l2",
+     "titulo": "Elevación y corte",
+     "texto": [
+      "La elevación representa un elemento vertical, o un eje completo, visto de frente: muestra su altura en cada nivel y el detalle de su armadura. Es la lámina donde se cubican muros, cabezales y confinamientos.",
+      "El corte muestra lo que toca un plano ficticio que atraviesa la estructura, visto en la dirección que indican las flechas de la línea de corte. El corte transversal es perpendicular al eje del elemento y el longitudinal, paralelo."
+     ],
+     "figura": {
+      "archivo": "corte.svg",
+      "pie": "La línea A-A de la planta indica dónde se corta y hacia dónde se mira."
+     },
+     "clave": "Cuando la planta no deja claro cómo va una barra, el corte suele resolverlo.",
+     "fuentes": [
+      "prcub",
+      "capacitacion"
+     ]
+    },
+    {
+     "id": "m3-l3",
+     "titulo": "Cotas y niveles",
+     "texto": [
+      "Las cotas indican dimensiones; las cotas de nivel, alturas respecto de un nivel de referencia del proyecto, normalmente el piso terminado del primer piso (±0,00). Restando dos niveles se obtiene la altura de un elemento.",
+      "En fundaciones se distinguen cuatro niveles. La diferencia entre NF y NSF es el alto de la fundación, del que dependen las patas de su parrilla."
+     ],
+     "figura": {
+      "archivo": "cotas.svg",
+      "pie": "Niveles de una fundación y el cálculo de su alto."
+     },
+     "items": [
+      [
+       "NT",
+       "Nivel de terreno natural, antes de construir."
+      ],
+      [
+       "NF",
+       "Nivel de fundación: cara superior de la fundación."
+      ],
+      [
+       "NSF",
+       "Nivel sello de fundación: cara inferior de la fundación."
+      ],
+      [
+       "NSE",
+       "Nivel sello de excavación: fondo de la excavación."
+      ],
+      [
+       "NPT",
+       "Nivel de piso terminado, con revestimientos."
+      ]
+     ],
+     "ejercicio": {
+      "consigna": "Calcule el alto del muro y de la fundación.",
+      "situacion": "Un muro de subterráneo nace en una fundación con NF −3,20 y NSF −4,00, y llega al cielo del subterráneo, −0,20.",
+      "modelo": "Muro: −0,20 − (−3,20) = 3,00 m = 300 cm. Fundación: −3,20 − (−4,00) = 0,80 m = 80 cm.",
+      "criterios": [
+       "Resta el nivel inferior al superior, respetando los signos.",
+       "Usa NF, no NSF, como arranque del muro.",
+       "Expresa el resultado en la unidad de las etiquetas (cm)."
+      ]
+     },
+     "clave": "Altura = nivel superior − nivel inferior; con niveles negativos, cuidar los signos.",
+     "fuentes": [
+      "capacitacion",
+      "prcub"
+     ]
+    },
+    {
+     "id": "m3-l4",
+     "titulo": "Cómo se lee una etiqueta de barra",
+     "texto": [
+      "La etiqueta resume la barra: cantidad o espaciamiento, diámetro en milímetros y largo total en centímetros; los parciales entre paréntesis son los lados de la figura. «a16» significa una barra cada 16 cm, y la cantidad hay que calcularla.",
+      "En los muros la armadura repartida se indica en conjunto: «M.H.A. e=30, D.M. H Ø12a20, V Ø12a10» describe un muro de hormigón armado de 30 cm con doble malla, horizontales Ø12 cada 20 cm y verticales Ø12 cada 10 cm."
+     ],
+     "figura": {
+      "archivo": "etiqueta.svg",
+      "pie": "Dos etiquetas: una con espaciamiento y otra con cantidad."
+     },
+     "ejercicio": {
+      "consigna": "Interprete la etiqueta y compruebe su largo.",
+      "situacion": "En la fundación de un muro se lee: 2Ø16 L=600 (46+508+46).",
+      "modelo": "Dos barras de 16 mm de diámetro, con un tramo recto de 508 cm y dos patas de 46 cm. Largo total 46 + 508 + 46 = 600 cm, igual al indicado.",
+      "criterios": [
+       "Distingue cantidad (2) de diámetro (Ø16).",
+       "Identifica las patas y el tramo recto.",
+       "Comprueba que la suma de parciales sea igual a L."
+      ]
+     },
+     "clave": "Si la suma de los parciales no coincide con L, la etiqueta tiene un error: se consulta antes de cubicar.",
+     "fuentes": [
+      "capacitacion"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m4",
+   "titulo": "Especificaciones técnicas: lo que el plano no dibuja",
+   "resumen": "Recubrimientos, mallas, trabas, ganchos, doblados, empalmes y largo comercial.",
+   "objetivos": [
+    "Identificar las barras que el cubicador debe detallar a partir de las especificaciones técnicas.",
+    "Distinguir el desarrollo del gancho, su extensión recta y el diámetro de doblado.",
+    "Aplicar la tabla de empalmes del proyecto a una barra que supera el largo comercial."
+   ],
+   "laminas": [
+    {
+     "id": "m4-l1",
+     "titulo": "Planos esquemáticos y especificaciones",
+     "texto": [
+      "En edificación los planos son esquemáticos: algunas barras vienen detalladas en plantas y elevaciones y otras no se dibujan, como las mallas de muros, las trabas, la repartición y los soportes de losa. El cubicador las detalla con las especificaciones técnicas, los cortes y detalles típicos y el protocolo de cubicación acordado con la obra.",
+      "NCh1156 establece que las especificaciones forman parte del proyecto y complementan la representación gráfica. Las notas generales de cada proyecto indican además qué prevalece si planos y especificaciones no coinciden."
+     ],
+     "tabla": {
+      "columnas": [
+       "Elemento",
+       "Recubrimiento (cm)"
+      ],
+      "filas": [
+       [
+        "Fundaciones",
+        "5,0"
+       ],
+       [
+        "Muro de subterráneo, cara contra terreno",
+        "3,0"
+       ],
+       [
+        "Muros y columnas",
+        "2,0"
+       ],
+       [
+        "Vigas",
+        "2,0"
+       ],
+       [
+        "Losas",
+        "1,5"
+       ]
+      ]
+     },
+     "ejemplo": "Los recubrimientos de la tabla son los de las especificaciones de un proyecto de edificación. Cada proyecto tiene los suyos: se leen en su lámina 000, nunca se suponen.",
+     "clave": "Lo que el plano no dibuja se detalla con las especificaciones y el protocolo, no con la costumbre.",
+     "fuentes": [
+      "nch1156",
+      "capacitacion",
+      "prcub"
+     ]
+    },
+    {
+     "id": "m4-l2",
+     "titulo": "Ganchos y diámetros de doblado",
+     "texto": [
+      "ACI 318-05 define el gancho sísmico de estribos y trabas: un doblez de al menos 135° con una extensión recta de seis diámetros y no menos de 75 mm. También fija el diámetro mínimo de doblado: 6Ø hasta Ø25 y 8Ø entre Ø28 y Ø36 en barras principales, y 4Ø en estribos de Ø16 o menos.",
+      "Esa extensión no es la medida que se escribe en la figura. NCh211, tabla 7, da el desarrollo del gancho, que es el valor del lado: Ø8 10,8 cm; Ø10 12,1 cm; Ø12 13,5 cm; Ø16 17,7 cm."
+     ],
+     "figura": {
+      "archivo": "gancho.svg",
+      "pie": "D, K y H son tres medidas distintas del mismo gancho; en la figura se escribe H."
+     },
+     "ejemplo": "Una traba Ø8 con extensión de 6Ø = 4,8 cm debe llevar 7,5 cm por el mínimo de ACI 318-05; el lado del gancho que se cubica es su desarrollo, 10,8 cm. Las tres cifras son correctas y no se contradicen.",
+     "clave": "En el lado de la figura se escribe el desarrollo del gancho (H), no la extensión recta (K).",
+     "fuentes": [
+      "aci318",
+      "nch430",
+      "nch211"
+     ]
+    },
+    {
+     "id": "m4-l3",
+     "titulo": "Empalmes, anclajes y largo comercial",
+     "texto": [
+      "El empalme es el traslapo que da continuidad estructural a dos barras; el anclaje, el largo que una barra se prolonga para desarrollar su resistencia. Las especificaciones traen sus tablas por diámetro y posición: las barras horizontales superiores necesitan más largo que las inferiores. La tabla de esta lámina, en centímetros, es la de un proyecto de ejemplo: cada proyecto trae la suya.",
+      "La barra se fabrica a partir de barras de 12 m. Si un tramo continuo es más largo, se divide en barras empalmadas donde lo indiquen el plano o el protocolo, y el empalme se suma al largo."
+     ],
+     "tabla": {
+      "columnas": [
+       "Ø",
+       "Vertical",
+       "Horizontal superior",
+       "Horizontal inferior"
+      ],
+      "filas": [
+       [
+        "8",
+        "50",
+        "56",
+        "50"
+       ],
+       [
+        "12",
+        "60",
+        "82",
+        "58"
+       ],
+       [
+        "16",
+        "80",
+        "106",
+        "74"
+       ],
+       [
+        "22",
+        "125",
+        "140",
+        "98"
+       ]
+      ]
+     },
+     "ejercicio": {
+      "consigna": "Divida la barra y calcule el largo de cada tramo.",
+      "situacion": "Una barra horizontal superior Ø12 tiene un recorrido continuo de 18,00 m. Use la tabla de empalmes de esta lámina.",
+      "modelo": "Primera barra: 12,00 m. Segunda barra: 18,00 − 12,00 + 0,82 = 6,82 m, porque el empalme horizontal superior de Ø12 es 82 cm.",
+      "criterios": [
+       "Ninguna barra supera 12 m.",
+       "Usa la columna que corresponde a la posición de la barra.",
+       "Suma el empalme al tramo que traslapa."
+      ]
+     },
+     "clave": "El empalme no se calcula: se lee en la tabla del proyecto, en la columna de la posición de la barra.",
+     "fuentes": [
+      "capacitacion",
+      "prcub",
+      "nch430"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m5",
+   "titulo": "Organizar la cubicación",
+   "resumen": "Sección constructiva, ciclos de avance, elementos estructurales y usos de barras.",
+   "objetivos": [
+    "Organizar una cubicación por sección constructiva, piso y ciclo de avance.",
+    "Asignar a cada barra el uso que corresponde a su función en el elemento."
+   ],
+   "laminas": [
+    {
+     "id": "m5-l1",
+     "titulo": "Sección constructiva y ciclos de avance",
+     "texto": [
+      "La sección constructiva agrupa los elementos que se construyen juntos: PILA, FUND, ELEV, VC, LC y OTROS en edificación. El ciclo de avance divide la planta en zonas que la obra hormigona por etapas; debe tener superficie suficiente para un despacho completo, del orden de un camión de 12 o 24 toneladas.",
+      "Cada código de control se nombra con ambos datos: en edificación, SECCIÓN – PISO – CICLO; en infraestructura, ÁREA – SECCIÓN – CICLO, por ejemplo PUENTE 1 – CEPA 3 – PILOTES."
+     ],
+     "figura": {
+      "archivo": "ciclos.svg",
+      "pie": "Un piso tipo en cuatro ciclos y los códigos de control que resultan."
+     },
+     "clave": "Una barra pertenece a un solo ciclo: el de la zona donde se instala.",
+     "fuentes": [
+      "prcub",
+      "capacitacion"
+     ]
+    },
+    {
+     "id": "m5-l2",
+     "titulo": "Elementos estructurales",
+     "texto": [
+      "Cada barra se cubica dentro de un elemento, y el elemento define su sección constructiva. Reconocerlo en planta y en elevación es el primer paso para ubicar la barra en el código de control correcto."
+     ],
+     "tabla": {
+      "columnas": [
+       "Elemento",
+       "Qué es",
+       "Sección"
+      ],
+      "filas": [
+       [
+        "Pila de socalzado",
+        "Elemento vertical discontinuo bajo las fundaciones",
+        "PILA"
+       ],
+       [
+        "Zapata aislada",
+        "Fundación de lados proporcionales, bajo un pilar",
+        "FUND"
+       ],
+       [
+        "Zapata corrida",
+        "Fundación alargada, bajo un muro",
+        "FUND"
+       ],
+       [
+        "Losa de fundación",
+        "Losa apoyada en el terreno que reparte la carga",
+        "FUND"
+       ],
+       [
+        "Muro",
+        "Elemento vertical de sección rectangular alargada",
+        "ELEV"
+       ],
+       [
+        "Pilar o columna",
+        "Elemento vertical de lados de magnitud similar",
+        "ELEV"
+       ],
+       [
+        "Viga",
+        "Elemento de eje horizontal que trabaja a flexión",
+        "VC"
+       ],
+       [
+        "Losa",
+        "Elemento horizontal que separa niveles",
+        "LC"
+       ],
+       [
+        "Escalera, estanque, viga de segunda etapa",
+        "Elementos fuera de la secuencia típica",
+        "OTROS"
+       ]
+      ]
+     },
+     "clave": "Primero el elemento, después la barra: el elemento decide la sección y el ciclo.",
+     "fuentes": [
+      "prcub",
+      "capacitacion"
+     ]
+    },
+    {
+     "id": "m5-l3",
+     "titulo": "Usos de barras",
+     "texto": [
+      "El uso clasifica la barra según su función en el elemento y se registra con un código. Así se sabe dónde va cada barra en obra y se pueden revisar las cubicaciones por tipo de barra.",
+      "El procedimiento de cubicaciones vigente fija los códigos de edificación. En obras de infraestructura, donde el plano trae cuadros de barras, el identificador es la marca del cuadro."
+     ],
+     "tabla": {
+      "columnas": [
+       "Elemento",
+       "Código",
+       "Uso"
+      ],
+      "filas": [
+       [
+        "Fundación",
+        "PI · PS",
+        "Parrilla inferior y superior; (i) o (s) indica la capa"
+       ],
+       [
+        "Losa",
+        "Mi(i) · Mi(s)",
+        "Malla inferior, capa inferior y superior"
+       ],
+       [
+        "Losa",
+        "Ms(i) · Ms(s)",
+        "Malla superior, capa inferior y superior"
+       ],
+       [
+        "Muro",
+        "CB",
+        "Cabezal: armadura principal del borde"
+       ],
+       [
+        "Muro",
+        "MV · MH",
+        "Malla vertical y malla horizontal"
+       ],
+       [
+        "Muro",
+        "TR · TC · EC",
+        "Traba de muro, traba y estribo de confinamiento"
+       ],
+       [
+        "Viga",
+        "CB · ES · LT",
+        "Cabezal por capa (CB1, CB2…), estribo y lateral"
+       ],
+       [
+        "Losa o fundación",
+        "RE · SE",
+        "Repartición y separador"
+       ]
+      ]
+     },
+     "clave": "El uso dice para qué sirve la barra; no se elige por la forma.",
+     "fuentes": [
+      "prcub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m6",
+   "titulo": "Cubicar: cantidad, largo y kilos",
+   "resumen": "Cantidad por espaciamiento, largo por parciales y kilos por masa nominal.",
+   "objetivos": [
+    "Calcular la cantidad de barras de una distribución a partir de su espaciamiento.",
+    "Determinar el largo de una barra a partir de la geometría y el recubrimiento.",
+    "Calcular los kilos de una partida de barras."
+   ],
+   "laminas": [
+    {
+     "id": "m6-l1",
+     "titulo": "Cantidad de barras por espaciamiento",
+     "texto": [
+      "Cuando la etiqueta indica espaciamiento, la cantidad se calcula sobre el largo de distribución, que es la dimensión del elemento menos el recubrimiento de cada extremo. El cociente L/s se redondea hacia arriba, para que ningún espacio supere s, y se suma una barra por el extremo inicial."
+     ],
+     "figura": {
+      "archivo": "distribucion.svg",
+      "pie": "La cantidad se obtiene del largo de distribución y del espaciamiento."
+     },
+     "puntos": [
+      "Doble malla o dos direcciones: la cantidad se calcula para cada capa o dirección.",
+      "Encuentros: si la barra del extremo ya está cubicada en el elemento vecino, no se repite.",
+      "Distribuciones por tramos: se calcula cada tramo con su espaciamiento.",
+      "Pasadas y vanos: se descuentan sólo si el plano lo indica."
+     ],
+     "ejercicio": {
+      "consigna": "Calcule la cantidad de barras de la parrilla inferior.",
+      "situacion": "Zapata de 400 × 400 cm, recubrimiento 5 cm, parrilla inferior Ø18a20 en ambas direcciones.",
+      "modelo": "L = 400 − 2 × 5 = 390 cm. 390/20 = 19,5 → 20 espacios → 21 barras por dirección. Dos direcciones: 42 barras Ø18.",
+      "criterios": [
+       "Descuenta el recubrimiento en ambos extremos.",
+       "Redondea los espacios hacia arriba antes de sumar uno.",
+       "Cuenta las dos direcciones."
+      ]
+     },
+     "clave": "n = L/s redondeado hacia arriba, más uno; y una vez por cada capa y dirección.",
+     "fuentes": [
+      "capacitacion"
+     ]
+    },
+    {
+     "id": "m6-l2",
+     "titulo": "El largo de la barra",
+     "texto": [
+      "El largo total es la suma de los parciales de la figura. El tramo recto se obtiene de la dimensión del elemento menos los recubrimientos; las patas y los ganchos se suman con su desarrollo.",
+      "Cuando el plano trae el largo, el cubicador lo comprueba con la geometría. Si la suma no coincide o falta un dato, se consulta a la obra con un requerimiento de información, en lugar de ajustar la barra a criterio propio."
+     ],
+     "figura": {
+      "archivo": "zapata.svg",
+      "pie": "El largo de la barra de una zapata: tramo recto más patas."
+     },
+     "ejemplo": "Zapata de 500 cm con recubrimiento de 5 cm: tramo recto 500 − 2 × 5 = 490 cm. Con dos patas de 55 cm, L = 55 + 490 + 55 = 600 cm, el mismo largo que trae la etiqueta F = Ø18a16 L = 600.",
+     "clave": "Largo = suma de parciales; y los parciales deben salir de la geometría y del recubrimiento.",
+     "fuentes": [
+      "capacitacion",
+      "prcub"
+     ]
+    },
+    {
+     "id": "m6-l3",
+     "titulo": "Los kilos",
+     "texto": [
+      "Los kilos de una partida son la cantidad de barras por su largo en metros por la masa nominal del diámetro. Sumados por código de control, dan el peso del despacho, que la planta y la obra usan para programar.",
+      "Comparar los kilos con los de un ciclo equivalente ya cubicado es una revisión rápida: una diferencia grande sin explicación suele indicar un diámetro, un largo o una cantidad mal ingresados."
+     ],
+     "tabla": {
+      "columnas": [
+       "Partida",
+       "Cálculo",
+       "kg"
+      ],
+      "filas": [
+       [
+        "32 + 32 barras Ø18, L = 6,00 m",
+        "64 × 6,00 × 2,00",
+        "768"
+       ],
+       [
+        "42 barras Ø18, L = 5,00 m",
+        "42 × 5,00 × 2,00",
+        "420"
+       ],
+       [
+        "100 trabas Ø8, L = 0,60 m",
+        "100 × 0,60 × 0,395",
+        "23,7"
+       ]
+      ]
+     },
+     "ejercicio": {
+      "consigna": "Calcule los kilos de la partida.",
+      "situacion": "Muro con 40 barras de malla horizontal Ø10, L = 4,30 m.",
+      "modelo": "40 × 4,30 × 0,617 = 106,1 kg.",
+      "criterios": [
+       "Pasa el largo a metros.",
+       "Usa la masa nominal del diámetro correcto.",
+       "Multiplica por la cantidad total."
+      ]
+     },
+     "clave": "kg = cantidad × largo (m) × masa nominal (kg/m).",
+     "fuentes": [
+      "nch204",
+      "capacitacion"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m7",
+   "titulo": "Del plano al sistema",
+   "resumen": "Catálogo de figuras, cubicación por ciclos con marcaje del plano y autocontrol antes de liberar.",
+   "objetivos": [
+    "Seleccionar la figura del catálogo que corresponde a una barra, o solicitar su creación.",
+    "Aplicar un método de marcaje que asegure que todas las barras del ciclo quedaron ingresadas.",
+    "Verificar una cubicación contra el plano antes de liberarla."
+   ],
+   "laminas": [
+    {
+     "id": "m7-l1",
+     "titulo": "El catálogo de figuras",
+     "texto": [
+      "Cada barra se ingresa con una figura del catálogo Armacero: una forma con sus lados (A, B, C…) y ángulos, que la planta sabe fabricar. El sistema no reconoce una figura que no esté en el catálogo.",
+      "Si ninguna figura representa la barra, no se fuerza la más parecida: se verifica si es una barra especial y se gestiona su creación. Cuando la geometría es compleja, con varios radios o ángulos poco comunes, se acuerda con producción si hace falta una muestra."
+     ],
+     "clave": "La figura se elige por la forma real de la barra; si no existe, se pide, no se aproxima.",
+     "fuentes": [
+      "prcub"
+     ]
+    },
+    {
+     "id": "m7-l2",
+     "titulo": "Cubicar por ciclos y marcar el plano",
+     "texto": [
+      "El procedimiento exige un método de trazabilidad: cada barra ingresada al sistema se marca en el plano, con un bloque, un tachado o un cambio de color en CAD, o con destacador en papel. Al terminar el ciclo no debe quedar ninguna barra sin marca.",
+      "Si una misma etiqueta corresponde a más de un ciclo, se duplica y se ubica en cada uno, para que no se omita en la cubicación siguiente. Las barras sin etiqueta, como soportes, trabas de muro y repartición, se ingresan según el protocolo."
+     ],
+     "puntos": [
+      "Cubicar ciclo por ciclo, en el orden del programa de la obra.",
+      "Marcar al ingresar, no al final del día.",
+      "Revisar las barras sin marca antes de cerrar el código de control."
+     ],
+     "clave": "Una barra sin marca es una barra que puede faltar en la obra.",
+     "fuentes": [
+      "prcub",
+      "capacitacion"
+     ]
+    },
+    {
+     "id": "m7-l3",
+     "titulo": "Autocontrol antes de liberar",
+     "texto": [
+      "Ingresar los datos no termina la cubicación. Antes de liberarla se compara cada ítem con el plano: figura, diámetro, cantidad, parciales y marca. La revisión se hace sobre lo que quedó guardado en el sistema, no sobre lo que se quiso digitar.",
+      "Los reclamos de 2026 muestran errores que esta revisión detecta: un largo de 143 cm digitado donde el plano indicaba 243 cm, un Ø8 ingresado en lugar de Ø18 y trabas de confinamiento que no se cubicaron."
+     ],
+     "tabla": {
+      "columnas": [
+       "Comparar",
+       "Contra"
+      ],
+      "filas": [
+       [
+        "Diámetro",
+        "Etiqueta del plano"
+       ],
+       [
+        "Cantidad",
+        "Etiqueta o cálculo por espaciamiento"
+       ],
+       [
+        "Parciales y largo",
+        "Geometría, recubrimiento y desarrollo de ganchos"
+       ],
+       [
+        "Figura",
+        "Forma real de la barra"
+       ],
+       [
+        "Uso y código de control",
+        "Elemento, sección, piso y ciclo"
+       ],
+       [
+        "Barras no dibujadas",
+        "Especificaciones y protocolo"
+       ],
+       [
+        "Kilos",
+        "Un ciclo equivalente ya cubicado"
+       ]
+      ]
+     },
+     "ejercicio": {
+      "consigna": "Encuentre el error y diga cómo lo habría detectado.",
+      "situacion": "Plano: 24Ø18 L=1070. Sistema: 24 barras Ø18, L = 170 cm, figura recta, uso CB, código ELEV P2 – C3.",
+      "modelo": "El largo quedó en 170 cm en lugar de 1070 cm: se perdió un dígito al digitar. Se detecta comparando el largo guardado con la etiqueta, y también por los kilos: 24 × 1,70 × 2,00 = 82 kg frente a 514 kg esperados.",
+      "criterios": [
+       "Identifica el campo con error.",
+       "Compara contra lo guardado en el sistema.",
+       "Usa una segunda comprobación, como los kilos."
+      ]
+     },
+     "clave": "Se revisa lo que quedó en el sistema, campo por campo, contra el plano.",
+     "fuentes": [
+      "prcub",
+      "reclamos2026"
+     ]
+    }
+   ]
+  }
+ ],
+ "evaluaciones": [
+  {
+   "id": "e1",
+   "titulo": "Unidad 1 · El hormigón armado y el acero de refuerzo",
+   "materia": "m1",
+   "preguntas": [
+    {
+     "id": "e1-p1",
+     "texto": "¿Por qué el hormigón necesita armadura?",
+     "opciones": [
+      "Porque resiste poco la tracción y se fisura",
+      "Porque resiste poco la compresión y se aplasta",
+      "Porque la armadura reduce el peso del elemento",
+      "Porque la armadura acelera el fraguado del hormigón"
+     ],
+     "correcta": 0,
+     "explicacion": "El hormigón resiste bien la compresión pero poco la tracción; la armadura toma la tracción.",
+     "lamina": "m1-l1"
+    },
+    {
+     "id": "e1-p2",
+     "texto": "¿Qué es la cuantía de una sección?",
+     "opciones": [
+      "El área de hormigón dividida por el área de acero",
+      "Los kilos de acero por metro cúbico de obra",
+      "El área de acero dividida por el área de hormigón",
+      "La cantidad de barras por metro de elemento"
+     ],
+     "correcta": 2,
+     "explicacion": "La cuantía es la razón entre el área de acero y el área de hormigón de la sección.",
+     "lamina": "m1-l1"
+    },
+    {
+     "id": "e1-p3",
+     "texto": "¿Qué indica la designación A630-420H?",
+     "opciones": [
+      "Una barra de 630 mm de largo y 420 mm de radio",
+      "Un grado de barra con fluencia mínima de 420 MPa",
+      "Un diámetro de 42 mm con un largo de 6,30 m",
+      "Un hormigón de 420 kg/cm² de resistencia"
+     ],
+     "correcta": 1,
+     "explicacion": "Es un grado de acero de NCh204: la fluencia mínima es 420 MPa.",
+     "lamina": "m1-l2"
+    },
+    {
+     "id": "e1-p4",
+     "texto": "¿Cuánto pesa una barra Ø16 de 10,00 m?",
+     "opciones": [
+      "8,9 kg",
+      "6,2 kg",
+      "25,6 kg",
+      "15,8 kg"
+     ],
+     "correcta": 3,
+     "explicacion": "10,00 × 1,58 = 15,8 kg. La masa nominal del Ø16 es 1,58 kg/m.",
+     "lamina": "m1-l2"
+    },
+    {
+     "id": "e1-p5",
+     "texto": "Se ingresa Ø8 donde el plano indica Ø18. ¿Qué ocurre con el acero de esa barra?",
+     "opciones": [
+      "Queda igual, porque el largo no cambió",
+      "Queda en la mitad exacta del diseñado",
+      "Aumenta, porque la barra es más flexible",
+      "Queda en menos de la cuarta parte del diseñado"
+     ],
+     "correcta": 3,
+     "explicacion": "La masa crece con el cuadrado del diámetro: 0,395 frente a 2,00 kg/m, menos de la cuarta parte.",
+     "lamina": "m1-l2"
+    }
+   ]
+  },
+  {
+   "id": "e2",
+   "titulo": "Unidad 2 · Normas y proyecto de cálculo",
+   "materia": "m2",
+   "preguntas": [
+    {
+     "id": "e2-p1",
+     "texto": "¿Con qué norma diseña el calculista los elementos de hormigón armado?",
+     "opciones": [
+      "NCh204, que regula las barras de acero",
+      "NCh430, que adopta el código ACI 318-05",
+      "NCh1156, que ordena las especificaciones",
+      "NCh211, que regula la enfierradura"
+     ],
+     "correcta": 1,
+     "explicacion": "NCh430:2008 fija los requisitos de diseño y cálculo y adopta ACI 318-05.",
+     "lamina": "m2-l1"
+    },
+    {
+     "id": "e2-p2",
+     "texto": "¿Qué norma regula la enfierradura fabricada, incluidos sus ganchos?",
+     "opciones": [
+      "NCh204",
+      "NCh3417",
+      "NCh211",
+      "NCh1156"
+     ],
+     "correcta": 2,
+     "explicacion": "NCh211 establece los requisitos de la enfierradura para hormigón armado; su tabla 7 trata los ganchos.",
+     "lamina": "m2-l1"
+    },
+    {
+     "id": "e2-p3",
+     "texto": "El proyecto no basta para definir una barra. ¿Qué hace el cubicador?",
+     "opciones": [
+      "Consulta a la obra y espera la respuesta",
+      "La define según la obra anterior parecida",
+      "La omite hasta que la obra la reclame",
+      "Usa el diámetro mayor para quedar seguro"
+     ],
+     "correcta": 0,
+     "explicacion": "El cubicador aplica el diseño; lo que no está definido se consulta, no se supone.",
+     "lamina": "m2-l1"
+    },
+    {
+     "id": "e2-p4",
+     "texto": "¿Dónde se lee habitualmente la armadura de un muro?",
+     "opciones": [
+      "En la planta de formas, serie 100",
+      "En la elevación del eje, serie 300",
+      "En la planta de losas, serie 200",
+      "En la elevación de vigas, serie 400"
+     ],
+     "correcta": 1,
+     "explicacion": "Los muros se detallan en las elevaciones de ejes.",
+     "lamina": "m2-l2"
+    },
+    {
+     "id": "e2-p5",
+     "texto": "¿Con qué revisión de cada lámina se cubica?",
+     "opciones": [
+      "Con la primera recibida, para no rehacer",
+      "Con la que tenga más detalles dibujados",
+      "Con la que indique el cubicador anterior",
+      "Con la última vigente del listado de planos"
+     ],
+     "correcta": 3,
+     "explicacion": "Se cubica sólo con planos vigentes; el listado de planos indica la última revisión.",
+     "lamina": "m2-l2"
+    }
+   ]
+  },
+  {
+   "id": "e3",
+   "titulo": "Unidad 3 · Lectura de planos",
+   "materia": "m3",
+   "preguntas": [
+    {
+     "id": "e3-p1",
+     "texto": "¿Qué muestra la planta de cielo del piso 1?",
+     "opciones": [
+      "Los elementos del piso 1 y la losa que lo cubre",
+      "Los elementos del piso 2, vistos desde abajo",
+      "Sólo la losa que separa el piso 1 del piso 2",
+      "Las fundaciones sobre las que se apoya el piso 1"
+     ],
+     "correcta": 0,
+     "explicacion": "La planta de cielo muestra lo que está entre el nivel de piso y el cielo de ese piso.",
+     "lamina": "m3-l1"
+    },
+    {
+     "id": "e3-p2",
+     "texto": "Un muro nace en el piso 2. ¿En qué planta aparece?",
+     "opciones": [
+      "En la planta de cielo del piso 1",
+      "En la planta de fundaciones",
+      "En la planta de cielo del piso 2",
+      "En todas las plantas del edificio"
+     ],
+     "correcta": 2,
+     "explicacion": "Aparece en la planta del piso donde se construye: la de cielo P2.",
+     "lamina": "m3-l1"
+    },
+    {
+     "id": "e3-p3",
+     "texto": "¿Qué muestra un corte?",
+     "opciones": [
+      "Lo que toca un plano ficticio que atraviesa la estructura",
+      "La estructura completa vista desde arriba",
+      "Un elemento vertical visto de frente, sin cortar",
+      "La ubicación de la obra en el terreno"
+     ],
+     "correcta": 0,
+     "explicacion": "El corte muestra lo que toca el plano de corte, mirado hacia donde indican las flechas.",
+     "lamina": "m3-l2"
+    },
+    {
+     "id": "e3-p4",
+     "texto": "NF −2,80 y NSF −3,50. ¿Qué alto tiene la fundación?",
+     "opciones": [
+      "630 cm",
+      "280 cm",
+      "70 cm",
+      "350 cm"
+     ],
+     "correcta": 2,
+     "explicacion": "−2,80 − (−3,50) = 0,70 m.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p5",
+     "texto": "¿Qué es el NSF?",
+     "opciones": [
+      "La cara superior de la fundación",
+      "La cara inferior de la fundación",
+      "El nivel del terreno natural",
+      "El fondo de la excavación"
+     ],
+     "correcta": 1,
+     "explicacion": "Nivel sello de fundación: la cara inferior de la fundación.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "e3-p6",
+     "texto": "¿Qué significa «a20» en la etiqueta Ø12a20?",
+     "opciones": [
+      "Veinte barras en total",
+      "Un largo de 20 cm",
+      "Un gancho de 20 cm",
+      "Una barra cada 20 cm"
+     ],
+     "correcta": 3,
+     "explicacion": "«a» indica espaciamiento: una barra cada 20 cm. La cantidad se calcula.",
+     "lamina": "m3-l4"
+    },
+    {
+     "id": "e3-p7",
+     "texto": "Etiqueta 3Ø22 L=500 (40+420+40). ¿Qué corresponde?",
+     "opciones": [
+      "Cubicar 3 barras Ø22 de 420 cm",
+      "Cubicar 22 barras Ø3 de 500 cm",
+      "Consultar: los parciales no suman L",
+      "Cubicar 3 barras Ø22 de 500 cm"
+     ],
+     "correcta": 3,
+     "explicacion": "40 + 420 + 40 = 500: la etiqueta es coherente. Son 3 barras Ø22 de 500 cm con dos patas de 40.",
+     "lamina": "m3-l4"
+    }
+   ]
+  },
+  {
+   "id": "e4",
+   "titulo": "Unidad 4 · Especificaciones técnicas: lo que el plano no dibuja",
+   "materia": "m4",
+   "preguntas": [
+    {
+     "id": "e4-p1",
+     "texto": "¿Qué barras suele detallar el cubicador porque el plano de edificación no las dibuja?",
+     "opciones": [
+      "Cabezales de muros y vigas indicados en elevación",
+      "Mallas de muros, trabas, repartición y soportes",
+      "Las barras de las losas indicadas en planta",
+      "Los pilotes y las pilas que trae el plano"
+     ],
+     "correcta": 1,
+     "explicacion": "Son las barras que se detallan con especificaciones, detalles típicos y protocolo.",
+     "lamina": "m4-l1"
+    },
+    {
+     "id": "e4-p2",
+     "texto": "¿De dónde sale el recubrimiento de las fundaciones de una obra?",
+     "opciones": [
+      "De la obra anterior del mismo cliente",
+      "Siempre son 5 cm, en todas las obras",
+      "De las especificaciones técnicas de ese proyecto",
+      "Del criterio del cubicador en cada caso"
+     ],
+     "correcta": 2,
+     "explicacion": "Cada proyecto fija sus recubrimientos en su lámina de especificaciones.",
+     "lamina": "m4-l1"
+    },
+    {
+     "id": "e4-p3",
+     "texto": "¿Qué extensión recta exige ACI 318-05 al gancho sísmico?",
+     "opciones": [
+      "Seis diámetros, y no menos de 75 mm",
+      "Diez diámetros, sin mínimo",
+      "Doce diámetros, y no menos de 50 mm",
+      "Cuatro diámetros, y no menos de 100 mm"
+     ],
+     "correcta": 0,
+     "explicacion": "ACI 318-05, 21.1: doblez de al menos 135° y extensión de 6Ø, no menos de 75 mm.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p4",
+     "texto": "¿Qué medida del gancho se escribe en el lado de la figura?",
+     "opciones": [
+      "La extensión recta tras el doblez",
+      "El desarrollo del gancho, de NCh211 tabla 7",
+      "El diámetro de doblado del mandril",
+      "El radio interior del doblez"
+     ],
+     "correcta": 1,
+     "explicacion": "El lado de la figura lleva el desarrollo (H); la extensión (K) es otra medida.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p5",
+     "texto": "¿Qué diámetro mínimo de doblado fija ACI 318-05 para una barra principal Ø22?",
+     "opciones": [
+      "4 diámetros",
+      "8 diámetros",
+      "10 diámetros",
+      "6 diámetros"
+     ],
+     "correcta": 3,
+     "explicacion": "Hasta Ø25 el mínimo es 6Ø; entre Ø28 y Ø36, 8Ø.",
+     "lamina": "m4-l2"
+    },
+    {
+     "id": "e4-p6",
+     "texto": "Una barra Ø16 horizontal superior recorre 15,00 m. ¿Cómo se cubica con la tabla de la lámina?",
+     "opciones": [
+      "12,00 m y 4,06 m",
+      "12,00 m y 3,00 m",
+      "15,00 m en una barra",
+      "7,50 m y 7,50 m"
+     ],
+     "correcta": 0,
+     "explicacion": "Segunda barra: 15,00 − 12,00 + 1,06 = 4,06 m; el empalme horizontal superior de Ø16 es 106 cm.",
+     "lamina": "m4-l3"
+    }
+   ]
+  },
+  {
+   "id": "e5",
+   "titulo": "Unidad 5 · Organizar la cubicación",
+   "materia": "m5",
+   "preguntas": [
+    {
+     "id": "e5-p1",
+     "texto": "¿Qué condición debe cumplir un ciclo de avance?",
+     "opciones": [
+      "Coincidir con un solo muro del piso",
+      "Ser igual en todos los pisos del edificio",
+      "Tener superficie suficiente para un despacho completo",
+      "Tener la misma superficie que la sección"
+     ],
+     "correcta": 2,
+     "explicacion": "Se busca evitar ciclos pequeños: cada ciclo debe dar un despacho completo.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "e5-p2",
+     "texto": "¿Cómo se nombra el código de control de las elevaciones del ciclo 2 del piso 4?",
+     "opciones": [
+      "ELEV P4 – C2",
+      "C2 – P4 – ELEV",
+      "P4 – ELEV – C2",
+      "ELEV C2 – P4"
+     ],
+     "correcta": 0,
+     "explicacion": "En edificación: SECCIÓN – PISO – CICLO.",
+     "lamina": "m5-l1"
+    },
+    {
+     "id": "e5-p3",
+     "texto": "¿En qué sección constructiva se cubica una zapata corrida?",
+     "opciones": [
+      "ELEV",
+      "PILA",
+      "FUND",
+      "LC"
+     ],
+     "correcta": 2,
+     "explicacion": "Las zapatas, aisladas o corridas, son fundaciones.",
+     "lamina": "m5-l2"
+    },
+    {
+     "id": "e5-p4",
+     "texto": "¿Qué distingue a un pilar de un muro?",
+     "opciones": [
+      "Trabaja sólo a tracción",
+      "Sus lados son de magnitud similar",
+      "No lleva armadura de confinamiento",
+      "Siempre es de sección circular"
+     ],
+     "correcta": 1,
+     "explicacion": "El muro tiene sección rectangular alargada; el pilar, lados de magnitud similar.",
+     "lamina": "m5-l2"
+    },
+    {
+     "id": "e5-p5",
+     "texto": "¿Qué uso corresponde a una traba en el borde confinado de un muro?",
+     "opciones": [
+      "TR",
+      "EC",
+      "MH",
+      "TC"
+     ],
+     "correcta": 3,
+     "explicacion": "TC es traba de confinamiento; TR es la traba de muro repartida en el paño.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "e5-p6",
+     "texto": "En una obra de infraestructura con cuadros de barras, ¿qué identifica a la barra?",
+     "opciones": [
+      "El uso de edificación más parecido",
+      "El número de la lámina",
+      "El nombre del código de control",
+      "La marca del cuadro de barras"
+     ],
+     "correcta": 3,
+     "explicacion": "Cuando el plano trae cuadros de barras, se usa su marca como identificador.",
+     "lamina": "m5-l3"
+    }
+   ]
+  },
+  {
+   "id": "e6",
+   "titulo": "Unidad 6 · Cubicar: cantidad, largo y kilos",
+   "materia": "m6",
+   "preguntas": [
+    {
+     "id": "e6-p1",
+     "texto": "Losa de 600 cm, recubrimiento 2 cm, Ø10a15. ¿Cuántas barras por dirección?",
+     "opciones": [
+      "40",
+      "41",
+      "39",
+      "42"
+     ],
+     "correcta": 1,
+     "explicacion": "L = 600 − 4 = 596; 596/15 = 39,7 → 40 espacios → 41 barras.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p2",
+     "texto": "¿Por qué se redondea L/s hacia arriba?",
+     "opciones": [
+      "Para cubicar siempre más acero del necesario",
+      "Porque la planta fabrica barras por pares",
+      "Para que ningún espacio supere el espaciamiento",
+      "Porque así lo exige el largo comercial"
+     ],
+     "correcta": 2,
+     "explicacion": "Redondear hacia abajo dejaría espacios mayores que s.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p3",
+     "texto": "La barra del extremo ya está cubicada en el muro vecino. ¿Qué corresponde?",
+     "opciones": [
+      "No repetirla en este elemento",
+      "Cubicarla en ambos elementos",
+      "Cubicarla con la mitad de largo",
+      "Sumar una barra adicional"
+     ],
+     "correcta": 0,
+     "explicacion": "En los encuentros la barra se cubica una sola vez.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "e6-p4",
+     "texto": "Zapata de 300 cm, recubrimiento 5 cm, patas de 45 cm. ¿Cuál es el largo de la barra?",
+     "opciones": [
+      "390 cm",
+      "380 cm",
+      "300 cm",
+      "345 cm"
+     ],
+     "correcta": 1,
+     "explicacion": "Tramo recto 300 − 10 = 290; L = 45 + 290 + 45 = 380 cm.",
+     "lamina": "m6-l2"
+    },
+    {
+     "id": "e6-p5",
+     "texto": "Los parciales de una etiqueta no suman el largo indicado. ¿Qué corresponde?",
+     "opciones": [
+      "Usar el largo indicado y ajustar los parciales",
+      "Usar la suma de los parciales sin avisar",
+      "Promediar los dos valores",
+      "Consultar a la obra con un requerimiento"
+     ],
+     "correcta": 3,
+     "explicacion": "No se ajusta a criterio propio: se consulta y la respuesta queda registrada.",
+     "lamina": "m6-l2"
+    },
+    {
+     "id": "e6-p6",
+     "texto": "¿Cuántos kilos son 50 barras Ø12 de 3,00 m?",
+     "opciones": [
+      "133,2 kg",
+      "150,0 kg",
+      "92,6 kg",
+      "266,4 kg"
+     ],
+     "correcta": 0,
+     "explicacion": "50 × 3,00 × 0,888 = 133,2 kg.",
+     "lamina": "m6-l3"
+    }
+   ]
+  },
+  {
+   "id": "e7",
+   "titulo": "Unidad 7 · Del plano al sistema",
+   "materia": "m7",
+   "preguntas": [
+    {
+     "id": "e7-p1",
+     "texto": "Ninguna figura del catálogo representa una barra. ¿Qué corresponde?",
+     "opciones": [
+      "Usar la figura más parecida",
+      "Dividir la barra en barras rectas",
+      "Gestionar la creación de la figura",
+      "Ingresarla como recta y avisar en obra"
+     ],
+     "correcta": 2,
+     "explicacion": "No se fuerza una figura: se gestiona la creación de la barra especial.",
+     "lamina": "m7-l1"
+    },
+    {
+     "id": "e7-p2",
+     "texto": "¿Cuándo se acuerda con producción hacer una muestra?",
+     "opciones": [
+      "Cuando la geometría es compleja",
+      "Cuando la barra es de diámetro menor",
+      "Cuando la obra está en regiones",
+      "Cuando el ciclo tiene muchas barras"
+     ],
+     "correcta": 0,
+     "explicacion": "Figuras con varios radios o ángulos poco comunes pueden requerir muestra.",
+     "lamina": "m7-l1"
+    },
+    {
+     "id": "e7-p3",
+     "texto": "¿Para qué se marca en el plano cada barra ingresada?",
+     "opciones": [
+      "Para informar a la obra qué barras se fabricaron",
+      "Para calcular los kilos de cada ciclo",
+      "Para asegurar que ninguna barra quede sin ingresar",
+      "Para identificar al cubicador responsable"
+     ],
+     "correcta": 2,
+     "explicacion": "El marcaje es el método de trazabilidad: al cerrar el ciclo no debe haber barras sin marca.",
+     "lamina": "m7-l2"
+    },
+    {
+     "id": "e7-p4",
+     "texto": "Una etiqueta aplica a dos ciclos. ¿Qué indica el procedimiento?",
+     "opciones": [
+      "Cubicarla sólo en el primer ciclo",
+      "Duplicarla y ubicarla en cada ciclo",
+      "Cubicarla en el ciclo de mayor tamaño",
+      "Crear un ciclo nuevo para esa barra"
+     ],
+     "correcta": 1,
+     "explicacion": "Se duplica para no omitirla en la cubicación del otro ciclo.",
+     "lamina": "m7-l2"
+    },
+    {
+     "id": "e7-p5",
+     "texto": "¿Sobre qué se hace el autocontrol antes de liberar?",
+     "opciones": [
+      "Sobre la planilla de trabajo del cubicador",
+      "Sobre lo que se quiso digitar",
+      "Sobre el plano marcado, sin abrir el sistema",
+      "Sobre lo que quedó guardado en el sistema"
+     ],
+     "correcta": 3,
+     "explicacion": "El error de digitación sólo aparece al revisar lo guardado.",
+     "lamina": "m7-l3"
+    },
+    {
+     "id": "e7-p6",
+     "texto": "Un ciclo pesa la mitad que el ciclo equivalente del piso anterior. ¿Qué indica?",
+     "opciones": [
+      "Que la obra cambió de calculista",
+      "Que el ciclo está bien cubicado",
+      "Que hay que cambiar el ciclo de avance",
+      "Posible error de diámetro, largo o cantidad"
+     ],
+     "correcta": 3,
+     "explicacion": "Una diferencia grande sin explicación suele revelar un dato mal ingresado.",
+     "lamina": "m7-l3"
+    }
+   ]
+  },
+  {
+   "id": "caso",
+   "titulo": "Caso aplicado · Cubicar una zapata aislada",
+   "intro": "Se cubica la zapata aislada Z1 de un edificio. Planta de fundaciones: zapata de 500 × 500 cm; NF −3,20 y NSF −3,80; recubrimiento de fundaciones 5 cm. Parrilla inferior en ambas direcciones: F = Ø18a16 L = 600 (55 + 490 + 55), capas i y s. La zapata pertenece al ciclo 1.",
+   "preguntas": [
+    {
+     "id": "caso-p1",
+     "texto": "¿Qué alto tiene la zapata?",
+     "opciones": [
+      "320 cm",
+      "60 cm",
+      "380 cm",
+      "70 cm"
+     ],
+     "correcta": 1,
+     "explicacion": "−3,20 − (−3,80) = 0,60 m.",
+     "lamina": "m3-l3"
+    },
+    {
+     "id": "caso-p2",
+     "texto": "¿Cuál es el largo de distribución de la parrilla?",
+     "opciones": [
+      "500 cm",
+      "495 cm",
+      "490 cm",
+      "480 cm"
+     ],
+     "correcta": 2,
+     "explicacion": "500 − 2 × 5 = 490 cm.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "caso-p3",
+     "texto": "¿Cuántas barras lleva cada dirección?",
+     "opciones": [
+      "32",
+      "31",
+      "30",
+      "33"
+     ],
+     "correcta": 0,
+     "explicacion": "490/16 = 30,6 → 31 espacios → 32 barras.",
+     "lamina": "m6-l1"
+    },
+    {
+     "id": "caso-p4",
+     "texto": "¿Cuántos kilos tiene la parrilla completa?",
+     "opciones": [
+      "384 kg",
+      "768 kg",
+      "600 kg",
+      "1 536 kg"
+     ],
+     "correcta": 1,
+     "explicacion": "64 barras × 6,00 m × 2,00 kg/m = 768 kg.",
+     "lamina": "m6-l3"
+    },
+    {
+     "id": "caso-p5",
+     "texto": "¿Qué uso y qué código de control corresponden?",
+     "opciones": [
+      "CB, en ELEV – ciclo 1",
+      "Mi(i), en LC – ciclo 1",
+      "PS, en FUND – ciclo 2",
+      "PI, en FUND – ciclo 1"
+     ],
+     "correcta": 3,
+     "explicacion": "Es parrilla inferior de una fundación del ciclo 1.",
+     "lamina": "m5-l3"
+    },
+    {
+     "id": "caso-p6",
+     "texto": "El sistema muestra 32 barras Ø18 L = 600 en una sola dirección. ¿Qué falta?",
+     "opciones": [
+      "La otra dirección: 32 barras más",
+      "Nada: la parrilla está completa",
+      "Las patas de 55 cm de cada barra",
+      "Un empalme, porque supera 12 m"
+     ],
+     "correcta": 0,
+     "explicacion": "La parrilla tiene dos direcciones; el autocontrol compara cantidades con el plano.",
+     "lamina": "m7-l3"
+    },
+    {
+     "id": "caso-p7",
+     "texto": "¿Qué comprueba que la etiqueta es coherente con la geometría?",
+     "opciones": [
+      "Que el diámetro sea mayor que el espaciamiento",
+      "Que la zapata sea cuadrada",
+      "Que 55 + 490 + 55 sume 600 y 490 sea 500 − 10",
+      "Que el largo no supere 6 m"
+     ],
+     "correcta": 2,
+     "explicacion": "Los parciales suman L y el tramo recto sale de la dimensión menos los recubrimientos.",
+     "lamina": "m6-l2"
+    }
+   ]
+  },
+  {
+   "id": "final",
+   "titulo": "Repaso: 15 preguntas al azar",
+   "mezcla": 15
+  }
+ ],
+ "autoria": "Elaboración: Armacero, a partir del Curso de Cubicaciones de 2024, del procedimiento PR-CUB4-01 y de las fuentes citadas en cada lámina. Esquemas: elaboración propia."
+}

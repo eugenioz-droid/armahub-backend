@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-label="Corte de un edificio de dos pisos. La franja entre el nivel ±0,00 y el cielo del piso 1 (+2,50) es el piso 1: la planta de cielo P1 muestra los muros de ese piso y la losa que lo cubre.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="300" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Planta de cielo: lo que hay entre un nivel y el siguiente</text>
+  <rect x="150" y="150" width="300" height="104" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="150" y="62" width="300" height="12" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="150" y="150" width="300" height="12" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="160" y="74" width="14" height="76" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/><rect x="426" y="74" width="14" height="76" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="160" y="162" width="14" height="92" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/><rect x="426" y="162" width="14" height="92" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="300" y="162" width="14" height="92" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <rect x="130" y="254" width="340" height="22" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <line x1="100" y1="62" x2="490" y2="62" stroke="#667085" stroke-width="1" fill="none" stroke-dasharray="3 3"/>
+  <line x1="100" y1="150" x2="490" y2="150" stroke="#667085" stroke-width="1" fill="none" stroke-dasharray="3 3"/>
+  <line x1="100" y1="254" x2="490" y2="254" stroke="#667085" stroke-width="1" fill="none" stroke-dasharray="3 3"/>
+  <path d="M126,62 l-7,-10 l14,0 z" fill="#292D32"/><text x="114" y="59" class="m e">Cielo P2 +5,00</text>
+  <path d="M126,150 l-7,-10 l14,0 z" fill="#292D32"/><text x="114" y="147" class="m e">Cielo P1 +2,50</text>
+  <path d="M126,254 l-7,-10 l14,0 z" fill="#292D32"/><text x="114" y="251" class="m e">NPT P1 ±0,00</text>
+  <text x="300" y="110" class="s c">Piso 2</text>
+  <text x="300" y="205" class="b c" style="fill:#4D7C0F">Piso 1</text>
+  <text x="520" y="160" class="b">Planta de cielo P1</text>
+  <text x="520" y="182" class="m">Muestra los elementos entre</text>
+  <text x="520" y="200" class="m">±0,00 y +2,50: los muros del</text>
+  <text x="520" y="218" class="m">piso 1 y la losa que lo cubre.</text>
+  <text x="520" y="248" class="s">Un muro que nace en el piso 2</text>
+  <text x="520" y="264" class="s">aparece en la planta de cielo P2.</text>
+</svg>

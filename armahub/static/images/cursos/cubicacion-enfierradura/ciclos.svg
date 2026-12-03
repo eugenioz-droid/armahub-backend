@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" role="img" aria-label="Planta de un piso tipo dividida en cuatro ciclos de avance, C1 a C4. Cada ciclo y sección constructiva da un código de control, por ejemplo ELEV P3 – C2.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="280" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Ciclos de avance de un piso tipo</text>
+  <rect x="40" y="50" width="120" height="180" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.5"/>
+  <rect x="160" y="50" width="120" height="180" fill="#EAF2FB" stroke="#1F5FAD" stroke-width="1.5"/>
+  <rect x="280" y="50" width="120" height="180" fill="#FEF6E7" stroke="#D97706" stroke-width="1.5"/>
+  <rect x="400" y="50" width="100" height="180" fill="#F4F0FB" stroke="#7C3AED" stroke-width="1.5"/>
+  <text x="100" y="146" class="b c">C1</text><text x="220" y="146" class="b c">C2</text>
+  <text x="340" y="146" class="b c">C3</text><text x="450" y="146" class="b c">C4</text>
+  <text x="270" y="252" class="s c">Cada ciclo tiene superficie suficiente para un despacho completo.</text>
+  <text x="530" y="70" class="b">Código de control</text>
+  <text x="530" y="92" class="s">SECCIÓN – PISO – CICLO</text>
+  <text x="530" y="124" class="r">ELEV P3 – C1</text>
+  <text x="530" y="146" class="r">ELEV P3 – C2</text>
+  <text x="530" y="168" class="r">LC P3 – C1</text>
+  <text x="530" y="190" class="r">VC P3 – C1</text>
+  <text x="530" y="218" class="s">ELEV elevaciones · LC losa</text>
+  <text x="530" y="234" class="s">cielo · VC vigas cielo</text>
+</svg>

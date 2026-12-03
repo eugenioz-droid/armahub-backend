@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 175" role="img" aria-label="Plazos de inicio: 3 días hábiles de revisión de antecedentes y protocolo hasta la reunión de inicio, y 7 días hábiles desde la reunión hasta los primeros volúmenes.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .w { fill: #FFFFFF; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="175" fill="#FFFFFF"/>
+  <rect x="40" y="50" width="210" height="30" rx="4" fill="#EAF2FB" stroke="#2F6FB3"/>
+  <text x="145" y="70" class="b c">3 días hábiles</text>
+  <rect x="250" y="50" width="470" height="30" rx="4" fill="#F1F8E8" stroke="#7EBA27"/>
+  <text x="485" y="70" class="b c">7 días hábiles</text>
+  <text x="145" y="40" class="s c">Revisión de antecedentes y protocolo</text>
+  <text x="485" y="40" class="s c">Primeros volúmenes en aSa Studio</text>
+  <line x1="40" y1="84" x2="40" y2="104" stroke="#292D32" stroke-width="2"/>
+  <text x="40" y="122" class="m" text-anchor="start">Antecedentes completos</text>
+  <line x1="250" y1="84" x2="250" y2="104" stroke="#292D32" stroke-width="2"/>
+  <text x="250" y="122" class="m" text-anchor="middle">Reunión de inicio</text>
+  <line x1="720" y1="84" x2="720" y2="104" stroke="#292D32" stroke-width="2"/>
+  <text x="720" y="122" class="m" text-anchor="end">Primeros volúmenes</text>
+  <text x="40" y="160" class="s">Después: avance según los volúmenes semanales de la reunión de programación.</text>
+
+</svg>

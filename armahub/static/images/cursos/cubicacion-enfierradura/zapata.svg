@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" role="img" aria-label="Corte de una zapata de 500 cm de ancho con recubrimiento de 5 cm. La barra tiene un tramo de 490 cm y dos patas de 55 cm: largo total 600 cm.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12.5px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .v { font-size: 13px; font-weight: 700; fill: #4D7C0F; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="270" fill="#FFFFFF"/>
+  <text x="20" y="26" class="t">Largo de una barra con patas</text>
+  <rect x="130" y="70" width="500" height="110" fill="#E5E7EB" stroke="#98A2B3" stroke-width="1.2"/>
+  <path d="M140,80 L140,170 L620,170 L620,80" stroke="#1F5FAD" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <line x1="130" y1="206" x2="630" y2="206" stroke="#667085" stroke-width="1" fill="none" marker-start="url(#f)" marker-end="url(#f)"/>
+  <text x="380" y="224" class="m c">Ancho de la zapata: 500 cm</text>
+  <text x="380" y="160" class="b c" style="fill:#1F5FAD">490</text>
+  <text x="152" y="130" class="b" style="fill:#1F5FAD">55</text>
+  <text x="608" y="130" class="b e" style="fill:#1F5FAD">55</text>
+  <line x1="130" y1="190" x2="140" y2="190" stroke="#667085" stroke-width="1" fill="none"/><text x="118" y="196" class="s e">r = 5</text>
+  <line x1="620" y1="190" x2="630" y2="190" stroke="#667085" stroke-width="1" fill="none"/><text x="642" y="196" class="s">r = 5</text>
+  <text x="380" y="256" class="b c">L = 55 + 490 + 55 = 600 cm   ·   490 = 500 − 2 × 5</text>
+</svg>

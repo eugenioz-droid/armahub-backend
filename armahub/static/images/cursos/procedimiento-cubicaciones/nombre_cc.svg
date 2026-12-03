@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 220" role="img" aria-label="Nombre del código de control: en edificación, sección constructiva, piso y ciclo, por ejemplo ELEV P1 – C1; en infraestructura, área de trabajo, sección constructiva y ciclo, por ejemplo PUENTE 1 – CEPA 3 – Pilotes.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .w { fill: #FFFFFF; }
+    .n { font-size: 12px; font-weight: 700; text-anchor: middle; fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="220" fill="#FFFFFF"/>
+  <text x="20" y="43" class="b">Edificación</text>
+  <rect x="170" y="16" width="170" height="42" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="255" y="43" class="t c">ELEV</text>
+  <text x="255" y="78" class="s c">Sección constructiva</text>
+  <text x="355" y="43" class="t c">–</text>
+  <rect x="370" y="16" width="170" height="42" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="455" y="43" class="t c">P1</text>
+  <text x="455" y="78" class="s c">Piso</text>
+  <text x="555" y="43" class="t c">–</text>
+  <rect x="570" y="16" width="170" height="42" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="655" y="43" class="t c">C1</text>
+  <text x="655" y="78" class="s c">Ciclo de avance</text>
+  <text x="20" y="137" class="b">Infraestructura</text>
+  <rect x="170" y="110" width="170" height="42" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="255" y="137" class="t c">PUENTE 1</text>
+  <text x="255" y="172" class="s c">Área de trabajo</text>
+  <text x="355" y="137" class="t c">–</text>
+  <rect x="370" y="110" width="170" height="42" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="455" y="137" class="t c">CEPA 3</text>
+  <text x="455" y="172" class="s c">Sección constructiva</text>
+  <text x="555" y="137" class="t c">–</text>
+  <rect x="570" y="110" width="170" height="42" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
+  <text x="655" y="137" class="t c">Pilotes</text>
+  <text x="655" y="172" class="s c">Ciclo o frente</text>
+  <text x="20" y="208" class="s">Se escribe en «Description», sección «Main», de aSa Studio.</text>
+
+</svg>
