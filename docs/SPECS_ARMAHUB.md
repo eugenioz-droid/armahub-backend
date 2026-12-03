@@ -2617,9 +2617,9 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
 - **2. Análisis de causa raíz de reclamos** (02-dic, curso interno). Objetivo: redactar el análisis de
   un reclamo en ArmaHub (descripción, causa, explicación y acciones) de forma verificable y coherente con
   la matriz Ishikawa del área. 6 unidades: Fundamentos (síntoma/causa directa/raíz; tipos de acción de
-  ArmaHub frente a ISO 9000/9001) · Describir el hecho y decidir si aplica · Ishikawa con la matriz del
+  ArmaHub frente a ISO 9000/9001; correctiva o preventiva se decide por el origen, no por el alcance) · Describir el hecho y decidir si aplica · Ishikawa con la matriz del
   área · 5 Por Qué, el método de respaldo · Redactar la explicación y las acciones · La pantalla del reclamo
-  y su recorrido. 16 láminas, 6 esquemas, 5 ejercicios de redacción, 33 preguntas + caso aplicado (7) +
+  y su recorrido. 17 láminas, 6 esquemas, 5 ejercicios de redacción, 35 preguntas + caso aplicado (7) +
   repaso. Errores típicos tomados de reclamos reales de 2026, sin datos de la obra. Sin Pareto (los años
   anteriores no están validados).
 - No hay más cursos definidos: los que se agreguen los pide el usuario.
