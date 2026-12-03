@@ -682,6 +682,7 @@ ALTER TABLE reclamos ADD COLUMN cinco_por_que JSONB;  -- [{n:1, pregunta, respue
 | 5.7 | Evaluar split reclamos.py | ☑ Posponer a cierre F9 |
 | 5.8–5.12 | Envío de informe por correo | ☐ |
 | 5.13–5.17 | Multi-origen / multi-área (v2) | ☐ Discovery completado 2026-06-10 |
+| 5.18 | **Deuda 2027 (acordada 03-12-2026, sin cambios al módulo este año).** Análisis del reclamo: (1) verificación de eficacia de la correctiva: criterio, fecha y resultado (eficaz / no eficaz → otra acción); hoy «completada» se confunde con «eficaz» (ISO 9001 §10.2.1 d); (2) tres preguntas del estándar antes de elegir la sub-causa (¿existe? ¿al día? ¿se cumplió?) que orientan Método vs Mano de obra; (3) aviso de sub-causa repetida en el área = falla crónica, la toma jefatura/Calidad. Origen: revisión del QUA-013 de Gerdau; el curso 2 ya lo enseña (láminas 3.4 y 5.4). Recordatorio: aviso en el formulario de reclamo nuevo desde el 01-01-2027, sólo rol admin (`_mostrarDeuda2027`, form.js); borrarlo al implementar | ☐ 2027 |
 
 ### 3.9 Decisiones de diseño
 
@@ -2660,8 +2661,9 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   la matriz Ishikawa del área. 6 unidades: Fundamentos (síntoma/causa directa/raíz; tipos de acción de
   ArmaHub frente a ISO 9000/9001; correctiva o preventiva se decide por el origen, no por el alcance) · Describir el hecho y decidir si aplica · Ishikawa con la matriz del
   área · 5 Por Qué, el método de respaldo · Redactar la explicación y las acciones · La pantalla del reclamo
-  y su recorrido. 17 láminas, 6 esquemas, 5 ejercicios de redacción, 35 preguntas + caso aplicado (7) +
-  repaso. Errores típicos tomados de reclamos reales de 2026, sin datos de la obra. Sin Pareto (los años
+  y su recorrido. 19 láminas, 6 esquemas, 5 ejercicios de redacción, 41 preguntas + caso aplicado (7) +
+  repaso. 03-dic, desde el QUA-013 de Gerdau (2000): tres preguntas sobre el estándar (3.4), verificar la
+  eficacia (5.4), falla crónica frente a nueva (3.2) y nota de vocabulario «prevención» = correctiva (1.4). Errores típicos tomados de reclamos reales de 2026, sin datos de la obra. Sin Pareto (los años
   anteriores no están validados).
 - **3. Cubicación de enfierradura** (03-dic, interno). Curso de cubicar, desde
   `entrada/Cursos/20240812 - Capacitación Cubicaciones.pptx` (y el programa de talleres) más lo que la
