@@ -512,9 +512,9 @@
       '<th class="num est sec" title="Marcados como resueltos (incluye lo que aSa ya confirmó).">Resueltos</th>' +
       '<th class="num est" title="Aplican y todavía nadie los resolvió.">Por resolver</th>' +
       '<th class="revavth">Avance</th>' +
-      '<th class="num cur sec curioso" title="Lo que la máquina marcó' + (F ? ' a ' + esc(nomCub(F)) : '') + '.">Detectados</th>' +
-      '<th class="num cur curioso" title="Los que una persona miró y descartó con motivo.">No aplican</th>' +
-      '<th class="num cur curioso" title="Los que quedan después de descartar los que no aplican. ' +
+      '<th class="num hal sec curioso" title="Lo que la máquina marcó' + (F ? ' a ' + esc(nomCub(F)) : '') + '.">Detectados</th>' +
+      '<th class="num hal curioso" title="Los que una persona miró y descartó con motivo.">No aplican</th>' +
+      '<th class="num hal curioso" title="Los que quedan después de descartar los que no aplican. ' +
       'Es contra esto que se mide el avance.">Aplican</th>' +
       '<th></th></tr>';
   }
@@ -545,10 +545,10 @@
       '<td class="num est sec">' + _n0(t.res, 'revbien') + '</td>' +
       '<td class="num est">' + (pend ? '<b class="revpend">' + pend + '</b>' : PUNTO) + '</td>' +
       _celdaAvance(t, lleno) +
-      '<td class="num cur sec curioso">' + _n0(t.n) + '</td>' +
-      '<td class="num cur curioso">' + _n0(t.nap) + '</td>' +
+      '<td class="num hal sec curioso">' + _n0(t.n) + '</td>' +
+      '<td class="num hal curioso">' + _n0(t.nap) + '</td>' +
       // Aplican en rojo: de lo detectado, es lo que quedó válido y hay que trabajar.
-      '<td class="num cur curioso aplican">' + _n0(t.apl) + '</td>' +
+      '<td class="num hal curioso aplican">' + _n0(t.apl) + '</td>' +
       // «ABRIR» A SECAS (29-oct). Entra a la hoja con los filtros que estén puestos.
       '<td class="revacc">' + (t.n
         ? '<button class="audmini ver" data-abrir="' + r.id + '">Abrir</button>'

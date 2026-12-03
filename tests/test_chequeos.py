@@ -1026,13 +1026,13 @@ check("celda verde para quien ya resolvio todo lo suyo y para el avance al 100%;
       and "revtick" not in HTM and "✓" not in JS.split("function pintarRevisiones(")[1].split("function pintarResumen(")[0])
 check("numeros y encabezados centrados, con anchos fijos por seccion",
       "text-align:center; font-variant-numeric:tabular-nums" in HTM and ".revmat th.cub, .revmat td.cub{width:" in HTM
-      and ".revmat th.est, .revmat td.est{width:" in HTM and ".revmat th.cur, .revmat td.cur{width:" in HTM)
+      and ".revmat th.est, .revmat td.est{width:" in HTM and ".revmat th.hal, .revmat td.hal{width:" in HTM)
 # El cubicador veia VERDES celdas con pendientes: la columna filtrada se resaltaba con el
 # mismo verde que «cerrado». Ahora el filtro es azul; el verde es solo cerrado.
 check("la columna del cubicador filtrado se resalta en azul, no en el verde de cerrado",
       "td.sel" not in HTM and "' sel'" not in JS)
 check("Aplican, en la seccion de hallazgos, va en rojo",
-      'class="num cur curioso aplican"' in JS and ".revmat td.curioso.aplican span{color:#c62828" in HTM)
+      'class="num hal curioso aplican"' in JS and ".revmat td.curioso.aplican span{color:#c62828" in HTM)
 check("el CSS no arrastra clases que ya nadie pinta",
       all(("." + c + "{") not in HTM and ("." + c + " ") not in HTM
           for c in ("revfila", "revobra", "revlados", "revtot", "revlote", "revmio", "revrepfila", "revccs")))
