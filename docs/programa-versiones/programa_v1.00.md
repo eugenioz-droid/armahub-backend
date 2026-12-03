@@ -1250,6 +1250,7 @@ Se pega junto con §8.13 al pedir «avance». Un chat por frente (PROTOCOLO_GENE
 | H | Design System: KPIs y paletas (pasos 6 y 7) | Claude | ☐ |
 | I | Presentación: correcciones del usuario + versiones ejecutiva y directiva | Ambos | ☐ |
 | J | Palena (Belfi): pedir programa, proyecto definitivo, TDR y si usan ACC | Usuario | ☐ |
+| L | Caluga Proyectos (SPECS §19): modelo IFC + visor + punchlist BCF + complemento de Revit «Publicar en ArmaHub»; primer caso Palena. Después de Obras/Protocolo | Claude | ☐ |
 | L | Revisión de accesos: qué ve hoy cada usuario (rol + áreas) en cada caluga y cómo debería ser | Ambos | ☐ |
 
 | # | Cursos (SPECS §17) | Estado |

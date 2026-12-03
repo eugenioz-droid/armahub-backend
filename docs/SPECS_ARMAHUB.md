@@ -2792,6 +2792,50 @@ bandeja; el reloj llama `revisar_en_reloj`), `programa_cyd_pedidos.py`, `program
 `features/programa_cyd/*.js`, `tabs/programa_cyd.html`. Pruebas: `python tests/test_programa_cyd.py`
 y `node tests/test_programa_cyd_pegar.js`.
 
+## 19. CALUGA: PROYECTOS (diseño 3-dic, por construir después de Obras)
+
+> [Usuario 3-dic: «Proyecto es para el servicio de detallamiento, BIM o donde creamos planos por los que
+> cobramos»; «quiero que vea todo esto en mi plataforma, ya que no todos los involucrados tienen las
+> licencias requeridas»; «vamos con la VÍA del IFC e integración con Revit». Primer caso: Belfi, puentes
+> Palena y Rosselot.] Distinta de Obras (§5): una obra es suministro; un proyecto puede apuntar a una.
+
+**Qué es.** Un CDE simplificado (ISO 19650): el modelo de hormigón y fierros que hace Armacero, sus
+versiones, sus documentos y un punchlist de incidencias que el cliente y el equipo ven en el navegador,
+sin licencias de Autodesk.
+
+**Por qué IFC y no APS (Autodesk Platform Services).** APS abre el RVT directo pero es de pago para uso
+comercial (cada conversión consume Flex tokens) y ata el producto a Autodesk. IFC (ISO 16739) conserva la
+geometría y los parámetros de cada barra (diámetro, largo, calidad, forma, marca, partición, código de
+figura, si la exportación los incluye); lo único que se pierde es la edición paramétrica, que el visor no
+necesita.
+
+**Piezas.**
+- **Complemento de Revit** (parte de ArmaScanner para Revit: misma sesión y licencia): «Publicar en
+  ArmaHub» exporta a IFC con una configuración fija (IFC4, parámetros de armadura y propios) y sube una
+  versión nueva al proyecto con su código de revisión; panel «Incidencias»: la lista del proyecto y, con
+  un clic, la barra en el modelo (por el IfcGUID que el IFC conserva).
+- **Visor** That Open Engine (MIT) dentro de ArmaHub; el IFC se convierte una vez a un formato liviano
+  para cargar rápido. Archivos en R2.
+- **Incidencias en BCF** (buildingSMART): vista (cámara y elementos), captura, responsable, estado,
+  comentarios. Se exportan a .bcf para cualquier programa.
+
+**Pantallas (propuesta).**
+1. *Proyectos* — KPIs (activos, incidencias abiertas, versiones del mes) · filtro de texto · tabla
+   (proyecto, cliente, servicio, última versión, incidencias abiertas, «Abrir») · «Nuevo proyecto».
+2. *Ficha* — encabezado (nombre, cliente, servicio, obra vinculada) → pestañas Modelo · Incidencias ·
+   Documentos · Equipo.
+   - Modelo: visor en la tarjeta, versión en botones (P01, P02…), propiedades del elemento elegido al
+     costado, «Nueva incidencia» (toma la vista y lo seleccionado).
+   - Incidencias: tabla (n°, título, estado en etiqueta, responsable, fecha, versión), filtro por estado
+     con botones, abrir = volver a su vista en el modelo, comentarios, «Exportar BCF».
+   - Documentos: versiones del modelo y planos con estado ISO 19650 (en trabajo · compartido · publicado
+     · archivado).
+   - Equipo: quién entra al proyecto (internos y, después, externos).
+
+**Riesgos a medir con el primer modelo:** tiempo de exportación IFC de un puente completo y fluidez del
+visor con toda la enfierradura. **Seguridad:** externos sólo cuando exista el acceso por proyecto
+(hoy brecha, `docs/seguridad/arquitectura.md`).
+
 ---
 
 *Fin del documento. Actualizar al cerrar cada caluga o al cambiar flujos, permisos o decisiones de diseño.*
