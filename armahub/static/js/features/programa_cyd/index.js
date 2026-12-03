@@ -9,6 +9,8 @@
 
   var GRUPOS = ['8', '10', '12', '16', 'g'];
   var NOMBRE = { '8': '8 mm', '10': '10 mm', '12': '12 mm', '16': '16 mm', g: 'Grueso' };
+  // Los grupos de la planta: el grueso abierto en 18, 22-25 y 28-32 (como la capacidad).
+  var G7 = ['8', '10', '12', '16', '18', '22-25', '28-32'];
   var ESTADO_ASA = { Open: ['Por fabricar', 'info'], Processed: ['En proceso', 'warning'], Shipped: ['Despachado', 'success'],
                      Incomplete: ['Incompleto', 'danger'] };
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -75,22 +77,44 @@
     return nombre + (dia.validada ? '' : ' ' + tag('Sin validar', 'warning'));
   }
 
-  // ── PROGRAMA ──────────────────────────────────────────────────────────────────
-  function celdaGrupo(dia, g) {
-    var libre = dia.libre[g];
-    return '<td class="num"><span class="pcyd-libre' + (libre < 0 ? ' pcyd-neg' : '') + '">' + num(libre) + '</span>' +
-           '<span class="pcyd-sub">' + num(dia.prog[g]) + ' / ' + num(dia.cap[g]) + '</span></td>';
+  // ── PROGRAMA: EL TABLERO ─────────────────────────────────────────────────────
+  // Como la hoja «Programado» de la planilla de Planificación: un día por fila y tres bloques —
+  // capacidad de la planta, lo programado en aSa (los dos por diámetro, el grueso abierto) y el
+  // resumen por fino y grueso: programado, capacidad restante y % programado, con color.
+  function suma7(kg) { return G7.reduce(function (s, g) { return s + (Number(kg[g]) || 0); }, 0); }
+  function kgCelda(v, clase) { return '<td class="num' + (clase ? ' ' + clase : '') + '">' + (v ? num(v) : '') + '</td>'; }
+
+  function bloqueCapacidad(dia) {
+    if (!dia.cargada) return '<td class="num pcyd-sep pcyd-linea" colspan="7">Sin capacidad</td>';
+    return G7.map(function (g, i) { return kgCelda(dia.cap7[g], 'pcyd-cap' + (i === 0 ? ' pcyd-sep' : '')); }).join('');
+  }
+
+  function bloqueProgramado(dia) {
+    return G7.map(function (g, i) { return kgCelda(dia.prog7[g], i === 0 ? 'pcyd-sep' : ''); }).join('');
+  }
+
+  function celdaRestante(v, dia) {
+    if (!dia.cargada) return '<td class="num pcyd-linea">—</td>';
+    return '<td class="num ' + (v < 0 ? 'pcyd-r-neg' : 'pcyd-r-pos') + '">' + num(v) + '</td>';
+  }
+
+  function celdaPct(pct, umbral, dia) {
+    if (!dia.cargada || pct == null || pct >= 999) return '<td class="num pcyd-linea">—</td>';
+    return '<td class="num pcyd-pct--' + nivelDe(pct, umbral) + '">' + pct + '%</td>';
+  }
+
+  function bloqueResumen(dia, umbral) {
+    return kgCelda(fino(dia.prog), 'pcyd-sep') + kgCelda(dia.prog.g) +
+      celdaRestante(dia.libre_fino, dia).replace('class="num', 'class="num pcyd-sep') + celdaRestante(dia.libre_grueso, dia) +
+      celdaPct(dia.pct_fino, umbral, dia).replace('class="num', 'class="num pcyd-sep') + celdaPct(dia.pct_grueso, umbral, dia);
   }
 
   function filaDia(dia, umbral) {
     var vacio = !dia.cargada && total(dia.prog) === 0;
     return '<tr class="pcyd-clic' + (vacio ? ' pcyd-apagado' : '') + '" data-dia="' + esc(dia.fecha) + '">' +
-      '<td>' + etiquetaDia(dia) + '</td>' +
-      ['8', '10', '12', '16'].map(function (g) { return celdaGrupo(dia, g); }).join('') +
-      '<td>' + barraOcupacion(dia.pct_fino, nivelDe(dia.pct_fino, umbral)) + '</td>' +
-      celdaGrupo(dia, 'g') +
-      '<td>' + barraOcupacion(dia.pct_grueso, nivelDe(dia.pct_grueso, umbral)) + '</td>' +
-      '<td>' + (dia.cambios ? tag(dia.cambios + ' por revisar', 'warning') : '') + '</td></tr>';
+      '<td class="pcyd-fijo">' + etiquetaDia(dia) + '</td>' + bloqueCapacidad(dia) + bloqueProgramado(dia) +
+      bloqueResumen(dia, umbral) + '<td class="pcyd-sep">' + (dia.cambios ? tag(dia.cambios + ' por revisar', 'warning') : '') +
+      '</td></tr>';
   }
 
   // Un domingo o feriado sin capacidad ni nada programado no se muestra: sólo mete ruido.
@@ -98,12 +122,21 @@
     return dias.filter(function (d) { return !(d.domingo || d.feriado) || d.cargada || total(d.prog) > 0; });
   }
 
+  function cabecera() {
+    var dia7 = G7.map(function (g, i) { return '<th class="num' + (i === 0 ? ' pcyd-sep' : '') + '">' + g + '</th>'; }).join('');
+    var fg = '<th class="num pcyd-sep">Fino</th><th class="num">Grueso</th>';
+    return '<thead><tr><th class="pcyd-fijo" rowspan="2">Día</th>' +
+      '<th class="pcyd-banda pcyd-banda--cap pcyd-sep" colspan="7">Capacidad producción C&amp;D (kg)</th>' +
+      '<th class="pcyd-banda pcyd-banda--prog pcyd-sep" colspan="7">Programado en aSa (kg)</th>' +
+      '<th class="pcyd-banda pcyd-sep" colspan="2">Programado</th><th class="pcyd-banda pcyd-sep" colspan="2">Capacidad restante</th>' +
+      '<th class="pcyd-banda pcyd-sep" colspan="2">% Programado</th><th class="pcyd-sep" rowspan="2">Cambios</th></tr>' +
+      '<tr>' + dia7 + dia7 + fg + fg + fg + '</tr></thead>';
+  }
+
   function pintarTabla(d) {
     var dias = visibles(d.dias);
     if (!dias.length) { $('pcydTabla').innerHTML = '<div class="pcyd-vacio">Sin días en el periodo.</div>'; return; }
-    $('pcydTabla').innerHTML = '<table class="arm-table"><thead><tr><th>Día</th>' +
-      ['8', '10', '12', '16'].map(function (g) { return '<th class="num">' + NOMBRE[g] + '</th>'; }).join('') +
-      '<th>Fino</th><th class="num">Grueso</th><th>Grueso</th><th>Cambios</th></tr></thead><tbody>' +
+    $('pcydTabla').innerHTML = '<table class="arm-table pcyd-tablero">' + cabecera() + '<tbody>' +
       dias.map(function (x) { return filaDia(x, d.config.umbral_pct); }).join('') + '</tbody></table>';
   }
 
@@ -150,20 +183,20 @@
     var e = ESTADO_ASA[c.estado] || [c.estado, ''];
     return '<tr><td>' + esc(c.cc) + '</td><td>' + esc(c.obra) + '<span class="pcyd-sub">' + esc(c.descr) + '</span></td>' +
       '<td>' + esc(c.cubicador) + '</td><td>' + tag(e[0], e[1]) + '</td>' +
-      GRUPOS.map(function (g) { return '<td class="num">' + (c.kg[g] ? num(c.kg[g]) : '') + '</td>'; }).join('') +
+      G7.map(function (g) { return '<td class="num">' + (c.kg[g] ? num(c.kg[g]) : '') + '</td>'; }).join('') +
       '<td class="num"><b>' + num(c.total) + '</b></td></tr>';
   }
 
   function tablaCcs(titulo, ccs) {
     if (!ccs.length) return '';
     var suma = {};
-    GRUPOS.forEach(function (g) { suma[g] = ccs.reduce(function (s, c) { return s + (c.kg[g] || 0); }, 0); });
+    G7.forEach(function (g) { suma[g] = ccs.reduce(function (s, c) { return s + (c.kg[g] || 0); }, 0); });
     return '<div class="pcyd-titulo" style="margin:12px 0 8px;">' + esc(titulo) + ' · ' + ccs.length + '</div>' +
       '<div class="pcyd-tabla"><table class="arm-table"><thead><tr><th>CC</th><th>Obra</th><th>Cubicador</th><th>Estado</th>' +
-      GRUPOS.map(function (g) { return '<th class="num">' + NOMBRE[g] + '</th>'; }).join('') +
+      G7.map(function (g) { return '<th class="num">' + g + '</th>'; }).join('') +
       '<th class="num">Total</th></tr></thead><tbody>' + ccs.map(filaCc).join('') + '</tbody><tfoot><tr><td colspan="4">Total</td>' +
-      GRUPOS.map(function (g) { return '<td class="num">' + num(suma[g]) + '</td>'; }).join('') +
-      '<td class="num">' + num(total(suma)) + '</td></tr></tfoot></table></div>';
+      G7.map(function (g) { return '<td class="num">' + num(suma[g]) + '</td>'; }).join('') +
+      '<td class="num">' + num(suma7(suma)) + '</td></tr></tfoot></table></div>';
   }
 
   function resumenDia(dia) {

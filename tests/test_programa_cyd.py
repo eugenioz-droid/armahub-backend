@@ -36,12 +36,19 @@ def kg(k8=0, k10=0, k12=0, k16=0, g=0):
     return {"8": k8, "10": k10, "12": k12, "16": k16, "g": g}
 
 
+def kg7(k8=0, k10=0, k12=0, k16=0, g18=0, g22=0, g28=0):
+    return {"8": k8, "10": k10, "12": k12, "16": k16, "18": g18, "22-25": g22, "28-32": g28}
+
+
 print("TEST: Programa C&D")
 
 # Grupos
 check("8 a 16 mm van por diámetro", [P.grupo_de(d) for d in (8, 10, 12, 16)] == ["8", "10", "12", "16"])
 check("18 mm y más es grueso", all(P.grupo_de(d) == "g" for d in (18, 22, 25, 28, 32, 36)))
 check("un diámetro raro no entra", P.grupo_de(6) == "" and P.grupo_de(0) == "")
+check("grupos de la planta: 18 / 22-25 / 28-32 (y el 36)",
+      [P.grupo_cap_de(d) for d in (8, 16, 18, 22, 25, 28, 32, 36, 6)] == ["8", "16", "18", "22-25", "22-25", "28-32", "28-32", "28-32", ""])
+check("kilos por grupo de la planta", P.kg_de_filas([("d", 22, 5), ("d", 25, 5), ("d", 8, 1)])["d"]["22-25"] == 10)
 
 # Capacidad de la planta (7 grupos) -> programa (grueso sumado)
 FER = frozenset({date(2026, 12, 8)})
@@ -59,7 +66,7 @@ for malo in ("abc", "-3", "250"):
         check("«%s» se rechaza" % malo, False)
     except P.ErrorPrograma:
         check("«%s» se rechaza" % malo, True)
-BASE = {"feriados": FER, "config": {"umbral_pct": 85}, "programado": {date(2026, 12, 9): kg(20000)},
+BASE = {"feriados": FER, "config": {"umbral_pct": 85}, "programado": {date(2026, 12, 9): kg7(20000)},
         "sin_confirmar": {}, "capacidad": {date(2026, 12, 7): {"kg": CAP7, "validada_por": "jose"},
                                            date(2026, 12, 9): {"kg": dict(CAP7, **{"8": None}), "validada_por": None}}}
 DS = P.armar_dias(date(2026, 12, 7), date(2026, 12, 9), BASE)
@@ -93,11 +100,14 @@ except P.ErrorPrograma as e:
 check("porcentaje", P.porcentaje(50, 100) == 50 and P.porcentaje(0, 0) is None and P.porcentaje(5, 0) == 999)
 check("nivel ok / alto / lleno", P.nivel([10, 50], 85) == "ok" and P.nivel([86, 0], 85) == "alto"
       and P.nivel([101, None], 85) == "lleno")
-fila = P.fila_dia(date(2026, 12, 15), kg(16000, 12000, 16000, 10500, 47000),
-                  kg(8228, 1414, 4709, 10037, 11209), kg(), 85)
+# El 15-dic de la planilla: el grueso programado son 752 (18) + 767 y 9.690 (22-25) = 11.209.
+fila = P.fila_dia(date(2026, 12, 15), kg7(16000, 12000, 16000, 10500, 22200, 16700, 8100),
+                  kg7(8228, 1414, 4709, 10037, 752, 10457, 0), kg7(), 85)
 check("15-dic de la planilla: libre 8 mm 7.772 y grueso 35.791",
       fila["libre"]["8"] == 7772 and fila["libre"]["g"] == 35791, fila["libre"])
 check("15-dic: fino 45 % y grueso 24 %", fila["pct_fino"] == 45 and fila["pct_grueso"] == 24, fila)
+check("15-dic: el detalle por grupo de la planta queda y el resumen va por fino y grueso",
+      fila["prog7"]["22-25"] == 10457 and fila["libre_fino"] == 7772 + 10586 + 11291 + 463 and fila["libre_grueso"] == 35791)
 
 # Cabe
 fila["cargada"] = True

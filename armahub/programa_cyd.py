@@ -72,6 +72,22 @@ def grupo_de(diam) -> str:
     return str(d) if str(d) in FINO else ""
 
 
+def vacio7() -> dict:
+    return {g: 0.0 for g in CAP_GRUPOS}
+
+
+def grupo_cap_de(diam) -> str:
+    """El grupo de la planta: '8'…'16', '18', '22-25', '28-32' (el 36 también) o ''."""
+    d = int(diam or 0)
+    if d >= 28:
+        return "28-32"
+    if d >= 22:
+        return "22-25"
+    if d >= 18:
+        return "18"
+    return str(d) if str(d) in FINO else ""
+
+
 def fino(kg: dict) -> float:
     return sum(float(kg.get(g) or 0) for g in FINO)
 
@@ -121,10 +137,15 @@ def nivel(pcts, umbral_pct: float) -> str:
 
 
 def fila_dia(d: date, cap: dict, prog: dict, pend: dict, umbral_pct: float) -> dict:
+    """`cap` y `prog` en los 7 grupos de la planta; el resumen (libre, %, nivel) por fino y
+    grueso, que es como programa Planificación."""
+    cap7, prog7 = cap, prog
+    cap, prog, pend = cap_programa(cap7), cap_programa(prog7), cap_programa(pend)
     libre = {g: cap[g] - prog[g] for g in GRUPOS}
     pct_f = porcentaje(fino(prog), fino(cap))
     pct_g = porcentaje(prog["g"], cap["g"])
-    return {"fecha": d.isoformat(), "cap": cap, "prog": prog, "libre": libre,
+    return {"fecha": d.isoformat(), "cap": cap, "prog": prog, "libre": libre, "cap7": cap7, "prog7": prog7,
+            "libre_fino": fino(libre), "libre_grueso": libre["g"],
             "sin_confirmar": pend, "pct_fino": pct_f, "pct_grueso": pct_g,
             "nivel": nivel([pct_f, pct_g], umbral_pct)}
 
@@ -136,10 +157,10 @@ def armar_dias(desde: date, hasta: date, base: dict) -> list:
     while d <= hasta:
         c = base["capacidad"].get(d)
         cap7 = c["kg"] if c else {}
-        prog = base["programado"].get(d) or vacio()
-        pend = base["sin_confirmar"].get(d) or vacio()
+        prog = base["programado"].get(d) or vacio7()
+        pend = base["sin_confirmar"].get(d) or vacio7()
         # Un día a medio llenar no tiene capacidad: no se programa sobre un número incompleto.
-        cap = cap_programa(cap7) if completa(cap7) else vacio()
+        cap = {g: float(cap7[g]) for g in CAP_GRUPOS} if completa(cap7) else vacio7()
         fila = fila_dia(d, cap, prog, pend, base["config"]["umbral_pct"])
         fila.update(feriado=d in base["feriados"], domingo=d.weekday() == 6, cargada=completa(cap7),
                     validada=bool(c and c["validada_por"]))
@@ -170,12 +191,12 @@ def resumen(dias: list, hoy: date, feriados, n_habiles: int = 10) -> dict:
 
 
 def kg_de_filas(filas) -> dict:
-    """[(fecha, diámetro, kg)] → {fecha: {grupo: kg}}."""
+    """[(fecha, diámetro, kg)] → {fecha: {grupo de la planta: kg}}."""
     out = {}
     for f, diam, kg in filas:
-        g = grupo_de(diam)
+        g = grupo_cap_de(diam)
         if g:
-            dia = out.setdefault(f, vacio())
+            dia = out.setdefault(f, vacio7())
             dia[g] += float(kg or 0)
     return out
 
@@ -285,15 +306,15 @@ def programa(cur, desde: str = None, semanas=None, hoy: date = None) -> dict:
 def _ccs_del_dia(filas) -> list:
     por = {}
     for cc, obra, descr, cub, estado, sched, diam, kg in filas:
-        g = grupo_de(diam)
+        g = grupo_cap_de(diam)
         if not g:
             continue
         c = por.setdefault(cc, {"cc": cc, "obra": obra or "", "descr": descr or "", "cubicador": cub or "",
-                                "estado": estado or "", "sched": sched, "kg": vacio()})
+                                "estado": estado or "", "sched": sched, "kg": vacio7()})
         c["kg"][g] += float(kg or 0)
     out = list(por.values())
     for c in out:
-        c["total"] = round(fino(c["kg"]) + c["kg"]["g"])
+        c["total"] = round(sum(c["kg"].values()))
     return sorted(out, key=lambda c: (c["obra"], c["cc"]))
 
 

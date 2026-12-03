@@ -60,6 +60,22 @@
   .pcyd .pcyd-modal__caja--ancha { max-width: 860px; max-height: 90vh; overflow-y: auto; }
   .pcyd .pcyd-previa { max-height: 40vh; overflow-y: auto; margin-top: 8px; }
   .pcyd #pcydPegarTexto { width: 100%; min-height: 180px; font-family: monospace; font-size: 12px; white-space: pre; }
+  /* El tablero (como la hoja «Programado» de la planilla) */
+  .pcyd .pcyd-tablero { font-size: 12px; }
+  .pcyd .pcyd-tablero :is(th, td) { padding: 5px 6px; }
+  .pcyd .pcyd-tablero .pcyd-sep { border-left: 2px solid var(--arm-border); }
+  .pcyd .pcyd-tablero .pcyd-fijo { position: sticky; left: 0; background: #fff; z-index: 1; }
+  .pcyd .pcyd-tablero thead .pcyd-fijo { background: #F5F6F7; }
+  .pcyd .pcyd-tablero tr.pcyd-clic:hover .pcyd-fijo { background: var(--arm-green-tint); }
+  .pcyd .pcyd-banda { text-align: center; font-size: 12px; }
+  .pcyd .pcyd-banda--cap { background: var(--arm-green-tint); }
+  .pcyd .pcyd-banda--prog { background: #E4F0FD; }
+  .pcyd .pcyd-cap { background: #F7FBF0; }
+  .pcyd .pcyd-r-pos { background: #E4F4E9; color: #17643A; }
+  .pcyd .pcyd-r-neg { background: #FEE2E2; color: #991B1B; font-weight: 600; }
+  .pcyd .pcyd-pct--ok { background: #E4F4E9; color: #17643A; }
+  .pcyd .pcyd-pct--alto { background: #FFF1DC; color: #92400E; font-weight: 600; }
+  .pcyd .pcyd-pct--lleno { background: #FEE2E2; color: #991B1B; font-weight: 600; }
   @media (max-width: 900px) { .pcyd .pcyd-kpis, .pcyd .pcyd-graficos { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
@@ -90,7 +106,6 @@
           <button type="button" class="arm-button arm-button--primary" id="pcydTraer">↻ Traer de aSa</button>
         </div>
         <div class="pcyd-tabla" id="pcydTabla"><div class="pcyd-vacio">Cargando…</div></div>
-        <div class="pcyd-linea" style="margin-top:8px;">Libre en negrita · programado / capacidad debajo, en kg</div>
       </div>
       <div class="arm-card" id="pcydDetalle" style="display:none;">
         <div class="pcyd-barra">

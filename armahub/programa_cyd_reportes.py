@@ -66,17 +66,21 @@ def reportes(cur, clave: str, hoy: date = None) -> dict:
 # ---------------------------------------------------------------------------
 # El Excel del programa: un día por fila, como la hoja «Programado» de la planilla
 # ---------------------------------------------------------------------------
-TITULOS = ["Fecha", "Capacidad"] + ["Cap. %s mm" % g for g in P.FINO] + ["Cap. grueso"] + \
-          ["Prog. %s mm" % g for g in P.FINO] + ["Prog. grueso"] + \
-          ["Libre %s mm" % g for g in P.FINO] + ["Libre grueso", "% fino", "% grueso", "Sin confirmar (kg)"]
+_NOMBRES = {"8": "8 mm", "10": "10 mm", "12": "12 mm", "16": "16 mm", "18": "18 mm", "22-25": "22-25 mm",
+            "28-32": "28-32 mm"}
+TITULOS = (["Fecha", "Capacidad"] + ["Cap. %s" % _NOMBRES[g] for g in P.CAP_GRUPOS] +
+           ["Prog. %s" % _NOMBRES[g] for g in P.CAP_GRUPOS] +
+           ["Prog. fino", "Prog. grueso", "Restante fino", "Restante grueso", "% fino", "% grueso", "Sin confirmar (kg)"])
 
 
 def fila_excel(x: dict) -> list:
+    """Un día como en la hoja «Programado» de la planilla: capacidad, programado y resumen."""
     sin = P.fino(x["sin_confirmar"]) + x["sin_confirmar"]["g"]
     estado = "Validada" if x["validada"] else ("Sin validar" if x["cargada"] else "Sin capacidad")
-    return ([date.fromisoformat(x["fecha"]), estado] + [x["cap"][g] for g in P.GRUPOS] +
-            [round(x["prog"][g]) for g in P.GRUPOS] + [round(x["libre"][g]) for g in P.GRUPOS] +
-            [x["pct_fino"], x["pct_grueso"], round(sin)])
+    return ([date.fromisoformat(x["fecha"]), estado] + [round(x["cap7"][g]) for g in P.CAP_GRUPOS] +
+            [round(x["prog7"][g]) for g in P.CAP_GRUPOS] +
+            [round(P.fino(x["prog"])), round(x["prog"]["g"]), round(x["libre_fino"]), round(x["libre_grueso"]),
+             x["pct_fino"], x["pct_grueso"], round(sin)])
 
 
 def libro(dias: list):
