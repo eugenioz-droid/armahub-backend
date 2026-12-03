@@ -2653,15 +2653,24 @@ como sin confirmar; anulados fuera.
 ### 18.1 Menú
 Programa · Cambios · Pedidos · Capacidad · Reportes (subpestañas, como Material disponible).
 
-### 18.2 Programa
-Indicadores: ocupación de los próximos 10 días hábiles · días sobre capacidad · primer día con
-espacio (bajo la alerta en fino y grueso) · cambios por revisar. Tabla, un día por fila: libre por
-diámetro en negrita y «programado / capacidad» debajo; barra de ocupación de fino y de grueso
-(verde, naranja desde la alerta, rojo sobre 100 %); cambios por revisar del día. Periodo 2/4/8
-semanas desde una fecha. Domingos y días cerrados sin nada no se muestran. Clic en el día → los
-CC que lo llenan (obra, descripción, cubicador, estado en aSa, kg por grupo, totales) y los sin
-confirmar; «← Todo el programa» vuelve. «↻ Traer de aSa» = el refresco del reloj + revisión de
-cambios, sin esperar el turno.
+### 18.2 Programa (el tablero, rehecho 3-dic con el formato de Planificación)
+Igual que la hoja «Programado» de la planilla de José, con el grueso abierto. Un día por fila
+(columna del día fija al desplazar) y tres bloques en kg:
+1. **Capacidad producción C&D**: 8 · 10 · 12 · 16 · 18 · 22-25 · 28-32 (de la pestaña Capacidad).
+   Día vacío o incompleto = «Sin capacidad».
+2. **Programado en aSa**: los mismos 7 grupos, de los CC `Confirmed` con esa fecha de fabricación.
+3. **Resumen por fino y grueso**: programado · capacidad restante (verde si sobra, rojo si falta)
+   · % programado (verde, ámbar desde la alerta, rojo sobre 100 %).
+Más la columna de cambios por revisar del día. Indicadores arriba (ocupación de los próximos 10
+días hábiles, días sobre capacidad, primer día con espacio, cambios por revisar); periodo 2/4/8
+semanas desde una fecha; «↻ Traer de aSa». Clic en el día → los CC que lo llenan por los 7 grupos
+y los sin confirmar; «← Todo el programa» vuelve. El Excel sale con las mismas columnas.
+
+**Siguiente (por construir):** programar desde aquí con un panel lateral de CC por programar
+(`Scheduled` con fecha de despacho): elegir un CC, asignarlo a un día, ver cómo queda la
+capacidad y pasar lo que no cabe al día siguiente por fino y grueso (o proponer el primer día
+donde cabe entero); José replica el programa en aSa y ArmaHub reconoce los CC al leerlos
+`Confirmed`.
 
 ### 18.3 Cambios (el control)
 En cada carga (reloj o botón) se toma una FOTO de los CC confirmados desde ayer (fecha y kg por
@@ -2750,8 +2759,11 @@ capacidad en 18 / 22-25 / 28-32; margen después, en toneladas. Siguiente: la pe
   (no diámetro a diámetro); si la diferencia es mucha, José lo programa entero en otro día con
   espacio. Se sigue su lógica; el detalle por diámetro se mantiene a la vista.
 - Medido 3-dic: `Scheduled`+`Open` con despacho = 88 CC, algunos desde 2021 (hay que acotar a
-  los vigentes); `Scheduled`+`Processed` = 331 (por aclarar). En los `Confirmed` del último mes,
+  los vigentes); `Scheduled`+`Processed` = 331 (según el usuario, los que se van fabricando: la
+  fecha real de producción no es exacta, a veces adelantan o atrasan ítems). En los `Confirmed` del último mes,
   fabricación → despacho: 2 días en 253 CC, 3-6 días en 273, 1 día en 26.
+- Contexto a futuro (usuario, 3-dic; «tercera o cuarta derivada», no ahora): capacidad real por
+  máquina y ayuda para distribuir los ítems entre máquinas.
 
 **Código.** `programa_cyd.py` (programa y día), `programa_cyd_capacidad.py` (la tabla de la planta),
 `programa_cyd_cambios.py` (foto y
