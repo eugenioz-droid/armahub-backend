@@ -1249,6 +1249,31 @@ pero el render pasa a ser SVG iso para todas.)
 > - **CRM** (futura) = oportunidades; una ganada pasa a obra (suministro) o a proyecto, según el servicio.
 > - Nombre en la base: la tabla `proyectos` guarda **obras** (aSa); la caluga Proyectos usará otra tabla.
 
+> **Construido (3-dic, programa 7.8, 8.1 y 8.2).** La caluga **Obras** existe (registry `obras`, `tabs/mis_obras.html`,
+> `features/mis_obras/`) y la ven los usuarios internos (admin, admin_calidad, jefe_servicio, miembro, cubicador, usc,
+> externo); el cliente, no. Pestañas:
+> - **Mis obras**: la lista de obras con sus KPIs y, nuevo, la columna **Protocolo** (estado, versión, respondidos);
+>   cada obra abre su ventana con Planos, Por piso, aSa, **Protocolo** y Terreno. Se **mudó** desde la caluga
+>   ArmaScanner (no se duplicó; ArmaScanner queda con Instalar, Licencias, Uso, Desarrollo y Versiones). Las rutas
+>   `/armascanner/...` no cambiaron. Las lecturas (`obras-linea`, `obras-linea/asa`, `planos-linea`, `…/barras`,
+>   `…/pdf`, `…/dwg`) ya no piden licencia: las ve cualquier interno (un USC no tiene licencia); lo que cambia algo
+>   (agregar obra, pedido, reemplazo) la sigue pidiendo, y `obras-linea` trae `trabaja` para mostrar o no esos botones.
+> - **Plantilla** (sólo administración): la plantilla de la empresa con versiones (borrador · vigente · anterior):
+>   secciones → criterios → opciones con croquis; tipo de respuesta (una opción · varias · sí/no · número · texto ·
+>   tabla); «Guardar» deja borrador, «Publicar» la deja vigente, «Descartar borrador». Sin plantilla, «Cargar plantilla
+>   inicial» sube el Excel «Protocolo 2025» (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28 croquis
+>   a R2 en `protocolo/croquis/inicial/`). Nada del contenido vive en el código.
+> - **Protocolo de la obra** (sección de la ventana): nace de la plantilla vigente; estados borrador → revisado con el
+>   cliente → cerrado (de revisado se vuelve a borrador); sólo el borrador de la última versión se edita; cerrado,
+>   «Nueva versión» hereda las respuestas que sigan valiendo. Lo que el sistema sabe se muestra y no se pide: obra,
+>   cliente, constructora y código de aSa en la cabecera; «Del programa»: pisos y ciclos con su primer despacho
+>   (`tareas_programacion`). Las opciones con croquis se eligen con un clic sobre el croquis. Guardado no
+>   destructivo (sólo los criterios enviados) y bitácora en `audit_log` (crear, guardar, estado, nueva versión,
+>   actualizar plantilla, publicar, carga inicial). Lo edita cualquier usuario interno (no hay rol «cubicador»).
+> - Datos: mig 176 (`protocolo_plantillas`, `protocolos`). Rutas `/protocolo/...` (protocolo_api.py; lógica en
+>   protocolo.py). `GET /protocolo/obra/{id}/vigente` (la lista plana de criterios acordados) queda lista para la fila 8.5.
+> - Pendiente: modo reunión (8.3), PDF y correo (8.4), lectura desde ArmaScanner (8.5), acceso del cliente.
+
 ### 5.1 Propósito
 
 Un solo lugar por obra donde trabajan el área de cubicación, la obra y, después, el cliente:
@@ -1279,7 +1304,7 @@ compactas.
 |---------|-----------|---------|---------|
 | Resumen | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
-| Protocolo | Plantilla editable de la empresa (secciones, criterios, opciones con croquis); protocolo por obra con versiones y estados (borrador · revisado con el cliente · cerrado); modo reunión; PDF y correo (programa §8.11) | Cubicador edita | Sólo lectura, aprueba (después) |
+| Protocolo | Plantilla editable de la empresa (secciones, criterios, opciones con croquis); protocolo por obra con versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic; modo reunión; PDF y correo (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
 | Pedidos | Cargas de despiece de la obra (`imports`) con su origen (ArmaScanner, A Detailer, manual), plano, ciclo, kg | Ve | No |
 | Terreno | Protocolo de entrega de enfierradura por elemento y ciclo: lista de chequeo, fotos, observaciones y aprobación. Pensada para pasar a la App Terreno (F13) | Ve | Revisa y aprueba |
@@ -1293,8 +1318,8 @@ abre una versión nueva que se vuelve a aprobar.
 
 ### 5.4 Planos en ArmaHub (control de los planos trabajados con ArmaScanner)
 
-> **Dónde está hoy (22-nov):** el panel de la obra es «Mis obras» de la caluga ArmaScanner (programa 7.6);
-> la caluga «Obras» aparte quedó descartada. Lo que sigue es el modelo vigente; el anterior (19–21 nov:
+> **Dónde está hoy (3-dic):** el panel de la obra es «Mis obras» de la caluga **Obras** (se mudó desde la caluga
+> ArmaScanner el 3-dic; entre el 22-nov y el 3-dic estuvo allá). Lo que sigue es el modelo vigente; el anterior (19–21 nov:
 > tomar, soltar, guardados intermedios y consulta cada minuto, ArmaScanner ≤ 2026-11-22.1) quedó
 > reemplazado y su detalle está en el programa §8.13 (filas 6.4 y 6.11–6.14).
 
@@ -1368,11 +1393,11 @@ flujos posteriores»]
 
 | Acción | Quién |
 |--------|-------|
-| Ver la obra | Usuarios asignados a la obra; admin y admin_calidad |
+| Ver la obra | Todos los usuarios internos (3-dic: Mis obras ya no pide licencia para leer); el cliente, todavía no |
 | Cargar y terminar planos | Con licencia de ArmaScanner, en todas las obras (usuario 20-nov: «pensaba que todos los usuarios tengan acceso a todo»). Nadie toma un plano (22-nov) |
 | Responder un pedido de reemplazo | El autor de la entrega; en su lugar, un administrador (web) |
 | Editar el programa | USC de la obra, admin |
-| Editar el protocolo | Cubicador de la obra, admin |
+| Editar el protocolo | Cualquier usuario interno (3-dic; no hay rol «cubicador» de oficio). La plantilla, sólo admin y admin_calidad |
 | Aprobar protocolo y entregas | Cliente de la obra |
 
 Antes del primer cliente real: mini-revisión de seguridad (programa 7.12).
