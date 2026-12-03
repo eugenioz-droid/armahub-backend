@@ -35,5 +35,5 @@
   <rect x="273" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
   <text x="379" y="193" class="b c">Correctiva</text><text x="379" y="212" class="m c">Comparar largos con el plano</text>
   <rect x="526" y="170" width="213" height="58" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="632" y="193" class="b c">Preventiva</text><text x="632" y="212" class="m c">Lo mismo en las reposiciones</text>
+  <text x="632" y="193" class="b c">Preventiva</text><text x="632" y="212" class="m c">Otro riesgo, aún sin fallas</text>
 </svg>

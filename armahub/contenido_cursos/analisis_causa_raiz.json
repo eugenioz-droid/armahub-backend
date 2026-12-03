@@ -103,7 +103,7 @@
      ],
      "figura": {
       "archivo": "niveles.svg",
-      "pie": "Del síntoma a la causa raíz: cada nivel responde por qué ocurrió el anterior. La acción inmediata actúa sobre el síntoma; la correctiva, sobre la causa raíz; la preventiva lleva la medida donde el problema aún no ocurre."
+      "pie": "Del síntoma a la causa raíz: cada nivel responde por qué ocurrió el anterior. La acción inmediata actúa sobre el síntoma; la correctiva, sobre la causa raíz; la preventiva, sobre un riesgo distinto que aún no ha ocurrido."
      },
      "tabla": {
       "columnas": [
@@ -162,16 +162,64 @@
        [
         "Preventiva",
         "Acción preventiva (3.12.1)",
-        "Elimina esa causa donde el defecto todavía no ha ocurrido."
+        "Elimina la causa de un problema que todavía no ha ocurrido."
        ]
       ]
      },
-     "ejemplo": "Inmediata: reponer las mallas con L = 243 cm y revisar los largos del resto del despacho. Correctiva: comparar con el plano los largos digitados antes de liberar cada cubicación. Preventiva: aplicar la misma comparación en las reposiciones, que también se digitan a mano y aún no registran errores.",
-     "clave": "La inmediata corrige el caso; la correctiva elimina su causa; la preventiva actúa donde el problema aún no ocurre.",
+     "ejemplo": "Inmediata: reponer las mallas con L = 243 cm y revisar los largos del resto del despacho. Correctiva: comparar con el plano los largos digitados antes de liberar cada cubicación. La acción preventiva se trata en la lámina siguiente.",
+     "clave": "La inmediata corrige el caso; la correctiva elimina su causa; la preventiva actúa sobre un problema que aún no ha ocurrido.",
      "fuentes": [
       "iso9000",
       "iso9001",
       "armahub"
+     ]
+    },
+    {
+     "id": "m1-l4",
+     "titulo": "Correctiva o preventiva: decide el origen",
+     "texto": [
+      "Toda acción correctiva también previene: evita que el defecto se repita. Por eso «prevenir» no sirve para distinguirlas. ISO 9000 no las separa por su alcance ni por el tipo de medida (procedimiento, bloqueo en el sistema, capacitación), sino por su origen: si el problema ya ocurrió, la acción es correctiva; si todavía no ha ocurrido, es preventiva.",
+      "Un reclamo es siempre un problema que ya ocurrió. Por eso casi todas sus acciones son correctivas, aunque se apliquen a todos los proyectos o cambien el procedimiento. La preventiva aparece sólo cuando el análisis descubre un riesgo distinto, que todavía no ha producido fallas."
+     ],
+     "tabla": {
+      "columnas": [
+       "Medida",
+       "¿Ya ocurrió?",
+       "Tipo"
+      ],
+      "filas": [
+       [
+        "Reponer la barra corta y revisar el resto del despacho",
+        "Sí: es el caso reclamado",
+        "Inmediata"
+       ],
+       [
+        "Bloquear en el sistema los largos menores a diez diámetros",
+        "Sí: originó el reclamo",
+        "Correctiva"
+       ],
+       [
+        "Aplicar ese bloqueo en todos los proyectos",
+        "Sí: es el mismo problema",
+        "Correctiva"
+       ],
+       [
+        "Agregar la verificación al procedimiento de cubicación",
+        "Sí: es el mismo problema",
+        "Correctiva"
+       ],
+       [
+        "Bloquear diámetros que no existen en el catálogo",
+        "No: nunca ha fallado",
+        "Preventiva"
+       ]
+      ]
+     },
+     "ejemplo": "Un reclamo informa una barra más corta que diez diámetros. Bloquear ese largo en el sistema es correctiva, aunque valga para todos los proyectos. En el análisis se ve que la misma planilla acepta diámetros fuera del catálogo, algo que nunca ha causado un reclamo: bloquearlo es preventiva.",
+     "clave": "¿Ya ocurrió? Correctiva, aunque abarque todo el proceso. ¿Aún no ocurre? Preventiva. En un reclamo, casi siempre la acción es correctiva.",
+     "fuentes": [
+      "iso9000",
+      "iso9001"
      ]
     }
    ]
@@ -617,13 +665,13 @@
        [
         "Aplicar en otros proyectos",
         "Aplicar la revisión de trabas interiores en las losas de los demás proyectos en curso",
-        "Preventiva"
+        "Correctiva"
        ]
       ]
      },
      "puntos": [
       "Sólo acción inmediata: la reposición resuelve el caso, pero el defecto puede repetirse.",
-      "Tipo mal asignado: cambiar la forma de revisar es correctiva; revisar lo ya entregado es inmediata.",
+      "Tipo mal asignado: cambiar la forma de revisar es correctiva, aunque se aplique a todos los proyectos; revisar lo ya entregado es inmediata.",
       "Correctiva que no ataca la causa elegida: si la causa es MO11, la acción debe ayudar a detectar el dato en el plano."
      ],
      "clave": "Si no se puede comprobar que se cumplió, no es una acción: es una intención.",
@@ -846,6 +894,32 @@
      "correcta": 1,
      "explicacion": "La secuencia termina con la revisión de la eficacia: comprobar que las acciones funcionaron.",
      "lamina": "m1-l1"
+    },
+    {
+     "id": "e1-p7",
+     "texto": "Tras un reclamo por barras cortas se bloquea en el sistema, para todos los proyectos, el ingreso de largos menores a diez diámetros. ¿Qué tipo de acción es?",
+     "opciones": [
+      "Preventiva",
+      "Inmediata",
+      "Correctiva",
+      "De validación"
+     ],
+     "correcta": 2,
+     "explicacion": "El problema ya ocurrió: la acción es correctiva, aunque abarque todos los proyectos. ISO 9000 separa correctiva y preventiva por el origen, no por el alcance.",
+     "lamina": "m1-l4"
+    },
+    {
+     "id": "e1-p8",
+     "texto": "¿Cuándo corresponde registrar una acción preventiva en un reclamo?",
+     "opciones": [
+      "Si el análisis halla un riesgo distinto que aún no falla",
+      "Si la medida se aplica a todos los proyectos en curso",
+      "Si la medida cambia el procedimiento de cubicación",
+      "Si la medida bloquea un dato en el sistema"
+     ],
+     "correcta": 0,
+     "explicacion": "La preventiva actúa sobre un problema que todavía no ha ocurrido. El alcance o el tipo de medida no la convierten en preventiva.",
+     "lamina": "m1-l4"
     }
    ]
   },
@@ -859,11 +933,11 @@
      "texto": "¿Qué cuatro dimensiones especifican un problema según Kepner y Tregoe?",
      "opciones": [
       "Quién, qué, por qué y cómo",
-      "Causa, efecto, acción y plazo",
       "Qué, dónde, cuándo y cuánto",
+      "Causa, efecto, acción y plazo",
       "Hecho, causa, alcance y respuesta"
      ],
-     "correcta": 2,
+     "correcta": 1,
      "explicacion": "El problema se especifica por el objeto y el defecto, el lugar, el momento y la magnitud.",
      "lamina": "m2-l1"
     },
@@ -871,12 +945,12 @@
      "id": "e2-p2",
      "texto": "¿Cuál de estas descripciones es suficiente?",
      "opciones": [
-      "Estribos del eje B, ciclo 3, de Ø8 mm; el plano indica Ø10 mm",
       "Error de cubicación en los estribos del pilar, revisar con urgencia",
       "Los estribos llegaron mal y la obra está detenida",
-      "Se cubicaron mal los estribos por un error del analista"
+      "Se cubicaron mal los estribos por un error del analista",
+      "Estribos del eje B, ciclo 3, de Ø8 mm; el plano indica Ø10 mm"
      ],
-     "correcta": 0,
+     "correcta": 3,
      "explicacion": "Sólo la primera dice qué, dónde y cuánto con datos comprobables, sin juicios ni instrucciones.",
      "lamina": "m2-l1"
     },
@@ -884,12 +958,12 @@
      "id": "e2-p3",
      "texto": "¿Cuándo un reclamo no aplica?",
      "opciones": [
-      "Cuando el material ya fue repuesto al cliente en la obra",
       "Cuando el defecto se originó fuera del área analizada",
+      "Cuando el material ya fue repuesto al cliente en la obra",
       "Cuando el cliente no adjunta fotografías del defecto",
       "Cuando los kilos afectados son de poca cuantía"
      ],
-     "correcta": 1,
+     "correcta": 0,
      "explicacion": "«Aplica» depende del origen del defecto, no de si ya se repuso ni de su magnitud.",
      "lamina": "m2-l2"
     },
@@ -899,10 +973,10 @@
      "opciones": [
       "Se marca «No aplica» porque una parte no corresponde",
       "Se analiza sólo el faltante y se omite el resto",
-      "Se deja «Aplica» en pendiente hasta aclararlo",
-      "Se marca «Sí aplica» y se separan ambos grupos"
+      "Se marca «Sí aplica» y se separan ambos grupos",
+      "Se deja «Aplica» en pendiente hasta aclararlo"
      ],
-     "correcta": 3,
+     "correcta": 2,
      "explicacion": "Aplica en parte: se marca «Sí aplica» y la explicación separa lo que aplica de lo que no, con su evidencia.",
      "lamina": "m2-l2"
     },
@@ -943,12 +1017,12 @@
      "id": "e3-p2",
      "texto": "¿Por qué la matriz del área es una lista cerrada?",
      "opciones": [
-      "Para poder contar y comparar los reclamos por causa",
       "Para que el analista escriba menos en la explicación",
+      "Para poder contar y comparar los reclamos por causa",
       "Para que Calidad elija la causa en lugar del analista",
       "Para limitar los reclamos que se marcan como aplica"
      ],
-     "correcta": 0,
+     "correcta": 1,
      "explicacion": "Si todos eligen de la misma lista, las causas se pueden tabular; un texto libre no.",
      "lamina": "m3-l2"
     },
@@ -958,10 +1032,10 @@
      "opciones": [
       "MO06 · Error al digitar o transcribir datos",
       "MT03 · Planos complejos o indefinidos",
-      "MO11 · Detalle técnico no detectado en el plano",
-      "MQ02 · aSa Studio inestable"
+      "MQ02 · aSa Studio inestable",
+      "MO11 · Detalle técnico no detectado en el plano"
      ],
-     "correcta": 2,
+     "correcta": 3,
      "explicacion": "El dato estaba en el plano y no se detectó: MO11. No es digitación ni un plano indefinido.",
      "lamina": "m3-l3"
     },
@@ -970,11 +1044,11 @@
      "texto": "Según Dekker, ¿qué representa el «error humano» en un análisis?",
      "opciones": [
       "La causa raíz cuando una persona se equivocó",
-      "El punto de partida para buscar qué lo permitió",
       "Una causa que no requiere acción correctiva",
-      "Un motivo para cerrar el análisis sin revisión"
+      "Un motivo para cerrar el análisis sin revisión",
+      "El punto de partida para buscar qué lo permitió"
      ],
-     "correcta": 1,
+     "correcta": 3,
      "explicacion": "El error de una persona se explica por las condiciones del trabajo; ahí actúa la acción correctiva.",
      "lamina": "m3-l3"
     },
@@ -983,11 +1057,11 @@
      "texto": "Explicación: «se separaron elementos en códigos de control distintos y quedaron duplicados»; código MO06. ¿Qué observa quien revisa?",
      "opciones": [
       "La explicación es correcta y el código también",
+      "El código no coincide con lo que dice la explicación",
       "Faltan los kilos mal fabricados en el texto",
-      "El método debió ser 5 Por Qué y no Ishikawa",
-      "El código no coincide con lo que dice la explicación"
+      "El método debió ser 5 Por Qué y no Ishikawa"
      ],
-     "correcta": 3,
+     "correcta": 1,
      "explicacion": "El texto describe un criterio de trabajo, no una digitación: el código no es coherente.",
      "lamina": "m3-l3"
     },
@@ -997,10 +1071,10 @@
      "opciones": [
       "Ishikawa o 5 Por Qué, a elección",
       "Sólo 5 Por Qué",
-      "Ninguno, la causa va en el texto",
-      "Sólo Ishikawa"
+      "Sólo Ishikawa",
+      "Ninguno, la causa va en el texto"
      ],
-     "correcta": 3,
+     "correcta": 2,
      "explicacion": "Con matriz, ArmaHub ofrece sólo Ishikawa, para que las causas se puedan tabular.",
      "lamina": "m3-l2"
     }
@@ -1015,12 +1089,12 @@
      "id": "e4-p1",
      "texto": "¿Cuándo ofrece ArmaHub el método de 5 Por Qué?",
      "opciones": [
-      "Cuando el analista lo prefiere sobre Ishikawa",
       "Cuando el área del reclamo no tiene matriz",
+      "Cuando el analista lo prefiere sobre Ishikawa",
       "Cuando el reclamo es de un cliente externo",
       "Cuando Calidad devuelve el análisis"
      ],
-     "correcta": 1,
+     "correcta": 0,
      "explicacion": "5 Por Qué es el método de respaldo: sólo aparece en áreas sin matriz Ishikawa.",
      "lamina": "m4-l1"
     },
@@ -1029,11 +1103,11 @@
      "texto": "¿Cómo se comprueba una cadena de 5 Por Qué?",
      "opciones": [
       "Contando que tenga exactamente cinco respuestas",
-      "Pidiendo al cliente que confirme cada paso",
       "Leyéndola hacia atrás con «por lo tanto»",
+      "Pidiendo al cliente que confirme cada paso",
       "Comparando la última respuesta con la matriz"
      ],
-     "correcta": 2,
+     "correcta": 1,
      "explicacion": "Si al leerla desde la causa con «por lo tanto» se llega al efecto, la cadena se sostiene.",
      "lamina": "m4-l1"
     },
@@ -1041,12 +1115,12 @@
      "id": "e4-p3",
      "texto": "¿Cuál es la principal crítica de Card (2017) al método?",
      "opciones": [
-      "Reduce a una cadena un problema con varias causas",
       "Requiere hacer más de cinco preguntas en cada caso analizado",
       "Sólo puede aplicarse en la industria automotriz",
-      "Exige una matriz de causas aprobada por Calidad"
+      "Exige una matriz de causas aprobada por Calidad",
+      "Reduce a una cadena un problema con varias causas"
      ],
-     "correcta": 0,
+     "correcta": 3,
      "explicacion": "Card señala que simplifica en exceso: los defectos suelen tener varias causas que actúan juntas.",
      "lamina": "m4-l2"
     },
@@ -1054,12 +1128,12 @@
      "id": "e4-p4",
      "texto": "En una cadena, la respuesta 3 dice «porque el analista no tuvo cuidado». ¿Qué corresponde?",
      "opciones": [
-      "Cerrar la cadena: es la causa raíz del caso",
       "Preguntar qué permitió que no se detectara",
+      "Cerrar la cadena: es la causa raíz del caso",
       "Agregar una acción para tener más cuidado",
       "Cambiar el método a Ishikawa en el reclamo"
      ],
-     "correcta": 1,
+     "correcta": 0,
      "explicacion": "Detenerse en la persona es un error típico: hay que seguir hasta la condición que permitió el error.",
      "lamina": "m4-l2"
     },
@@ -1069,10 +1143,10 @@
      "opciones": [
       "Nombrar a la persona responsable del paso",
       "Coincidir con una sub-causa de la matriz",
-      "Proponer la acción que resuelve el defecto",
-      "Ser un hecho comprobable que explique la anterior"
+      "Ser un hecho comprobable que explique la anterior",
+      "Proponer la acción que resuelve el defecto"
      ],
-     "correcta": 3,
+     "correcta": 2,
      "explicacion": "Cada «porque» es un hecho verificable y explica sólo el eslabón anterior.",
      "lamina": "m4-l1"
     }
@@ -1113,12 +1187,12 @@
      "id": "e5-p3",
      "texto": "¿Cuál es una acción correctiva verificable?",
      "opciones": [
-      "Comparar largos y diámetros con el plano antes de liberar",
       "Tener más cuidado al digitar los datos del plano",
+      "Comparar largos y diámetros con el plano antes de liberar",
       "Reforzar la revisión de todas las cubicaciones del área afectada",
       "Aumentar el uso de herramientas de verificación"
      ],
-     "correcta": 0,
+     "correcta": 1,
      "explicacion": "Sólo la primera dice qué se hace, sobre qué y cuándo, de modo que se puede comprobar.",
      "lamina": "m5-l3"
     },
@@ -1127,24 +1201,24 @@
      "texto": "«Aplicar la misma verificación en los demás proyectos en curso, donde aún no hay reclamos.» ¿Qué tipo de acción es?",
      "opciones": [
       "Inmediata",
-      "Correctiva",
       "Preventiva",
-      "De revisión"
+      "De revisión",
+      "Correctiva"
      ],
-     "correcta": 2,
-     "explicacion": "Actúa donde la no conformidad todavía no ha ocurrido: es una acción preventiva (ISO 9000, 3.12.1).",
-     "lamina": "m1-l3"
+     "correcta": 3,
+     "explicacion": "Responde a un problema que ya ocurrió, aunque se aplique en otros proyectos: es correctiva. Preventiva sería atacar un riesgo distinto que nunca ha fallado.",
+     "lamina": "m1-l4"
     },
     {
      "id": "e5-p5",
      "texto": "Según Doran (1981), ¿qué debe tener una acción bien formulada?",
      "opciones": [
       "Ser general para que sirva a todas las áreas",
-      "Ser específica, medible, asignable, realista y con plazo",
       "Tener el visto bueno del cliente antes de registrarse",
-      "Repetir la causa raíz además de la acción"
+      "Repetir la causa raíz además de la acción",
+      "Ser específica, medible, asignable, realista y con plazo"
      ],
-     "correcta": 1,
+     "correcta": 3,
      "explicacion": "Los criterios de Doran permiten comprobar si la acción se cumplió.",
      "lamina": "m5-l3"
     },
@@ -1153,11 +1227,11 @@
      "texto": "¿Qué frase corresponde a la parte «causa» de una explicación?",
      "opciones": [
       "Se generó la reposición de 52 kg en Ø10 mm",
+      "Al digitar se repitió el diámetro de la fila anterior",
       "Los estribos del eje B se cubicaron de Ø8 mm",
-      "Se revisarán los demás pilares del ciclo",
-      "Al digitar se repitió el diámetro de la fila anterior"
+      "Se revisarán los demás pilares del ciclo"
      ],
-     "correcta": 3,
+     "correcta": 1,
      "explicacion": "La causa explica por qué ocurrió; las otras frases son la respuesta, el hecho y el alcance.",
      "lamina": "m5-l1"
     }
@@ -1174,10 +1248,10 @@
      "opciones": [
       "Causa Ishikawa, imágenes y kilos mal fabricados",
       "La aprobación previa del Jefe de Servicio",
-      "Todas las acciones en estado completada",
-      "«Aplica» marcado, la explicación y una acción"
+      "«Aplica» marcado, la explicación y una acción",
+      "Todas las acciones en estado completada"
      ],
-     "correcta": 3,
+     "correcta": 2,
      "explicacion": "Al enviar se exigen «Aplica» en sí o no, la explicación escrita y al menos una acción.",
      "lamina": "m6-l1"
     },
@@ -1185,12 +1259,12 @@
      "id": "e6-p2",
      "texto": "¿Qué hace el botón «Guardar análisis»?",
      "opciones": [
-      "Envía el reclamo a la etapa de revisión",
       "Guarda lo escrito sin enviar el reclamo",
+      "Envía el reclamo a la etapa de revisión",
       "Cierra el reclamo y fija su fecha de cierre",
       "Notifica al cliente la respuesta del análisis"
      ],
-     "correcta": 1,
+     "correcta": 0,
      "explicacion": "Guardar no envía; el reclamo avanza sólo con «Enviar a revisión».",
      "lamina": "m6-l1"
     },
@@ -1199,11 +1273,11 @@
      "texto": "En un área con etapa de revisión, ¿en qué orden pasa el reclamo?",
      "opciones": [
       "Análisis, validación, revisión y cierre",
-      "Revisión, análisis, validación y cierre",
       "Análisis, revisión, validación y cierre",
+      "Revisión, análisis, validación y cierre",
       "Análisis, cierre, revisión y validación"
      ],
-     "correcta": 2,
+     "correcta": 1,
      "explicacion": "El analista envía al Jefe de Servicio, que aprueba hacia Calidad, que valida y cierra.",
      "lamina": "m6-l2"
     },
@@ -1211,12 +1285,12 @@
      "id": "e6-p4",
      "texto": "¿Qué queda registrado al aprobar o devolver un reclamo?",
      "opciones": [
-      "La explicación de quien decide, en el seguimiento",
       "Sólo la fecha del cambio de estado",
       "Una copia del análisis enviada al cliente",
-      "La firma del analista que hizo el análisis"
+      "La firma del analista que hizo el análisis",
+      "La explicación de quien decide, en el seguimiento"
      ],
-     "correcta": 0,
+     "correcta": 3,
      "explicacion": "Aprobar y devolver exigen una explicación, que queda en el seguimiento con el cambio de estado.",
      "lamina": "m6-l2"
     },
@@ -1224,12 +1298,12 @@
      "id": "e6-p5",
      "texto": "Un análisis trae código MO06 y una explicación sobre un plano contradictorio. ¿Qué motivo de devolución es más útil?",
      "opciones": [
-      "Análisis incompleto, favor corregir y reenviar a revisión cuanto antes",
       "El texto describe un plano contradictorio; revisar el código",
+      "Análisis incompleto, favor corregir y reenviar a revisión cuanto antes",
       "No corresponde, revisar nuevamente el reclamo",
       "Se devuelve por observaciones de Calidad"
      ],
-     "correcta": 1,
+     "correcta": 0,
      "explicacion": "Una devolución útil dice qué falta y cómo completarlo.",
      "lamina": "m6-l3"
     }
@@ -1246,10 +1320,10 @@
      "opciones": [
       "No aplica: el plano tenía información contradictoria",
       "Pendiente: falta la confirmación del cliente",
-      "Sí aplica, pero sólo para el muro copiado",
-      "Sí aplica: ambos defectos se originaron al cubicar"
+      "Sí aplica: ambos defectos se originaron al cubicar",
+      "Sí aplica, pero sólo para el muro copiado"
      ],
-     "correcta": 3,
+     "correcta": 2,
      "explicacion": "Los dos defectos nacen en la cubicación; ninguno tiene origen externo.",
      "lamina": "m2-l2"
     },
@@ -1283,13 +1357,13 @@
      "id": "caso-p4",
      "texto": "Además de reponer, ¿qué acción inmediata corresponde?",
      "opciones": [
-      "Comparar con el plano el resto de los muros del despacho",
       "Revisar contra su plano todo muro cubicado por copia",
+      "Comparar con el plano el resto de los muros del despacho",
       "Aplicar esa revisión en los demás proyectos en curso",
       "Informar al cliente la fecha de la reposición"
      ],
-     "correcta": 0,
-     "explicacion": "Buscar el mismo defecto en lo ya entregado es parte de la reacción: inmediata. Cambiar la forma de revisar es correctiva, y llevarla a otros proyectos, preventiva.",
+     "correcta": 1,
+     "explicacion": "Buscar el mismo defecto en lo ya entregado es parte de la reacción: inmediata. Cambiar la forma de revisar, y llevarla a otros proyectos, es correctiva.",
      "lamina": "m1-l3"
     },
     {
@@ -1298,10 +1372,10 @@
      "opciones": [
       "Volver a cubicar el muro copiado según su plano",
       "Evitar copiar muros al cubicar en este proyecto",
-      "Revisar contra su propio plano todo muro cubicado por copia",
-      "Pedir al cliente planos con menos muros similares"
+      "Pedir al cliente planos con menos muros similares",
+      "Revisar contra su propio plano todo muro cubicado por copia"
      ],
-     "correcta": 2,
+     "correcta": 3,
      "explicacion": "Ataca la condición que permitió el error y se puede verificar; volver a cubicar es la respuesta inmediata.",
      "lamina": "m5-l3"
     },
@@ -1310,11 +1384,11 @@
      "texto": "¿Qué explicación es la más adecuada?",
      "opciones": [
       "Se repuso el material con el largo correcto en el despacho siguiente a la obra",
-      "Se digitó 143 cm en lugar de 243 cm, y un muro se cubicó copiando otro",
       "Error del cubicador por falta de cuidado al digitar los largos",
-      "La obra informó fierros cortos y se revisó el plano con atención"
+      "La obra informó fierros cortos y se revisó el plano con atención",
+      "Se digitó 143 cm en lugar de 243 cm, y un muro se cubicó copiando otro"
      ],
-     "correcta": 1,
+     "correcta": 3,
      "explicacion": "Es la única que dice el hecho y su causa; las demás describen la respuesta, culpan a una persona o narran la búsqueda.",
      "lamina": "m5-l1"
     },
@@ -1323,11 +1397,11 @@
      "texto": "El Jefe de Servicio recibe: explicación «Se generó reposición», código MO06 y sólo una acción inmediata. ¿Qué corresponde?",
      "opciones": [
       "Aprobar: el código y la acción están registrados",
+      "Devolver: faltan la causa, el alcance y una correctiva",
       "Aprobar y pedir a Calidad que complete el análisis",
-      "Devolver: el método debió ser 5 Por Qué",
-      "Devolver: faltan la causa, el alcance y una correctiva"
+      "Devolver: el método debió ser 5 Por Qué"
      ],
-     "correcta": 3,
+     "correcta": 1,
      "explicacion": "La explicación sólo describe la respuesta y falta la acción correctiva: se devuelve diciendo qué completar.",
      "lamina": "m6-l3"
     }
