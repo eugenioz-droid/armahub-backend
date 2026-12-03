@@ -2662,8 +2662,12 @@ Igual que la hoja «Programado» de la planilla de José, con el grueso abierto.
 3. **Resumen por fino y grueso**: programado · capacidad restante (verde si sobra, rojo si falta)
    · % programado (verde, ámbar desde la alerta, rojo sobre 100 %).
 Más la columna de cambios por revisar del día. Indicadores arriba (ocupación de los próximos 10
-días hábiles, días sobre capacidad, primer día con espacio, cambios por revisar); periodo 2/4/8
-semanas desde una fecha; «↻ Traer de aSa». Clic en el día → los CC que lo llenan por los 7 grupos
+días hábiles, días sobre capacidad, primer día con espacio, cambios por revisar); «↻ Traer de aSa».
+
+**Periodo y orden (usuario, 3-dic; igual en Capacidad):** lo más nuevo arriba. Al entrar, «Hoy» =
+6 semanas alrededor de hoy (1 atrás, 5 adelante: no se corta a fin de mes, cuando más se programa
+hacia adelante), con la fila de hoy marcada y centrada. «‹ mes ›» muestra meses enteros (desde
+«Hoy», ‹ abre el mes en curso y › el siguiente). Clic en el día → los CC que lo llenan por los 7 grupos
 y los sin confirmar; «← Todo el programa» vuelve. El Excel sale con las mismas columnas.
 
 **Siguiente (por construir):** programar desde aquí con un panel lateral de CC por programar
@@ -2713,7 +2717,7 @@ toneladas (usuario: «es medio al ojo»). Tabla `cyd_capacidad` (mig 190, kg; la
   grupos escritos (0 cuenta, vacío no). Un día validado queda de sólo lectura y el pegado no lo
   pisa. **Futuro:** «Reabrir» lo abre a propósito (audit_log). **Hoy y anterior:** es historia
   del programa; sólo administración lo reabre (bloqueo duro). Filtro «Sólo sin validar»;
-  periodo 2 semanas, 4 semanas o 3 meses desde una fecha.
+  periodo y orden como en el Programa (§18.2): «Hoy» o «‹ mes ›», lo más nuevo arriba.
 - **Domingos y feriados en rojo** (feriado con etiqueta), editables: se trabaja muchas veces de
   corrido con varios turnos.
 - **«? Cómo se llena»**: la explicación para el usuario, plegada.
