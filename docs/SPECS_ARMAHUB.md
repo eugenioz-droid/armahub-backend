@@ -2671,7 +2671,7 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   ciclos, elementos, usos) · Cantidad, largo y kilos (n = ⌈L/s⌉ + 1; 0,00617·Ø²) · Del plano al sistema
   (catálogo, marcaje por ciclo, autocontrol). 20 láminas, 8 esquemas, 6 ejercicios, 41 preguntas + caso
   (zapata aislada, 7) + repaso. Usos de barras: los del procedimiento, no los de la presentación.
-  **Por confirmar con el área:** redondeo de L/s hacia arriba; lectura de «M.H.A.» y «D.M.»; la tabla de
+  **Por confirmar con el área:** redondeo de L/s hacia arriba (M.H.A. y D.M. confirmados 03-dic); la tabla de
   empalmes y los recubrimientos son de un proyecto de ejemplo (así se dice en el curso).
   **Errores de la presentación 2024 (no pasaron al curso; corregir si se vuelve a usar):** cuantía definida
   al revés (es As/Ac) y «cuantía baja» con la falla mal descrita; descripción de NCh 1156 copiada de NCh 353
