@@ -201,9 +201,9 @@ def kg_de_filas(filas) -> dict:
     return out
 
 
-# La vista de todos los días (usuario, 3-dic): 6 semanas alrededor de hoy, una hacia atrás y
-# cinco hacia adelante. No se corta a fin de mes, que es cuando más se programa hacia adelante.
-DIAS_ATRAS, DIAS_ADELANTE = 7, 34
+# La vista «Hoy» (usuario, 3-dic): 6 semanas completas de lunes a domingo — dos hacia atrás, la
+# en curso y tres hacia adelante. No se corta a fin de mes, que es cuando más se programa adelante.
+SEMANAS_ATRAS, SEMANAS_ADELANTE = 2, 3
 
 
 def mes_de(mes: str):
@@ -217,11 +217,12 @@ def mes_de(mes: str):
 
 def rango(desde: str, semanas, hoy: date, mes: str = None):
     """El periodo pedido (desde, hasta): un mes entero, `semanas` desde una fecha, o —sin nada—
-    las 6 semanas alrededor de hoy. Acotado a MAX_DIAS."""
+    las 6 semanas completas alrededor de hoy. Acotado a MAX_DIAS."""
     if mes:
         return mes_de(mes)
     if not desde:
-        return hoy - timedelta(days=DIAS_ATRAS), hoy + timedelta(days=DIAS_ADELANTE)
+        lunes = hoy - timedelta(days=hoy.weekday())
+        return lunes - timedelta(weeks=SEMANAS_ATRAS), lunes + timedelta(weeks=SEMANAS_ADELANTE + 1, days=-1)
     try:
         d = date.fromisoformat(desde)
     except ValueError:

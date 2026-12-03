@@ -49,6 +49,35 @@
   function fino(kg) { return ['8', '10', '12', '16'].reduce(function (s, g) { return s + (Number(kg[g]) || 0); }, 0); }
   function total(kg) { return fino(kg) + (Number(kg.g) || 0); }
 
+  // ── LAS SEMANAS: de lunes a domingo, como la planilla de la planta ─────────────
+  function iso(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function lunesDe(f) {
+    var p = f.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return iso(d);
+  }
+  // Número de semana ISO (la del jueves de esa semana).
+  function numeroSemana(lunes) {
+    var p = lunes.split('-'), j = new Date(+p[0], +p[1] - 1, +p[2] + 3), e = new Date(j.getFullYear(), 0, 1);
+    return 1 + Math.floor(Math.round((j - e) / 864e5) / 7);
+  }
+  function nombreSemana(lunes) {
+    var p = lunes.split('-'), dom = iso(new Date(+p[0], +p[1] - 1, +p[2] + 6));
+    return 'Semana ' + numeroSemana(lunes) + ' · ' + fechaCorta(lunes).split(' ')[1] + ' al ' + fechaCorta(dom).split(' ')[1];
+  }
+  // Los días (en el orden dado) agrupados por semana; `par` alterna el fondo de una semana a otra.
+  function porSemana(dias) {
+    var grupos = [];
+    dias.forEach(function (d) {
+      var l = lunesDe(d.fecha), ult = grupos[grupos.length - 1];
+      if (!ult || ult.lunes !== l) grupos.push(ult = { lunes: l, dias: [], par: grupos.length % 2 === 1 });
+      ult.dias.push(d);
+    });
+    return grupos;
+  }
+
   // ── EL PERIODO: «Hoy» (6 semanas alrededor de hoy) o un mes entero, con ‹ › ──────
   // Común a Programa y Capacidad (usuario, 3-dic). Desde «Hoy», ‹ abre el mes en curso entero y
   // › el siguiente; en un mes, ‹ › mueven de a uno.
@@ -148,18 +177,49 @@
       celdaPct(dia.pct_fino, umbral, dia).replace('class="num', 'class="num pcyd-sep') + celdaPct(dia.pct_grueso, umbral, dia);
   }
 
-  function filaDia(dia, umbral) {
+  function filaDia(dia, umbral, par) {
     var vacio = !dia.cargada && total(dia.prog) === 0;
     return '<tr class="pcyd-clic' + (vacio ? ' pcyd-apagado' : '') + (dia.fecha === hoyIso() ? ' pcyd-hoy' : '') +
+      (par ? ' pcyd-par' : '') +
       '" data-dia="' + esc(dia.fecha) + '">' +
       '<td class="pcyd-fijo">' + etiquetaDia(dia) + '</td>' + bloqueCapacidad(dia) + bloqueProgramado(dia) +
       bloqueResumen(dia, umbral) + '<td class="pcyd-sep">' + (dia.cambios ? tag(dia.cambios + ' por revisar', 'warning') : '') +
       '</td></tr>';
   }
 
-  // Un domingo o feriado sin capacidad ni nada programado no se muestra: sólo mete ruido.
+  // No se muestran (sólo meten ruido): un domingo o feriado sin capacidad ni nada programado, ni los
+  // días futuros vacíos del final — la tabla parte en el último día con algo cargado.
+  function conAlgo(d) { return d.cargada || total(d.prog) > 0; }
   function visibles(dias) {
-    return dias.filter(function (d) { return !(d.domingo || d.feriado) || d.cargada || total(d.prog) > 0; });
+    var hoy = hoyIso(), fin = dias.length;
+    while (fin > 0 && dias[fin - 1].fecha > hoy && !conAlgo(dias[fin - 1])) fin--;
+    return dias.slice(0, fin).filter(function (d) { return !(d.domingo || d.feriado) || conAlgo(d); });
+  }
+
+  // La fila de la semana: marca el corte y suma lo de sus días — capacidad y programado en t,
+  // y el resumen por fino y grueso con las mismas reglas del día.
+  function t1(kg) { return (kg / 1000).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' t'; }
+  function sumaSemana(dias) {
+    var s = { cap: { f: 0, g: 0 }, prog: { f: 0, g: 0 }, cambios: 0 };
+    dias.forEach(function (d) {
+      s.cap.f += fino(d.cap); s.cap.g += Number(d.cap.g) || 0;
+      s.prog.f += fino(d.prog); s.prog.g += Number(d.prog.g) || 0;
+      s.cambios += d.cambios || 0;
+    });
+    return s;
+  }
+  function pctDe(prog, cap) { return cap > 0 ? Math.round(prog * 100 / cap) : (prog > 0 ? 999 : null); }
+
+  function filaSemana(sem, umbral) {
+    var s = sumaSemana(sem.dias), conCap = s.cap.f + s.cap.g > 0, x = { cargada: conCap };
+    return '<tr class="pcyd-semana"><td class="pcyd-fijo">' + esc(nombreSemana(sem.lunes)) + '</td>' +
+      '<td class="num pcyd-sep" colspan="7">' + (conCap ? 'Capacidad ' + t1(s.cap.f + s.cap.g) : '') + '</td>' +
+      '<td class="num pcyd-sep" colspan="7">' + (s.prog.f + s.prog.g ? 'Programado ' + t1(s.prog.f + s.prog.g) : '') + '</td>' +
+      kgCelda(s.prog.f, 'pcyd-sep') + kgCelda(s.prog.g) +
+      celdaRestante(s.cap.f - s.prog.f, x).replace('class="num', 'class="num pcyd-sep') + celdaRestante(s.cap.g - s.prog.g, x) +
+      celdaPct(pctDe(s.prog.f, s.cap.f), umbral, x).replace('class="num', 'class="num pcyd-sep') +
+      celdaPct(pctDe(s.prog.g, s.cap.g), umbral, x) +
+      '<td class="pcyd-sep">' + (s.cambios ? tag(s.cambios + ' por revisar', 'warning') : '') + '</td></tr>';
   }
 
   function cabecera() {
@@ -177,8 +237,11 @@
   function pintarTabla(d) {
     var dias = visibles(d.dias).slice().reverse();
     if (!dias.length) { $('pcydTabla').innerHTML = '<div class="pcyd-vacio">Sin días en el periodo.</div>'; return; }
+    var u = d.config.umbral_pct;
     $('pcydTabla').innerHTML = '<table class="arm-table pcyd-tablero">' + cabecera() + '<tbody>' +
-      dias.map(function (x) { return filaDia(x, d.config.umbral_pct); }).join('') + '</tbody></table>';
+      porSemana(dias).map(function (s) {
+        return filaSemana(s, u) + s.dias.map(function (x) { return filaDia(x, u, s.par); }).join('');
+      }).join('') + '</tbody></table>';
   }
 
   function pintarKpis(k) {
@@ -306,10 +369,11 @@
 
   // Lo que usan las otras pestañas de la caluga. Cada una se registra en `paneles`.
   global.PCyd = { $: $, esc: esc, num: num, aviso: aviso, ok: ok, seg: seg, tag: tag, fechaCorta: fechaCorta,
-                  fechaHora: fechaHora, hoyIso: hoyIso, navegar: navegar, consulta: consulta, centrarHoy: centrarHoy, fino: fino, total: total, GRUPOS: GRUPOS, NOMBRE: NOMBRE,
+                  fechaHora: fechaHora, hoyIso: hoyIso, lunesDe: lunesDe, porSemana: porSemana, nombreSemana: nombreSemana, navegar: navegar, consulta: consulta, centrarHoy: centrarHoy, fino: fino, total: total, GRUPOS: GRUPOS, NOMBRE: NOMBRE,
                   barraOcupacion: barraOcupacion, recargarPrograma: function () { return cargarPrograma(); },
                   paneles: {} };
 
-  global.__programaCydTest = { filaDia: filaDia, visibles: visibles, nivelDe: nivelDe, fechaCorta: fechaCorta,
+  global.__programaCydTest = { filaDia: filaDia, visibles: visibles, filaSemana: filaSemana, porSemana: porSemana,
+                               numeroSemana: numeroSemana, nombreSemana: nombreSemana, nivelDe: nivelDe, fechaCorta: fechaCorta,
                                tablaCcs: tablaCcs, EST: EST };
 })(window);

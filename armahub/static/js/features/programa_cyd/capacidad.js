@@ -44,35 +44,18 @@
 
   function sinValidar(d) { return !d.validada_por && !d.vacia; }
 
-  function filaDia(d) {
-    var clases = (sinValidar(d) ? ' pcyd-sinvalidar' : '') + (d.fecha === C.hoyIso() ? ' pcyd-hoy' : '');
+  function filaDia(d, par) {
+    var clases = (sinValidar(d) ? ' pcyd-sinvalidar' : '') + (d.fecha === C.hoyIso() ? ' pcyd-hoy' : '') + (par ? ' pcyd-par' : '');
     return '<tr' + (clases ? ' class="' + clases.trim() + '"' : '') + '>' + celdaDia(d) +
       GRUPOS.map(function (g) { return celdaGrupo(d, g); }).join('') + '<td class="num" data-tot="fino">' + t1(d.fino) + '</td><td class="num" data-tot="grueso">' + t1(d.grueso) +
       '</td><td class="num"><b data-tot="total">' + t1(d.total) + '</b></td>' + celdaValidar(d) + '</tr>';
   }
 
-  function lunesDe(iso) {
-    var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
-
-  // Una línea por semana con sus totales, antes de sus días.
   function filaSemana(lunes, dias) {
     var s = { fino: 0, grueso: 0, total: 0 };
     dias.forEach(function (d) { s.fino += d.fino || 0; s.grueso += d.grueso || 0; s.total += d.total || 0; });
-    return '<tr class="pcyd-semana"><td colspan="8">Semana del ' + C.esc(C.fechaCorta(lunes)) + '</td><td class="num">' +
+    return '<tr class="pcyd-semana"><td colspan="8">' + C.esc(C.nombreSemana(lunes)) + '</td><td class="num">' +
       t1(s.fino) + '</td><td class="num">' + t1(s.grueso) + '</td><td class="num">' + t1(s.total) + '</td><td></td></tr>';
-  }
-
-  function porSemana(dias) {
-    var grupos = [];
-    dias.forEach(function (d) {
-      var l = lunesDe(d.fecha), ult = grupos[grupos.length - 1];
-      if (!ult || ult.lunes !== l) grupos.push(ult = { lunes: l, dias: [] });
-      ult.dias.push(d);
-    });
-    return grupos;
   }
 
   function pintarTabla(d) {
@@ -80,7 +63,9 @@
     C.$('pcydCapTabla').innerHTML = '<table class="arm-table"><thead><tr><th>Día</th>' +
       GRUPOS.map(function (g) { return '<th class="num">' + TITULO[g] + '</th>'; }).join('') +
       '<th class="num">Fino</th><th class="num">Grueso</th><th class="num">Total</th><th>Validada</th></tr></thead><tbody>' +
-      porSemana(d.dias.slice().reverse()).map(function (s) { return filaSemana(s.lunes, s.dias) + s.dias.map(filaDia).join(''); }).join('') +
+      C.porSemana(d.dias.slice().reverse()).map(function (s) {
+        return filaSemana(s.lunes, s.dias) + s.dias.map(function (x) { return filaDia(x, s.par); }).join('');
+      }).join('') +
       '</tbody></table>';
   }
 
@@ -249,5 +234,5 @@
   }
 
   C.paneles.cap = { cargar: cargar, enganchar: enganchar };
-  global.__programaCydCapacidadTest = { filaDia: filaDia, tablaPrevia: tablaPrevia, resumenPrevia: resumenPrevia, actualizarFila: actualizarFila, porSemana: porSemana, lunesDe: lunesDe, celdaValidar: celdaValidar };
+  global.__programaCydCapacidadTest = { filaDia: filaDia, tablaPrevia: tablaPrevia, resumenPrevia: resumenPrevia, actualizarFila: actualizarFila, celdaValidar: celdaValidar };
 })(window);

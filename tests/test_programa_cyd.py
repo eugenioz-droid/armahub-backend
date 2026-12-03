@@ -98,7 +98,9 @@ except P.ErrorPrograma as e:
 
 # El periodo: 6 semanas alrededor de hoy, o un mes entero
 H = date(2026, 12, 3)
-check("sin nada: una semana atrás y cinco adelante", P.rango(None, None, H) == (date(2026, 11, 26), date(2027, 1, 6)))
+check("sin nada: 6 semanas de lunes a domingo, dos atrás y tres adelante",
+      P.rango(None, None, H) == (date(2026, 11, 16), date(2026, 12, 27)))
+check("sin nada, un lunes: parte dos lunes antes", P.rango(None, None, date(2026, 11, 30))[0] == date(2026, 11, 16))
 check("un mes entero", P.rango(None, None, H, "2026-12") == (date(2026, 12, 1), date(2026, 12, 31))
       and P.rango(None, None, H, "2027-02") == (date(2027, 2, 1), date(2027, 2, 28)))
 check("desde una fecha, n semanas (Excel)", P.rango("2026-12-01", 2, H) == (date(2026, 12, 1), date(2026, 12, 14)))
