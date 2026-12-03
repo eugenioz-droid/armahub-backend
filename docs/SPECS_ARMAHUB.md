@@ -2832,6 +2832,8 @@ necesita.
      · archivado).
    - Equipo: quién entra al proyecto (internos y, después, externos).
 
+**Decisiones (usuario 3-dic).** Revit 2027 (el modelador se pasa a esa versión). Fase 1 sólo usuarios internos; externos con el acceso por proyecto. El complemento vive en ArmaScanner para Revit; ese código lo hizo otra persona: el usuario lo trae después y se ajusta a esta pieza. Estados de una incidencia: Abierta → En curso → Resuelta (la marca el modelador) → Cerrada (la cierra quien la levantó; con el cliente, el cierre es su validación). Modelo de prueba: un puente, en `entrada/proyectos/` (no se publica).
+
 **Riesgos a medir con el primer modelo:** tiempo de exportación IFC de un puente completo y fluidez del
 visor con toda la enfierradura. **Seguridad:** externos sólo cuando exista el acceso por proyecto
 (hoy brecha, `docs/seguridad/arquitectura.md`).
