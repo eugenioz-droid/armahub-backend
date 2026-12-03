@@ -2638,6 +2638,53 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   y su recorrido. 17 láminas, 6 esquemas, 5 ejercicios de redacción, 35 preguntas + caso aplicado (7) +
   repaso. Errores típicos tomados de reclamos reales de 2026, sin datos de la obra. Sin Pareto (los años
   anteriores no están validados).
+- **3. Cubicación de enfierradura** (03-dic, interno). Curso de cubicar, desde
+  `entrada/Cursos/20240812 - Capacitación Cubicaciones.pptx` (y el programa de talleres) más lo que la
+  presentación no traía. 7 unidades: Hormigón armado y acero de refuerzo · Normas y set de planos · Lectura
+  de planos (planta de cielo, elevación, corte, cotas y niveles, etiqueta) · Especificaciones técnicas
+  (recubrimientos, ganchos H/K/D, empalmes y largo comercial de 12 m) · Organizar la cubicación (sección,
+  ciclos, elementos, usos) · Cantidad, largo y kilos (n = ⌈L/s⌉ + 1; 0,00617·Ø²) · Del plano al sistema
+  (catálogo, marcaje por ciclo, autocontrol). 20 láminas, 8 esquemas, 6 ejercicios, 41 preguntas + caso
+  (zapata aislada, 7) + repaso. Usos de barras: los del procedimiento, no los de la presentación.
+  **Por confirmar con el área:** redondeo de L/s hacia arriba; lectura de «M.H.A.» y «D.M.»; la tabla de
+  empalmes y los recubrimientos son de un proyecto de ejemplo (así se dice en el curso).
+  **Errores de la presentación 2024 (no pasaron al curso; corregir si se vuelve a usar):** cuantía definida
+  al revés (es As/Ac) y «cuantía baja» con la falla mal descrita; descripción de NCh 1156 copiada de NCh 353
+  y año 2018 (la parte 1 hallada es de 1999); NCh 430 citada «Of2007» (es 2008); NCh 353 citada como
+  «Cubicación… 2018» (hallada «Medición en obras de edificación», Of2000; no se usó); «consecuencias penales»
+  y «fraguado dos horas» sin fuente (omitidos); «baja resistencia a la compresión por esbeltez» del acero (es
+  pandeo); «nervios longitudinales y estrías» (barras con resaltes); erratas «hornamentales», «formativos».
+  Talleres: la lámina 3 nombra personas (no se usó).
+- **4. Procedimiento de cubicaciones (PR-CUB4-01)** (03-dic, interno). Enseña PR-CUB4-01 Rev. 1.1 (2025)
+  **tal como está**; fuente: `entrada/Cursos/PR-CUB4-01 - Procedimiento de Cubicaciones - 2025.docx`.
+  6 unidades: El procedimiento y su recorrido · Antes de cubicar (requisitos, antecedentes, protocolo,
+  check list y reunión de inicio) · Ordenar la obra (sección constructiva, nombre del CC, ciclos y su
+  cambio, usos de barras) · Ingresar la cubicación (aSa, RDI en BShark, marcaje, revisión de lo ingresado) ·
+  Programa, plazos y entregas · Sistema de gestión. 21 láminas, 5 esquemas, 2 ejercicios, 42 preguntas +
+  caso aplicado (6) + repaso. Única corrección ya aplicada: Cubicad → A Detailer (dicho por el usuario).
+  **Pendiente: barrer estas observaciones** (revisión entregada al usuario el 03-dic; corregir primero el
+  procedimiento —Rev. 1.2— y después el curso):
+  1. No hay verificación antes de liberar (autocontrol con lista o revisión por otra persona): la cubicación
+     «termina» al subir el CC. Es la causa raíz más repetida en reclamos 2026. ISO 9001 §8.6.
+  2. Responsabilidad = «el departamento»: faltan roles (cubicador, Jefe de Servicio, USC, revisor). ISO 9001 §5.3.
+  3. Sección RCA desactualizada: pide inmediatas, correctivas **y** preventivas siempre (en un reclamo casi
+     siempre es correctiva); 6M genéricas en vez de la matriz del área; formato Excel (Anexo 5) en vez de
+     ArmaHub; plazo de 24 h que no se cumple en la práctica; el ejemplo del Anexo 5 trae el nombre de una
+     persona y se contradice («NO APLICA» y la acción «se informa a USC que el reclamo aplica»).
+  4. No menciona ArmaHub, ArmaScanner ni el revisor de elementos; Cubicad ya no se usa (A Detailer).
+  5. Control de versiones de planos débil: no exige registrar con qué revisión se cubicó cada CC.
+  6. Sin indicadores (cumplimiento del programa, reclamos por tonelada, kilos con error). ISO 9001 §9.1.
+  7. Barras especiales: «gestionar la creación» sin decir quién ni cómo.
+  8. Competencias: «básico/avanzado» sin inducción ni habilitación del cubicador nuevo.
+  9. Forma: definición de viga «perpendicular al plano horizontal» (es al revés); estribo y estribo de
+     confinamiento con el mismo texto; gancho sísmico cortado; el protocolo se cita como «Anexo N°2» (es el 3);
+     recuadro de remate superior titulado «Encuentro en T – Tipo 4»; normas sin título ni año ni para qué;
+     erratas («BShar», «TRBAJO», «LOSASLOSAS», «plano de plante»); los usos de barras del procedimiento
+     (PI/PS, Mi/Ms) no coinciden con los de la presentación de capacitación (Fi/Fs/F'i/F's).
+  10. Equipamiento y mobiliario no es parte del proceso: anexo o fuera.
+  11. Check list ítem 15 (empalme con cambio de diámetro = el del menor): revisar contra ACI 318, que para
+      traslapos en tracción de distinto diámetro toma el mayor entre el desarrollo de la barra mayor y el
+      traslapo de la menor; confirmar con Ingeniería antes de enseñarlo.
 - No hay más cursos definidos: los que se agreguen los pide el usuario.
 
 ### 17.6 Cómo se agrega un curso
