@@ -9,7 +9,7 @@
   var C = global.PCyd;
   var GRUPOS = ['8', '10', '12', '16', '18', '22-25', '28-32'];
   var TITULO = { '8': '8', '10': '10', '12': '12', '16': '16', '18': '18', '22-25': '22-25', '28-32': '28-32' };
-  var EST = { semanas: '4', desde: '', pendientes: false, datos: null, leido: null };
+  var EST = { mes: '', pendientes: false, datos: null, leido: null, irHoy: true };
 
   function t1(v) { return v == null ? '' : Number(v).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
   function quien(email) { return String(email || '').split('@')[0]; }
@@ -45,7 +45,8 @@
   function sinValidar(d) { return !d.validada_por && !d.vacia; }
 
   function filaDia(d) {
-    return '<tr' + (sinValidar(d) ? ' class="pcyd-sinvalidar"' : '') + '>' + celdaDia(d) +
+    var clases = (sinValidar(d) ? ' pcyd-sinvalidar' : '') + (d.fecha === C.hoyIso() ? ' pcyd-hoy' : '');
+    return '<tr' + (clases ? ' class="' + clases.trim() + '"' : '') + '>' + celdaDia(d) +
       GRUPOS.map(function (g) { return celdaGrupo(d, g); }).join('') + '<td class="num" data-tot="fino">' + t1(d.fino) + '</td><td class="num" data-tot="grueso">' + t1(d.grueso) +
       '</td><td class="num"><b data-tot="total">' + t1(d.total) + '</b></td>' + celdaValidar(d) + '</tr>';
   }
@@ -79,7 +80,7 @@
     C.$('pcydCapTabla').innerHTML = '<table class="arm-table"><thead><tr><th>Día</th>' +
       GRUPOS.map(function (g) { return '<th class="num">' + TITULO[g] + '</th>'; }).join('') +
       '<th class="num">Fino</th><th class="num">Grueso</th><th class="num">Total</th><th>Validada</th></tr></thead><tbody>' +
-      porSemana(d.dias).map(function (s) { return filaSemana(s.lunes, s.dias) + s.dias.map(filaDia).join(''); }).join('') +
+      porSemana(d.dias.slice().reverse()).map(function (s) { return filaSemana(s.lunes, s.dias) + s.dias.map(filaDia).join(''); }).join('') +
       '</tbody></table>';
   }
 
@@ -90,14 +91,14 @@
   }
 
   async function cargar() {
-    pintarFiltros();
-    var q = '?semanas=' + EST.semanas + (EST.desde ? '&desde=' + EST.desde : '') + (EST.pendientes ? '&solo_pendientes=true' : '');
+    C.navegar('pcydCapNav', EST, cargar);
+    var q = C.consulta(EST) + (EST.pendientes ? '&solo_pendientes=true' : '');
     var d = await global.apiGet('/programa-cyd/capacidad' + q);
     if (!d) { C.$('pcydCapTabla').innerHTML = '<div class="pcyd-vacio">No se pudo cargar la capacidad.</div>'; return; }
     EST.datos = d;
-    if (!EST.desde) C.$('pcydCapDesde').value = d.desde;
     pintarKpis(d.kpis);
     pintarTabla(d);
+    C.centrarHoy(C.$('pcydCapTabla'), EST);
   }
 
   // ── ESCRIBIR UNA CELDA ────────────────────────────────────────────────────────
@@ -217,18 +218,12 @@
     cerrarPegar();
     C.ok(r.n + ' días cargados' + (r.bloqueados.length ? ' (' + r.bloqueados.length + ' validados sin tocar)' : '') +
          '. Revísalos y valídalos.');
-    EST.desde = EST.leido[0].fecha;
-    C.$('pcydCapDesde').value = EST.desde;
+    EST.mes = EST.leido[0].fecha.slice(0, 7);
     await cargar();
     C.recargarPrograma();
   }
 
   // ── FILTROS Y EVENTOS ─────────────────────────────────────────────────────────
-  function pintarFiltros() {
-    C.seg('pcydCapSemanas', [['2', '2 semanas'], ['4', '4 semanas'], ['13', '3 meses']], EST.semanas,
-          function (v) { EST.semanas = v; cargar(); });
-  }
-
   function alternarAyuda() {
     var caja = C.$('pcydCapAyuda'), abierta = caja.style.display !== 'none';
     caja.style.display = abierta ? 'none' : '';
@@ -244,7 +239,6 @@
       if (v) validar([v.dataset.validar]);
       else if (r) reabrir(r.dataset.reabrir);
     });
-    C.$('pcydCapDesde').addEventListener('change', function () { EST.desde = this.value; cargar(); });
     C.$('pcydCapPend').addEventListener('change', function () { EST.pendientes = this.checked; cargar(); });
     C.$('pcydCapAyudaBtn').addEventListener('click', alternarAyuda);
     C.$('pcydCapValidarTodo').addEventListener('click', validarTodo);

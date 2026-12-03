@@ -96,6 +96,13 @@ try:
 except P.ErrorPrograma as e:
     check("editar un validado se rechaza (reábrelo)", "reábrelo" in str(e))
 
+# El periodo: 6 semanas alrededor de hoy, o un mes entero
+H = date(2026, 12, 3)
+check("sin nada: una semana atrás y cinco adelante", P.rango(None, None, H) == (date(2026, 11, 26), date(2027, 1, 6)))
+check("un mes entero", P.rango(None, None, H, "2026-12") == (date(2026, 12, 1), date(2026, 12, 31))
+      and P.rango(None, None, H, "2027-02") == (date(2027, 2, 1), date(2027, 2, 28)))
+check("desde una fecha, n semanas (Excel)", P.rango("2026-12-01", 2, H) == (date(2026, 12, 1), date(2026, 12, 14)))
+
 # Ocupación
 check("porcentaje", P.porcentaje(50, 100) == 50 and P.porcentaje(0, 0) is None and P.porcentaje(5, 0) == 999)
 check("nivel ok / alto / lleno", P.nivel([10, 50], 85) == "ok" and P.nivel([86, 0], 85) == "alto"

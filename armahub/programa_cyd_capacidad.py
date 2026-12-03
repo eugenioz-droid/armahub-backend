@@ -98,9 +98,10 @@ def validada_hasta(cur, hoy: date):
     return ultimo.isoformat() if ultimo else None
 
 
-def tabla(cur, desde: str = None, semanas=None, solo_pendientes: bool = False, hoy: date = None) -> dict:
+def tabla(cur, desde: str = None, semanas=None, solo_pendientes: bool = False, hoy: date = None,
+          mes: str = None) -> dict:
     hoy = hoy or date.today()
-    d, h = P.rango(desde, semanas, hoy)
+    d, h = P.rango(desde, semanas, hoy, mes)
     fer = P.feriados(cur)
     caps = P.leer_capacidad(cur, d, h)
     dias, x = [], d
@@ -111,7 +112,7 @@ def tabla(cur, desde: str = None, semanas=None, solo_pendientes: bool = False, h
     total = sum(f["total"] or 0 for f in dias)
     if solo_pendientes:
         dias = sin_validar
-    return {"desde": d.isoformat(), "hasta": h.isoformat(), "grupos": list(P.CAP_GRUPOS), "dias": dias,
+    return {"desde": d.isoformat(), "hasta": h.isoformat(), "hoy": hoy.isoformat(), "grupos": list(P.CAP_GRUPOS), "dias": dias,
             "kpis": {"validada_hasta": validada_hasta(cur, hoy), "sin_validar": len(sin_validar),
                      "total_t": round(total, 1)}}
 

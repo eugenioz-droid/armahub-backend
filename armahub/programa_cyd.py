@@ -201,10 +201,29 @@ def kg_de_filas(filas) -> dict:
     return out
 
 
-def rango(desde: str, semanas, hoy: date):
-    """El periodo pedido (desde, hasta), acotado a MAX_DIAS."""
+# La vista de todos los días (usuario, 3-dic): 6 semanas alrededor de hoy, una hacia atrás y
+# cinco hacia adelante. No se corta a fin de mes, que es cuando más se programa hacia adelante.
+DIAS_ATRAS, DIAS_ADELANTE = 7, 34
+
+
+def mes_de(mes: str):
+    """«2026-12» → (1-dic, 31-dic)."""
     try:
-        d = date.fromisoformat(desde) if desde else hoy
+        primero = date.fromisoformat(str(mes)[:7] + "-01")
+    except ValueError:
+        raise ErrorPrograma("Mes inválido.")
+    return primero, (primero.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+
+def rango(desde: str, semanas, hoy: date, mes: str = None):
+    """El periodo pedido (desde, hasta): un mes entero, `semanas` desde una fecha, o —sin nada—
+    las 6 semanas alrededor de hoy. Acotado a MAX_DIAS."""
+    if mes:
+        return mes_de(mes)
+    if not desde:
+        return hoy - timedelta(days=DIAS_ATRAS), hoy + timedelta(days=DIAS_ADELANTE)
+    try:
+        d = date.fromisoformat(desde)
     except ValueError:
         raise ErrorPrograma("Fecha inválida.")
     n = int(semanas or 4)
@@ -283,9 +302,9 @@ def dias_de(cur, desde: date, hasta: date) -> list:
     return armar_dias(desde, hasta, base_de(cur, desde, hasta))
 
 
-def programa(cur, desde: str = None, semanas=None, hoy: date = None) -> dict:
+def programa(cur, desde: str = None, semanas=None, hoy: date = None, mes: str = None) -> dict:
     hoy = hoy or date.today()
-    d, h = rango(desde, semanas, hoy)
+    d, h = rango(desde, semanas, hoy, mes)
     # Los indicadores miran los próximos 10 hábiles aunque la tabla muestre menos.
     base = base_de(cur, min(d, hoy), max(h, hoy + timedelta(days=21)))
     todos = armar_dias(min(d, hoy), max(h, hoy + timedelta(days=21)), base)
@@ -296,7 +315,7 @@ def programa(cur, desde: str = None, semanas=None, hoy: date = None) -> dict:
     cur.execute("SELECT COUNT(*) FROM cyd_cambios WHERE estado = 'pendiente'")
     kpis = resumen(todos, hoy, base["feriados"])
     kpis["cambios_pendientes"] = cur.fetchone()[0]
-    return {"desde": d.isoformat(), "hasta": h.isoformat(), "dias": dias, "kpis": kpis,
+    return {"desde": d.isoformat(), "hasta": h.isoformat(), "hoy": hoy.isoformat(), "dias": dias, "kpis": kpis,
             "config": base["config"], "actualizado": ultima_carga(cur)}
 
 

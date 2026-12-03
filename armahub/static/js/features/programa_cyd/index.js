@@ -15,7 +15,9 @@
                      Incomplete: ['Incompleto', 'danger'] };
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  var EST = { semanas: '4', desde: '', datos: null };
+  var EST = { mes: '', datos: null, irHoy: true };
+  var MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre',
+                      'Noviembre', 'Diciembre'];
   var _listo = false;
 
   // ── LO COMÚN ──────────────────────────────────────────────────────────────────
@@ -46,6 +48,43 @@
   function tag(texto, color) { return '<span class="arm-tag' + (color ? ' arm-tag--' + color : '') + '">' + esc(texto) + '</span>'; }
   function fino(kg) { return ['8', '10', '12', '16'].reduce(function (s, g) { return s + (Number(kg[g]) || 0); }, 0); }
   function total(kg) { return fino(kg) + (Number(kg.g) || 0); }
+
+  // ── EL PERIODO: «Hoy» (6 semanas alrededor de hoy) o un mes entero, con ‹ › ──────
+  // Común a Programa y Capacidad (usuario, 3-dic). Desde «Hoy», ‹ abre el mes en curso entero y
+  // › el siguiente; en un mes, ‹ › mueven de a uno.
+  function mesMas(mes, n) {
+    var p = mes.split('-').map(Number), d = new Date(p[0], p[1] - 1 + n, 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function nombreMes(mes) { var p = mes.split('-'); return MESES_LARGOS[+p[1] - 1] + ' ' + p[0]; }
+
+  function navegar(id, est, alCambiar) {
+    var actual = hoyIso().slice(0, 7);
+    var titulo = est.mes ? nombreMes(est.mes) : 'Últimas y próximas semanas';
+    var caja = $(id);
+    caja.innerHTML = '<button type="button" class="arm-button' + (est.mes ? '' : ' is-on') + '" data-nav="hoy">Hoy</button>' +
+      '<button type="button" class="arm-button" data-nav="-1" aria-label="Mes anterior">‹</button>' +
+      '<span class="pcyd-titulo pcyd-nav__mes">' + esc(titulo) + '</span>' +
+      '<button type="button" class="arm-button" data-nav="1" aria-label="Mes siguiente">›</button>';
+    caja.onclick = function (e) {
+      var b = e.target.closest('[data-nav]');
+      if (!b) return;
+      if (b.dataset.nav === 'hoy') { est.mes = ''; est.irHoy = true; }
+      else if (!est.mes) est.mes = b.dataset.nav === '1' ? mesMas(actual, 1) : actual;
+      else est.mes = mesMas(est.mes, +b.dataset.nav);
+      alCambiar();
+    };
+  }
+
+  function consulta(est) { return est.mes ? '?mes=' + est.mes : '?'; }
+
+  // La fila de hoy, al medio de la pantalla (al entrar y al volver a «Hoy»).
+  function centrarHoy(tabla, est) {
+    if (!est.irHoy) return;
+    est.irHoy = false;
+    var tr = tabla.querySelector('tr.pcyd-hoy');
+    if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'center' });
+  }
 
   // Los botones segmentados del manual: uno encendido a la vez.
   function seg(id, opciones, actual, alElegir) {
@@ -111,7 +150,8 @@
 
   function filaDia(dia, umbral) {
     var vacio = !dia.cargada && total(dia.prog) === 0;
-    return '<tr class="pcyd-clic' + (vacio ? ' pcyd-apagado' : '') + '" data-dia="' + esc(dia.fecha) + '">' +
+    return '<tr class="pcyd-clic' + (vacio ? ' pcyd-apagado' : '') + (dia.fecha === hoyIso() ? ' pcyd-hoy' : '') +
+      '" data-dia="' + esc(dia.fecha) + '">' +
       '<td class="pcyd-fijo">' + etiquetaDia(dia) + '</td>' + bloqueCapacidad(dia) + bloqueProgramado(dia) +
       bloqueResumen(dia, umbral) + '<td class="pcyd-sep">' + (dia.cambios ? tag(dia.cambios + ' por revisar', 'warning') : '') +
       '</td></tr>';
@@ -133,8 +173,9 @@
       '<tr>' + dia7 + dia7 + fg + fg + fg + '</tr></thead>';
   }
 
+  // Lo más nuevo arriba (usuario, 3-dic).
   function pintarTabla(d) {
-    var dias = visibles(d.dias);
+    var dias = visibles(d.dias).slice().reverse();
     if (!dias.length) { $('pcydTabla').innerHTML = '<div class="pcyd-vacio">Sin días en el periodo.</div>'; return; }
     $('pcydTabla').innerHTML = '<table class="arm-table pcyd-tablero">' + cabecera() + '<tbody>' +
       dias.map(function (x) { return filaDia(x, d.config.umbral_pct); }).join('') + '</tbody></table>';
@@ -152,14 +193,14 @@
   }
 
   async function cargarPrograma() {
-    var q = '?semanas=' + EST.semanas + (EST.desde ? '&desde=' + EST.desde : '');
-    var d = await global.apiGet('/programa-cyd/programa' + q);
+    navegar('pcydNav', EST, cargarPrograma);
+    var d = await global.apiGet('/programa-cyd/programa' + consulta(EST));
     if (!d) { $('pcydTabla').innerHTML = '<div class="pcyd-vacio">No se pudo cargar el programa.</div>'; return; }
     EST.datos = d;
     pintarKpis(d.kpis);
     pintarTabla(d);
+    centrarHoy($('pcydTabla'), EST);
     $('pcydActualizado').textContent = d.actualizado ? 'Actualizado ' + fechaHora(d.actualizado) : '';
-    if (!EST.desde) $('pcydDesde').value = d.desde;
   }
 
   async function traer() {
@@ -239,18 +280,10 @@
     if (CARGAS[sub]) CARGAS[sub]();
   }
 
-  function elegirSemanas(v) {
-    EST.semanas = v;
-    seg('pcydSemanas', [['2', '2 semanas'], ['4', '4 semanas'], ['8', '8 semanas']], v, elegirSemanas);
-    cargarPrograma();
-  }
-
   function enganchar() {
     document.querySelectorAll('#pcydSubs .arm-tab').forEach(function (b) {
       b.addEventListener('click', function () { elegirSub(b.dataset.sub); });
     });
-    seg('pcydSemanas', [['2', '2 semanas'], ['4', '4 semanas'], ['8', '8 semanas']], EST.semanas, elegirSemanas);
-    $('pcydDesde').addEventListener('change', function () { EST.desde = this.value; cargarPrograma(); });
     $('pcydTraer').addEventListener('click', traer);
     $('pcydVolver').addEventListener('click', cerrarDia);
     $('pcydTabla').addEventListener('click', function (e) {
@@ -273,7 +306,7 @@
 
   // Lo que usan las otras pestañas de la caluga. Cada una se registra en `paneles`.
   global.PCyd = { $: $, esc: esc, num: num, aviso: aviso, ok: ok, seg: seg, tag: tag, fechaCorta: fechaCorta,
-                  fechaHora: fechaHora, hoyIso: hoyIso, fino: fino, total: total, GRUPOS: GRUPOS, NOMBRE: NOMBRE,
+                  fechaHora: fechaHora, hoyIso: hoyIso, navegar: navegar, consulta: consulta, centrarHoy: centrarHoy, fino: fino, total: total, GRUPOS: GRUPOS, NOMBRE: NOMBRE,
                   barraOcupacion: barraOcupacion, recargarPrograma: function () { return cargarPrograma(); },
                   paneles: {} };
 

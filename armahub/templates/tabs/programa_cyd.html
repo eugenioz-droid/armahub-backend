@@ -60,6 +60,9 @@
   .pcyd .pcyd-modal__caja--ancha { max-width: 860px; max-height: 90vh; overflow-y: auto; }
   .pcyd .pcyd-previa { max-height: 40vh; overflow-y: auto; margin-top: 8px; }
   .pcyd #pcydPegarTexto { width: 100%; min-height: 180px; font-family: monospace; font-size: 12px; white-space: pre; }
+  .pcyd .pcyd-nav { align-items: center; }
+  .pcyd .pcyd-nav__mes { min-width: 170px; text-align: center; }
+  .pcyd tr.pcyd-hoy td { box-shadow: inset 0 2px 0 var(--arm-green), inset 0 -2px 0 var(--arm-green); font-weight: 600; }
   /* El tablero (como la hoja «Programado» de la planilla) */
   .pcyd .pcyd-tablero { font-size: 12px; }
   .pcyd .pcyd-tablero :is(th, td) { padding: 5px 6px; }
@@ -100,8 +103,7 @@
       <div class="arm-card" id="pcydLista">
         <div class="pcyd-barra">
           <div class="pcyd-titulo">Programa</div>
-          <div class="pcyd-seg" id="pcydSemanas"></div>
-          <input type="date" id="pcydDesde" class="arm-input" aria-label="Desde">
+          <div class="pcyd-seg pcyd-nav" id="pcydNav"></div>
           <span class="pcyd-derecha pcyd-linea" id="pcydActualizado"></span>
           <button type="button" class="arm-button arm-button--primary" id="pcydTraer">↻ Traer de aSa</button>
         </div>
@@ -171,8 +173,7 @@
         <div class="pcyd-barra">
           <div class="pcyd-titulo">Capacidad de planta (t)</div>
           <button type="button" class="arm-button pcyd-ayuda" id="pcydCapAyudaBtn" aria-expanded="false">? Cómo se llena</button>
-          <div class="pcyd-seg" id="pcydCapSemanas"></div>
-          <input type="date" id="pcydCapDesde" class="arm-input" aria-label="Desde">
+          <div class="pcyd-seg pcyd-nav" id="pcydCapNav"></div>
           <label class="pcyd-check"><input type="checkbox" id="pcydCapPend"> Sólo sin validar</label>
           <span class="pcyd-derecha"></span>
           <button type="button" class="arm-button" id="pcydCapPegar">Pegar desde Excel</button>

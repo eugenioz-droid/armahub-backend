@@ -48,8 +48,9 @@ def _email(user) -> str:
 # Programa
 # ---------------------------------------------------------------------------
 @router.get("/programa-cyd/programa")
-def ver_programa(desde: Optional[str] = None, semanas: Optional[int] = 4, user=Depends(get_current_user)):
-    return _hacer(user, P.programa, desde, semanas)
+def ver_programa(desde: Optional[str] = None, semanas: Optional[int] = 4, mes: Optional[str] = None,
+                 user=Depends(get_current_user)):
+    return _hacer(user, P.programa, desde, semanas, None, mes)
 
 
 @router.get("/programa-cyd/dia/{fecha}")
@@ -161,8 +162,8 @@ class ReabrirBody(BaseModel):
 
 @router.get("/programa-cyd/capacidad")
 def ver_capacidad(desde: Optional[str] = None, semanas: Optional[int] = 4, solo_pendientes: bool = False,
-                  user=Depends(get_current_user)):
-    return _hacer(user, CAP.tabla, desde, semanas, solo_pendientes)
+                  mes: Optional[str] = None, user=Depends(get_current_user)):
+    return _hacer(user, CAP.tabla, desde, semanas, solo_pendientes, None, mes)
 
 
 @router.post("/programa-cyd/capacidad/celda")
