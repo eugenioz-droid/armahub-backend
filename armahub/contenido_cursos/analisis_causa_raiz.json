@@ -6,7 +6,7 @@
  "resumen": "Cómo describir, analizar y responder un reclamo en ArmaHub para que la causa sea la verdadera y las acciones eviten que se repita.",
  "objetivo": "Redactar el análisis de causa raíz de un reclamo en ArmaHub —descripción del hecho, causa, explicación y acciones— de forma verificable y coherente con la matriz Ishikawa del área, de modo que pueda revisarse, validarse y tabularse.",
  "dirigido": "Quienes analizan reclamos en ArmaHub (cubicadores y miembros de cada área), los Jefes de Servicio que los revisan y el área de Calidad que los valida.",
- "version": "2026-12-02",
+ "version": "2026-12-03",
  "minutos": 50,
  "bibliografia": [
   {
@@ -64,6 +64,21 @@
    "id": "reclamos2026",
    "corta": "Reclamos 2026",
    "cita": "Armacero. Reclamos de clientes de 2026 cerrados en ArmaHub: explicaciones y acciones registradas. Registro interno, 2026. Se citan sin nombres de clientes, obras ni personas."
+  },
+  {
+   "id": "deming",
+   "corta": "Deming (1986)",
+   "cita": "Deming, W. E. Out of the Crisis. Cambridge (MA): MIT Center for Advanced Engineering Study, 1986."
+  },
+  {
+   "id": "juran",
+   "corta": "Juran y Godfrey (1999)",
+   "cita": "Juran, J. M. y Godfrey, A. B. Juran's Quality Handbook. 5.ª edición. Nueva York: McGraw-Hill, 1999."
+  },
+  {
+   "id": "gerdau",
+   "corta": "Gerdau (2000)",
+   "cita": "Gerdau. QUA-013 Tratamiento de Fallas. Revisión A, 30-11-2000. Material interno de capacitación, basado en Falconi Campos, V., Gerenciamento da Rotina do Trabalho do Dia-a-dia."
   }
  ],
  "materias": [
@@ -81,7 +96,7 @@
      "titulo": "El reclamo como no conformidad",
      "texto": [
       "Una no conformidad es el incumplimiento de un requisito: una barra más corta que la del plano, un diámetro distinto o una entrega fuera del programa. El reclamo del cliente es la forma en que la no conformidad llega a Armacero, y su análisis es el registro de cómo se respondió.",
-      "ISO 9001 ordena esa respuesta en una secuencia: reaccionar y corregir, analizar el hecho, determinar la causa, revisar si hay casos similares, implementar acciones y revisar su eficacia, conservando el registro. El módulo de reclamos de ArmaHub sigue la misma secuencia."
+      "ISO 9001 ordena esa respuesta en una secuencia: reaccionar y corregir, analizar el hecho, determinar la causa, revisar si hay casos similares, implementar acciones y revisar su eficacia, conservando el registro. El módulo de reclamos de ArmaHub sigue la misma secuencia, salvo la revisión de la eficacia, que se incorporará en 2027."
      ],
      "figura": {
       "archivo": "ciclo.svg",
@@ -179,7 +194,8 @@
      "titulo": "Correctiva o preventiva: decide el origen",
      "texto": [
       "Toda acción correctiva también previene: evita que el defecto se repita. Por eso «prevenir» no sirve para distinguirlas. ISO 9000 no las separa por su alcance ni por el tipo de medida (procedimiento, bloqueo en el sistema, capacitación), sino por su origen: si el problema ya ocurrió, la acción es correctiva; si todavía no ha ocurrido, es preventiva.",
-      "Un reclamo es siempre un problema que ya ocurrió. Por eso casi todas sus acciones son correctivas, aunque se apliquen a todos los proyectos o cambien el procedimiento. La preventiva aparece sólo cuando el análisis descubre un riesgo distinto, que todavía no ha producido fallas."
+      "Un reclamo es siempre un problema que ya ocurrió. Por eso casi todas sus acciones son correctivas, aunque se apliquen a todos los proyectos o cambien el procedimiento. La preventiva aparece sólo cuando el análisis descubre un riesgo distinto, que todavía no ha producido fallas.",
+      "Los documentos más antiguos usan otras palabras. Los métodos de control total de calidad llaman «bloqueo» o «prevención» a la acción que impide que una falla se repita; ISO 9000 la llama correctiva: según la nota 2 de 3.12.1, la preventiva evita que algo ocurra y la correctiva, que vuelva a ocurrir. ISO 9001:2015 ya no tiene un apartado de acción preventiva: la reemplazó el pensamiento basado en riesgos."
      ],
      "tabla": {
       "columnas": [
@@ -219,7 +235,8 @@
      "clave": "¿Ya ocurrió? Correctiva, aunque abarque todo el proceso. ¿Aún no ocurre? Preventiva. En un reclamo, casi siempre la acción es correctiva.",
      "fuentes": [
       "iso9000",
-      "iso9001"
+      "iso9001",
+      "gerdau"
      ]
     }
    ]
@@ -355,7 +372,8 @@
      "titulo": "La matriz del área",
      "texto": [
       "En ArmaHub cada área tiene su matriz: las seis categorías y, dentro de cada una, sub-causas con código, por ejemplo MO06 «Error al digitar o transcribir datos». El análisis elige una sola sub-causa: la que mejor explica el caso.",
-      "La matriz es una lista cerrada a propósito. Si todos eligen de la misma lista, los reclamos se pueden contar por causa y comparar entre meses y obras; un texto libre no se puede tabular. Por eso, cuando el área tiene matriz, ArmaHub ofrece sólo Ishikawa."
+      "La matriz es una lista cerrada a propósito. Si todos eligen de la misma lista, los reclamos se pueden contar por causa y comparar entre meses y obras; un texto libre no se puede tabular. Por eso, cuando el área tiene matriz, ArmaHub ofrece sólo Ishikawa.",
+      "Contar también separa dos tipos de falla. Una falla nueva tiene una causa especial: se analiza preguntando qué fue distinto esta vez. Una que se repite con la misma sub-causa es crónica: su causa está en el sistema de trabajo y no se resuelve con una correctiva por reclamo. La toma la jefatura del área o Calidad, con el conteo de la matriz."
      ],
      "tabla": {
       "columnas": [
@@ -404,7 +422,10 @@
      "ejemplo": "Si ninguna sub-causa describe bien el caso, se elige la más cercana, se explica la diferencia en el texto y se informa a Calidad para que evalúe ajustar la matriz.",
      "clave": "Un código por reclamo, el que explica el caso: es lo que permite después contar las causas.",
      "fuentes": [
-      "armahub"
+      "armahub",
+      "deming",
+      "juran",
+      "gerdau"
      ]
     },
     {
@@ -453,6 +474,55 @@
       "dekker",
       "armahub",
       "reclamos2026"
+     ]
+    },
+    {
+     "id": "m3-l4",
+     "titulo": "Tres preguntas sobre el estándar",
+     "texto": [
+      "Antes de elegir entre Método y Mano de obra se revisa el estándar que regía el trabajo: el procedimiento, el protocolo de la obra o un criterio acordado. Tres preguntas, en orden: ¿existe?, ¿está al día?, ¿se cumplió? La primera respuesta negativa indica dónde está la causa y qué acción correctiva corresponde.",
+      "Que el estándar no se haya cumplido no basta para cerrar en Mano de obra. Hay que averiguar por qué no se cumplió (falta de tiempo, una lista que no lo pide, un sistema que lo permite), porque ahí actúa la correctiva. Capacitar corresponde sólo cuando faltaba el conocimiento."
+     ],
+     "tabla": {
+      "columnas": [
+       "Pregunta",
+       "Respuesta",
+       "Sub-causa típica",
+       "Acción correctiva"
+      ],
+      "filas": [
+       [
+        "¿Existe?",
+        "No: nadie había escrito cómo hacerlo",
+        "MD01 o MD03",
+        "Escribir el criterio en el procedimiento o el protocolo"
+       ],
+       [
+        "¿Está al día?",
+        "No: no cubre el caso o difiere entre proyectos",
+        "MD02",
+        "Actualizarlo o unificarlo"
+       ],
+       [
+        "¿Se cumplió?",
+        "No: existía, estaba al día y no se aplicó",
+        "MO01 o MO04",
+        "Corregir la condición que impidió cumplirlo"
+       ],
+       [
+        "Las tres",
+        "Sí, y aun así falló",
+        "Método",
+        "Mejorar el estándar: no era suficiente"
+       ]
+      ]
+     },
+     "ejemplo": "Un muro se cubicó con un empalme distinto al de la obra. El protocolo indicaba el empalme (existe), estaba vigente (al día) y no se aplicó: Mano de obra, MO04. Antes de capacitar se pregunta por qué: el cubicador usó la planilla de otra obra, que traía otro empalme por defecto. La correctiva actúa sobre esa planilla.",
+     "clave": "Primero el estándar, después la persona: si no existe o está desactualizado, la causa es de Método.",
+     "fuentes": [
+      "gerdau",
+      "dekker",
+      "armahub"
      ]
     }
    ]
@@ -692,6 +762,45 @@
       "armahub",
       "reclamos2026"
      ]
+    },
+    {
+     "id": "m5-l4",
+     "titulo": "Verificar que la acción funcionó",
+     "texto": [
+      "ISO 9001 pide revisar la eficacia de cada acción correctiva tomada (apartado 10.2.1 d). Completada y eficaz no son lo mismo: completada dice que la acción se hizo; eficaz, que el defecto dejó de ocurrir. Una acción puede cumplirse a tiempo y no servir.",
+      "Por eso, al registrar la correctiva se fija también cómo y cuándo se verificará: qué se mirará, en qué período y qué resultado la da por eficaz. En esa fecha, si fue eficaz, se cierra; si no, se revisa el análisis y se define otra acción; si el defecto se repite en otras obras, se trata como falla crónica.",
+      "La pantalla del reclamo todavía no registra esta verificación; se incorporará en 2027."
+     ],
+     "tabla": {
+      "columnas": [
+       "Acción correctiva",
+       "Criterio de eficacia",
+       "Cuándo verificar"
+      ],
+      "filas": [
+       [
+        "Bloquear en el sistema los largos menores a diez diámetros",
+        "Ningún reclamo por barras de menos de diez diámetros",
+        "Tres meses después"
+       ],
+       [
+        "Revisar las trabas de confinamiento antes de liberar fundaciones",
+        "Ningún faltante de trabas en las fundaciones liberadas desde entonces",
+        "Al terminar las fundaciones en curso"
+       ],
+       [
+        "Comparar diámetro, largo y cantidad con el plano antes de liberar",
+        "Menos reclamos MO06 en el área que el semestre anterior",
+        "Seis meses después"
+       ]
+      ]
+     },
+     "ejemplo": "Una correctiva agregó la revisión de trabas a la verificación de fundaciones. A los tres meses aparece otro faltante de trabas en otra obra: la acción se completó, pero no fue eficaz. Al revisar el análisis se ve que la lista no distinguía trabas interiores de perimetrales, y se corrige.",
+     "clave": "Completada no es eficaz: la acción se cierra cuando el defecto deja de ocurrir.",
+     "fuentes": [
+      "iso9001",
+      "gerdau"
+     ]
     }
    ]
   },
@@ -789,7 +898,8 @@
       "La sub-causa es coherente con la explicación.",
       "Hay acción inmediata y, si aplica, una correctiva que ataca la causa.",
       "Cada acción tiene responsable y fecha prevista.",
-      "Los kilos mal fabricados y las imágenes respaldan el caso."
+      "Los kilos mal fabricados y las imágenes respaldan el caso.",
+      "Si la sub-causa ya se repite en el área, se avisa a la jefatura o a Calidad."
      ],
      "ejemplo": "«Devuelto: la explicación indica que el espesor estaba en la planta, pero el código elegido es MO06 (digitación); corresponde MO11. Falta la acción correctiva.»",
      "clave": "Una devolución útil dice qué falta y cómo completarlo.",
@@ -919,6 +1029,19 @@
      ],
      "correcta": 0,
      "explicacion": "La preventiva actúa sobre un problema que todavía no ha ocurrido. El alcance o el tipo de medida no la convierten en preventiva.",
+     "lamina": "m1-l4"
+    },
+    {
+     "id": "e1-p9",
+     "texto": "Un documento de calidad antiguo llama «acción de prevención» al bloqueo de la causa de una falla que ya ocurrió. ¿Cómo se llama según ISO 9000?",
+     "opciones": [
+      "Acción preventiva, porque evita que la falla se repita",
+      "Acción correctiva",
+      "Corrección, porque responde a la falla",
+      "Acción inmediata, porque se toma después de la falla"
+     ],
+     "correcta": 1,
+     "explicacion": "Evita que la falla vuelva a ocurrir: es correctiva. La preventiva evita que ocurra por primera vez (ISO 9000, 3.12.1, nota 2).",
      "lamina": "m1-l4"
     }
    ]
@@ -1077,6 +1200,45 @@
      "correcta": 2,
      "explicacion": "Con matriz, ArmaHub ofrece sólo Ishikawa, para que las causas se puedan tabular.",
      "lamina": "m3-l2"
+    },
+    {
+     "id": "e3-p7",
+     "texto": "El protocolo de la obra no decía nada sobre cómo tratar los empalmes de un tipo de muro, y se cubicó mal. ¿Dónde está la causa?",
+     "opciones": [
+      "En Método: el estándar no existía para ese caso",
+      "En Mano de obra: el cubicador debió preguntar al cliente",
+      "En Materiales: el plano no traía el empalme dibujado",
+      "En Medición: nadie midió los empalmes antes de liberar"
+     ],
+     "correcta": 0,
+     "explicacion": "Si el estándar no existe, la causa es de Método (MD01 o MD03) y la correctiva es escribir el criterio.",
+     "lamina": "m3-l4"
+    },
+    {
+     "id": "e3-p8",
+     "texto": "El estándar existía, estaba al día y no se aplicó. ¿Qué se hace antes de proponer capacitar?",
+     "opciones": [
+      "Averiguar por qué no se aplicó",
+      "Cerrar el caso en Mano de obra con la capacitación",
+      "Cambiar el código a Método para no culpar a nadie",
+      "Pedir al cliente que vuelva a enviar el protocolo"
+     ],
+     "correcta": 0,
+     "explicacion": "Capacitar sirve sólo si faltaba conocimiento; la correctiva actúa sobre la condición que impidió cumplir el estándar.",
+     "lamina": "m3-l4"
+    },
+    {
+     "id": "e3-p9",
+     "texto": "La misma sub-causa aparece en cinco reclamos del semestre. ¿Qué corresponde?",
+     "opciones": [
+      "Hacer una correctiva más en cada reclamo, como hasta ahora",
+      "Cambiar la sub-causa en algunos reclamos para repartirlas",
+      "Tratarla como falla crónica: la toma la jefatura o Calidad",
+      "Esperar el semestre siguiente para ver si baja sola"
+     ],
+     "correcta": 2,
+     "explicacion": "Una falla que se repite tiene su causa en el sistema de trabajo; una correctiva por reclamo no basta.",
+     "lamina": "m3-l2"
     }
    ]
   },
@@ -1234,6 +1396,32 @@
      "correcta": 1,
      "explicacion": "La causa explica por qué ocurrió; las otras frases son la respuesta, el hecho y el alcance.",
      "lamina": "m5-l1"
+    },
+    {
+     "id": "e5-p7",
+     "texto": "Una acción correctiva quedó «completada» en la fecha prevista. ¿Ya se puede decir que fue eficaz?",
+     "opciones": [
+      "No: eficaz es que el defecto dejó de ocurrir",
+      "Sí: completarla a tiempo demuestra que funcionó",
+      "Sí, si quien valida aprobó el análisis del reclamo",
+      "No, mientras el cliente no firme la conformidad"
+     ],
+     "correcta": 0,
+     "explicacion": "Completada dice que se hizo; la eficacia se verifica después, con un criterio y una fecha (ISO 9001, 10.2.1 d).",
+     "lamina": "m5-l4"
+    },
+    {
+     "id": "e5-p8",
+     "texto": "En la fecha de verificación, el mismo defecto apareció en otra obra. ¿Qué se hace?",
+     "opciones": [
+      "Cerrar la acción porque ya estaba completada",
+      "Abrir un reclamo nuevo y olvidar el anterior",
+      "Revisar el análisis y definir otra acción",
+      "Repetir la misma acción con un plazo más largo"
+     ],
+     "correcta": 2,
+     "explicacion": "La acción no fue eficaz: se vuelve al análisis. Si se repite en varias obras, se trata como falla crónica.",
+     "lamina": "m5-l4"
     }
    ]
   },

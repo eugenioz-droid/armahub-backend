@@ -50,5 +50,5 @@
   <text x="691" y="63" class="b c">Revisar</text><text x="691" y="80" class="b c">la eficacia</text>
   <path d="M691,100 L691,146" stroke="#98A2B3" stroke-width="1.2" stroke-dasharray="4 3" fill="none"/>
   <rect x="635" y="146" width="113" height="52" rx="6" fill="#F1F8E8" stroke="#7EBA27" stroke-width="1.2"/>
-  <text x="691" y="168" class="m c">Estado de</text><text x="691" y="185" class="m c">las acciones</text>
+  <text x="691" y="168" class="m c">Sin registro</text><text x="691" y="185" class="m c">aún (2027)</text>
 </svg>

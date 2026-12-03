@@ -52,6 +52,13 @@ function _recModalEscHandler(e) {
   if (e.key === 'Escape') closeReclamoModal();
 }
 
+// Deuda acordada el 03-12-2026: el análisis de reclamos se amplía en 2027 (SPECS §3.8, fila 5.18).
+// Desde el 01-01-2027 se le recuerda al admin al registrar un reclamo. Borrar al implementarla.
+function _mostrarDeuda2027() {
+  var aviso = document.getElementById('recAvisoDeuda2027');
+  if (aviso) aviso.style.display = (window.currentRole === 'admin' && new Date().getFullYear() >= 2027) ? '' : 'none';
+}
+
 function toggleNuevoReclamo() {
   var card = document.getElementById('crearReclamoCard');
   var form = document.getElementById('nuevoReclamoForm');
@@ -61,6 +68,7 @@ function toggleNuevoReclamo() {
   }
   form.style.display = '';
   openReclamoModal(card);
+  _mostrarDeuda2027();
   // Auto-suggest año y numero calidad
   var anioField = document.getElementById('recAnioCalidad');
   if (anioField && !anioField.value) {
