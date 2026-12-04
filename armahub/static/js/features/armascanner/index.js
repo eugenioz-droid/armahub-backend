@@ -6,8 +6,8 @@
  * [Usuario 22-nov: «un listado de obras con datos mínimos y KPIs… al hacer clic en una obra se abre
  * un modal»; los planos van dentro de cada obra]
  *
- * Pestañas (templates/tabs/armascanner.html). «Mis obras» se mudó el 3-dic a la caluga Obras
- * (features/mis_obras/, SPECS §5): acá queda lo de la herramienta. Las rutas /armascanner/... no cambiaron.
+ * Pestañas (templates/tabs/armascanner.html). «Mis obras» es la pantalla de features/mis_obras/ (la misma
+ * en la caluga Obras); el botón de esta caluga abre ese tab. Las rutas /armascanner/... no cambiaron.
  *   Instalar   GET /armascanner/mi-licencia  mi licencia y mis equipos
  *   Licencias  GET /armascanner/licencias    (administración) dar, vencer, quitar, liberar equipos
  *   Uso        GET /armascanner/uso          (administración) KPIs y uso por usuario; los reportes de errores

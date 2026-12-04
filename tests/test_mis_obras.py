@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""MIS OBRAS SE MUDA A LA CALUGA OBRAS (3-dic, SPECS §5; programa 7.8).
+"""MIS OBRAS EN LAS CALUGAS ARMASCANNER Y OBRAS (3-dic y 4-dic, SPECS §5; programa 7.8).
 
-«Mis obras» era una pestaña de la caluga ArmaScanner. Pasa a la caluga Obras (la obra de suministro), que la ven
-los usuarios internos (cubicadores y USC); el cliente, todavía no. Se muda, no se duplica: la caluga ArmaScanner
-queda con lo de la herramienta y la pantalla de la obra pide a ArmaHub exactamente lo mismo de antes (las rutas
-/armascanner/... no cambian: las usa también la aplicación de escritorio).
+«Mis obras» es una sola pantalla (tabs/mis_obras.html, features/mis_obras/) con dos entradas: la caluga ArmaScanner
+(el control de lo que se sube con ArmaScanner; usuario 4-dic: «no tienes que sacarlo») y la caluga Obras (la obra
+de suministro, con el protocolo), que la ven los usuarios internos (cubicadores y USC); el cliente, todavía no.
+Un solo código: el botón de cada caluga abre el mismo tab-obr_obras. La pantalla pide a ArmaHub exactamente lo
+mismo de antes (las rutas /armascanner/... no cambian: las usa también la aplicación de escritorio).
 
 Las lecturas de Mis obras dejan de pedir licencia (un USC no la tiene); lo que cambia algo la sigue pidiendo, y
 la lista dice si el usuario puede hacerlo (`trabaja`) para mostrar o no los botones.
@@ -52,12 +53,14 @@ def modulo(id_):
     return REG.split("id: '%s'," % id_)[1].split("});")[0]
 
 
-print("TEST: la caluga ArmaScanner ya no tiene Mis obras")
-check("sin pestaña, sin contenedor y sin cargador de Mis obras",
-      "switchTab('asc_obras')" not in APP and 'id="tab-asc_obras"' not in ASC_HTML and "asc_obras" not in SH
-      and "asc_obras" not in modulo("armascanner"))
-check("abre en Instalar", "defaultTab: 'asc_instalar'" in modulo("armascanner"))
-check("sus piezas de la obra ya no están en features/armascanner/",
+print("TEST: la caluga ArmaScanner sigue teniendo Mis obras (la misma pantalla, sin copia)")
+check("su botón Mis obras abre el tab compartido y es el primero de la caluga",
+      """<button class="tab-btn mod-armascanner" onclick="switchTab('obr_obras')" style="display:none;">Mis obras</button>""" in APP
+      and APP.index("mod-armascanner\" onclick=\"switchTab('obr_obras')") < APP.index("switchTab('asc_instalar')"))
+check("abre en Mis obras", "defaultTab: 'obr_obras'" in modulo("armascanner"))
+check("sin una segunda copia: ni tab-asc_obras ni cargador propio",
+      'id="tab-asc_obras"' not in ASC_HTML and "asc_obras" not in SH and "asc_obras" not in APP)
+check("sus piezas de la obra no están duplicadas en features/armascanner/",
       not any(os.path.exists(os.path.join(JS_ASC, f)) for f in PIEZAS)
       and not any("/features/armascanner/" + f in APP for f in PIEZAS))
 check("ni la ventana de la obra en su plantilla", "ObraModal" not in ASC_HTML and "Agregar obra" not in ASC_HTML)

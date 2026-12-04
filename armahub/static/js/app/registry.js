@@ -164,20 +164,22 @@
     hubIcon: '🗓️'
   });
 
-  // ARMASCANNER (19-nov, SPECS §13). La herramienta de escritorio: instalar, y para la administración
-  // licencias, uso, desarrollo y versiones. La ve quien tiene licencia, sea cual sea su rol
-  // (`licencia`), y el administrador. Mis obras se mudó a la caluga Obras (3-dic).
+  // ARMASCANNER (19-nov, SPECS §13). La herramienta de escritorio: Mis obras (el control de lo que se
+  // sube con ArmaScanner), instalar, y para la administración licencias, uso, desarrollo y versiones.
+  // La ve quien tiene licencia, sea cual sea su rol (`licencia`), y el administrador. Mis obras es la
+  // misma pantalla que la de la caluga Obras (tab-obr_obras, features/mis_obras/): un solo código, dos
+  // entradas (usuario 4-dic: «la caluga de ArmaScanner es para controlar lo que se sube, no tienes que sacarlo»).
   registerModule({
     id: 'armascanner',
     title: 'ArmaScanner',
     css: 'mod-armascanner',
-    defaultTab: 'asc_instalar',
+    defaultTab: 'obr_obras',
     allowedRoles: ['admin', 'admin_calidad'],
     licencia: 'armascanner',
     loaderFunction: 'loadArmaScannerModule',
     hubCardId: 'hubCardArmaScanner',
     hubOrder: 14,
-    hubDescription: 'La herramienta de escritorio: instalación, licencias y versiones.',
+    hubDescription: 'Planos subidos por obra, instalación y licencias.',
     hubAccent: '#7EBA27',
     hubIcon: '🛰️'
   });

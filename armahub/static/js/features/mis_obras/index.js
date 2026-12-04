@@ -3,8 +3,9 @@
  *
  * Pestañas (templates/tabs/mis_obras.html):
  *   Mis obras  la lista de obras con sus KPIs y el estado de su protocolo; cada obra abre su ventana con
- *              Planos, Por piso, aSa, Protocolo y Terreno. Vino de la caluga ArmaScanner (se mudó, no se
- *              duplicó): sus rutas siguen siendo /armascanner/obras-linea, /armascanner/planos-linea…
+ *              Planos, Por piso, aSa, Protocolo y Terreno. La caluga ArmaScanner muestra esta misma pantalla
+ *              (su botón «Mis obras» abre tab-obr_obras; usuario 4-dic): un solo código, dos entradas. Sus
+ *              rutas siguen siendo /armascanner/obras-linea, /armascanner/planos-linea…
  *   Plantilla  la plantilla del protocolo de cubicación (sólo administración, shell.js).
  *
  * Archivos, cargados en este orden por app.html (después de armascanner/comun.js, de donde toma los formatos):

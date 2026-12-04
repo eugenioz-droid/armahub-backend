@@ -124,7 +124,7 @@
     catalogo: 'loadCatalogoModule',
     agregar2: 'loadAgregarCubicacion2', // 5N.20: creador de lotes v2 (contexto real)
     muros: 'loadMurosTab',              // muros consolidados de la obra (despiece banderado)
-    obr_obras: 'obrCargarObras',        // Obras (3-dic): Mis obras, que vino de ArmaScanner
+    obr_obras: 'obrCargarObras',        // Mis obras: la abren las calugas Obras y ArmaScanner (4-dic)
     obr_plantilla: 'obrCargarPlantilla',  // Obras: la plantilla del protocolo (administración)
     asc_instalar: 'ascCargarInstalar',  // ArmaScanner (19-nov): cada pestaña carga lo suyo
     asc_licencias: 'ascCargarLicencias',
