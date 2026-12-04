@@ -20,6 +20,10 @@ QUÉ ES CADA NÚMERO (usuario 4-dic):
   - Solo aSa: Total en aSa menos lo de ArmaHub = lo que se ingresó directo en aSa. aSa no guarda de dónde vino
     cada pedido, así que es una resta por obra. Si ArmaHub tiene más que aSa, la diferencia es lo que está en
     ArmaHub y todavía no pasa a aSa («Por pasar a aSa»); Solo aSa queda en 0.
+
+PRODUCCIÓN (usuario 4-dic: «quiero los estados de asa tal cual»): los kg del trabajo en cada estado de aSa (Open,
+Processed, Shipped, Incomplete), sin el gemelo «- BARRAS», que va sólo en la ficha. En la ficha, además, la próxima
+entrega (la fecha prometida más cercana de lo que no se despachó) y el último despacho.
 """
 
 FUENTES = (
@@ -133,6 +137,7 @@ def lista(cur) -> list:
     for o in obras:
         o["resumen"] = resumen(kg_por_fuente(ah.get(o["asa"], [])), _total(asa.get(o["asa"])),
                                _total(asa.get(gemelo_barras(o["asa"]))))
+        o["asa_estados"] = {e: round(kg, 1) for e, (kg, _) in (asa.get(o["asa"]) or {}).items()}
     return obras
 
 
@@ -152,9 +157,20 @@ def _obras_armahub(cur, job: str, id_proyecto: str) -> list:
     return [{"id": r[0], "nombre": r[1], "kg": round(float(r[2] or 0), 1)} for r in cur.fetchall()]
 
 
+def _entregas(cur, job: str) -> dict:
+    """La próxima entrega (la fecha prometida más cercana, desde hoy, de lo que no se despachó) y el último despacho
+    (la fecha de despacho más reciente de lo despachado) del trabajo de aSa."""
+    cur.execute("""
+        SELECT MIN(promised_date) FILTER (WHERE estado <> 'Shipped' AND promised_date >= CURRENT_DATE),
+               MAX(proj_ship_date) FILTER (WHERE estado = 'Shipped')
+          FROM asa_pedidos WHERE asa_job_id = %s AND estado = ANY(%s)""", (job, list(ESTADOS_ASA)))
+    fila = cur.fetchone() or (None, None)
+    return {"proxima": fila[0], "ultimo_despacho": fila[1]}
+
+
 def ficha(cur, job: str):
-    """Una obra agregada: su estado global, aSa por estado (también el gemelo «- BARRAS») y sus obras de
-    ArmaHub. None si no está agregada."""
+    """Una obra agregada: su estado global, aSa por estado (también el gemelo «- BARRAS»), sus obras de ArmaHub y
+    sus entregas. None si no está agregada."""
     obras = _obras_agregadas(cur, job)
     if not obras:
         return None
@@ -166,6 +182,7 @@ def ficha(cur, job: str):
     o["barras_por_estado"] = _por_estado(asa.get(gemelo_barras(job)))
     o["gemelo_barras"] = gemelo_barras(job)
     o["obras_armahub"] = _obras_armahub(cur, job, o["id"])
+    o["entregas"] = _entregas(cur, job)
     return o
 
 

@@ -3,7 +3,8 @@
  * [Usuario 4-dic: «Ahí agregamos una obra y ahí recién podemos visualizar el estado global de la obra… Solo vemos
  * lo que vamos agregando»]
  *
- *   GET  /obras/registro          las obras agregadas, con su resumen (obras_registro.resumen)
+ *   GET  /obras/registro          las obras agregadas, con su resumen (obras_registro.resumen) y sus kg por
+ *                                 estado de aSa (asa_estados: la Producción)
  *   GET  /protocolo/obras         el estado del protocolo de cada obra (por id_proyecto)
  *   GET  /obras/registro/asa      las obras de aSa para agregar (sin los gemelos «- BARRAS»)
  *   POST /obras/registro/agregar  {asa}
@@ -38,40 +39,68 @@
 
   function celda(kg) { return kg > 0 ? ton(kg) : '<span class="obr-linea">—</span>'; }
 
+  function shipped(o) { return (o.asa_estados || {}).Shipped || 0; }
+
+  // Producción en aSa, los estados tal cual (usuario 4-dic); en Shipped, cuánto del total ya salió.
+  function celdasProduccion(o) {
+    var e = o.asa_estados || {}, r = o.resumen;
+    var pct = r.asa > 0 && e.Shipped > 0 ? '<div class="obr-linea">' + Math.round(100 * e.Shipped / r.asa) + ' %</div>' : '';
+    return '<td class="num obr-sep">' + celda(e.Open) + '</td>' +
+      '<td class="num">' + celda(e.Processed) + '</td>' +
+      '<td class="num">' + celda(e.Shipped) + pct + '</td>' +
+      '<td class="num obr-inc">' + celda(e.Incomplete) + '</td>';
+  }
+
   function fila(o) {
     var r = o.resumen, f = r.fuentes;
     var sub = [o.cliente, 'aSa ' + o.asa].filter(Boolean).join(' · ');
     return '<tr data-asa="' + esc(o.asa) + '">' +
       '<td class="obr-obra__nom">' + esc(o.nombre) + '<div class="obr-linea">' + esc(sub) + '</div></td>' +
-      '<td class="num">' + celda(f.armascanner) + '</td>' +
+      '<td class="num obr-sep">' + celda(f.armascanner) + '</td>' +
       '<td class="num">' + celda(f.armadetailer) + '</td>' +
       '<td class="num">' + celda(f.despieces) + '</td>' +
       '<td class="num">' + celda(f.despieces_3d) + '</td>' +
       '<td class="num">' + celdaSoloAsa(r) + '</td>' +
-      '<td class="num obr-total">' + ton(r.asa) + '</td>' +
+      '<td class="num obr-total obr-sep">' + ton(r.asa) + '</td>' +
       '<td class="num">' + celda(r.barras) + '</td>' +
-      '<td>' + celdaProtocolo(est.protocolos[o.id]) + '</td>' +
+      '<td class="obr-sep">' + celdaProtocolo(est.protocolos[o.id]) + '</td>' +
+      celdasProduccion(o) +
       '<td class="obr-acciones"><div><button type="button" class="arm-button">Abrir</button></div></td>' +
       '</tr>';
   }
 
+  // Incomplete es raro: su columna aparece sólo si alguna obra agregada lo tiene (no cambia al buscar).
+  function columnaIncomplete() {
+    var hay = est.obras.some(function (o) { return (o.asa_estados || {}).Incomplete > 0; });
+    A.el('obrObrasTabla').classList.toggle('obr-con-inc', hay);
+    A.el('obrColProduccion').colSpan = hay ? 4 : 3;
+  }
+
   function pintarObras() {
     var filas = obrasFiltradas();
-    var t = { asa: 0, solo: 0, cerrados: 0 };
-    filas.forEach(function (o) {
-      t.asa += o.resumen.asa; t.solo += o.resumen.solo_asa;
-      var p = est.protocolos[o.id];
-      if (p && p.estado === 'cerrado') t.cerrados += 1;
-    });
+    columnaIncomplete();
     A.el('obrObras').innerHTML = filas.map(fila).join('');
     var vacio = A.el('obrObrasVacio');
     vacio.style.display = filas.length ? 'none' : '';
     // Si ArmaHub no contestó, se dice: la lista vacía haría creer que no hay obras.
     vacio.textContent = est.sinRespuesta ? 'No se pudieron leer las obras. Recarga la página.'
       : est.obras.length ? 'Sin obras con ese nombre.' : 'Sin obras agregadas.';
+    pintarKpis(filas);
+  }
+
+  // Los KPIs, de las obras a la vista (siguen a la búsqueda).
+  function pintarKpis(filas) {
+    var t = { asa: 0, solo: 0, shipped: 0, cerrados: 0 };
+    filas.forEach(function (o) {
+      t.asa += o.resumen.asa; t.solo += o.resumen.solo_asa; t.shipped += shipped(o);
+      var p = est.protocolos[o.id];
+      if (p && p.estado === 'cerrado') t.cerrados += 1;
+    });
     var leido = !est.sinRespuesta;
     poner('obrKpiObras', leido ? entero(filas.length) : '—');
     poner('obrKpiAsa', leido ? ton(t.asa) : '—');
+    poner('obrKpiShipped', leido ? ton(t.shipped) : '—');
+    poner('obrKpiShippedPct', leido && t.asa > 0 ? Math.round(100 * t.shipped / t.asa) + ' % del total' : '');
     poner('obrKpiSolo', leido ? ton(t.solo) : '—');
     poner('obrKpiSoloPct', leido && t.asa > 0 ? Math.round(100 * t.solo / t.asa) + ' % del total' : '');
     poner('obrKpiProt', leido ? entero(t.cerrados) + ' de ' + entero(filas.length) : '—');
@@ -164,5 +193,6 @@
 
   A.cargarObras = cargarObras;
   A.pintarObras = pintarObras;
+  A.celdaProtocolo = celdaProtocolo;   // la ficha lo muestra igual, en Gestión
   A.olvidarAsa = function () { est.asaObras = null; };
 })(window);

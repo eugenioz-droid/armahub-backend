@@ -83,9 +83,29 @@ check("su plantilla está incluida, con la lista, Agregar obra y la ficha con Re
       "{% include 'tabs/obras_registro.html' %}" in APP and 'id="tab-obr_obras"' in OBR_HTML
       and 'id="obrAgregarObra"' in OBR_HTML and 'id="obrObraModal"' in OBR_HTML
       and 'data-sec="resumen"' in OBR_HTML and 'data-sec="protocolo"' in OBR_HTML and 'id="obrProtocolo"' in OBR_HTML)
+CABEZA = OBR_HTML.split('id="obrObrasTabla"')[1].split("</thead>")[0]
+GRUPOS, COLUMNAS = CABEZA.split("</tr>")[0], CABEZA.split("</tr>")[1]
+check("la lista en bloques, en ese orden: Obra · Cubicación · aSa · Protocolo · Producción (usuario 4-dic: la "
+      "producción «a continuación de protocolo»)",
+      re.search(r">Obra</th>.*colspan=\"5\"[^>]*>Cubicación \(t\)</th>.*colspan=\"2\"[^>]*>aSa \(t\)</th>"
+                r".*>Protocolo</th>.*>Producción en aSa \(t\)</th>", GRUPOS, re.S) is not None, GRUPOS)
 check("las columnas del estado global, en ese orden, y Barras al lado del total",
       re.search(r"ArmaScanner</th>.*A Detailer</th>.*Despieces</th>.*Despieces 3D</th>.*Solo aSa</th>.*Total en aSa</th>"
-                r".*Barras</th>.*Protocolo</th>", OBR_HTML, re.S) is not None)
+                r".*Barras</th>", COLUMNAS, re.S) is not None, COLUMNAS)
+check("producción: los estados de aSa tal cual (usuario 4-dic), sin cancelados",
+      re.search(r">Open</th>.*>Processed</th>.*>Shipped</th>.*>Incomplete</th>", COLUMNAS, re.S) is not None
+      and "Cancelled" not in COLUMNAS, COLUMNAS)
+check("una línea vertical al empezar cada bloque, en la cabeza y en la fila",
+      COLUMNAS.count("obr-sep") == 3 and "'<td class=\"num obr-sep\">' + celda(f.armascanner)" in TODO_OBR
+      and "'<td class=\"num obr-total obr-sep\">'" in TODO_OBR and "'<td class=\"obr-sep\">' + celdaProtocolo" in TODO_OBR
+      and "'<td class=\"num obr-sep\">' + celda(e.Open)" in TODO_OBR)
+check("Incomplete sólo si alguna obra agregada lo tiene", "obr-con-inc" in OBR_HTML
+      and "A.el('obrColProduccion').colSpan = hay ? 4 : 3;" in TODO_OBR)
+check("la ficha: Obra, Cubicación, Producción en aSa (con próxima entrega y último despacho) y Gestión (el protocolo)",
+      re.search(r"<h3>Obra</h3>.*<h3>Cubicación</h3>.*<h3>Producción en aSa</h3>.*id=\"obrFiProxima\".*"
+                r"id=\"obrFiUltimo\".*<h3>Gestión</h3>.*id=\"obrFiVerProtocolo\"", OBR_HTML, re.S) is not None)
+check("la ficha también con los estados de aSa tal cual (no traducidos)", "'Despachado'" not in TODO_OBR
+      and "'En proceso'" not in TODO_OBR and "'\">' + k + '</span></td>'" in TODO_OBR)
 check("no lee nada de Mis obras de ArmaScanner: sólo /obras/registro y /protocolo",
       "/armascanner/" not in TODO_OBR and "'/obras/registro'" in TODO_OBR and "'/obras/registro/agregar'" in TODO_OBR)
 ids_js = set(re.findall(r"(?:A\.el|el|poner)\('(obr[A-Za-z]+)'", TODO_OBR))
@@ -133,6 +153,11 @@ check("aSa sin cancelados (los estados que cuentan, sin Cancelled)",
 check("aSa sin los pedidos eliminados: lee la vista asa_pedidos, no la tabla con todos",
       "FROM asa_pedidos" in FUENTE and "asa_pedidos_todos" not in FUENTE)
 check("ArmaHub sin borradores", FUENTE.count("b.estado IS DISTINCT FROM 'borrador'") == 2)
+check("producción en la lista: los kg por estado del trabajo, sin el gemelo «- BARRAS»",
+      'o["asa_estados"] = {e: round(kg, 1) for e, (kg, _) in (asa.get(o["asa"]) or {}).items()}' in FUENTE)
+check("próxima entrega: la fecha prometida más cercana, desde hoy, de lo no despachado; último despacho: lo despachado",
+      "MIN(promised_date) FILTER (WHERE estado <> 'Shipped' AND promised_date >= CURRENT_DATE)" in FUENTE
+      and "MAX(proj_ship_date) FILTER (WHERE estado = 'Shipped')" in FUENTE)
 check("ArmaHub suma todas las obras de ArmaHub del trabajo de aSa (San Pablo son tres)",
       "JOIN proyectos p ON p.asa_job_id = r.asa_job_id" in FUENTE)
 check("Agregar obra no ofrece los gemelos «- BARRAS» ni las obras marcadas no válidas",

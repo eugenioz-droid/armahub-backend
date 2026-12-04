@@ -1,7 +1,9 @@
-/* obras_registro/ficha.js — la ficha de una obra de la caluga Obras (4-dic, SPECS §5): su estado global y lo que
- * se va habilitando en ella (hoy el Protocolo de cubicación, protocolo.js; después control documental).
+/* obras_registro/ficha.js — la ficha de una obra de la caluga Obras (4-dic, SPECS §5): 4 tarjetas (Obra,
+ * Cubicación, Producción en aSa y Gestión) y lo que se va habilitando en ella (hoy el Protocolo de cubicación,
+ * protocolo.js; después control documental).
  *
- *   GET  /obras/registro/{asa}    estado global, aSa por estado (también el gemelo «- BARRAS»), obras de ArmaHub
+ *   GET  /obras/registro/{asa}    estado global, aSa por estado (también el gemelo «- BARRAS»), obras de ArmaHub,
+ *                                 próxima entrega y último despacho
  *   POST /obras/registro/quitar   {asa} (administración): sale de Obras; no borra nada más
  */
 (function (global) {
@@ -11,10 +13,10 @@
 
   var FUENTES = [['armascanner', 'ArmaScanner'], ['armadetailer', 'A Detailer'], ['despieces', 'Despieces'],
                  ['despieces_3d', 'Despieces 3D']];
-  // Los estados de un pedido en aSa, con su etiqueta (DESIGN_RULES: estado = etiqueta de color).
+  // Los estados de un pedido en aSa, tal cual (usuario 4-dic), con su color (DESIGN_RULES: estado = etiqueta).
   var ESTADO_ASA = {
-    Open: ['Abierto', 'arm-tag'], Processed: ['En proceso', 'arm-tag arm-tag--warning'],
-    Shipped: ['Despachado', 'arm-tag arm-tag--success'], Incomplete: ['Incompleto', 'arm-tag arm-tag--danger']
+    Open: 'arm-tag', Processed: 'arm-tag arm-tag--warning', Shipped: 'arm-tag arm-tag--success',
+    Incomplete: 'arm-tag arm-tag--danger'
   };
 
   function pct(kg, total) { return total > 0 ? Math.round(100 * kg / total) + ' %' : ''; }
@@ -42,38 +44,46 @@
     o.barras_por_estado.forEach(function (e) { barras[e.estado] = e; });
     var filas = Object.keys(ESTADO_ASA).filter(function (k) { return obra[k] || barras[k]; }).map(function (k) {
       var a = obra[k] || { kg: 0, pedidos: 0 }, b = barras[k] || { kg: 0, pedidos: 0 };
-      return '<tr><td><span class="' + ESTADO_ASA[k][1] + '">' + ESTADO_ASA[k][0] + '</span></td>' +
+      return '<tr><td><span class="' + ESTADO_ASA[k] + '">' + k + '</span></td>' +
         '<td class="num">' + entero(a.pedidos) + '</td><td class="num">' + ton(a.kg) + '</td>' +
         '<td class="num">' + entero(b.pedidos) + '</td><td class="num">' + ton(b.kg) + '</td></tr>';
     });
     A.el('obrAsaEstados').innerHTML = filas.join('');
     A.el('obrAsaEstadosVacio').style.display = filas.length ? 'none' : '';
-    poner('obrAsaBarrasCod', 'Barras = aSa ' + o.gemelo_barras);
+    var e = o.entregas || {};
+    poner('obrFiProxima', A.fecha(e.proxima) || '—');
+    poner('obrFiUltimo', A.fecha(e.ultimo_despacho) || '—');
   }
 
-  // Las obras de ArmaHub que suman en este trabajo de aSa: sólo si son varias (San Pablo son tres).
-  function tablaObrasArmahub(o) {
-    var varias = o.obras_armahub.length > 1;
-    A.el('obrObrasAh').style.display = varias ? '' : 'none';
-    A.el('obrObrasAhLista').innerHTML = varias ? o.obras_armahub.map(function (x) {
+  // La tarjeta Obra: el estado de la obra en aSa (tal cual), quién la agregó, su gemelo «- BARRAS» y las obras de ArmaHub
+  // que suman en este trabajo de aSa (San Pablo son tres).
+  function tarjetaResumen(o) {
+    poner('obrFiEstado', o.estado_asa || '—');
+    poner('obrFiAgregada', [A.quien(o.agregada_por), A.fecha(o.agregada_el)].filter(Boolean).join(' · ') || '—');
+    poner('obrAsaBarrasCod', 'aSa ' + o.gemelo_barras);
+    A.el('obrObrasAhLista').innerHTML = o.obras_armahub.length ? o.obras_armahub.map(function (x) {
       return '<tr><td>' + esc(x.nombre) + '</td><td class="num">' + ton(x.kg) + '</td></tr>';
-    }).join('') : '';
+    }).join('') : '<tr><td class="obr-linea" colspan="2">Sin obras de ArmaHub.</td></tr>';
+  }
+
+  // Gestión: el protocolo, igual que en la lista (lo mantiene al día protocolo.js).
+  function tarjetaGestion() {
+    if (est.ficha) A.el('obrFiProtocolo').innerHTML = A.celdaProtocolo(est.protocolos[est.ficha.id]);
   }
 
   function pintarFicha() {
     var o = est.ficha, r = o.resumen;
     poner('obrObraTitulo', o.nombre);
-    // El estado de la obra en aSa sólo se dice si no está abierta (lo normal no se anuncia).
-    var estado = { Final: 'Cerrada en aSa', Inactive: 'Inactiva en aSa' }[o.estado_asa] || '';
-    poner('obrObraDatos', [o.cliente, 'aSa ' + o.asa, estado].filter(Boolean).join(' · '));
+    poner('obrObraDatos', [o.cliente, 'aSa ' + o.asa].filter(Boolean).join(' · '));
     poner('obrFiAsa', ton(r.asa));
     poner('obrFiSolo', ton(r.solo_asa));
     poner('obrFiPct', r.pct_armahub == null ? '—' : entero(r.pct_armahub) + ' %');
     poner('obrFiBarras', ton(r.barras));
     A.el('obrObraQuitar').style.display = est.admin ? '' : 'none';
+    tarjetaResumen(o);
     tablaFuentes(r);
     tablaAsa(o);
-    tablaObrasArmahub(o);
+    tarjetaGestion();
   }
 
   function elegirSeccion(sec) {
@@ -86,6 +96,7 @@
     });
     // El protocolo se lee al abrir su pestaña (cuelga de la obra de ArmaHub: est.ficha.id).
     if (sec === 'protocolo' && est.ficha && A.protocolo.obra() !== est.ficha.id) A.protocolo.cargar(est.ficha.id);
+    if (sec === 'resumen') tarjetaGestion();
   }
 
   async function abrirObra(asa) {
@@ -129,6 +140,7 @@
   function prepararFicha() {
     A.el('obrObraCerrar').addEventListener('click', cerrarObra);
     A.el('obrObraQuitar').addEventListener('click', quitarObra);
+    A.el('obrFiVerProtocolo').addEventListener('click', function () { elegirSeccion('protocolo'); });
     A.el('obrObraModal').addEventListener('click', function (ev) { if (ev.target === this) cerrarObra(); });
     A.el('obrObraTabs').addEventListener('click', function (ev) {
       var b = ev.target.closest('.arm-tab');

@@ -1,6 +1,7 @@
 <!-- OBRAS (3-dic y 4-dic, SPECS §5) — la caluga de la obra de suministro (corte y doblado; después pre-armado y mallas).
      Pestaña «Obras»: las obras agregadas desde aSa, con su estado global (lo cubicado con cada herramienta de ArmaHub,
-     Solo aSa, Total en aSa y, al lado, Barras: el gemelo «- BARRAS»). Cada obra abre su ficha: Resumen y Protocolo
+     Solo aSa, Total en aSa y, al lado, Barras: el gemelo «- BARRAS»), su protocolo y su producción en aSa (los
+     estados de aSa tal cual). Cada obra abre su ficha: Resumen y Protocolo
      (programa 8.1-8.2); ahí se irán habilitando más cosas (control documental). La plantilla del protocolo, en la
      pestaña «Plantilla», sólo administración (shell.js). La ven los usuarios internos; el cliente, todavía no.
      No es Mis obras de ArmaScanner (tabs/armascanner.html), que sigue en su caluga (usuario 4-dic).
@@ -53,6 +54,24 @@
   .obr tr.obr-aviso td { color: #B54708; }
   .obr .obr-obra .arm-kpi__value { font-size: 20px; }
   .obr .obr-obra .arm-tabs { margin-bottom: 16px; }
+  /* La lista en bloques: título de bloque arriba y una línea vertical entre bloques. */
+  .obr .obr-kpis--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .obr .obr-scroll { overflow-x: auto; }
+  .obr .obr-obras .obr-sep { border-left: 1px solid var(--arm-border); }
+  .obr .obr-obras tr.obr-grupos th { vertical-align: bottom; }
+  .obr .obr-obras tr.obr-grupos th[colspan] { text-align: center; font-size: 11px; text-transform: uppercase;
+                                              letter-spacing: .04em; color: var(--arm-text-muted); padding: 6px 10px; }
+  .obr .obr-obras .obr-inc { display: none; }
+  .obr .obr-obras.obr-con-inc .obr-inc { display: table-cell; }
+  /* La ficha: datos sueltos en dos columnas (rótulo y dato) y la fila de cada cosa de Gestión. */
+  .obr .obr-datos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 13px;
+                    margin-bottom: 12px; }
+  .obr .obr-datos > span { color: var(--arm-text-muted); }
+  .obr .obr-datos > b { font-weight: 600; }
+  .obr .obr-gestion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0;
+                      border-top: 1px solid var(--arm-border); }
+  .obr .obr-gestion__nombre { font-size: 13px; font-weight: 600; min-width: 90px; }
+  .obr .obr-gestion > .arm-button { margin-left: auto; }
   @media (max-width: 900px) {
     .obr .obr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .obr .obr-dos { grid-template-columns: minmax(0, 1fr); }
@@ -127,9 +146,11 @@
 
 <div id="tab-obr_obras" class="tab-content">
   <div class="arm-ds obr">
-    <div class="obr-kpis">
+    <div class="obr-kpis obr-kpis--5">
       <div class="arm-kpi"><div class="arm-kpi__label">Obras</div><div class="arm-kpi__value" id="obrKpiObras">—</div></div>
       <div class="arm-kpi"><div class="arm-kpi__label">Total en aSa (t)</div><div class="arm-kpi__value" id="obrKpiAsa">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Shipped (t)</div><div class="arm-kpi__value" id="obrKpiShipped">—</div>
+        <div class="obr-linea" id="obrKpiShippedPct"></div></div>
       <div class="arm-kpi"><div class="arm-kpi__label">Solo aSa (t)</div><div class="arm-kpi__value" id="obrKpiSolo">—</div>
         <div class="obr-linea" id="obrKpiSoloPct"></div></div>
       <div class="arm-kpi"><div class="arm-kpi__label">Protocolos cerrados</div><div class="arm-kpi__value" id="obrKpiProt">—</div></div>
@@ -139,17 +160,33 @@
         <input type="text" id="obrObraBuscar" class="arm-input" placeholder="Buscar obra"
                autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                data-lpignore="true" data-form-type="other" style="width:260px;">
-        <span class="obr-rotulo">Toneladas</span>
         <button type="button" class="arm-button arm-button--primary obr-derecha" id="obrAgregarObra">Agregar obra</button>
       </div>
-      <table class="arm-table obr-obras">
-        <thead><tr>
-          <th>Obra</th><th class="num">ArmaScanner</th><th class="num">A Detailer</th><th class="num">Despieces</th>
-          <th class="num">Despieces 3D</th><th class="num">Solo aSa</th><th class="num">Total en aSa</th><th class="num">Barras</th>
-          <th>Protocolo</th><th></th>
-        </tr></thead>
-        <tbody id="obrObras"></tbody>
-      </table>
+      <!-- En bloques (usuario 4-dic: «separaciones que permiten mejorar la visualización»), cada uno con su título y
+           una línea que lo separa. Producción, a continuación del protocolo, con los estados de aSa tal cual;
+           Incomplete sólo si alguna obra lo tiene (lista.js). -->
+      <div class="obr-scroll">
+        <table class="arm-table obr-obras" id="obrObrasTabla">
+          <thead>
+            <tr class="obr-grupos">
+              <th rowspan="2">Obra</th>
+              <th colspan="5" class="obr-sep">Cubicación (t)</th>
+              <th colspan="2" class="obr-sep">aSa (t)</th>
+              <th rowspan="2" class="obr-sep">Protocolo</th>
+              <th colspan="4" class="obr-sep" id="obrColProduccion">Producción en aSa (t)</th>
+              <th rowspan="2"></th>
+            </tr>
+            <tr>
+              <th class="num obr-sep">ArmaScanner</th><th class="num">A Detailer</th><th class="num">Despieces</th>
+              <th class="num">Despieces 3D</th><th class="num">Solo aSa</th>
+              <th class="num obr-sep">Total en aSa</th><th class="num">Barras</th>
+              <th class="num obr-sep">Open</th><th class="num">Processed</th><th class="num">Shipped</th>
+              <th class="num obr-inc">Incomplete</th>
+            </tr>
+          </thead>
+          <tbody id="obrObras"></tbody>
+        </table>
+      </div>
       <div id="obrObrasVacio" class="obr-vacio" style="display:none;"></div>
     </div>
 
@@ -196,31 +233,48 @@
             <div class="arm-kpi"><div class="arm-kpi__label">Pasó por ArmaHub</div><div class="arm-kpi__value" id="obrFiPct">—</div></div>
             <div class="arm-kpi"><div class="arm-kpi__label">Barras (t)</div><div class="arm-kpi__value" id="obrFiBarras">—</div></div>
           </div>
+          <!-- 4 tarjetas (usuario 4-dic): la obra, su cubicación, su producción en aSa y su gestión. -->
           <div class="obr-dos">
             <div class="arm-card">
-              <h3>Por herramienta</h3>
+              <h3>Obra</h3>
+              <div class="obr-datos">
+                <span>Estado en aSa</span><b id="obrFiEstado"></b>
+                <span>Agregada</span><b id="obrFiAgregada"></b>
+                <span>Barras</span><b id="obrAsaBarrasCod"></b>
+              </div>
+              <table class="arm-table obr-sub">
+                <thead><tr><th>Obras de ArmaHub</th><th class="num">t</th></tr></thead>
+                <tbody id="obrObrasAhLista"></tbody>
+              </table>
+            </div>
+            <div class="arm-card">
+              <h3>Cubicación</h3>
               <table class="arm-table">
                 <thead><tr><th></th><th class="num">t</th><th class="num">% de aSa</th></tr></thead>
                 <tbody id="obrFuentes"></tbody>
               </table>
             </div>
             <div class="arm-card">
-              <h3>En aSa</h3>
-              <table class="arm-table">
+              <h3>Producción en aSa</h3>
+              <div class="obr-datos">
+                <span>Próxima entrega</span><b id="obrFiProxima"></b>
+                <span>Último despacho</span><b id="obrFiUltimo"></b>
+              </div>
+              <table class="arm-table obr-sub">
                 <thead><tr><th>Estado</th><th class="num">Pedidos</th><th class="num">t</th>
                   <th class="num">Pedidos Barras</th><th class="num">t Barras</th></tr></thead>
                 <tbody id="obrAsaEstados"></tbody>
               </table>
               <div id="obrAsaEstadosVacio" class="obr-vacio" style="display:none;">Sin pedidos en aSa.</div>
-              <div class="obr-linea" id="obrAsaBarrasCod"></div>
             </div>
-          </div>
-          <div class="arm-card" id="obrObrasAh" style="display:none; margin-top:16px;">
-            <h3>Obras de ArmaHub en este código de aSa</h3>
-            <table class="arm-table">
-              <thead><tr><th>Obra</th><th class="num">t</th></tr></thead>
-              <tbody id="obrObrasAhLista"></tbody>
-            </table>
+            <div class="arm-card">
+              <h3>Gestión</h3>
+              <div class="obr-gestion">
+                <span class="obr-gestion__nombre">Protocolo</span>
+                <div id="obrFiProtocolo"></div>
+                <button type="button" class="arm-button obr-mini" id="obrFiVerProtocolo">Ver protocolo</button>
+              </div>
+            </div>
           </div>
         </div>
 
