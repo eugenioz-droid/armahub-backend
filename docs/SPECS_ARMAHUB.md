@@ -1242,7 +1242,8 @@ pero el render pasa a ser SVG iso para todas.)
 >   mallas cuando la obra los lleva (en el pre-armado los planos no se cobran). Es la obra de aSa. Aquí van
 >   el **protocolo de cubicación** (lo primero), planos, pedidos, y después aprobaciones del cliente
 >   (cubicaciones, recepción de material, protocolos de instalación) y control documental. «Mis obras»
->   de la caluga ArmaScanner se muda aquí. La ven cubicadores y USC; el cliente, partes, más adelante.
+>   se ve aquí y **sigue** en la caluga ArmaScanner (usuario 4-dic: ArmaScanner controla lo que se sube con
+>   la herramienta; se puede repetir información). La ven cubicadores y USC; el cliente, partes, más adelante.
 >   El protocolo lo llena el cubicador desde esta caluga, proyectándolo en la reunión con el cliente; el
 >   registro de acuerdos alimenta después al escáner de muros.
 > - **Proyectos** (futura) = servicios donde se cobran los planos: detallamiento, BIM. Control documental
@@ -1254,8 +1255,9 @@ pero el render pasa a ser SVG iso para todas.)
 > `features/mis_obras/`) y la ven los usuarios internos (admin, admin_calidad, jefe_servicio, miembro, cubicador, usc,
 > externo); el cliente, no. Pestañas:
 > - **Mis obras**: la lista de obras con sus KPIs y, nuevo, la columna **Protocolo** (estado, versión, respondidos);
->   cada obra abre su ventana con Planos, Por piso, aSa, **Protocolo** y Terreno. Se **mudó** desde la caluga
->   ArmaScanner (no se duplicó; ArmaScanner queda con Instalar, Licencias, Uso, Desarrollo y Versiones). Las rutas
+>   cada obra abre su ventana con Planos, Por piso, aSa, **Protocolo** y Terreno. Es **una sola pantalla con dos
+>   entradas**: la caluga ArmaScanner también tiene su botón «Mis obras» (el primero, y el que abre) y muestra el
+>   mismo tab; no hay copia del código (4-dic: el 3-dic se había sacado de ArmaScanner por error). Las rutas
 >   `/armascanner/...` no cambiaron. Las lecturas (`obras-linea`, `obras-linea/asa`, `planos-linea`, `…/barras`,
 >   `…/pdf`, `…/dwg`) ya no piden licencia: las ve cualquier interno (un USC no tiene licencia); lo que cambia algo
 >   (agregar obra, pedido, reemplazo) la sigue pidiendo, y `obras-linea` trae `trabaja` para mostrar o no esos botones.
@@ -1319,8 +1321,8 @@ abre una versión nueva que se vuelve a aprobar.
 
 ### 5.4 Planos en ArmaHub (control de los planos trabajados con ArmaScanner)
 
-> **Dónde está hoy (3-dic):** el panel de la obra es «Mis obras» de la caluga **Obras** (se mudó desde la caluga
-> ArmaScanner el 3-dic; entre el 22-nov y el 3-dic estuvo allá). Lo que sigue es el modelo vigente; el anterior (19–21 nov:
+> **Dónde está hoy (4-dic):** el panel de la obra es «Mis obras», que se abre desde la caluga **ArmaScanner** y
+> desde la caluga **Obras** (la misma pantalla, `tabs/mis_obras.html`). Lo que sigue es el modelo vigente; el anterior (19–21 nov:
 > tomar, soltar, guardados intermedios y consulta cada minuto, ArmaScanner ≤ 2026-11-22.1) quedó
 > reemplazado y su detalle está en el programa §8.13 (filas 6.4 y 6.11–6.14).
 
