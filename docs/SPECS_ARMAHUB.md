@@ -1267,12 +1267,21 @@ pero el render pasa a ser SVG iso para todas.)
 >   sin el gemelo «- BARRAS»; **Barras** = el gemelo (mismo código con B), al lado del total, nunca dentro; **Solo
 >   aSa** = Total en aSa − lo de ArmaHub (lo ingresado directo en aSa; aSa no guarda de dónde vino cada pedido, así
 >   que es una resta por obra). Si ArmaHub tiene más que aSa, Solo aSa queda en 0 y la diferencia se marca «por
->   pasar a aSa». Sin borradores. KPIs: Obras · Total en aSa · Solo aSa (% del total) · Protocolos cerrados.
->   Medido el 4-dic: San Pablo 596,7 t en aSa, 86,0 t por ArmaHub, 510,7 t solo aSa, 20,5 t de Barras.
-> - **Ficha de la obra** (clic en la fila): **Resumen** (KPIs Total en aSa · Solo aSa · Pasó por ArmaHub · Barras;
->   tabla por herramienta con % de aSa; aSa por estado —Abierto, En proceso, Despachado, Incompleto— de la obra y
->   de Barras; las obras de ArmaHub del trabajo si son varias) y **Protocolo**. Ahí se irán habilitando más cosas
->   (control documental). «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
+>   pasar a aSa». Sin borradores. Medido el 4-dic: San Pablo 596,7 t en aSa, 86,0 t por ArmaHub, 510,7 t solo aSa,
+>   20,5 t de Barras; lo de ArmaHub coincide con lo exportado a aSa (`export_log`) en las 8 obras revisadas.
+>   **En bloques** [usuario 4-dic: «separaciones que permiten mejorar la visualización»], con título por bloque y
+>   línea vertical entre bloques: Obra · **Cubicación (t)** (las 4 herramientas y Solo aSa) · **aSa (t)** (Total y
+>   Barras) · Protocolo · **Producción en aSa (t)**, a continuación del protocolo, con los **estados de aSa tal cual**
+>   [usuario 4-dic]: Open · Processed · Shipped (con su % del total) · Incomplete (la columna sólo si alguna obra lo
+>   tiene); sin cancelados ni el gemelo «- BARRAS». KPIs: Obras · Total en aSa · Shipped (% del total) · Solo aSa
+>   (% del total) · Protocolos cerrados. Sin kg/m² por ahora (usuario 4-dic: llegará cuando ArmaScanner sea la única
+>   forma de trabajo).
+> - **Ficha de la obra** (clic en la fila): pestaña **Resumen** con KPIs (Total en aSa · Solo aSa · Pasó por ArmaHub
+>   · Barras) y 4 tarjetas: **Obra** (estado en aSa, quién la agregó, código de Barras, obras de ArmaHub del
+>   trabajo), **Cubicación** (por herramienta, con % de aSa), **Producción en aSa** (próxima entrega = fecha
+>   prometida más cercana desde hoy de lo no despachado; último despacho = la fecha de despacho más reciente; tabla
+>   por estado de aSa de la obra y de Barras) y **Gestión** (el protocolo, con «Ver protocolo»; después control
+>   documental). Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
 > - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). Tests: test_obras_registro.py.
 > - **Plantilla** (sólo administración): la plantilla de la empresa con versiones (borrador · vigente · anterior):
 >   secciones → criterios → opciones con croquis; tipo de respuesta (una opción · varias · sí/no · número · texto ·
