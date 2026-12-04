@@ -1,4 +1,9 @@
 fastapi
+# <1.46 NO es decorativo (4-dic): opentelemetry-api 1.46.0 (publicada el 4-dic) cambió get_logger y la
+# telemetría interna de FastAPI 0.165 la llama con la firma vieja → TODAS las peticiones caían con 500
+# («Internal Server Error» en texto plano, incluso /health y los estáticos). Sacar el tope cuando FastAPI lo
+# corrija (probar antes en un entorno limpio con `pip install -r requirements.txt`).
+opentelemetry-api<1.46
 uvicorn
 pandas
 python-multipart
