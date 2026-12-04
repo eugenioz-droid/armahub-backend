@@ -83,6 +83,32 @@ enRevision.puede_enviar_grupos = true;
   check('Enviar C2: sus barras y que reemplazan las de C2 del plano',
         t2.startsWith('¿Enviar pedido de C2 de 301?') && t2.includes('Sus 1 barras') && t2.includes('las de C2 de este plano'), t2);
   check('avisa lo enviado', toasts.some((x) => x[0].startsWith('C2 enviado: 2 barras') && x[1] === 'success'), JSON.stringify(toasts));
+
+  // VER BARRAS (4-dic): la hoja de barras de la plataforma, con el dibujo y las medidas de cada barra.
+  vm.runInContext(fs.readFileSync(path.join(RAIZ, '..', 'auditorias', 'hoja_barras.js'), 'utf8'), ctx, { filename: 'hoja_barras.js' });
+  const dibujadas = [];
+  ventana.audFigTam = () => 's';
+  ventana.audBarraNormalizada = (b, origen) => Object.assign({ origen }, b);
+  ventana.audCeldaFigura = (f) => { dibujadas.push(f); return '<svg data-fig="' + f.figura + '"></svg>'; };
+  ventana.apiGet = async () => ({ version: 2, barras: [
+    { id: 'B-0001', marca: "F+F'", figura: '102A', diam: 12, cant: 4, largo: 550, kg: 34.7, ciclo: 'C1', eje: '309',
+      rev: 'duda', motivo: 'sin borde', lados: { A: 20, B: 530 }, angulos: [90], radio: 0 },
+    { id: 'B-0002', marca: "F'", figura: '101A', diam: 10, cant: 2, largo: 300, kg: 3.7, ciclo: 'C1', eje: '309', rev: 'duda' },
+    { id: 'B-0003', ciclo: 'C2', eje: '310', rev: 'duda', kg: 1.2, motivo: 'sin largo' },
+    { id: 'B-0004', marca: "F'", figura: '101A', diam: 10, cant: 1, largo: 200, kg: 1.2, ciclo: 'C2', eje: '310', rev: 'aprobada' }] });
+  await ctx.ascVerBarras(0);
+  const hoja = elementos.ascBarras.innerHTML;
+  check('Ver barras: la hoja estándar, con ID y Marca (no los nombres de aSa)',
+        hoja.includes('class="audt hojab"') && hoja.includes('>ID</th>') && hoja.includes('>Marca</th>') && !hoja.includes('>Notes<'), hoja);
+  check('Ver barras: abre en «Con consulta», con sus lados, su dibujo, su revisión y su motivo',
+        hoja.includes('B-0001') && !hoja.includes('B-0004') && hoja.includes('>A</th>') && hoja.includes('>530</td>')
+        && hoja.includes('data-fig="102A"') && hoja.includes('Con consulta') && hoja.includes('sin borde'), hoja);
+  check('Ver barras: el dibujo va con las medidas de la barra, en cm', dibujadas[0].origen === 'armahub'
+        && dibujadas[0].dims.B === 530 && dibujadas[0].diam === 12, JSON.stringify(dibujadas[0]));
+  check('Ver barras: de un plano subido antes de la 2026-12-04 (sin lados) sólo la forma, sin cotas',
+        hoja.includes('<span class="asc-sin-cotas"><svg data-fig="101A">') && !hoja.includes('<span class="asc-sin-cotas"><svg data-fig="102A">'), hoja);
+  check('Ver barras: la barra que no subió (sin figura) va en la hoja, sin dibujo', hoja.includes('B-0003') && dibujadas.length === 2, hoja);
+  check('Ver barras: el tamaño del dibujo, S/M/L', elementos.ascBarrasTam.innerHTML.includes('data-tam="m"'), elementos.ascBarrasTam.innerHTML);
   console.log('\n' + (fallos ? 'FALLOS: ' + fallos : 'TODO OK'));
   process.exit(fallos ? 1 : 0);
 })();

@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
   var A = global.Asc;
-  var est = A.est, esc = A.esc, entero = A.entero, quien = A.quien, decimal = A.decimal, dec = A.dec, enc = A.enc,
+  var est = A.est, esc = A.esc, entero = A.entero, quien = A.quien, dec = A.dec, enc = A.enc,
       kpiKg = A.kpiKg, kpiM2 = A.kpiM2, postJson = A.postJson;
 
   // ── Planos de la obra (sin bloqueo desde el 21-nov) ──
@@ -171,15 +171,47 @@
   }
 
   // Ver barras: ventana con la lista del plano; abre en «Con consulta» si hay alguna (se manda
-  // por correo como pantallazo: título y tabla sin controles).
+  // por correo como pantallazo: título y tabla sin controles). Las barras van en la hoja de barras de la
+  // plataforma (hoja_barras.js), dibujadas como en Bar Manager y Auditorías [Usuario 4-dic: «que te muestre
+  // bien los renders y parámetros de cada barra»]. ArmaScanner manda lados, ángulos y R desde la 2026-12-04;
+  // de un plano subido antes sólo se reconoce la forma (el dibujo va sin cotas).
   var REV = {
     aprobada: { txt: 'Aprobada', tag: 'arm-tag arm-tag--success' },
     duda: { txt: 'Con consulta', tag: 'arm-tag arm-tag--warning' },
     pendiente: { txt: 'Por aprobar', tag: 'arm-tag' }
   };
   var FILTROS_REV = [['', 'Todas'], ['duda', 'Con consulta'], ['pendiente', 'Por aprobar'], ['aprobada', 'Aprobadas']];
+  var TAMANOS = [['s', 'S'], ['m', 'M'], ['l', 'L']];
 
   function revDe(b) { return REV[b.rev] ? b.rev : 'pendiente'; }
+
+  // El dibujo de la barra, con el mismo motor que Auditorías y Bar Manager (las medidas llegan en cm).
+  function dibujoBarra(b) {
+    if (!b.figura || !global.audCeldaFigura || !global.audBarraNormalizada) return '';
+    var lados = b.lados || {};
+    var svg = global.audCeldaFigura(global.audBarraNormalizada(
+      { figura: b.figura, diam: b.diam, dims: lados, angulos: b.angulos || [], radio: b.radio, largo: b.largo },
+      'armahub'), true);
+    return Object.keys(lados).length ? svg : '<span class="asc-sin-cotas">' + svg + '</span>';
+  }
+
+  function filaHoja(b) {
+    var r = REV[revDe(b)];
+    return {
+      barra: { marca: b.id, notas: b.marca, diam: b.diam, figura: b.figura, render: dibujoBarra(b),
+               lados: b.lados || {}, angulos: b.angulos || [], radio: b.radio, largo: b.largo, cant: b.cant, peso: b.kg },
+      propias: [esc(b.ciclo), esc(b.eje), '<span class="' + r.tag + '">' + r.txt + '</span>'],
+      texto: esc(b.motivo)
+    };
+  }
+
+  function pintarTamanos() {
+    var t = global.audFigTam ? global.audFigTam() : 's';
+    document.getElementById('ascBarrasTam').innerHTML = TAMANOS.map(function (x) {
+      return '<button type="button" class="arm-button' + (x[0] === t ? ' is-on' : '') + '" data-tam="' + x[0] + '">' +
+        x[1] + '</button>';
+    }).join('');
+  }
 
   function pintarBarras() {
     var v = est.verBarras;
@@ -190,20 +222,18 @@
       return '<button type="button" class="arm-button' + (f[0] === v.filtro ? ' is-on' : '') + '" data-rev="' + f[0] + '">' +
         f[1] + ' ' + entero(cuenta[f[0]]) + '</button>';
     }).join('');
+    pintarTamanos();
     var filas = v.barras.filter(function (b) { return !v.filtro || revDe(b) === v.filtro; });
     var nombreFiltro = FILTROS_REV.filter(function (f) { return f[0] === v.filtro; })[0][1];
     document.getElementById('ascBarrasTitulo').textContent =
       (v.plano.numero || v.plano.plano) + ' — ' + (v.plano.obra_nombre || v.plano.obra) +
       (v.version ? ' · v' + v.version : '') + ' · ' + nombreFiltro;
-    document.getElementById('ascBarras').innerHTML = filas.map(function (b) {
-      var r = REV[revDe(b)];
-      return '<tr><td>' + esc(b.id) + '</td><td>' + esc(b.marca) + '</td>' +
-        '<td class="num">' + esc(b.diam) + '</td><td class="num">' + (b.cant == null ? '' : entero(b.cant)) + '</td>' +
-        '<td class="num">' + (b.largo == null ? '' : entero(b.largo)) + '</td>' +
-        '<td class="num">' + (b.kg == null ? '' : decimal(b.kg)) + '</td>' +
-        '<td>' + esc(b.ciclo) + '</td><td>' + esc(b.eje) + '</td>' +
-        '<td><span class="' + r.tag + '">' + r.txt + '</span></td><td>' + esc(b.motivo) + '</td></tr>';
-    }).join('');
+    document.getElementById('ascBarras').innerHTML = filas.length ? global.HojaBarras.tabla({
+      nombres: { marca: 'ID', notas: 'Marca' },
+      propias: [{ titulo: 'Ciclo', ancho: 52 }, { titulo: 'Eje', ancho: 64 }, { titulo: 'Revisión', ancho: 110 }],
+      texto: { titulo: 'Motivo' },
+      filas: filas.map(filaHoja)
+    }) : '';
     var vacio = document.getElementById('ascBarrasVacio');
     vacio.style.display = filas.length ? 'none' : '';
     vacio.textContent = v.barras.length ? 'Sin barras con este filtro.' : 'Sin barras en esta versión.';
@@ -217,8 +247,11 @@
   global.ascVerBarras = async function (i) {
     var p = est.planos[i];
     if (!p) return;
+    // Las figuras del catálogo (para dibujar) se piden a la vez que las barras; la carga es una por sesión.
+    var geos = global._bmCargarGeometrias ? global._bmCargarGeometrias() : null;
     var d = await global.apiGet('/armascanner/planos-linea/barras?obra=' + enc(p.obra) + '&plano=' + enc(p.plano));
     if (!d) { global.showToast('No se pudieron leer las barras del plano.', 'error'); return; }
+    if (geos) await geos;
     var barras = d.barras || [];
     est.verBarras = { plano: p, version: d.version, barras: barras,
                       filtro: barras.some(function (b) { return b.rev === 'duda'; }) ? 'duda' : '' };
@@ -363,20 +396,28 @@
   };
 
   // Los filtros con botones (pocas opciones, skill armacero-ui), uno encendido: el elemento de los
-  // planos de la obra y la revisión de la ventana de barras.
+  // planos de la obra y la revisión de la ventana de barras; y el tamaño del dibujo de las barras (el mismo
+  // S/M/L de Auditorías, que el navegador recuerda).
+  function boton(ev, selector) { return ev.target.closest ? ev.target.closest(selector + ' .arm-button') : null; }
+
+  function elegirElemento(b) {
+    est.plElemento = b.getAttribute('data-el') || '';
+    document.querySelectorAll('#ascPlElemento .arm-button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+    pintarPlanos();
+  }
+
+  function elegirEnBarras(f, t) {
+    if (!est.verBarras) return;
+    if (f) est.verBarras.filtro = f.getAttribute('data-rev') || '';
+    if (t && global.audFigTam) global.audFigTam(t.getAttribute('data-tam'));
+    pintarBarras();
+  }
+
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('#ascPlElemento .arm-button');
-    if (b) {
-      est.plElemento = b.getAttribute('data-el') || '';
-      document.querySelectorAll('#ascPlElemento .arm-button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
-      pintarPlanos();
-      return;
-    }
-    var f = ev.target.closest && ev.target.closest('#ascBarrasFiltro .arm-button');
-    if (f && est.verBarras) {
-      est.verBarras.filtro = f.getAttribute('data-rev') || '';
-      pintarBarras();
-    }
+    var b = boton(ev, '#ascPlElemento');
+    if (b) return elegirElemento(b);
+    var f = boton(ev, '#ascBarrasFiltro'), t = boton(ev, '#ascBarrasTam');
+    if (f || t) elegirEnBarras(f, t);
   });
 
   A.porNumero = porNumero;

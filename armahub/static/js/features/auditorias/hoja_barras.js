@@ -82,6 +82,8 @@
   //   cfg.celda   fn(fila, campo, valorHtml, clase) → '<td…>': la celda que se puede
   //               corregir (la usa el auditor para escribir lo que debería decir)
   //   cfg.titulos {lado(L), largo, cant, render}: las ayudas de los encabezados
+  //   cfg.nombres {marca, notas, notasTitle}: otro nombre para esas dos columnas, en la pantalla que
+  //               no habla en aSa (ArmaScanner: el ID de la barra y su marca, 4-dic)
   //   cfg.filas   [{attrs, check, accion, barra, sinBarra, elemento, elementoTitle,
   //                 propias: [html], texto}]
   //   fila.barra  {marca, marcaAttrs, marcaTitle, notas, diam (mm), figura, render,
@@ -110,12 +112,20 @@
     return { html: html, ancho: suma + ANCHO.texto, cols: c };
   }
 
+  // Los nombres de la marca y su Notes: los de aSa, salvo que la pantalla ponga otros (cfg.nombres).
+  function _nombres(n) {
+    n = n || {};
+    return { marca: n.marca || 'Marca', notas: n.notas || 'Notes',
+             notasTitle: n.notas ? (n.notasTitle || '') : 'El nombre que le puso a la marca quien cubicó (Notes en aSa)' };
+  }
+
   // Las columnas de quién es la barra: marcar, acción, marca, Notes, φ, figura y dibujo.
   function _colsIdentidad(cfg, c, tit, col) {
     if (cfg.check) col(ANCHO.check, cfg.check.titulo || '', 'hojachk');
     if (cfg.accion) col(cfg.accion.ancho, cfg.accion.titulo || '', 'hojaacc', cfg.accion.title);
-    col(ANCHO.marca, 'Marca');
-    if (c.notas) col(anchoNotas(c.notas), 'Notes', '', 'El nombre que le puso a la marca quien cubicó (Notes en aSa)');
+    var nom = _nombres(cfg.nombres);
+    col(ANCHO.marca, nom.marca);
+    if (c.notas) col(anchoNotas(c.notas), nom.notas, '', nom.notasTitle);
     if (c.diam) col(ANCHO.diam, 'φ', 'hojac');
     col(ANCHO.figura, 'Figura', 'hojac');
     col(anchoRender(), 'Render', '', tit.render);

@@ -1,6 +1,7 @@
 """
 Las reglas del plano, su entrega y su pedido: funciones puras (sin la base y sin HTTP).
 """
+import math
 
 
 REVISIONES = ("aprobada", "duda", "pendiente")
@@ -65,8 +66,28 @@ def relacion_enviada(d: dict):
     return (relacion, str(d.get("relacion_de") or "").strip()[:300] or None)
 
 
-# (piso y sector, los de la etiqueta de cada barra, desde el 22-nov: el kg por piso de Mis obras)
-CAMPOS_BARRA = ("id", "marca", "figura", "diam", "cant", "largo", "kg", "ciclo", "eje", "rev", "motivo", "piso", "sector")
+# (piso y sector, los de la etiqueta de cada barra, desde el 22-nov: el kg por piso de Mis obras; el R, con los
+# lados y los ángulos, desde el 4-dic: «Ver barras» dibuja cada barra en la hoja de barras)
+CAMPOS_BARRA = ("id", "marca", "figura", "diam", "cant", "largo", "kg", "ciclo", "eje", "rev", "motivo", "piso", "sector",
+                "radio")
+LETRAS_LADO = "ABCDEFGHIJ"
+
+
+def _es_numero(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _medidas(b: dict) -> dict:
+    """Los lados {A…J: cm} y los ángulos [°] que manda ArmaScanner (desde la 2026-12-04), acotados; una barra de
+    antes no los trae y sale sin ellos."""
+    out = {}
+    lados = b.get("lados")
+    if isinstance(lados, dict):
+        out["lados"] = {L: v for L, v in lados.items() if L in LETRAS_LADO and _es_numero(v) and v > 0}
+    angulos = b.get("angulos")
+    if isinstance(angulos, list):
+        out["angulos"] = [v if _es_numero(v) else 0 for v in angulos[:8]]
+    return out
 
 
 def barras_a_la_vista(lista) -> list:
@@ -77,6 +98,7 @@ def barras_a_la_vista(lista) -> list:
             fila = {k: (v[:200] if isinstance(v, str) else v) for k, v in b.items()
                     if k in CAMPOS_BARRA and isinstance(v, (str, int, float)) and not isinstance(v, bool)}
             fila["rev"] = fila.get("rev") if fila.get("rev") in REVISIONES else "pendiente"
+            fila.update(_medidas(b))
             out.append(fila)
     return out
 

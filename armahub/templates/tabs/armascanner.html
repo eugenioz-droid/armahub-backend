@@ -55,6 +55,9 @@
   .asc .asc-obras td.asc-obra__nom { font-weight: 600; }
   .asc .asc-obras td.asc-obra__nom .asc-linea { font-weight: 400; }
   .asc .asc-modal__caja.asc-obra { max-width: 1280px; }
+  .asc .asc-modal__caja.asc-barras { max-width: 1440px; }
+  .asc .asc-barras__derecha { display: flex; align-items: center; gap: 8px; }
+  .asc .asc-sin-cotas svg text { display: none; }   /* plano subido antes de la 2026-12-04: sin lados, sólo la forma */
   .asc .asc-obra .asc-modal__cabeza { align-items: flex-start; }
   .asc .asc-obra .asc-modal__cabeza h3 { font-size: 17px; }
   .asc .asc-obra .asc-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -200,20 +203,18 @@
       </div>
     </div>
 
+    <!-- Ver barras: la hoja de barras de la plataforma (hoja_barras.js), dibujadas como en Bar Manager (4-dic) -->
     <div id="ascBarrasModal" class="asc-modal" style="display:none;">
-      <div class="asc-modal__caja">
+      <div class="asc-modal__caja asc-barras">
         <div class="asc-modal__cabeza">
           <div class="asc-seg" id="ascBarrasFiltro"></div>
-          <button type="button" class="arm-button" id="ascBarrasCerrar">Cerrar</button>
+          <div class="asc-barras__derecha">
+            <span class="asc-seg" id="ascBarrasTam" title="Tamaño del dibujo"></span>
+            <button type="button" class="arm-button" id="ascBarrasCerrar">Cerrar</button>
+          </div>
         </div>
         <h3 id="ascBarrasTitulo"></h3>
-        <table class="arm-table">
-          <thead><tr>
-            <th>ID</th><th>Marca</th><th class="num">φ</th><th class="num">Cant.</th><th class="num">Largo</th>
-            <th class="num">Kg</th><th>Ciclo</th><th>Eje</th><th>Revisión</th><th>Motivo</th>
-          </tr></thead>
-          <tbody id="ascBarras"></tbody>
-        </table>
+        <div id="ascBarras"></div>
         <div id="ascBarrasVacio" class="asc-vacio" style="display:none;"></div>
       </div>
     </div>

@@ -146,6 +146,12 @@ check("la clase de una barra: fundación (sector o piso FUND), elevación, vigas
                                      ("VCIELO", "P1"), ("", ""))] == ["fund", "fund", "elev", "losa", "viga", "losa"])
 B = A.barras_a_la_vista([{"id": "B-1", "kg": 10, "piso": "P5", "sector": "LCIELO"}])
 check("las barras a la vista guardan su piso y su sector", (B[0]["piso"], B[0]["sector"]) == ("P5", "LCIELO"), B)
+B = A.barras_a_la_vista([{"id": "B-1", "figura": "104A", "radio": 2.5, "lados": {"A": 30, "B": 120.5, "Z": 9, "C": "x",
+                                                                                "D": 0, "E": True},
+                          "angulos": [90, "x", 135]}, {"id": "B-2", "lados": [1, 2], "angulos": "90"}])
+check("las barras a la vista guardan lados, ángulos y R para dibujarlas (4-dic); lo raro no pasa",
+      B[0]["lados"] == {"A": 30, "B": 120.5} and B[0]["angulos"] == [90, 0, 135] and B[0]["radio"] == 2.5
+      and "lados" not in B[1] and "angulos" not in B[1], B)
 check("el resumen lleva el kg por piso y sector si las barras traen su piso (si no, no lo inventa)",
       A.resumen_de([{"id": "B-1", "kg": 10.04, "piso": "P5", "sector": "LCIELO"}, {"id": "B-2", "kg": 5, "piso": "5",
                                                                                   "sector": "lcielo"},
