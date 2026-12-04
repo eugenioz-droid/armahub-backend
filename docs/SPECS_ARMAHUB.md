@@ -1242,8 +1242,8 @@ pero el render pasa a ser SVG iso para todas.)
 >   mallas cuando la obra los lleva (en el pre-armado los planos no se cobran). Es la obra de aSa. Aquí van
 >   el **protocolo de cubicación** (lo primero), planos, pedidos, y después aprobaciones del cliente
 >   (cubicaciones, recepción de material, protocolos de instalación) y control documental. «Mis obras»
->   se ve aquí y **sigue** en la caluga ArmaScanner (usuario 4-dic: ArmaScanner controla lo que se sube con
->   la herramienta; se puede repetir información). La ven cubicadores y USC; el cliente, partes, más adelante.
+>   **sigue** en la caluga ArmaScanner (el control de lo que se sube con la herramienta); Obras muestra el estado
+>   global de cada obra agregada (usuario 4-dic). La ven cubicadores y USC; el cliente, partes, más adelante.
 >   El protocolo lo llena el cubicador desde esta caluga, proyectándolo en la reunión con el cliente; el
 >   registro de acuerdos alimenta después al escáner de muros.
 > - **Proyectos** (futura) = servicios donde se cobran los planos: detallamiento, BIM. Control documental
@@ -1251,22 +1251,35 @@ pero el render pasa a ser SVG iso para todas.)
 > - **CRM** (futura) = oportunidades; una ganada pasa a obra (suministro) o a proyecto, según el servicio.
 > - Nombre en la base: la tabla `proyectos` guarda **obras** (aSa); la caluga Proyectos usará otra tabla.
 
-> **Construido (3-dic, programa 7.8, 8.1 y 8.2).** La caluga **Obras** existe (registry `obras`, `tabs/mis_obras.html`,
-> `features/mis_obras/`) y la ven los usuarios internos (admin, admin_calidad, jefe_servicio, miembro, cubicador, usc,
-> externo); el cliente, no. Pestañas:
-> - **Mis obras**: la lista de obras con sus KPIs y, nuevo, la columna **Protocolo** (estado, versión, respondidos);
->   cada obra abre su ventana con Planos, Por piso, aSa, **Protocolo** y Terreno. Es **una sola pantalla con dos
->   entradas**: la caluga ArmaScanner también tiene su botón «Mis obras» (el primero, y el que abre) y muestra el
->   mismo tab; no hay copia del código (4-dic: el 3-dic se había sacado de ArmaScanner por error). Las rutas
->   `/armascanner/...` no cambiaron. Las lecturas (`obras-linea`, `obras-linea/asa`, `planos-linea`, `…/barras`,
->   `…/pdf`, `…/dwg`) ya no piden licencia: las ve cualquier interno (un USC no tiene licencia); lo que cambia algo
->   (agregar obra, pedido, reemplazo) la sigue pidiendo, y `obras-linea` trae `trabaja` para mostrar o no esos botones.
+> **Construido (3-dic; rehecho 4-dic, programa 7.8, 8.1 y 8.2).** La caluga **Obras** (registry `obras`,
+> `tabs/obras_registro.html`, `features/obras_registro/`) la ven los usuarios internos (admin, admin_calidad,
+> jefe_servicio, miembro, cubicador, usc, externo); el cliente, no. **No es Mis obras de ArmaScanner**: el 3-dic se
+> mudó Mis obras acá por error; el 4-dic volvió a su caluga tal como estaba (el control de lo que se sube con
+> ArmaScanner) y sin protocolo. [Usuario 4-dic: «la caluga de armascanner es para controlar lo que se sube con
+> armascanner, NO TIENES QUE SACARLO»; el protocolo «NO DEBE IR en armaScanner, aunque ArmaScanner debe poder
+> consultarlo»] Pestañas:
+> - **Obras**: buscador y «Agregar obra» (de las obras de aSa; cualquier usuario interno; entra por
+>   `programacion.adoptar_obra`). Sólo se ven las obras agregadas (mig 191, `obras_registro`; la obra es el
+>   **trabajo de aSa**, no una fila de `proyectos`: un trabajo puede tener varias obras en ArmaHub, San Pablo son
+>   tres, y se suman). Columnas, en toneladas: **ArmaScanner** (csv subido por ArmaScanner) · **A Detailer** (csv del
+>   resto) · **Despieces** (`manual`) · **Despieces 3D** (`enfierrador`/`template`) · **Solo aSa** · **Total en aSa**
+>   · **Barras** · Protocolo. [Usuario 4-dic] **Total en aSa** = lo cubicado en aSa, sin cancelados ni eliminados y
+>   sin el gemelo «- BARRAS»; **Barras** = el gemelo (mismo código con B), al lado del total, nunca dentro; **Solo
+>   aSa** = Total en aSa − lo de ArmaHub (lo ingresado directo en aSa; aSa no guarda de dónde vino cada pedido, así
+>   que es una resta por obra). Si ArmaHub tiene más que aSa, Solo aSa queda en 0 y la diferencia se marca «por
+>   pasar a aSa». Sin borradores. KPIs: Obras · Total en aSa · Solo aSa (% del total) · Protocolos cerrados.
+>   Medido el 4-dic: San Pablo 596,7 t en aSa, 86,0 t por ArmaHub, 510,7 t solo aSa, 20,5 t de Barras.
+> - **Ficha de la obra** (clic en la fila): **Resumen** (KPIs Total en aSa · Solo aSa · Pasó por ArmaHub · Barras;
+>   tabla por herramienta con % de aSa; aSa por estado —Abierto, En proceso, Despachado, Incompleto— de la obra y
+>   de Barras; las obras de ArmaHub del trabajo si son varias) y **Protocolo**. Ahí se irán habilitando más cosas
+>   (control documental). «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
+> - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). Tests: test_obras_registro.py.
 > - **Plantilla** (sólo administración): la plantilla de la empresa con versiones (borrador · vigente · anterior):
 >   secciones → criterios → opciones con croquis; tipo de respuesta (una opción · varias · sí/no · número · texto ·
 >   tabla); «Guardar» deja borrador, «Publicar» la deja vigente, «Descartar borrador». Sin plantilla, «Cargar plantilla
 >   inicial» sube el Excel «Protocolo 2025» (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28 croquis
 >   a R2 en `protocolo/croquis/inicial/`). Nada del contenido vive en el código.
-> - **Protocolo de la obra** (sección de la ventana): nace de la plantilla vigente; estados borrador → revisado con el
+> - **Protocolo de la obra** (pestaña de la ficha; cuelga de la obra de ArmaHub que devolvió adoptar_obra): nace de la plantilla vigente; estados borrador → revisado con el
 >   cliente → cerrado (de revisado se vuelve a borrador); sólo el borrador de la última versión se edita; cerrado,
 >   «Nueva versión» hereda las respuestas que sigan valiendo. Lo que el sistema sabe se muestra y no se pide: obra,
 >   cliente, constructora y código de aSa en la cabecera; «Del programa»: pisos y ciclos con su primer despacho
@@ -1321,8 +1334,8 @@ abre una versión nueva que se vuelve a aprobar.
 
 ### 5.4 Planos en ArmaHub (control de los planos trabajados con ArmaScanner)
 
-> **Dónde está hoy (4-dic):** el panel de la obra es «Mis obras», que se abre desde la caluga **ArmaScanner** y
-> desde la caluga **Obras** (la misma pantalla, `tabs/mis_obras.html`). Lo que sigue es el modelo vigente; el anterior (19–21 nov:
+> **Dónde está hoy (4-dic):** el panel de la obra es «Mis obras» de la caluga **ArmaScanner** (`tabs/armascanner.html`).
+> La caluga Obras es otra cosa (el estado global de la obra y su protocolo; ver arriba). Lo que sigue es el modelo vigente; el anterior (19–21 nov:
 > tomar, soltar, guardados intermedios y consulta cada minuto, ArmaScanner ≤ 2026-11-22.1) quedó
 > reemplazado y su detalle está en el programa §8.13 (filas 6.4 y 6.11–6.14).
 
