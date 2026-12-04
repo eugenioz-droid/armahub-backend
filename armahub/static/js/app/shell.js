@@ -23,8 +23,9 @@
     clientes: 'Clientes',
     catalogo: 'Catálogo',
     admin: 'Admin',
-    obr_obras: 'Mis obras',
+    obr_obras: 'Obras',
     obr_plantilla: 'Plantilla',
+    asc_obras: 'Mis obras',
     asc_instalar: 'Instalar',
     asc_licencias: 'Licencias',
     asc_uso: 'Uso',
@@ -124,9 +125,10 @@
     catalogo: 'loadCatalogoModule',
     agregar2: 'loadAgregarCubicacion2', // 5N.20: creador de lotes v2 (contexto real)
     muros: 'loadMurosTab',              // muros consolidados de la obra (despiece banderado)
-    obr_obras: 'obrCargarObras',        // Mis obras: la abren las calugas Obras y ArmaScanner (4-dic)
+    obr_obras: 'obrCargarObras',        // Obras (4-dic): las obras agregadas y su estado global
     obr_plantilla: 'obrCargarPlantilla',  // Obras: la plantilla del protocolo (administración)
-    asc_instalar: 'ascCargarInstalar',  // ArmaScanner (19-nov): cada pestaña carga lo suyo
+    asc_obras: 'ascCargarObras',        // ArmaScanner (19-nov): cada pestaña carga lo suyo
+    asc_instalar: 'ascCargarInstalar',
     asc_licencias: 'ascCargarLicencias',
     asc_uso: 'ascCargarUso',
     asc_desarrollo: 'ascCargarDesarrollo',

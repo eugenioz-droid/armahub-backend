@@ -1,5 +1,5 @@
-/* mis_obras/protocolo.js — el Protocolo de cubicación de una obra (3-dic, programa fila 8.2; SPECS §5.3), en la
- * sección Protocolo de la ventana de la obra. Rescatado de la rama `protocolo` del 22-nov.
+/* obras_registro/protocolo.js — el Protocolo de cubicación de una obra (3-dic, programa fila 8.2; SPECS §5.3), en la
+ * pestaña Protocolo de la ficha de la obra (caluga Obras). Rescatado de la rama `protocolo` del 22-nov.
  *
  * Los criterios vienen de la plantilla de la empresa (nada fijo acá): cada uno se responde según su tipo: una
  * opción, varias, sí / no, número, texto o tabla. Las opciones con croquis se eligen con un clic sobre el croquis.
@@ -333,7 +333,7 @@
     if (est.obra === obra) recibir(d);
   }
 
-  // Tras guardar o cambiar de estado, la columna Protocolo de la lista queda al día.
+  // Tras guardar o cambiar de estado, la columna Protocolo de la lista de Obras queda al día.
   function alDia(d) {
     var p = d && d.protocolo;
     if (p) A.est.protocolos[est.obra] = { version: p.version, estado: p.estado, respondidos: p.avance.respondidos, total: p.avance.total };

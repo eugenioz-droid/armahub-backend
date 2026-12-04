@@ -52,7 +52,8 @@ check("existe `adoptar_obra` como función, no sólo como endpoint", "def adopta
 check("...y la usan el endpoint, el reclamo al crear y el reclamo al editar",
       PR.count("adoptar_obra(cur,") >= 1 and RE.count("adoptar_obra(cur, body.asa_job_id, email)") == 2)
 check("es idempotente: un job ya enlazado devuelve su obra, no crea otra",
-      "WHERE asa_job_id = %s OR id_proyecto = %s" in PR)
+      "WHERE asa_job_id = %s OR id_proyecto = %s" in _leer("armahub", "obra_asa.py")   # la lógica, desde el 4-dic
+      and "return obra_asa.adoptar(" in PR)
 check("una obra no válida de aSa no se trae", "marcada como no válida en aSa" in PR)
 check("crear una obra a mano se cerró (410, con la razón)",
       "status_code=410" in BA and "se traen desde aSa" in BA)

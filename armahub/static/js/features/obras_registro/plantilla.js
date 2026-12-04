@@ -1,4 +1,4 @@
-/* mis_obras/plantilla.js — la plantilla del Protocolo de cubicación (3-dic, programa fila 8.1), pestaña «Plantilla»
+/* obras_registro/plantilla.js — la plantilla del Protocolo de cubicación (3-dic, programa fila 8.1), pestaña «Plantilla»
  * de la caluga Obras. Rescatada de la rama `protocolo` del 22-nov.
  *
  * Sólo administración. Secciones → criterios → opciones con su croquis: agregar, editar, quitar y reordenar. Se

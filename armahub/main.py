@@ -50,6 +50,7 @@ from .programa_cyd_api import router as programa_cyd_router
 from .cursos_api import router as cursos_router
 # Protocolo de cubicación (3-dic, SPECS §5.3): plantilla de la empresa y protocolo por obra (caluga Obras).
 from .protocolo_api import router as protocolo_router
+from .obras_registro_api import router as obras_registro_router
 
 
 def _iniciar_base():
@@ -195,6 +196,7 @@ def create_app() -> FastAPI:
         cursos_router,   # Cursos (28-nov, SPECS §17)
         programa_cyd_router,   # Programa C&D (2-dic, SPECS §18)
         protocolo_router,   # Protocolo de cubicación (3-dic, SPECS §5.3)
+        obras_registro_router,   # Obras: estado global de cada obra (4-dic, SPECS §5)
     ]
     for r in _api_routers:
         app.include_router(r, prefix="/api/v1")

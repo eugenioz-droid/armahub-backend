@@ -1,13 +1,15 @@
-/* mis_obras/comun.js — lo que comparten las piezas de la caluga Obras (3-dic, SPECS §5): el estado de la pantalla
+/* obras_registro/comun.js — lo que comparten las piezas de la caluga Obras (SPECS §5): el estado de la pantalla
  * y lo de siempre para escribir números, fechas y pedir a ArmaHub. Esto último es lo de la caluga ArmaScanner
- * (armascanner/comun.js, que se carga antes): Mis obras salió de ahí y no se duplica. Ver index.js.
+ * (armascanner/comun.js, que se carga antes): no se duplica. Ver index.js.
  */
 (function (global) {
   'use strict';
   var base = global.Asc;
 
-  var est = { obras: [], obra: null, sec: 'planos', planos: [], asa: null, verBarras: null, plElemento: '', plBuscar: '',
-              listo: false, admin: false, trabaja: false, asaObras: null, protocolos: {}, hayPlantilla: true };
+  // obras: las agregadas (GET /obras/registro). obra: el trabajo de aSa abierto en la ficha; ficha: sus datos.
+  // protocolos: {id_proyecto: estado} (GET /protocolo/obras; protocolo.js lo mantiene al día).
+  var est = { obras: [], obra: null, ficha: null, sec: 'resumen', listo: false, admin: false, sinRespuesta: false,
+              asaObras: null, protocolos: {}, hayPlantilla: true };
 
   // Los estados del protocolo de la obra, con su etiqueta (DESIGN_RULES: estado = etiqueta de color).
   var ESTADO_PROTOCOLO = {
@@ -17,6 +19,8 @@
   };
 
   function el(id) { return document.getElementById(id); }
+  // Toneladas con un decimal (los kg de una obra son cientos de miles: en t se leen de un vistazo).
+  function ton(kg) { return kg == null ? '—' : base.dec((Number(kg) || 0) / 1000, 1); }
   function esAdmin() { return ['admin', 'admin_calidad'].indexOf(global.currentRole) !== -1; }
   function tagEstado(estado) {
     var e = ESTADO_PROTOCOLO[estado] || { txt: estado, tag: 'arm-tag' };
@@ -43,7 +47,8 @@
     return data;
   }
 
-  var O = { est: est, el: el, esAdmin: esAdmin, tagEstado: tagEstado, enviar: enviar, protocolo: null, plantilla: null };
+  var O = { est: est, el: el, ton: ton, esAdmin: esAdmin, tagEstado: tagEstado, enviar: enviar, protocolo: null,
+            plantilla: null };
   ['esc', 'entero', 'fecha', 'quien', 'poner', 'decimal', 'dec', 'enc', 'sinTildes', 'mb', 'kpiKg', 'kpiM2',
    'postJson'].forEach(function (k) { O[k] = base[k]; });
   global.Obr = O;

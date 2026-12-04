@@ -26,6 +26,7 @@ from psycopg.rows import dict_row
 
 from .auth import get_current_user
 from .db import get_conn, audit
+from . import obra_asa
 
 router = APIRouter()
 
@@ -695,39 +696,12 @@ def asa_buscar(q: str = "", limite: int = 30, user=Depends(get_current_user)):
 def adoptar_obra(cur, job: str, email: str, en_cubicacion: bool = False,
                  nombre: Optional[str] = None) -> str:
     """Trae una obra del espejo de aSa a ArmaHub, o devuelve la que ya existe. Es LA ÚNICA
-    puerta por la que entra una obra (13-oct): la usa el botón de Cubicaciones, el reclamo
-    que se crea sobre una obra que todavía no estaba, y lo que venga después.
-
-    Idempotente: adoptar dos veces el mismo job devuelve la misma obra. El id de la obra ES
-    el job de aSa, así el enlace se ve mirando la tabla. Si el job ya está enlazado a una
-    obra legacy (`PROY-…`), se devuelve ésa: no se duplica."""
-    job = (job or "").strip()
-    if not job:
-        raise HTTPException(status_code=400, detail="Falta el identificador de la obra en aSa.")
-    cur.execute("SELECT nombre, excluida FROM asa_obras WHERE asa_job_id = %s", (job,))
-    fila = cur.fetchone()
-    if not fila:
-        raise HTTPException(status_code=404, detail="Esa obra no está en el espejo de aSa.")
-    if fila[1]:
-        raise HTTPException(status_code=400,
-                            detail="Esa obra está marcada como no válida en aSa (prueba, "
-                                   "cotizaciones…). No se trae.")
-    cur.execute("SELECT id_proyecto FROM proyectos WHERE asa_job_id = %s OR id_proyecto = %s ORDER BY 1",
-                (job, job))
-    ya = [r[0] for r in cur.fetchall()]
-    if ya:
-        if en_cubicacion:
-            cur.execute("UPDATE proyectos SET en_cubicacion = TRUE WHERE id_proyecto = %s", (ya[0],))
-        return ya[0]
-    nombre = (nombre or fila[0] or job).strip()[:250]
-    cur.execute(
-        """INSERT INTO proyectos (id_proyecto, nombre_proyecto, nombre_armahub, asa_job_id,
-                                  origen, en_cubicacion, usuario_creador)
-           VALUES (%s, %s, %s, %s, 'asa', %s, %s)""",
-        (job[:60], nombre, nombre, job, en_cubicacion, email))
-    audit(email, "asa_adoptar", f"{job} -> creada «{nombre}»"
-                                 + (" (cubicación)" if en_cubicacion else ""))
-    return job[:60]
+    puerta por la que entra una obra (13-oct). La lógica vive en obra_asa.adoptar (4-dic, sin HTTP);
+    acá sólo se contesta su error como HTTP, para las rutas que ya la llaman así."""
+    try:
+        return obra_asa.adoptar(cur, job, email, en_cubicacion, nombre)
+    except obra_asa.ObraNoAdoptable as e:
+        raise HTTPException(status_code=e.codigo, detail=str(e))
 
 
 def refrescar_nombres(cur) -> int:

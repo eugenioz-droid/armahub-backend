@@ -1,10 +1,11 @@
-<!-- OBRAS (3-dic, SPECS §5) — la caluga de la obra de suministro (corte y doblado; después pre-armado y mallas).
-     «Mis obras» la muestran las calugas Obras y ArmaScanner (un botón en cada una, este mismo tab): la lista de obras con sus KPIs y la
-     ventana de cada obra con Planos, Por piso, aSa, Protocolo y Terreno. Las rutas siguen siendo /armascanner/...
-     Protocolo de cubicación (programa 8.1-8.2): en la ventana de la obra; la plantilla de la empresa, en la
+<!-- OBRAS (3-dic y 4-dic, SPECS §5) — la caluga de la obra de suministro (corte y doblado; después pre-armado y mallas).
+     Pestaña «Obras»: las obras agregadas desde aSa, con su estado global (lo cubicado con cada herramienta de ArmaHub,
+     Solo aSa, Total en aSa y, al lado, Barras: el gemelo «- BARRAS»). Cada obra abre su ficha: Resumen y Protocolo
+     (programa 8.1-8.2); ahí se irán habilitando más cosas (control documental). La plantilla del protocolo, en la
      pestaña «Plantilla», sólo administración (shell.js). La ven los usuarios internos; el cliente, todavía no.
+     No es Mis obras de ArmaScanner (tabs/armascanner.html), que sigue en su caluga (usuario 4-dic).
      Sistema de Diseño Armacero (.arm-ds). Estilos colgados de «.obr» (tests/test_estilos_pestanas.py).
-     Lógica: features/mis_obras/. -->
+     Lógica: features/obras_registro/. -->
 <style>
   .obr { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
   .obr .obr-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -36,11 +37,7 @@
                           margin: auto; padding: 16px; }
   .obr .obr-modal__cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
   .obr .obr-modal__cabeza h3 { margin: 0; }
-  .obr .obr-tejas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-  .obr .obr-teja { display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--arm-surface);
-                   border: 1px solid var(--arm-border); border-radius: var(--arm-radius-md); font-size: 13px; }
-  .obr .obr-teja--inactiva { background: var(--arm-background); color: var(--arm-text-muted); font-weight: 600; }
-  /* Mis obras: la lista (fila = obra, se abre con «Abrir» o con un clic) y la ventana de la obra. */
+  /* Obras: la lista (fila = obra, se abre con «Abrir» o con un clic) y la ficha de la obra. */
   .obr .obr-obras tbody tr { cursor: pointer; }
   .obr .obr-obras tbody tr:hover td { background: var(--arm-green-tint); }
   .obr .obr-obras td.obr-obra__nom { font-weight: 600; }
@@ -48,21 +45,17 @@
   .obr .obr-modal__caja.obr-obra { max-width: 1280px; }
   .obr .obr-obra .obr-modal__cabeza { align-items: flex-start; }
   .obr .obr-obra .obr-modal__cabeza h3 { font-size: 17px; }
-  .obr .obr-obra .obr-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .obr .obr-obra .obr-kpis.con-fund { grid-template-columns: repeat(6, minmax(0, 1fr)); }  /* + Fundaciones */
-  .obr .obr-obra .arm-kpi { padding: 8px 12px; }
+  .obr .obr-obra .obr-kpis { gap: 12px; margin-bottom: 16px; }
+  .obr .obr-obras td.obr-total { font-weight: 600; }
+  .obr .obr-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .obr .obr-dos .arm-table { margin: 0; }
+  .obr tr.obr-subtotal td { font-weight: 600; border-top: 2px solid var(--arm-border); }
+  .obr tr.obr-aviso td { color: #B54708; }
   .obr .obr-obra .arm-kpi__value { font-size: 20px; }
   .obr .obr-obra .arm-tabs { margin-bottom: 16px; }
-  .obr .obr-obra .arm-table td { vertical-align: top; }
-  .obr .obr-pl__num { font-weight: 700; white-space: nowrap; }
-  .obr .obr-pl__tit { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .obr .obr-cc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
-  .obr .obr-cc b { font-variant-numeric: tabular-nums; }
-  /* Por piso: tabla angosta; la fila de fundaciones, separada de los pisos */
-  .obr .obr-pisos { max-width: 760px; }
-  .obr .obr-pisos tr.obr-pisos__fund td { border-top: 2px solid var(--arm-border); }
   @media (max-width: 900px) {
-    .obr .obr-kpis, .obr .obr-obra .obr-kpis, .obr .obr-obra .obr-kpis.con-fund { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .obr .obr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .obr .obr-dos { grid-template-columns: minmax(0, 1fr); }
   }
 
   /* Protocolo de la obra (programa 8.2): barra de acciones a la vista y un criterio por fila. */
@@ -136,21 +129,24 @@
   <div class="arm-ds obr">
     <div class="obr-kpis">
       <div class="arm-kpi"><div class="arm-kpi__label">Obras</div><div class="arm-kpi__value" id="obrKpiObras">—</div></div>
-      <div class="arm-kpi"><div class="arm-kpi__label">Planos terminados</div><div class="arm-kpi__value" id="obrKpiTerminados">—</div></div>
-      <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="obrKpiKg">—</div></div>
-      <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="obrKpiM2">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Total en aSa (t)</div><div class="arm-kpi__value" id="obrKpiAsa">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Solo aSa (t)</div><div class="arm-kpi__value" id="obrKpiSolo">—</div>
+        <div class="obr-linea" id="obrKpiSoloPct"></div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Protocolos cerrados</div><div class="arm-kpi__value" id="obrKpiProt">—</div></div>
     </div>
     <div class="arm-card">
       <div class="obr-barra">
         <input type="text" id="obrObraBuscar" class="arm-input" placeholder="Buscar obra"
                autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                data-lpignore="true" data-form-type="other" style="width:260px;">
+        <span class="obr-rotulo">Toneladas</span>
         <button type="button" class="arm-button arm-button--primary obr-derecha" id="obrAgregarObra">Agregar obra</button>
       </div>
       <table class="arm-table obr-obras">
         <thead><tr>
-          <th>Obra</th><th class="num">Terminados</th><th class="num">Kg</th><th class="num">m²</th>
-          <th class="num">kg/m²</th><th class="num">PPI</th><th class="num">Ø prom</th><th>Protocolo</th><th>Pendiente</th><th></th>
+          <th>Obra</th><th class="num">ArmaScanner</th><th class="num">A Detailer</th><th class="num">Despieces</th>
+          <th class="num">Despieces 3D</th><th class="num">Solo aSa</th><th class="num">Total en aSa</th><th class="num">Barras</th>
+          <th>Protocolo</th><th></th>
         </tr></thead>
         <tbody id="obrObras"></tbody>
       </table>
@@ -184,100 +180,53 @@
             <div class="obr-linea" id="obrObraDatos"></div>
           </div>
           <div class="obr-cabeza-acciones">
-            <button type="button" class="arm-button arm-button--danger" id="obrObraLimpiar" style="display:none;">Limpiar</button>
-            <button type="button" class="arm-button arm-button--danger" id="obrObraEliminar" style="display:none;">Eliminar obra</button>
+            <button type="button" class="arm-button arm-button--danger" id="obrObraQuitar" style="display:none;">Quitar de Obras</button>
             <button type="button" class="arm-button" id="obrObraCerrar">Cerrar</button>
           </div>
         </div>
-        <div class="obr-kpis" id="obrObKpis">
-          <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="obrObKg">—</div></div>
-          <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="obrObM2">—</div></div>
-          <div class="arm-kpi"><div class="arm-kpi__label">kg/m²</div><div class="arm-kpi__value" id="obrObKgM2">—</div></div>
-          <div class="arm-kpi"><div class="arm-kpi__label">PPI</div><div class="arm-kpi__value" id="obrObPpi">—</div></div>
-          <div class="arm-kpi"><div class="arm-kpi__label">Ø prom</div><div class="arm-kpi__value" id="obrObDiam">—</div></div>
-          <div class="arm-kpi" id="obrObFundKpi" style="display:none;"><div class="arm-kpi__label">Fundaciones</div><div class="arm-kpi__value" id="obrObFund">—</div></div>
-        </div>
         <div class="arm-tabs" role="tablist" id="obrObraTabs">
-          <button type="button" class="arm-tab is-active" role="tab" data-sec="planos">Planos</button>
-          <button type="button" class="arm-tab" role="tab" data-sec="pisos">Por piso</button>
-          <button type="button" class="arm-tab" role="tab" data-sec="asa">aSa</button>
+          <button type="button" class="arm-tab is-active" role="tab" data-sec="resumen">Resumen</button>
           <button type="button" class="arm-tab" role="tab" data-sec="protocolo">Protocolo</button>
-          <button type="button" class="arm-tab" role="tab" data-sec="terreno">Terreno</button>
         </div>
 
-        <div class="obr-sec" data-sec="planos">
-          <div class="obr-barra">
-            <span class="obr-seg" id="obrPlElemento">
-              <button type="button" class="arm-button is-on" data-el="">Todos</button>
-              <button type="button" class="arm-button" data-el="FUND">FUND</button>
-              <button type="button" class="arm-button" data-el="ELEV">ELEV</button>
-              <button type="button" class="arm-button" data-el="VCIELO">VCIELO</button>
-              <button type="button" class="arm-button" data-el="LCIELO">LCIELO</button>
-            </span>
-            <input type="text" id="obrPlBuscar" class="arm-input" placeholder="Buscar plano" autocomplete="off"
-                   spellcheck="false" style="width:200px; margin-left:8px;">
+        <div class="obr-sec" data-sec="resumen">
+          <div class="obr-kpis">
+            <div class="arm-kpi"><div class="arm-kpi__label">Total en aSa (t)</div><div class="arm-kpi__value" id="obrFiAsa">—</div></div>
+            <div class="arm-kpi"><div class="arm-kpi__label">Solo aSa (t)</div><div class="arm-kpi__value" id="obrFiSolo">—</div></div>
+            <div class="arm-kpi"><div class="arm-kpi__label">Pasó por ArmaHub</div><div class="arm-kpi__value" id="obrFiPct">—</div></div>
+            <div class="arm-kpi"><div class="arm-kpi__label">Barras (t)</div><div class="arm-kpi__value" id="obrFiBarras">—</div></div>
           </div>
-          <table class="arm-table">
-            <thead><tr>
-              <th>Plano</th><th>Elemento</th><th>Estado</th><th class="num">Ítems</th><th class="num">Kg</th>
-              <th class="num">PPI</th><th class="num">m²</th><th>Subido</th><th>Pedido</th><th></th>
-            </tr></thead>
-            <tbody id="obrPlanos"></tbody>
-          </table>
-          <div id="obrPlanosVacio" class="obr-vacio" style="display:none;"></div>
-        </div>
-
-        <div class="obr-sec" data-sec="pisos" style="display:none;">
-          <table class="arm-table obr-pisos" id="obrPisosTabla">
-            <thead><tr>
-              <th>Piso</th><th class="num">Kg losa</th><th class="num">Kg vigas</th><th class="num">Kg elevación</th><th class="num">Kg total</th>
-              <th class="num">m²</th><th class="num">kg/m²</th>
-            </tr></thead>
-            <tbody id="obrPisos"></tbody>
-          </table>
-          <div id="obrPisosVacio" class="obr-vacio" style="display:none;"></div>
-        </div>
-
-        <div class="obr-sec" data-sec="asa" style="display:none;">
-          <div class="obr-barra"><span class="obr-linea" id="obrAsaLinea"></span></div>
-          <table class="arm-table" id="obrAsaTabla">
-            <thead><tr>
-              <th>Plano</th><th>Pedido</th><th class="num">Kg</th><th>En aSa</th><th>Códigos (CC)</th><th>Sin código</th>
-            </tr></thead>
-            <tbody id="obrAsa"></tbody>
-          </table>
-          <div id="obrAsaVacio" class="obr-vacio" style="display:none;"></div>
+          <div class="obr-dos">
+            <div class="arm-card">
+              <h3>Por herramienta</h3>
+              <table class="arm-table">
+                <thead><tr><th></th><th class="num">t</th><th class="num">% de aSa</th></tr></thead>
+                <tbody id="obrFuentes"></tbody>
+              </table>
+            </div>
+            <div class="arm-card">
+              <h3>En aSa</h3>
+              <table class="arm-table">
+                <thead><tr><th>Estado</th><th class="num">Pedidos</th><th class="num">t</th>
+                  <th class="num">Pedidos Barras</th><th class="num">t Barras</th></tr></thead>
+                <tbody id="obrAsaEstados"></tbody>
+              </table>
+              <div id="obrAsaEstadosVacio" class="obr-vacio" style="display:none;">Sin pedidos en aSa.</div>
+              <div class="obr-linea" id="obrAsaBarrasCod"></div>
+            </div>
+          </div>
+          <div class="arm-card" id="obrObrasAh" style="display:none; margin-top:16px;">
+            <h3>Obras de ArmaHub en este código de aSa</h3>
+            <table class="arm-table">
+              <thead><tr><th>Obra</th><th class="num">t</th></tr></thead>
+              <tbody id="obrObrasAhLista"></tbody>
+            </table>
+          </div>
         </div>
 
         <div class="obr-sec" data-sec="protocolo" style="display:none;">
           <div id="obrProtocolo" class="obr-vista"></div>
         </div>
-
-        <div class="obr-sec" data-sec="terreno" style="display:none;">
-          <div class="obr-tejas">
-            <div class="obr-teja obr-teja--inactiva" aria-disabled="true">Llegada del camión</div>
-            <div class="obr-teja obr-teja--inactiva" aria-disabled="true">Protocolo de lo instalado</div>
-            <div class="obr-teja obr-teja--inactiva" aria-disabled="true">Certificados</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div id="obrBarrasModal" class="obr-modal" style="display:none;">
-      <div class="obr-modal__caja">
-        <div class="obr-modal__cabeza">
-          <div class="obr-seg" id="obrBarrasFiltro"></div>
-          <button type="button" class="arm-button" id="obrBarrasCerrar">Cerrar</button>
-        </div>
-        <h3 id="obrBarrasTitulo"></h3>
-        <table class="arm-table">
-          <thead><tr>
-            <th>ID</th><th>Marca</th><th class="num">φ</th><th class="num">Cant.</th><th class="num">Largo</th>
-            <th class="num">Kg</th><th>Ciclo</th><th>Eje</th><th>Revisión</th><th>Motivo</th>
-          </tr></thead>
-          <tbody id="obrBarras"></tbody>
-        </table>
-        <div id="obrBarrasVacio" class="obr-vacio" style="display:none;"></div>
       </div>
     </div>
   </div>

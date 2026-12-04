@@ -1,9 +1,13 @@
 <!-- ARMASCANNER (19-nov, SPECS §13) — la caluga de la herramienta de escritorio.
      Primera pantalla con el Sistema de Diseño Armacero (.arm-ds, armacero-theme.css).
-     La ve quien tiene licencia (registry.js, `licencia`) y el administrador; «Licencias», «Uso»,
-     «Desarrollo» y «Versiones», sólo el administrador (shell.js). Lógica: features/armascanner/.
-     «Mis obras» (la lista de obras y la ventana de cada obra) vive en tabs/mis_obras.html y la muestran
-     las dos calugas, ArmaScanner y Obras (app.html: un botón en cada una, el mismo tab-obr_obras).
+     La ve quien tiene licencia (registry.js, `licencia`) y el administrador; «Licencias», «Uso» y
+     «Versiones», sólo el administrador (shell.js). Lógica: features/armascanner/index.js.
+     Mis obras (22-nov): las obras con sus KPIs; cada obra abre su ventana con Planos, Por piso, aSa y
+     Terreno (los planos van dentro de la obra: ya no hay pestaña Planos). Es el control de lo que se sube
+     con ArmaScanner. El protocolo de cubicación no va acá: vive en la caluga Obras y ArmaScanner lo
+     consultará por la API (usuario 4-dic).
+     Agregar obra (23-nov): la obra se agrega aquí primero, de la lista de aSa Studio, y recién ahí
+     ArmaScanner la muestra; el administrador la limpia o la elimina desde su ventana.
      Desarrollo (23-nov, administrador, sólo lectura): un caso por plano que el lector no reconoce (sus
      envíos son el historial), con el estado que le pone el agente; y las oficinas de cálculo con el
      lector que lee sus planos. Los reportes de errores van en Uso. -->
@@ -13,6 +17,8 @@
   .asc .asc-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .asc .asc-barra .asc-rotulo { font-size: 12px; color: var(--arm-text-muted); }
   .asc .asc-barra .asc-derecha { margin-left: auto; }
+  .asc .asc-cabeza-acciones { display: flex; gap: 8px; }
+  .asc .asc-modal__caja.asc-agregar { max-width: 760px; }
   .asc .asc-lector { max-width: 360px; font-size: 12px; color: var(--arm-text-muted); white-space: pre-wrap; }
   .asc .asc-of-edit .arm-input { width: 100%; }
   .asc .asc-hist td { background: var(--arm-background); font-size: 12px; }
@@ -27,10 +33,192 @@
   .asc .asc-linea { font-size: 12px; color: var(--arm-text-muted); }
   .asc .asc-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; }
   @media (max-width: 900px) { .asc .asc-kpis, .asc .asc-dos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .asc .asc-avance { width: 90px; height: 4px; background: var(--arm-border); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .asc .asc-avance > div { height: 100%; background: var(--arm-green); }
   .asc .asc-acciones { text-align: right; }
   .asc .asc-acciones > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .asc .asc-acciones .arm-button { min-height: 28px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
+  .asc .asc-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .asc .asc-tags + .asc-tags, .asc .asc-tags + .asc-avance { margin-top: 4px; }
+  .asc .asc-modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 950; align-items: flex-start;
+                    justify-content: center; padding: 24px 0; overflow-y: auto; }
+  .asc .asc-modal__caja { background: var(--arm-surface); border-radius: var(--arm-radius-md); width: 96%; max-width: 1100px;
+                          margin: auto; padding: 16px; }
+  .asc .asc-modal__cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .asc .asc-modal__cabeza h3 { margin: 0; }
+  .asc .asc-tejas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .asc .asc-teja { display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--arm-surface);
+                   border: 1px solid var(--arm-border); border-radius: var(--arm-radius-md); font-size: 13px; }
+  /* Mis obras: la lista (fila = obra, se abre con «Abrir» o con un clic) y la ventana de la obra. */
+  .asc .asc-obras tbody tr { cursor: pointer; }
+  .asc .asc-obras tbody tr:hover td { background: var(--arm-green-tint); }
+  .asc .asc-obras td.asc-obra__nom { font-weight: 600; }
+  .asc .asc-obras td.asc-obra__nom .asc-linea { font-weight: 400; }
+  .asc .asc-modal__caja.asc-obra { max-width: 1280px; }
+  .asc .asc-obra .asc-modal__cabeza { align-items: flex-start; }
+  .asc .asc-obra .asc-modal__cabeza h3 { font-size: 17px; }
+  .asc .asc-obra .asc-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .asc .asc-obra .arm-kpi { padding: 8px 12px; }
+  .asc .asc-obra .arm-kpi__value { font-size: 20px; }
+  .asc .asc-obra .arm-tabs { margin-bottom: 16px; }
+  .asc .asc-obra .arm-table td { vertical-align: top; }
+  .asc .asc-pl__num { font-weight: 700; white-space: nowrap; }
+  .asc .asc-pl__tit { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .asc .asc-cc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+  .asc .asc-cc b { font-variant-numeric: tabular-nums; }
+  .asc .asc-teja--inactiva { background: var(--arm-background); color: var(--arm-text-muted); font-weight: 600; }
+  .asc .asc-obra .asc-kpis.con-fund { grid-template-columns: repeat(6, minmax(0, 1fr)); }  /* + Fundaciones */
+  /* Por piso: tabla angosta; la fila de fundaciones, separada de los pisos */
+  .asc .asc-pisos { max-width: 760px; }
+  .asc .asc-pisos tr.asc-pisos__fund td { border-top: 2px solid var(--arm-border); }
+  @media (max-width: 900px) { .asc .asc-obra .asc-kpis, .asc .asc-obra .asc-kpis.con-fund { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
+
+<div id="tab-asc_obras" class="tab-content">
+  <div class="arm-ds asc">
+    <div class="asc-kpis">
+      <div class="arm-kpi"><div class="arm-kpi__label">Obras</div><div class="arm-kpi__value" id="ascKpiObras">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Planos terminados</div><div class="arm-kpi__value" id="ascKpiTerminados">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="ascKpiKg">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="ascKpiM2">—</div></div>
+    </div>
+    <div class="arm-card">
+      <div class="asc-barra">
+        <input type="text" id="ascObraBuscar" class="arm-input" placeholder="Buscar obra"
+               autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+               data-lpignore="true" data-form-type="other" style="width:260px;">
+        <button type="button" class="arm-button arm-button--primary asc-derecha" id="ascAgregarObra">Agregar obra</button>
+      </div>
+      <table class="arm-table asc-obras">
+        <thead><tr>
+          <th>Obra</th><th class="num">Terminados</th><th class="num">Kg</th><th class="num">m²</th>
+          <th class="num">kg/m²</th><th class="num">PPI</th><th class="num">Ø prom</th><th>Pendiente</th><th></th>
+        </tr></thead>
+        <tbody id="ascObras"></tbody>
+      </table>
+      <div id="ascObrasVacio" class="asc-vacio" style="display:none;"></div>
+    </div>
+
+    <div id="ascAgregarModal" class="asc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="ascAgregarTitulo">
+      <div class="asc-modal__caja asc-agregar">
+        <div class="asc-modal__cabeza">
+          <h3 id="ascAgregarTitulo">Agregar obra</h3>
+          <button type="button" class="arm-button" id="ascAgregarCerrar">Cerrar</button>
+        </div>
+        <div class="asc-barra">
+          <input type="text" id="ascAgregarBuscar" class="arm-input" placeholder="Buscar en aSa Studio"
+                 autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 data-lpignore="true" data-form-type="other" style="width:320px;">
+        </div>
+        <table class="arm-table">
+          <thead><tr><th>Obra</th><th>Cliente</th><th>Código aSa</th><th></th></tr></thead>
+          <tbody id="ascAgregarLista"></tbody>
+        </table>
+        <div id="ascAgregarVacio" class="asc-vacio" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div id="ascObraModal" class="asc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="ascObraTitulo">
+      <div class="asc-modal__caja asc-obra">
+        <div class="asc-modal__cabeza">
+          <div>
+            <h3 id="ascObraTitulo"></h3>
+            <div class="asc-linea" id="ascObraDatos"></div>
+          </div>
+          <div class="asc-cabeza-acciones">
+            <button type="button" class="arm-button arm-button--danger" id="ascObraLimpiar" style="display:none;">Limpiar</button>
+            <button type="button" class="arm-button arm-button--danger" id="ascObraEliminar" style="display:none;">Eliminar obra</button>
+            <button type="button" class="arm-button" id="ascObraCerrar">Cerrar</button>
+          </div>
+        </div>
+        <div class="asc-kpis" id="ascObKpis">
+          <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="ascObKg">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="ascObM2">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">kg/m²</div><div class="arm-kpi__value" id="ascObKgM2">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">PPI</div><div class="arm-kpi__value" id="ascObPpi">—</div></div>
+          <div class="arm-kpi"><div class="arm-kpi__label">Ø prom</div><div class="arm-kpi__value" id="ascObDiam">—</div></div>
+          <div class="arm-kpi" id="ascObFundKpi" style="display:none;"><div class="arm-kpi__label">Fundaciones</div><div class="arm-kpi__value" id="ascObFund">—</div></div>
+        </div>
+        <div class="arm-tabs" role="tablist" id="ascObraTabs">
+          <button type="button" class="arm-tab is-active" role="tab" data-sec="planos">Planos</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="pisos">Por piso</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="asa">aSa</button>
+          <button type="button" class="arm-tab" role="tab" data-sec="terreno">Terreno</button>
+        </div>
+
+        <div class="asc-sec" data-sec="planos">
+          <div class="asc-barra">
+            <span class="asc-seg" id="ascPlElemento">
+              <button type="button" class="arm-button is-on" data-el="">Todos</button>
+              <button type="button" class="arm-button" data-el="FUND">FUND</button>
+              <button type="button" class="arm-button" data-el="ELEV">ELEV</button>
+              <button type="button" class="arm-button" data-el="VCIELO">VCIELO</button>
+              <button type="button" class="arm-button" data-el="LCIELO">LCIELO</button>
+            </span>
+            <input type="text" id="ascPlBuscar" class="arm-input" placeholder="Buscar plano" autocomplete="off"
+                   spellcheck="false" style="width:200px; margin-left:8px;">
+          </div>
+          <table class="arm-table">
+            <thead><tr>
+              <th>Plano</th><th>Elemento</th><th>Estado</th><th class="num">Ítems</th><th class="num">Kg</th>
+              <th class="num">PPI</th><th class="num">m²</th><th>Subido</th><th>Pedido</th><th></th>
+            </tr></thead>
+            <tbody id="ascPlanos"></tbody>
+          </table>
+          <div id="ascPlanosVacio" class="asc-vacio" style="display:none;"></div>
+        </div>
+
+        <div class="asc-sec" data-sec="pisos" style="display:none;">
+          <table class="arm-table asc-pisos" id="ascPisosTabla">
+            <thead><tr>
+              <th>Piso</th><th class="num">Kg losa</th><th class="num">Kg vigas</th><th class="num">Kg elevación</th><th class="num">Kg total</th>
+              <th class="num">m²</th><th class="num">kg/m²</th>
+            </tr></thead>
+            <tbody id="ascPisos"></tbody>
+          </table>
+          <div id="ascPisosVacio" class="asc-vacio" style="display:none;"></div>
+        </div>
+
+        <div class="asc-sec" data-sec="asa" style="display:none;">
+          <div class="asc-barra"><span class="asc-linea" id="ascAsaLinea"></span></div>
+          <table class="arm-table" id="ascAsaTabla">
+            <thead><tr>
+              <th>Plano</th><th>Pedido</th><th class="num">Kg</th><th>En aSa</th><th>Códigos (CC)</th><th>Sin código</th>
+            </tr></thead>
+            <tbody id="ascAsa"></tbody>
+          </table>
+          <div id="ascAsaVacio" class="asc-vacio" style="display:none;"></div>
+        </div>
+
+        <div class="asc-sec" data-sec="terreno" style="display:none;">
+          <div class="asc-tejas">
+            <div class="asc-teja asc-teja--inactiva" aria-disabled="true">Llegada del camión</div>
+            <div class="asc-teja asc-teja--inactiva" aria-disabled="true">Protocolo de lo instalado</div>
+            <div class="asc-teja asc-teja--inactiva" aria-disabled="true">Certificados</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="ascBarrasModal" class="asc-modal" style="display:none;">
+      <div class="asc-modal__caja">
+        <div class="asc-modal__cabeza">
+          <div class="asc-seg" id="ascBarrasFiltro"></div>
+          <button type="button" class="arm-button" id="ascBarrasCerrar">Cerrar</button>
+        </div>
+        <h3 id="ascBarrasTitulo"></h3>
+        <table class="arm-table">
+          <thead><tr>
+            <th>ID</th><th>Marca</th><th class="num">φ</th><th class="num">Cant.</th><th class="num">Largo</th>
+            <th class="num">Kg</th><th>Ciclo</th><th>Eje</th><th>Revisión</th><th>Motivo</th>
+          </tr></thead>
+          <tbody id="ascBarras"></tbody>
+        </table>
+        <div id="ascBarrasVacio" class="asc-vacio" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="tab-asc_instalar" class="tab-content">
   <div class="arm-ds asc">

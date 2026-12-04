@@ -60,21 +60,3 @@ def _es_admin(user) -> bool:
 def _con_licencia_o_admin(cur, user):
     if not _es_admin(user) and PRODUCTO not in licencias_vigentes(cur, user.get("email", "")):
         raise HTTPException(status_code=403, detail="Requiere licencia de ArmaScanner.")
-
-
-def _interno(user) -> None:
-    """Las lecturas de Mis obras (caluga Obras, 3-dic): las ve todo usuario interno (cubicadores y USC), tenga o
-    no licencia; el cliente, todavía no. Lo que cambia algo (agregar obra, pedido, reemplazo) sigue pidiendo la
-    licencia o ser administrador (_con_licencia_o_admin)."""
-    if user.get("role") in (None, "", "cliente"):
-        raise HTTPException(status_code=403, detail="Tu usuario no tiene acceso a las obras.")
-
-
-def _trabaja(cur, user) -> bool:
-    """Si puede hacer los cambios de Mis obras (licencia vigente o administrador): la pantalla muestra o no
-    sus botones."""
-    try:
-        _con_licencia_o_admin(cur, user)
-        return True
-    except HTTPException:
-        return False

@@ -164,16 +164,15 @@
     hubIcon: '🗓️'
   });
 
-  // ARMASCANNER (19-nov, SPECS §13). La herramienta de escritorio: Mis obras (el control de lo que se
-  // sube con ArmaScanner), instalar, y para la administración licencias, uso, desarrollo y versiones.
-  // La ve quien tiene licencia, sea cual sea su rol (`licencia`), y el administrador. Mis obras es la
-  // misma pantalla que la de la caluga Obras (tab-obr_obras, features/mis_obras/): un solo código, dos
-  // entradas (usuario 4-dic: «la caluga de ArmaScanner es para controlar lo que se sube, no tienes que sacarlo»).
+  // ARMASCANNER (19-nov, SPECS §13). La herramienta de escritorio: mis obras con lo subido (el control
+  // de lo que se sube con ArmaScanner), instalar, y para la administración licencias y uso. La ve quien
+  // tiene licencia, sea cual sea su rol (`licencia`), y el administrador. [Usuario 4-dic: Mis obras se
+  // queda acá; la caluga Obras es otra cosa]
   registerModule({
     id: 'armascanner',
     title: 'ArmaScanner',
     css: 'mod-armascanner',
-    defaultTab: 'obr_obras',
+    defaultTab: 'asc_obras',
     allowedRoles: ['admin', 'admin_calidad'],
     licencia: 'armascanner',
     loaderFunction: 'loadArmaScannerModule',
@@ -184,9 +183,10 @@
     hubIcon: '🛰️'
   });
 
-  // OBRAS (3-dic, SPECS §5). La obra de suministro (corte y doblado; después pre-armado y mallas): Mis
-  // obras, que vino de la caluga ArmaScanner, con la ventana de cada obra (Planos, aSa, Protocolo…), y la
-  // plantilla del protocolo de cubicación (sólo administración, shell.js). Para los usuarios internos
+  // OBRAS (3-dic y 4-dic, SPECS §5). La obra de suministro (corte y doblado; después pre-armado y mallas):
+  // se agrega aquí desde aSa y recién ahí se ve su estado global (lo cubicado por herramienta contra lo
+  // que hay en aSa); en su ficha se van habilitando cosas: el protocolo de cubicación, después control
+  // documental. La plantilla del protocolo, sólo administración (shell.js). Para los usuarios internos
   // (cubicadores y USC); el cliente, todavía no (el backend lo niega igual).
   registerModule({
     id: 'obras',
@@ -197,7 +197,7 @@
     loaderFunction: 'loadObrasModule',
     hubCardId: 'hubCardObras',
     hubOrder: 11,
-    hubDescription: 'Obras de suministro: planos, aSa y protocolo de cubicación.',
+    hubDescription: 'Estado global de cada obra y su protocolo de cubicación.',
     hubAccent: '#7EBA27',
     hubIcon: '📐'
   });

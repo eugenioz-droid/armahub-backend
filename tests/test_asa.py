@@ -219,7 +219,8 @@ check("adoptar puede ENLAZAR una obra existente en vez de duplicarla",
 # un job que ya tiene la suya; adoptar dos veces devuelve la misma.
 check("...y adoptar dos veces el mismo job devuelve la misma obra, no crea otra",
       "ya_existia" in PROG and "ENLAZAR no exige que el job esté libre" in PROG
-      and "WHERE asa_job_id = %s OR id_proyecto = %s" in PROG)
+      and "WHERE asa_job_id = %s OR id_proyecto = %s" in open(os.path.join(ROOT, "armahub", "obra_asa.py"),
+                                                             encoding="utf-8").read())   # la lógica, desde el 4-dic
 check("asignar USC borra la anterior: una obra tiene UN USC",
       "DELETE FROM proyecto_usuarios WHERE id_proyecto = %s AND rol = 'usc'" in PROG)
 check("quitar el USC es mandar user_id=null, no un endpoint aparte",

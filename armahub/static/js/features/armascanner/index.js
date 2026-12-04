@@ -6,8 +6,15 @@
  * [Usuario 22-nov: «un listado de obras con datos mínimos y KPIs… al hacer clic en una obra se abre
  * un modal»; los planos van dentro de cada obra]
  *
- * Pestañas (templates/tabs/armascanner.html). «Mis obras» es la pantalla de features/mis_obras/ (la misma
- * en la caluga Obras); el botón de esta caluga abre ese tab. Las rutas /armascanner/... no cambiaron.
+ * Pestañas (templates/tabs/armascanner.html):
+ *   Mis obras  GET /armascanner/obras-linea   las obras con sus KPIs (kg, m², kg/m², PPI, Ø prom,
+ *              fundaciones) y su tabla por piso; una obra abre su ventana: Planos (GET
+ *              /armascanner/planos-linea?obra=: ver PDF —visor.js—, descargar DWG, ver barras, responder
+ *              un pedido de reemplazo, enviar pedido, eliminar), Por piso, aSa (GET
+ *              /armascanner/obras-linea/asa?obra=) y Terreno (por hacer). El protocolo, en la caluga Obras.
+ *              «Agregar obra» (GET /armascanner/obras-asa, POST /armascanner/obras-linea/agregar): la obra
+ *              se agrega aquí primero y recién ahí ArmaScanner la muestra; Limpiar y Eliminar obra (POST
+ *              /armascanner/obras-linea/quitar), del administrador. [Usuario 23-nov]
  *   Instalar   GET /armascanner/mi-licencia  mi licencia y mis equipos
  *   Licencias  GET /armascanner/licencias    (administración) dar, vencer, quitar, liberar equipos
  *   Uso        GET /armascanner/uso          (administración) KPIs y uso por usuario; los reportes de errores
@@ -23,7 +30,11 @@
  *
  * Un archivo por pestaña (23-nov; PROTOCOLO_GENERAL_REP §10), cargados en este orden por app.html:
  *   comun.js      el estado y lo que comparten (global.Asc)
- *   instalar.js · licencias.js · uso.js · desarrollo.js · versiones.js   las pestañas
+ *   obras.js      Mis obras: la lista, Agregar obra, Limpiar y Eliminar
+ *   obra.js       la ventana de la obra: cabecera, Por piso, secciones, recarga
+ *   planos.js     la sección Planos: lista, barras, PDF, DWG, reemplazos, pedido, eliminar
+ *   asa.js        la sección aSa
+ *   instalar.js · licencias.js · uso.js · desarrollo.js · versiones.js   las demás pestañas
  *   index.js      (éste, el último) lo que llama shell.js al abrir cada pestaña
  */
 (function (global) {
@@ -31,6 +42,7 @@
   var A = global.Asc;
 
   global.loadArmaScannerModule = function () {};  // cada pestaña carga lo suyo (shell.js, tabLoaders)
+  global.ascCargarObras = A.cargarObras;
   global.ascCargarInstalar = A.cargarInstalar;
   global.ascCargarLicencias = A.cargarLicencias;
   global.ascCargarUso = A.cargarUso;

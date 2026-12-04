@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from ..auth import get_current_user, require_admin_or_admin_calidad
 from ..db import audit, get_conn
 from ..licencias import _bearer
-from .acceso import _con_licencia_o_admin, _es_admin, _interno, _trabaja, _usuario
+from .acceso import _con_licencia_o_admin, _es_admin, _usuario
 from .comun import _borrar, _cuando
 from .datos import NO_ESTA, _eliminar_plano, _entregas, _reemplazos
 from .kpis import kpis_de, plano_para_kpis, tabla_por_piso
@@ -132,10 +132,9 @@ def obras_linea(user=Depends(get_current_user)):
     (tabla_por_piso).
     Suman los planos con barras que no están reemplazados por otro; los m², sólo los de losa. La de
     actividad más reciente, primero. [Usuario 22-nov: «un listado de obras con datos mínimos y KPIs»]"""
-    _interno(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
-            trabaja = _trabaja(cur, user)
+            _con_licencia_o_admin(cur, user)
             filas, agregadas, info = _leer_obras(cur)
             entregas, pedidos = _entregas(cur), _reemplazos(cur)
             fuera = reemplazados([(f[0], f[1], f[8], f[9]) for f in filas])
@@ -146,7 +145,7 @@ def obras_linea(user=Depends(get_current_user)):
         _sumar_plano(obras[f[0]], f, entregas.get((f[0], f[1])), pedidos.get((f[0], f[1]), []), (f[0], f[1]) in fuera)
     lista = sorted(obras.values(), key=lambda o: (o["_ultima"] is None, -(o["_ultima"].timestamp() if o["_ultima"]
                                                                          else 0), str(o["nombre"])))
-    return {"admin": _es_admin(user), "trabaja": trabaja,
+    return {"admin": _es_admin(user),
             "obras": [dict({k: v for k, v in o.items() if not k.startswith("_")}, ultima=_cuando(o["_ultima"]),
                            kpis=kpis_de(o["_kpis"]), por_piso=tabla_por_piso(o["_kpis"])) for o in lista]}
 
@@ -275,9 +274,9 @@ def asa_de_obra(obra: str, user=Depends(get_current_user)):
     """La sección aSa de la ventana de la obra: los códigos de la obra en aSa y, por plano con pedido
     enviado, qué parte de sus kilos tiene código en aSa y cuáles son (cruce_asa). Un plano sin pedido
     no puede estar en aSa por esta vía: va con `pct` null."""
-    _interno(user)
     with get_conn() as conn:
         with conn.cursor() as cur:
+            _con_licencia_o_admin(cur, user)
             cur.execute("SELECT COALESCE(asa_job_id, '') FROM proyectos WHERE id_proyecto = %s", (obra,))
             f = cur.fetchone()
             job = f[0] if f else ""

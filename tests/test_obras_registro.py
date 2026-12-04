@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+"""CALUGA OBRAS Y MIS OBRAS DE ARMASCANNER (3-dic y 4-dic, SPECS §5; programa 7.8).
+
+Dos cosas distintas (usuario 4-dic):
+  - Mis obras sigue en la caluga ArmaScanner, igual que antes del 3-dic: es el control de lo que se sube con la
+    herramienta. «NO TIENES QUE SACARLO». Tampoco lleva el protocolo: «NO DEBE IR en ArmaScanner».
+  - La caluga Obras: un buscador donde se AGREGA la obra desde aSa y recién ahí se ve su estado global (lo cubicado
+    con ArmaScanner, A Detailer, Despieces y Despieces 3D; Solo aSa; Total en aSa y, al lado, Barras: el gemelo
+    «- BARRAS»). Sólo las obras agregadas. En su ficha se habilitan cosas: hoy el protocolo.
+
+Sin base de datos (la lógica es pura; las rutas se prueban hasta el permiso). Las consultas se midieron contra la
+base real en modo lectura el 4-dic (San Pablo: 596,7 t en aSa, 86,0 t por ArmaHub en sus tres obras, 20,5 t de
+Barras aparte). Correr con: python tests/test_obras_registro.py
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.environ.setdefault("DATABASE_URL", "postgresql://x:x@localhost/x")
+os.environ.setdefault("JWT_SECRET", "test-local-secret-que-no-vale-en-produccion")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+from fastapi import HTTPException  # noqa: E402
+
+from armahub import obras_registro as OR, obras_registro_api as API  # noqa: E402
+
+fallos = 0
+
+
+def check(nombre, cond, detalle=""):
+    global fallos
+    print(("  OK  " if cond else "  XX  ") + nombre + (("  -- " + str(detalle)[:300]) if not cond else ""))
+    if not cond:
+        fallos += 1
+
+
+def lee(*partes):
+    return open(os.path.join(ROOT, "armahub", *partes), encoding="utf-8").read().replace("\r\n", "\n")
+
+
+APP, REG, SH = lee("templates", "app.html"), lee("static", "js", "app", "registry.js"), lee("static", "js", "app", "shell.js")
+ASC_HTML, OBR_HTML = lee("templates", "tabs", "armascanner.html"), lee("templates", "tabs", "obras_registro.html")
+JS_ASC = os.path.join(ROOT, "armahub", "static", "js", "features", "armascanner")
+JS_OBR = os.path.join(ROOT, "armahub", "static", "js", "features", "obras_registro")
+TODO_ASC = "\n".join(open(os.path.join(JS_ASC, f), encoding="utf-8").read() for f in os.listdir(JS_ASC) if f.endswith(".js"))
+TODO_OBR = "\n".join(open(os.path.join(JS_OBR, f), encoding="utf-8").read() for f in os.listdir(JS_OBR) if f.endswith(".js"))
+
+
+def modulo(id_):
+    return REG.split("id: '%s'," % id_)[1].split("});")[0]
+
+
+print("TEST: Mis obras sigue en la caluga ArmaScanner, como antes del 3-dic")
+check("su pestaña, la primera, con su cargador; la caluga abre en ella",
+      """<button class="tab-btn mod-armascanner" onclick="switchTab('asc_obras')" style="display:none;">Mis obras</button>""" in APP
+      and APP.index("switchTab('asc_obras')") < APP.index("switchTab('asc_instalar')")
+      and "defaultTab: 'asc_obras'" in modulo("armascanner") and "asc_obras: 'ascCargarObras'" in SH
+      and "global.ascCargarObras = A.cargarObras;" in TODO_ASC)
+check("su lista y la ventana de la obra están en su plantilla",
+      'id="tab-asc_obras"' in ASC_HTML and 'id="ascObraModal"' in ASC_HTML and 'id="ascAgregarObra"' in ASC_HTML)
+PIEZAS = ("obras.js", "obra.js", "planos.js", "asa.js", "visor.js")
+check("sus piezas en features/armascanner/, cargadas por app.html",
+      all(os.path.exists(os.path.join(JS_ASC, f)) and "/features/armascanner/" + f in APP for f in PIEZAS))
+check("sin protocolo: ni pestaña en la ventana de la obra ni lecturas del protocolo",
+      'data-sec="protocolo"' not in ASC_HTML and "/protocolo/" not in TODO_ASC)
+check("nada quedó en features/mis_obras/ ni en tabs/mis_obras.html (la mudanza del 3-dic se deshizo)",
+      not os.path.exists(os.path.join(ROOT, "armahub", "static", "js", "features", "mis_obras"))
+      and not os.path.exists(os.path.join(ROOT, "armahub", "templates", "tabs", "mis_obras.html")) and "mis_obras" not in APP)
+
+print("\nTEST: la caluga Obras es otra cosa")
+OBRAS = modulo("obras")
+check("registrada para los usuarios internos, no para el cliente; abre en Obras",
+      "defaultTab: 'obr_obras'" in OBRAS and "'usc'" in OBRAS and "'miembro'" in OBRAS and "'cliente'" not in OBRAS
+      and "licencia:" not in OBRAS)
+check("pestañas Obras y Plantilla; ninguna «Mis obras»",
+      """<button class="tab-btn mod-obras" onclick="switchTab('obr_obras')" style="display:none;">Obras</button>""" in APP
+      and "switchTab('obr_plantilla')" in APP and "obr_obras: 'Obras'" in SH
+      and not re.search(r'mod-obras"[^>]*>Mis obras<', APP))
+check("su plantilla está incluida, con la lista, Agregar obra y la ficha con Resumen y Protocolo",
+      "{% include 'tabs/obras_registro.html' %}" in APP and 'id="tab-obr_obras"' in OBR_HTML
+      and 'id="obrAgregarObra"' in OBR_HTML and 'id="obrObraModal"' in OBR_HTML
+      and 'data-sec="resumen"' in OBR_HTML and 'data-sec="protocolo"' in OBR_HTML and 'id="obrProtocolo"' in OBR_HTML)
+check("las columnas del estado global, en ese orden, y Barras al lado del total",
+      re.search(r"ArmaScanner</th>.*A Detailer</th>.*Despieces</th>.*Despieces 3D</th>.*Solo aSa</th>.*Total en aSa</th>"
+                r".*Barras</th>.*Protocolo</th>", OBR_HTML, re.S) is not None)
+check("no lee nada de Mis obras de ArmaScanner: sólo /obras/registro y /protocolo",
+      "/armascanner/" not in TODO_OBR and "'/obras/registro'" in TODO_OBR and "'/obras/registro/agregar'" in TODO_OBR)
+ids_js = set(re.findall(r"(?:A\.el|el|poner)\('(obr[A-Za-z]+)'", TODO_OBR))
+generados = set(re.findall(r'id="(obr[A-Za-z]+)"', TODO_OBR))   # los que pinta el propio JS (protocolo, plantilla)
+fuera = sorted(i for i in ids_js - generados if 'id="%s"' % i not in OBR_HTML)
+check("cada contenedor que pide el JS está en la plantilla", not fuera, fuera)
+check("scripts en orden: armascanner/comun.js (formatos) → comun → lista → ficha → protocolo → plantilla → index",
+      APP.index("features/armascanner/comun.js") < APP.index("features/obras_registro/comun.js")
+      < APP.index("features/obras_registro/lista.js") < APP.index("features/obras_registro/ficha.js")
+      < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
+      < APP.index("features/obras_registro/index.js"))
+
+print("\nTEST: de qué herramienta salió cada barra")
+check("ArmaScanner: csv subido por ArmaScanner", OR.fuente_de("csv", "ArmaScanner") == "armascanner")
+check("A Detailer: csv del resto (y el origen vacío de las barras viejas)",
+      OR.fuente_de("csv", None) == "armadetailer" and OR.fuente_de(None, None) == "armadetailer")
+check("Despieces: manual", OR.fuente_de("manual", None) == "despieces")
+check("Despieces 3D: enfierrador (lo que graba el editor 3D) y template",
+      OR.fuente_de("enfierrador", None) == "despieces_3d" and OR.fuente_de("template", None) == "despieces_3d")
+check("un origen desconocido no se pierde: va a Otros y suma al total", OR.fuente_de("pedido", None) == "otros")
+kg = OR.kg_por_fuente([("csv", "ArmaScanner", 8213.3), ("csv", None, 46930.4), ("manual", None, 30816.6),
+                       ("csv", None, 0), ("pedido", None, 10)])
+check("kg por fuente: todas las fuentes, sumadas", kg == {"armascanner": 8213.3, "armadetailer": 46930.4,
+                                                          "despieces": 30816.6, "despieces_3d": 0.0, "otros": 10.0}, kg)
+
+print("\nTEST: el estado global (usuario 4-dic)")
+r = OR.resumen(OR.kg_por_fuente([("csv", "ArmaScanner", 8213.3), ("csv", None, 46930.4), ("manual", None, 30816.6)]),
+               596666.5, 20529.8)
+check("San Pablo: Solo aSa = Total en aSa − lo de ArmaHub", r["armahub"] == 85960.3 and r["solo_asa"] == 510706.2, r)
+check("Barras va al lado: no entra al total ni a Solo aSa", r["asa"] == 596666.5 and r["barras"] == 20529.8)
+check("qué parte de aSa pasó por ArmaHub", r["pct_armahub"] == 14.4 and r["por_pasar"] == 0)
+r = OR.resumen(OR.kg_por_fuente([("manual", None, 1200)]), 1000, 0)
+check("ArmaHub con más que aSa: Solo aSa 0 y la diferencia «por pasar a aSa»; el % no pasa de 100",
+      r["solo_asa"] == 0 and r["por_pasar"] == 200 and r["pct_armahub"] == 100, r)
+r = OR.resumen(OR.kg_por_fuente([]), 0, 0)
+check("sin nada en aSa: el % queda vacío (no 0)", r["pct_armahub"] is None and r["solo_asa"] == 0)
+check("el gemelo «- BARRAS» es el mismo código con B", OR.gemelo_barras("2013218") == "2013218B"
+      and OR.es_gemelo_barras("2013218B") and not OR.es_gemelo_barras("2013218"))
+
+print("\nTEST: las consultas")
+FUENTE = open(OR.__file__, encoding="utf-8").read()
+check("aSa sin cancelados (los estados que cuentan, sin Cancelled)",
+      "Cancelled" not in OR.ESTADOS_ASA and set(OR.ESTADOS_ASA) == {"Open", "Processed", "Shipped", "Incomplete"}
+      and "estado = ANY(%s)" in FUENTE)
+check("aSa sin los pedidos eliminados: lee la vista asa_pedidos, no la tabla con todos",
+      "FROM asa_pedidos" in FUENTE and "asa_pedidos_todos" not in FUENTE)
+check("ArmaHub sin borradores", FUENTE.count("b.estado IS DISTINCT FROM 'borrador'") == 2)
+check("ArmaHub suma todas las obras de ArmaHub del trabajo de aSa (San Pablo son tres)",
+      "JOIN proyectos p ON p.asa_job_id = r.asa_job_id" in FUENTE)
+check("Agregar obra no ofrece los gemelos «- BARRAS» ni las obras marcadas no válidas",
+      "NOT a.excluida AND a.asa_job_id !~ 'B$'" in FUENTE)
+check("quitar de Obras no borra nada más", "DELETE FROM obras_registro WHERE asa_job_id" in FUENTE
+      and FUENTE.count("DELETE") == 1)
+check("la lógica no sabe de HTTP (PROTOCOLO_GENERAL_REP §10)", "fastapi" not in FUENTE)
+MIG = lee("migrations", "191_obras_registro.sql")
+check("migración 191: la obra es el trabajo de aSa; sin llave foránea (no traba Eliminar obra de Cubicaciones)",
+      "asa_job_id    TEXT PRIMARY KEY" in MIG and "REFERENCES" not in MIG)
+
+print("\nTEST: quién")
+
+
+class Paso(Exception):
+    """La ruta pasó el permiso y fue a la base."""
+
+
+def _sin_base():
+    raise Paso()
+
+
+API.get_conn = _sin_base
+
+
+def resultado(f, *a, **k):
+    try:
+        f(*a, **k)
+    except Paso:
+        return "pasa"
+    except HTTPException as e:
+        return e.status_code
+    return "pasa"
+
+
+CLI, USC = {"email": "c@x.cl", "role": "cliente"}, {"email": "u@x.cl", "role": "usc"}
+lecturas = [(API.lista, ()), (API.obras_asa, ()), (API.ficha, ("2013218",)), (API.agregar, (API.ObraAsa(asa="2013218"),))]
+check("el cliente no entra (403)", all(resultado(f, *a, user=CLI) == 403 for f, a in lecturas),
+      [resultado(f, *a, user=CLI) for f, a in lecturas])
+check("cualquier usuario interno sí (un USC, sin licencia)", all(resultado(f, *a, user=USC) == "pasa" for f, a in lecturas),
+      [resultado(f, *a, user=USC) for f, a in lecturas])
+check("un gemelo «- BARRAS» no se agrega solo (400)", resultado(API.agregar, API.ObraAsa(asa="2013218B"), user=USC) == 400)
+FUENTE_API = open(API.__file__, encoding="utf-8").read()
+check("quitar de Obras: sólo administración",
+      "admin=Depends(require_admin_or_admin_calidad)" in FUENTE_API.split('"/obras/registro/quitar"')[1].split("@router")[0])
+check("agregar pasa por la única puerta (obra_asa.adoptar, la misma de programacion.adoptar_obra)",
+      "obra_asa.adoptar(cur, job, email)" in FUENTE_API and "return obra_asa.adoptar(" in lee("programacion.py"))
+MAIN = lee("main.py")
+check("el router se monta por /api/v1 (por donde habla el front)",
+      "        obras_registro_router," in MAIN.split("_api_routers = [")[1])
+check("el cliente tampoco pasa el filtro global", "/obras" not in lee("auth.py").split("CLIENTE_PUEDE = (")[1].split(")\n")[0])
+
+print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
+sys.exit(1 if fallos else 0)

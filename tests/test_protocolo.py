@@ -515,8 +515,8 @@ def lee(*partes):
 
 
 MAIN, REG, SH, APP = lee("main.py"), lee("static", "js", "app", "registry.js"), lee("static", "js", "app", "shell.js"), lee("templates", "app.html")
-HTM, AUTH = lee("templates", "tabs", "mis_obras.html"), lee("auth.py")
-JS = {n: lee("static", "js", "features", "mis_obras", n) for n in ("comun.js", "obra.js", "protocolo.js", "plantilla.js")}
+HTM, AUTH = lee("templates", "tabs", "obras_registro.html"), lee("auth.py")
+JS = {n: lee("static", "js", "features", "obras_registro", n) for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js")}
 API_FUENTE = lee("protocolo_api.py")
 rutas = {(sorted(r.methods)[0], r.path) for r in API.router.routes}
 check("el router se monta por /api/v1, que es por donde habla el front (como Cursos y Material)",
@@ -528,7 +528,7 @@ check("las rutas que usa la pantalla existen",
        ("POST", "/protocolo/obra/{id_proyecto}/guardar"), ("POST", "/protocolo/obra/{id_proyecto}/estado"),
        ("POST", "/protocolo/obra/{id_proyecto}/nueva-version"), ("POST", "/protocolo/obra/{id_proyecto}/actualizar-plantilla"),
        ("GET", "/protocolo/obra/{id_proyecto}/vigente")} == rutas, rutas)
-todo_js = "\n".join(JS.values()) + lee("static", "js", "features", "mis_obras", "obras.js")
+todo_js = "\n".join(JS.values()) + lee("static", "js", "features", "obras_registro", "lista.js")
 directas = set(re.findall(r"'(/protocolo/[a-z/\-]+)'", todo_js)) - {"/protocolo/obra/"}
 de_obra = {"/protocolo/obra/{id_proyecto}" + x for x in re.findall(r"(?:ruta|pedir)\('(/[a-z\-]+)'", todo_js)}
 check("cada ruta que pide el front está en el router",
@@ -543,12 +543,12 @@ check("la pestaña Plantilla y su cargador; sólo administración",
       "obr_plantilla: 'obrCargarPlantilla'" in SH and "function ajustarVisibilidadObras()" in SH and "switchTab('obr_plantilla')" in SH
       and """<button class="tab-btn mod-obras" onclick="switchTab('obr_plantilla')" style="display:none;">Plantilla</button>""" in APP
       and "global.obrCargarPlantilla = cargar" in JS["plantilla.js"])
-check("el Protocolo va en la ventana de la obra: se lee al abrir su sección y pregunta antes de perder cambios",
-      'data-sec="protocolo"' in HTM and 'id="obrProtocolo"' in HTM and "A.protocolo.cargar(est.obra)" in JS["obra.js"]
-      and "if (!A.protocolo.salir()) return;" in JS["obra.js"])
+check("el Protocolo va en la ficha de la obra (caluga Obras): se lee al abrir su pestaña y pregunta antes de perder cambios",
+      'data-sec="protocolo"' in HTM and 'id="obrProtocolo"' in HTM and "A.protocolo.cargar(est.ficha.id)" in JS["ficha.js"]
+      and "if (!A.protocolo.salir()) return;" in JS["ficha.js"])
 check("los scripts del protocolo están incluidos después de la ventana de la obra",
-      APP.index("features/mis_obras/obra.js") < APP.index("features/mis_obras/protocolo.js") < APP.index("features/mis_obras/plantilla.js")
-      < APP.index("features/mis_obras/index.js"))
+      APP.index("features/obras_registro/ficha.js") < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
+      < APP.index("features/obras_registro/index.js"))
 check("los contenedores que usa el JS están en la plantilla HTML",
       all('id="%s"' % i in HTM for i in set(re.findall(r"el\('(obr[A-Za-z]+)'\)", JS["protocolo.js"] + JS["plantilla.js"]))
           - {"obrVerTodos", "obrVerPend", "obrSecciones", "obrProtBotones", "obrPlBotones"})
