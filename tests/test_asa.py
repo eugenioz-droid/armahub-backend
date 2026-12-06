@@ -174,7 +174,9 @@ print("\n6. Sin dependencias nuevas en el build de Render")
 check("usa urllib de la biblioteca estándar", "import urllib.request" in SRC)
 for lib in ("requests", "httpx", "aiohttp"):
     check("no importa %s" % lib, ("import %s" % lib) not in SRC)
-req_txt = open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read()
+# Desde el 6-dic requirements.txt fija también lo que traen las dependencias (requests llega con resend;
+# httpx2 con anthropic): lo que se revisa es que ArmaHub no las sume como dependencia PROPIA.
+req_txt = open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read().split("── Lo que traen las de arriba")[0]
 check("requirements.txt no creció", "requests" not in req_txt and "httpx" not in req_txt)
 
 # ── 7. Datos personales: no se piden, no se muestran ────────────────────────
