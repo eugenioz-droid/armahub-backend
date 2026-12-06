@@ -807,7 +807,7 @@ check("...y nada las pide solo: ni al abrir la hoja ni al bajar por ella (3-nov)
 # LA TABLA COMÚN (6-nov): la de la planilla del auditor, con lo propio de la revisión.
 check("un solo encabezado por código, el de la tabla común: Acción · Marca · φ · Figura · Render · A B C… · α… · Elemento · Esperado · Regla · Estado · Explicación",
       "function _tablaGrupo(" in JS and "global.HojaBarras.tabla({" in JS.split("function _tablaGrupo(")[1][:300]
-      and "col(ANCHO.marca, 'Marca');" in HOJA and "'α' + (k + 1)" in HOJA and "revang" not in JS
+      and "col(ANCHO.marca, nom.marca);" in HOJA and "marca: n.marca || 'Marca'" in HOJA and "'α' + (k + 1)" in HOJA and "revang" not in JS
       and "{ titulo: 'Regla', ancho: 120 }" in JS and "texto: { titulo: 'Explicación'" in JS)
 check("...y sin Largo, Cant ni Peso: la señal no los guarda y una columna sin datos no sale",
       "if (c.largo) col(" in HOJA and "if (hay(b[k])) c[k] = true;" in HOJA
@@ -1174,7 +1174,7 @@ check("la firma va al final de la fila, con la decision que explica, y no bajo l
       and 'class="revfirma"' in JS and ".revfirma{display:inline-block" in HTM
       and "marca: i.ref," in JS)
 check("...y la marca y su figura quedan juntas: Marca · φ · Figura · Render, cada una con su ancho",
-      "col(ANCHO.marca, 'Marca');" in HOJA and "col(ANCHO.figura, 'Figura', 'hojac');" in HOJA
+      "col(ANCHO.marca, nom.marca);" in HOJA and "marca: n.marca || 'Marca'" in HOJA and "col(ANCHO.figura, 'Figura', 'hojac');" in HOJA
       and "col(anchoRender(), 'Render', '', tit.render);" in HOJA)
 
 
