@@ -1374,18 +1374,46 @@ pero el render pasa a ser SVG iso para todas.)
 > - **Desde Obras**: en la lista, la columna Protocolo muestra «Llenar protocolo» en la obra sin protocolo (con base
 >   publicada): lleva a Protocolos, crea la versión 1 y la abre. Las que tienen protocolo muestran su estado como
 >   antes. En la ventana de la obra, Gestión: «Ver protocolo» / «Llenar protocolo», al mismo lugar.
+> - **Modo reunión, PDF y Enviar** (7-dic, programa filas 8.3 y 8.4): tres botones en la barra del protocolo, para
+>   cualquier versión y estado. El PDF y el correo llevan lo guardado: lo escrito se guarda antes.
+>   - **Modo reunión**: el protocolo a pantalla completa (la del navegador si la da; si no, la vista fija sobre toda
+>     la ventana), una sección a la vez, sin índice ni «← Todos los protocolos», con letra grande (criterio 21 px,
+>     título 34 px), croquis más altos (300 px el del criterio, 270 px el de la opción) y la figura un tamaño más
+>     grande. Se sigue respondiendo y guardando, y se pasa de sección con Anterior / Siguiente o las flechas. Sale con
+>     «Salir del modo reunión», con Esc o al dejar el protocolo.
+>   - **PDF** (`protocolo_pdf.py`, la hoja de los informes: `hoja_pdf.HojaPDF`): se abre en otra pestaña. Cabecera
+>     «Protocolo de cubicación», la obra (cliente · aSa) y el estado en etiqueta de color (borrador ámbar, revisado
+>     azul, cerrado verde); versión y base, avance («n de N criterios respondidos») y los sellos creado · guardado ·
+>     revisado · cerrado. Después las secciones como en pantalla («Datos de la obra» primero, con lo de ArmaHub y
+>     aSa): cada criterio con su número, su texto, la respuesta en texto (las tablas como tabla; sin respuesta,
+>     «Sin respuesta» en ámbar), la figura por su código («103B (Catálogo Armacero)»: el dibujo es del render web),
+>     la observación y el croquis del criterio y el de la opción elegida (36 mm de alto; el muy apaisado, al ancho de
+>     la hoja). Un criterio no se separa de su croquis entre hojas. Un croquis que no se pudo leer dice «No
+>     disponible». Nombre: «Protocolo de cubicación - <obra> - v<n>.pdf».
+>   - **Enviar**: ventana «Enviar protocolo» con la obra, la versión, su estado y «PDF adjunto»; «Para» (correos
+>     separados por coma, punto y coma o espacio; hasta 10; parte con los del último envío de la obra), «Mensaje
+>     (opcional)» y «Enviar»; debajo, **Envíos**: Fecha · Versión · Para · Envió, el último primero («Sin envíos.»
+>     si no hay). Sale por el correo de ArmaHub (mailer.py, el de siempre) con el PDF adjunto; la respuesta del
+>     cliente vuelve a quien lo mandó (reply-to). Asunto «Protocolo de cubicación · <obra> · versión n»; el cuerpo:
+>     la obra, el mensaje y «Se adjunta el protocolo de cubicación de la obra, versión n (estado), en PDF». Sin
+>     correo configurado dice que no lo está (503); un correo mal escrito se rechaza diciendo cuál (400); si el
+>     envío falla, lo dice (502) y no queda anotado.
 > - Estados borrador → revisado con el cliente → cerrado (de revisado se vuelve a borrador); sólo el borrador de la
 >   última versión se edita; cerrado, «Nueva versión» hereda las respuestas que sigan valiendo; «Actualizar a la
 >   base vN» pasa el borrador a la base vigente. Guardado no destructivo (sólo los criterios enviados) y bitácora en
->   `audit_log` (crear, guardar, estado, nueva versión, actualizar base, publicar, carga inicial). Lo edita cualquier
+>   `audit_log` (crear, guardar, estado, nueva versión, actualizar base, publicar, carga inicial, PDF, envío). Lo edita cualquier
 >   usuario interno (no hay rol «cubicador»).
-> - Datos: mig 176 (`protocolo_plantillas`, `protocolos`). Rutas `/protocolo/...` (protocolo_api.py; lógica en
->   protocolo.py). `GET /protocolo/obras` trae por obra su estado, versión, avance, nombre, cliente, código y
->   actualizado. `GET /protocolo/obra/{id}/vigente` (la lista plana de criterios acordados) queda lista para la fila
->   8.5. Front: `features/obras_registro/` protocolos.js (la pestaña), protocolo.js (un protocolo), plantilla.js
->   (la base), figura.js (la figura). Tests: test_protocolo.py y test_protocolo.js.
-> - Pendiente: modo reunión (8.3), PDF y correo con registro de envíos (8.4), lectura desde ArmaScanner (8.5), acceso
->   del cliente; cargar las figuras propuestas en la base cuando se confirmen.
+> - Datos: mig 176 (`protocolo_plantillas`, `protocolos`) y mig 193 (`protocolo_envios`: id_proyecto, versión,
+>   estado al enviarla, para, asunto, enviado_por, enviado_el; sólo crea). Rutas `/protocolo/...` (protocolo_api.py;
+>   lógica en protocolo.py; el PDF en protocolo_pdf.py). `GET /protocolo/obras` trae por obra su estado, versión,
+>   avance, nombre, cliente, código y actualizado; `GET /protocolo/obra/{id}` trae también el registro de envíos
+>   (`envios`). `GET /protocolo/obra/{id}/pdf?version=n` y `POST /protocolo/obra/{id}/enviar` {version, para,
+>   mensaje}. `GET /protocolo/obra/{id}/vigente` (la lista plana de criterios acordados) queda lista para la fila
+>   8.5. Front: `features/obras_registro/` protocolos.js (la pestaña), protocolo.js (un protocolo y el modo
+>   reunión), envio.js (PDF y Enviar), plantilla.js (la base), figura.js (la figura). Tests: test_protocolo.py y
+>   test_protocolo.js.
+> - Pendiente: lectura desde ArmaScanner (8.5), acceso del cliente; cargar las figuras propuestas en la base cuando
+>   se confirmen; la figura dibujada en el PDF (hoy va su código).
 
 ### 5.1 Propósito
 
@@ -1417,7 +1445,7 @@ compactas.
 |---------|-----------|---------|---------|
 | Estado de obra (antes Resumen; hecho 7-dic con KPIs, 4 tarjetas y el edificio, ver arriba) | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
-| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión; PDF y correo (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
+| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
 | Pedidos | Cargas de despiece de la obra (`imports`) con su origen (ArmaScanner, A Detailer, manual), plano, ciclo, kg | Ve | No |
 | Terreno | Protocolo de entrega de enfierradura por elemento y ciclo: lista de chequeo, fotos, observaciones y aprobación. Pensada para pasar a la App Terreno (F13) | Ve | Revisa y aprueba |
