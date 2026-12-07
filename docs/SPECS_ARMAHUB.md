@@ -2521,7 +2521,12 @@ marco encima, un detalle más completo: fecha de despacho, subestados».
   ciclo = volver al nombre); sólo quien puede auditar.
 - **Un CC borrado en aSa** sale del edificio con la siguiente auditoría (la corrida es la foto de
   ese día; caso SU3T de OPERA). Si el espejo de ArmaHub lo sigue teniendo, lo reporta E3.
-- Sólo se puede soltar en pisos y ciclos que ya tienen fila y columna.
+- **Un ciclo o un piso que todavía no está** (usuario, 7-dic: «debiera poder soltarlo en cualquier
+  parte»): con «Reubicar» aparecen la columna «+ Ciclo» y la fila «+ Piso»; al soltar ahí pregunta
+  cuál (P5, S2 · Z6, C2) y la grilla abre esa fila o columna.
+- **Las auditorías anteriores** (usuario, 7-dic: «quedarían sin efectos»): si hay CC reubicados
+  después de una corrida, la pantalla lo dice («N CC reubicado(s) después de esta auditoría ·
+  «Auditar» actualiza los hallazgos»). La corrida vieja no se recalcula ni se borra.
 
 ---
 
