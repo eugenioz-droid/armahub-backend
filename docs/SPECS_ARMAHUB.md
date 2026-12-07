@@ -1283,21 +1283,23 @@ pero el render pasa a ser SVG iso para todas.)
 >   cercana desde hoy de lo no despachado; último despacho = la fecha de despacho más reciente; tabla por estado de
 >   aSa de la obra y de Barras) y **Gestión** (el protocolo, con «Ver protocolo»; después control documental).
 >   Debajo, el **Edificio** [usuario 7-dic: «una matriz con tejas y con sus estados… como se ven en la auditoría…
->   acá no queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»]: el edificio en corte de
->   Deep Audit (§16.1), **la misma pieza**, no una copia: `auditorias/edificio.js` lo pinta en las dos pantallas y
->   `deep_audit.edificio_vivo` (con `leer_ccs` y `en_su_lugar`, los mismos de la auditoría) lo arma. Se lee de aSa
+>   acá no queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»]: el **Edificio de obra
+>   (componente común, §16.1)**, el mismo edificio en corte de Deep Audit, no una copia: `shared/edificio_obra.js`
+>   lo pinta en las dos pantallas y `edificio_obra.edificio_vivo` (con `leer_ccs` y `en_su_lugar`, los mismos de la
+>   auditoría) lo arma. Se lee de aSa
 >   **en vivo** al abrir la ventana (la obra y su «- BARRAS»; no hace falta auditar), con el estado con palabra, el
 >   detalle al pasar el mouse y abajo la lista (Reposiciones · Adicionales · Barra en punta · Sin piso o ciclo en el
 >   nombre). Sin hallazgos, sin «Reubicar» y sin ventana del CC; lo reubicado a mano en Deep Audit (§16.5) se ve donde
 >   se puso. Mientras lee: «Leyendo aSa…»; si aSa no responde: «No se pudo leer aSa.» con «Reintentar».
 >   **Por cubicador** (7-dic, segunda tanda) [usuario: «reflejar de alguna forma qué cubicador cubicó qué cosa»]:
 >   - «Color: Estado · Cubicador», junto a la leyenda; por omisión, Estado. Por cubicador, un color por persona, la
->     misma función de Deep Audit (`edificio.js colorCubicador`); sin DetailPerson en aSa, «—» en gris propio.
+>     misma función de Deep Audit (`edificio_obra.js colorCubicador`); sin DetailPerson en aSa, «—» en gris propio.
 >   - Debajo del edificio, antes de las listas, la tabla **Por cubicador**: Cubicador · CC · kg · % de la obra, el de
->     más kilos primero (`deep_audit.cubicadores_obra`, que reusa `por_cubicador`).
+>     más kilos primero (`edificio_obra.cubicadores_obra`, que reusa `por_cubicador`, el de los indicadores de Deep
+>     Audit).
 >   **Velocidad y tope** (7-dic): el 7-dic HOSPITAL ILLAPEL (aSa 2010159, 438 CC con su «- BARRAS») tardó 59 s en
 >   producción. Las 4 consultas a aSa (resumen y planta de la obra y de su «- BARRAS») iban en fila: ahora van a la
->   vez (`deep_audit.leer_ccs`) y lo leído se guarda 5 minutos por obra (`obras_registro.leer_edificio`; lo reubicado
+>   vez (`edificio_obra.leer_ccs`) y lo leído se guarda 5 minutos por obra (`edificio_obra.leer_edificio`; lo reubicado
 >   se lee siempre de la base, un error no se guarda). Medido desde fuera de Render contra aSa y la base reales: en
 >   fila 5,1 s, a la vez 2,2 s, al volver a abrir 0 s. Cada respuesta trae cuánto tardó cada parte (cabecera
 >   Server-Timing: base, aSa o guardado, armar) y queda en el log. aSa no da más de 500 filas por consulta: la planta
@@ -1305,7 +1307,7 @@ pero el render pasa a ser SVG iso para todas.)
 >   tiene más filas de planta de las que se leen.». Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
 > - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). `GET /obras/registro/{job}/edificio`:
 >   el edificio (interno, como la ventana; 404 si la obra no está en Obras, 502 si aSa no responde; aSa se lee sin
->   conexión a la base abierta). Tests: test_obras_registro.py y test_edificio.js.
+>   conexión a la base abierta). Tests: test_obras_registro.py y test_edificio_obra.js.
 > - **Plantilla** (sólo administración): la plantilla de la empresa con versiones (borrador · vigente · anterior):
 >   secciones → criterios → opciones con croquis; tipo de respuesta (una opción · varias · sí/no · número · texto ·
 >   tabla); «Guardar» deja borrador, «Publicar» la deja vigente, «Descartar borrador». Sin plantilla, «Cargar plantilla
@@ -2434,12 +2436,27 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   (cada uno se confirma o se descarta, con quién y cuándo; los nuevos llevan la etiqueta «nuevo»
   y debajo va lo resuelto de ese CC) · Historia (cambios tras confirmar, reclamos, material
   disponible).
-- **El edificio es compartido** (7-dic): lo pinta `auditorias/edificio.js` y también lo usa Obras › Estado de obra
-  (§5), sin hallazgos ni «Reubicar» y armado en vivo (`deep_audit.edificio_vivo`). Deep Audit le pasa sus opciones
-  (color, hallazgos, Reubicar, ventana del CC); un cambio en el edificio se ve en las dos pantallas. También son
-  comunes el color por cubicador (desde el 7-dic, un CC sin DetailPerson va «—» en gris y no con un color de persona)
-  y la lectura de aSa (`leer_ccs`: las consultas a la vez y la planta por páginas de 500, el tope de aSa; si una obra
-  pasa de 5.000 filas de planta queda en el log).
+- **El edificio es el Edificio de obra (componente común)** (7-dic) [usuario: «renombra el componente, ya que no es
+  exclusivo de deep audit (o no lo será)»]. Nació en Deep Audit y hoy lo usan Deep Audit y Obras › Estado de obra (§5),
+  esta sin hallazgos ni «Reubicar» y armado en vivo. Un cambio en el edificio se ve en todas las pantallas que lo usan.
+  Dónde vive:
+  - Pantalla: `static/js/shared/edificio_obra.js` (global `EdificioObra`); estilos `.edo-*` en
+    `static/css/edificio_obra.css`, cargada en app.html. Lo propio de cada pantalla queda en su pestaña: en Deep Audit,
+    «Color por», la marca de hallazgos, «Reubicar» y la ventana del CC (`.dpa-*`).
+  - Servidor: `armahub/edificio_obra.py`: la lectura de aSa (`leer_ccs`: las consultas a la vez y la planta por
+    páginas de 500, el tope de aSa; si una obra pasa de 5.000 filas de planta queda en el log; `leer_edificio` lo
+    guarda 5 minutos), el lugar de cada CC (`leer_nombre`, `ubicar`, `en_su_lugar`), la foto (`foto_de`,
+    `CAMPOS_FOTO`, `edificio_vivo`) y qué cubicó cada uno (`por_cubicador`, `cubicadores_obra`). deep_audit.py lo
+    importa, sin copias; las reglas y las corridas siguen en deep_audit.py.
+  - También es común el color por cubicador (desde el 7-dic, un CC sin DetailPerson va «—» en gris y no con un color
+    de persona).
+  - **Para usarlo en una pantalla nueva:** cargar el script en app.html (antes del de la pantalla); el servidor arma
+    la foto con `edificio_obra.edificio_vivo` en una ruta propia, con el permiso de esa pantalla; la pantalla pinta
+    `EdificioObra.mapa(EdificioObra.armar(foto), opciones)`, `listaFuera`, `leyenda` y, si quiere el detalle al
+    pasar el mouse, `detalleAlPasar`. Las opciones, todas optativas (detalle en la cabecera de edificio_obra.js):
+    `abre` (la ficha es un botón), `mover` (las fichas se arrastran a otro piso o ciclo), `color` (por cubicador u
+    otro), `apagada` (apagar las que no van), `marca` (lo que va junto al código, como los hallazgos) y `detalle`
+    (filas más en el detalle al pasar el mouse). Sin opciones, sólo el estado (así lo usa el Estado de obra).
 
 ### 16.2 Las reglas (código · qué mira)
 - **N1 Nombre fuera de norma.** El estándar es el que exporta ArmaHub: «SECTOR PISO CICLO» en
