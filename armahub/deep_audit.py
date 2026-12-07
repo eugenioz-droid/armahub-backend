@@ -550,13 +550,19 @@ def ubicar(c: dict, u: Optional[dict]) -> dict:
     return c
 
 
+def despues(foto: list, creado_el: datetime) -> int:
+    """Cuántos CC de la foto se reubicaron después de la corrida: sus hallazgos (despacho fuera de
+    secuencia, peso) se calcularon con el lugar de antes y se actualizan al auditar de nuevo."""
+    return sum(1 for c in foto if c.get("reubicado") and datetime.fromisoformat(c["reubicado"]["el"]) > creado_el)
+
+
 def reubicar(cur, cc: str, job: str, piso: Optional[str], ciclo: Optional[str], email: str) -> dict:
     """Pone un CC a mano en un piso y un ciclo; sin piso ni ciclo, vuelve a lo que dice su nombre."""
     if not piso and not ciclo:
         cur.execute("DELETE FROM deep_audit_ubicacion WHERE cc = %s", (cc,))
         return {"ok": True, "reubicado": False}
     piso, ciclo = str(piso or "").strip().upper(), str(ciclo or "").strip().upper()
-    if not (piso == FILA_FUND or _RE_PISO.match(piso)) or not _RE_CICLO.match(ciclo):
+    if not (piso == FILA_FUND or _RE_PISO.match(piso)) or not _RE_CICLO.match(ciclo) or ciclo[0] in "PS":
         raise ValueError("Piso o ciclo no válido.")
     cur.execute("""INSERT INTO deep_audit_ubicacion (cc, job, piso, ciclo, puesto_por) VALUES (%s, %s, %s, %s, %s)
                    ON CONFLICT (cc) DO UPDATE SET job = EXCLUDED.job, piso = EXCLUDED.piso, ciclo = EXCLUDED.ciclo,
@@ -759,7 +765,8 @@ def corrida(cur, audit_id: int) -> Optional[dict]:
     foto = [ubicar(c, puestos.get(c["cc"])) for c in r[8]]
     out = {"id": r[0], "obra": r[1], "jobs": r[2], "creado_el": r[3].isoformat(), "creado_por": r[4],
            "creado_nombre": r[5], "version": r[6], "kpis": r[7], "foto": foto,
-           "hallazgos": [_hallazgo(f[:11], nombres) for f in filas]}
+           "hallazgos": [_hallazgo(f[:11], nombres) for f in filas],
+           "reubicados_despues": despues(foto, r[3])}
     out["cambios"] = _cambios(cur, r[2][0], r[3], out)
     return out
 

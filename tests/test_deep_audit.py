@@ -245,6 +245,16 @@ try:
 except ValueError:
     malo = True
 check("un piso o un ciclo que no existe se rechaza", malo)
+try:
+    D.reubicar(Cur(), "SU6F", "2013218", "S1", "P2", "x")
+    malo = False
+except ValueError:
+    malo = True
+check("un piso no vale como ciclo", malo)
+from datetime import datetime, timezone  # noqa: E402
+check("los reubicados después de la corrida se cuentan (sus hallazgos son de antes)",
+      D.despues([c6, {"cc": "X"}], datetime(2026, 12, 1, tzinfo=timezone.utc)) == 1
+      and D.despues([c6], datetime(2026, 12, 8, tzinfo=timezone.utc)) == 0)
 cur = Cur([("SU6F", "S1", "Z2", "eugenio.z@x.cl", "Eugenio", __import__("datetime").datetime(2026, 12, 7, 12, 0))])
 check("lo reubicado de una obra, por CC", D.ubicaciones(cur, ["2013218"])["SU6F"]["piso"] == "S1" and cur.hechos[0][1] == (["2013218"],))
 check("la ruta para reubicar", "/deep-audit/cc/{cc}/ubicacion" in rutas)

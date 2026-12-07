@@ -192,9 +192,22 @@
     var celdas = e.ciclos.map(function (z) {
       var de = e.dentro.filter(function (c) { return filaPiso(c) === p && c.ciclo === z; });
       return '<td data-piso="' + esc(p) + '" data-ciclo="' + esc(z) + '">' + de.map(function (c) { return ficha(c, hs, cubs); }).join('') + '</td>';
-    }).join('');
+    }).join('') + (DPA.mover ? celdaMas(p, '') : '');
     var kg = e.dentro.filter(function (c) { return filaPiso(c) === p; }).reduce(function (s, c) { return s + c.kg; }, 0);
     return '<tr><th class="dpa-piso">' + esc(p) + '</th>' + celdas + '<td class="dpa-tot">' + num(kg) + '</td></tr>';
+  }
+
+  // CON «REUBICAR», UN CICLO Y UN PISO QUE TODAVÍA NO ESTÁN (usuario, 7-dic: «debiera poder soltarlo en
+  // cualquier parte… agregar un ciclo adicional o un piso si no existiera»): una columna «+ Ciclo» y
+  // una fila «+ Piso» donde soltar; al soltar se pregunta cuál.
+  function celdaMas(piso, ciclo) {
+    return '<td class="dpa-mas" data-piso="' + esc(piso) + '" data-ciclo="' + esc(ciclo) + '">' +
+           (piso ? '' : '+ piso') + (piso || ciclo ? '' : ' y ') + (ciclo ? '' : '+ ciclo') + '</td>';
+  }
+
+  function filaMas(e) {
+    return '<tr><th class="dpa-piso dpa-mas">+ Piso</th>' + e.ciclos.map(function (z) { return celdaMas('', z); }).join('') +
+           celdaMas('', '') + '<td class="dpa-tot"></td></tr>';
   }
 
   // FUERA DE LA GRILLA, EN LISTA Y POR TIPO (usuario, 26-nov): reposiciones, adicionales, barra en
@@ -238,10 +251,11 @@
     var ultimoP = e.pisos.filter(function (p) { return p.charAt(0) === 'P'; }).pop();
     var filas = e.pisos.map(function (p) {
       var f = filaEdificio(p, e, hs, cubs);
-      return p === ultimoP ? f + '<tr class="dpa-terreno"><td colspan="' + (e.ciclos.length + 2) + '">terreno</td></tr>' : f;
-    }).join('');
+      return p === ultimoP ? f + '<tr class="dpa-terreno"><td colspan="' + (e.ciclos.length + (DPA.mover ? 3 : 2)) + '">terreno</td></tr>' : f;
+    }).join('') + (DPA.mover ? filaMas(e) : '');
     $('dpaMapa').innerHTML = '<table class="dpa-ed"><thead><tr><th></th>' + e.ciclos.map(function (z) {
-      return '<th>' + esc(z) + '</th>'; }).join('') + '<th class="dpa-tot">kg</th></tr></thead><tbody>' + filas + '</tbody></table>';
+      return '<th>' + esc(z) + '</th>'; }).join('') + (DPA.mover ? '<th class="dpa-mas">+ Ciclo</th>' : '') +
+      '<th class="dpa-tot">kg</th></tr></thead><tbody>' + filas + '</tbody></table>';
     $('dpaFuera').innerHTML = listaFuera(e.fuera, hs);
     $('dpaLeyenda').innerHTML = leyenda(DPA.color, cubs);
     chips('dpaColor', COLORES, DPA.color, function (v) { DPA.color = v; pintarEdificio(); });
@@ -252,7 +266,10 @@
     var b = $('dpaMover');
     if (!b) return;
     b.className = 'dpa-bt' + (DPA.mover ? ' on' : '');
-    $('dpaMoverTxt').textContent = DPA.mover ? 'Arrastra un CC a su piso y ciclo' : '';
+    var n = DPA.corrida.reubicados_despues || 0;
+    $('dpaMoverTxt').textContent = DPA.mover ? 'Arrastra un CC a su piso y ciclo'
+      : (n ? n + ' CC reubicado(s) después de esta auditoría · «Auditar» actualiza los hallazgos' : '');
+    $('dpaMoverTxt').className = 'dpa-linea' + (!DPA.mover && n ? ' dpa-vieja' : '');
     $('dpaMapa').className = DPA.mover ? 'dpa-moviendo' : '';
   }
 
@@ -326,7 +343,25 @@
     await cargarCorrida(DPA.corrida.id);
   }
 
+  // El piso o el ciclo escritos a mano, como los usa la grilla («p02» → «P2»); '' si no vale.
+  function normal(texto, esPiso) {
+    var m = /^([A-Z])0*(\d{1,2})$/.exec(String(texto || '').trim().toUpperCase());
+    if (!m || (m[1] === 'P' || m[1] === 'S') !== esPiso) return '';
+    return m[1] + Number(m[2]);
+  }
+
+  function pedir(pregunta, esPiso) {
+    var t = global.prompt(pregunta);
+    if (t == null) return '';
+    var v = normal(t, esPiso);
+    if (!v) aviso(esPiso ? 'Piso no válido. Ejemplos: P5, S2.' : 'Ciclo no válido. Ejemplos: Z6, C2.');
+    return v;
+  }
+
   function soltar(cc, piso, ciclo) {
+    piso = piso || pedir('¿En qué piso va ' + cc + '? Ejemplos: P5, S2', true);
+    ciclo = piso && (ciclo || pedir('¿En qué ciclo va ' + cc + '? Ejemplos: Z6, C2', false));
+    if (!piso || !ciclo) return;
     var c = ccDe(cc), d = c && destino(c, piso, ciclo);
     if (!d) return;
     var hacia = lugar(piso, ciclo);
@@ -776,5 +811,5 @@
                              grupoFuera: grupoFuera, listaFuera: listaFuera, despacho: despacho,
                              coincide: coincide, apagada: apagada, pintarCambios: pintarCambios, resueltosDe: resueltosDe,
                              estadoTxt: estadoTxt, tarjeta: tarjeta, destino: destino, lugar: lugar, lineaReubicado: lineaReubicado,
-                             filaFuera: filaFuera };
+                             filaFuera: filaFuera, normal: normal, filaMas: filaMas, filaEdificio: filaEdificio };
 })(window);

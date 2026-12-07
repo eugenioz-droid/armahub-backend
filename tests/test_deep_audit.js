@@ -158,6 +158,16 @@ check('el reubicado lleva su marca; en su ventana, dónde está, qué dice el no
       && T.lineaReubicado(movido).includes('data-volver="SU6F"') && T.lineaReubicado(prod) === ''
       && T.tarjeta(movido, []).includes('A mano en S1 · Z2 · el nombre dice P2 · Z2'));
 check('el edificio lo pinta donde se puso', T.edificio([movido]).pisos.join() === 'S1');
+check('un piso o un ciclo escritos a mano: «p02» es P2, «z6» es Z6; un piso no vale de ciclo ni al revés',
+      T.normal(' p02', true) === 'P2' && T.normal('s1', true) === 'S1' && T.normal('z6', false) === 'Z6'
+      && T.normal('P2', false) === '' && T.normal('Z6', true) === '' && T.normal('piso 2', true) === '');
+const ed = T.edificio([prod]);
+T.DPA.mover = true;
+check('con «Reubicar», una columna y una fila donde soltar en un ciclo o un piso que todavía no están',
+      T.filaEdificio('P2', ed, {}, cubs).includes('data-piso="P2" data-ciclo=""') && T.filaMas(ed).includes('data-piso="" data-ciclo="Z2"')
+      && T.filaMas(ed).includes('data-piso="" data-ciclo=""'));
+T.DPA.mover = false;
+check('...y sin «Reubicar» no están', !T.filaEdificio('P2', ed, {}, cubs).includes('dpa-mas'));
 
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTodo OK');
 process.exit(fallos ? 1 : 0);
