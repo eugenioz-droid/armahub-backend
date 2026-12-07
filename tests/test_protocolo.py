@@ -4,7 +4,8 @@
 Sin base de datos: (1) las reglas puras de armahub/protocolo.py; (2) la carga inicial, que es
 el Excel «Protocolo 2025» pasado a datos; (3) las rutas enteras (protocolo_api.py) contra una
 base simulada que lee cada sentencia (columnas, marcadores y parámetros en su orden) y guarda en
-memoria; (4) el cableado en la caluga Obras (pestaña Plantilla y sección Protocolo de la obra).
+memoria; (4) el cableado en la caluga Obras (pestaña Protocolos: la lista, cada protocolo en formato
+Cursos y la base, antes «Plantilla»; usuario 7-dic).
 
 Correr con: python tests/test_protocolo.py
 """
@@ -84,6 +85,21 @@ check("columnas con id propio aunque el título no tenga letras latinas",
       [k["id"] for k in C["trabas"]["columnas"]] == ["espesor", "item", "item_2"], C["trabas"]["columnas"])
 check("filas fijas: sin vacías ni repetidas", C["trabas"]["filas"] == ["Losas", "Vigas"])
 check("normalizar dos veces da lo mismo (guardar no altera lo guardado)", P.normalizar_plantilla(L) == (L, []))
+F, e = P.normalizar_plantilla({"secciones": [{"titulo": "Muros", "criterios": [
+    {"clave": "trabas", "texto": "Trabas", "tipo": "texto", "figura": " 103b "},
+    {"clave": "mh", "texto": "MH", "tipo": "opcion", "opciones": [{"id": "t1", "texto": "Tipo 1", "figura": "104B"},
+                                                                  {"id": "t2", "texto": "Tipo 2"}]}]}]})
+CF = P.criterios_de(F)
+check("figura (7-dic): opcional, en el criterio y en cada opción, en mayúsculas",
+      e == [] and CF["trabas"]["figura"] == "103B" and [o["figura"] for o in CF["mh"]["opciones"]] == ["104B", ""]
+      and P.figuras_de(F) == ["103B", "104B"], (e, CF))
+check("la figura que no estaba queda vacía: los protocolos que ya existen se leen igual",
+      P.criterios_de(L)["mh"]["figura"] == "" and P.figuras_de(L) == [])
+_, e = P.normalizar_plantilla({"secciones": [{"titulo": "A", "criterios": [
+    {"texto": "X", "tipo": "texto", "figura": "103A~1"}, {"texto": "Y", "tipo": "texto", "figura": "dos palabras"}]}]})
+check("un código de figura raro no se guarda (ni la marca «~» de las retiradas del catálogo)",
+      len(e) == 2 and all("no es un código de figura" in x for x in e) and P.codigo_figura("103a") == "103A"
+      and P.codigo_figura("<svg>") == "", e)
 
 _, e = P.normalizar_plantilla({"secciones": [{"titulo": "", "criterios": [
     {"texto": "", "tipo": "opcion", "opciones": [{"texto": "Única"}, {"texto": ""}]},
@@ -214,7 +230,8 @@ class Base:
     marcador, y las condiciones del WHERE. Una sentencia que no entiende hace fallar la prueba."""
 
     def __init__(self):
-        self.t = {"protocolo_plantillas": [], "protocolos": [], "tareas_programacion": [
+        self.t = {"protocolo_plantillas": [], "protocolos": [], "figuras_catalogo": [{"codigo": c} for c in ("102A", "103A", "103B")],
+                  "tareas_programacion": [
             {"id_proyecto": "O1", "piso": "P10", "ciclo": "C2", "fecha_despacho": datetime.date(2027, 2, 1)},
             {"id_proyecto": "O1", "piso": "P2", "ciclo": "C1", "fecha_despacho": datetime.date(2027, 1, 20)},
             {"id_proyecto": "O1", "piso": "P2", "ciclo": "C1", "fecha_despacho": datetime.date(2027, 1, 12)},
@@ -280,9 +297,13 @@ class Base:
             lista = params.pop(0)
             self.filas = [u for u in self.usuarios if u[0] in lista]
         elif s.startswith("SELECT p.id_proyecto, p.nombre_proyecto, p.asa_job_id, ao.nombre, ao.cliente, co.nombre, p.empresa FROM proyectos p"):
-            self.filas = [o for o in self.obras if not params or o[0] == params[0]]
-            assert ("WHERE p.id_proyecto = %s" in s) == bool(params)
-            params = []
+            if s.endswith("WHERE p.id_proyecto = ANY(%s)"):
+                lista = params.pop(0)
+                self.filas = [o for o in self.obras if o[0] in lista]
+            else:
+                self.filas = [o for o in self.obras if not params or o[0] == params[0]]
+                assert ("WHERE p.id_proyecto = %s" in s) == bool(params)
+                params = []
         elif s.startswith("SELECT pu.rol FROM proyecto_usuarios pu JOIN users u ON u.id = pu.user_id WHERE pu.id_proyecto = %s AND u.email = %s"):
             self.filas = [(r,) for o, e, r in self.asignados if (o, e) == tuple(params)]
             params = []
@@ -293,11 +314,13 @@ class Base:
             self.filas = [(len(self.t["protocolo_plantillas"]),)]
         elif s.startswith("SELECT COALESCE(MAX(version), 0) FROM protocolo_plantillas"):
             self.filas = [(max([f["version"] for f in self.t["protocolo_plantillas"]] or [0]),)]
-        elif s.startswith("SELECT DISTINCT ON (id_proyecto) id_proyecto, version, estado, plantilla_id, respuestas FROM protocolos ORDER BY id_proyecto, version DESC"):
+        elif s.startswith("SELECT DISTINCT ON (id_proyecto) id_proyecto, version, estado, plantilla_id, respuestas, creado_el, "
+                          "guardado_el, revisado_el, cerrado_el FROM protocolos ORDER BY id_proyecto, version DESC"):
             ultimos = {}
             for f in sorted(self.t["protocolos"], key=lambda f: f["version"]):
                 ultimos[f["id_proyecto"]] = f
-            self.filas = [(f["id_proyecto"], f["version"], f["estado"], f["plantilla_id"], f["respuestas"]) for f in ultimos.values()]
+            self.filas = [(f["id_proyecto"], f["version"], f["estado"], f["plantilla_id"], f["respuestas"], f["creado_el"],
+                           f["guardado_el"], f["revisado_el"], f["cerrado_el"]) for f in ultimos.values()]
         elif s.startswith("SELECT"):
             m = re.fullmatch(r"SELECT (.+?) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY (\w+)( DESC)?)?( LIMIT 1)?( FOR UPDATE)?", s)
             assert m, "consulta no simulada: " + s
@@ -387,6 +410,24 @@ check("guardar con una revisión vieja: no pisa el cambio del otro",
       codigo(API.guardar_plantilla, API.GuardarPlantilla(contenido=editada, revision=rev), admin=ADMIN) == 409)
 check("una plantilla incompleta no se guarda, y dice por qué",
       codigo(API.guardar_plantilla, API.GuardarPlantilla(contenido={"secciones": [{"titulo": "", "criterios": []}]}), admin=ADMIN) == 400)
+con_figura = json.loads(json.dumps(r["plantilla"]["contenido"]))
+P.criterios_de(con_figura)["mh_muro_simple"]["opciones"][0]["figura"] = "999Z"
+try:
+    API.guardar_plantilla(API.GuardarPlantilla(contenido=con_figura, revision=rev + 1), admin=ADMIN)
+    rechazo = None
+except API.HTTPException as ex:
+    rechazo = ex
+check("una figura que no está en el Catálogo Armacero no se guarda, y dice cuál",
+      rechazo is not None and rechazo.status_code == 400 and "999Z" in rechazo.detail and B.t["protocolo_plantillas"][1]["revision"] == rev + 1)
+P.criterios_de(con_figura)["mh_muro_simple"]["opciones"][0]["figura"] = "103b"
+P.criterios_de(con_figura)["trabas_muro"]["figura"] = "103B"
+r = API.guardar_plantilla(API.GuardarPlantilla(contenido=con_figura, revision=rev + 1), admin=ADMIN)
+CB = P.criterios_de(r["plantilla"]["contenido"])
+check("con figuras del catálogo, se guarda (en mayúsculas) y vuelve a la pantalla",
+      (CB["mh_muro_simple"]["opciones"][0]["figura"], CB["trabas_muro"]["figura"]) == ("103B", "103B"), CB["trabas_muro"])
+P.criterios_de(con_figura)["mh_muro_simple"]["opciones"][0]["figura"] = ""
+P.criterios_de(con_figura)["trabas_muro"]["figura"] = ""
+API.guardar_plantilla(API.GuardarPlantilla(contenido=con_figura, revision=r["plantilla"]["revision"]), admin=ADMIN)
 
 print("\nTEST: protocolo de la obra")
 r = API.obras(user=USC)
@@ -436,8 +477,10 @@ v = API.guardar_respuestas("O1", G(version=1, respuestas={"notas": {"obs": "Lo v
 check("guarda también el USC (sin rol de oficio): sólo su criterio", v["protocolo"]["respuestas"]["notas"] == {"valor": None, "obs": "Lo vio el USC"}
       and v["protocolo"]["respuestas"]["pisos_torre"]["valor"] == 12)
 API.guardar_respuestas("O1", G(version=1, respuestas={"notas": {"obs": ""}}), user=USC)
-check("la lista de obras trae estado y avance", API.obras(user=ADMIN)["obras"]
-      == {"O1": {"version": 1, "estado": "borrador", "respondidos": 6, "total": 48}})
+check("la lista de obras trae estado, avance, la obra (aSa manda) y cuándo se tocó (la lista de Protocolos)",
+      API.obras(user=ADMIN)["obras"] == {"O1": {"version": 1, "estado": "borrador", "respondidos": 6, "total": 48,
+                                                "nombre": "INGEVEC - EDIFICIO LOS LILENES", "cliente": "INGEVEC S.A.",
+                                                "codigo": "2013160", "actualizado": "21-11-2026 12:30"}}, API.obras(user=ADMIN))
 
 E = API.CambioEstado
 check("de borrador no se cierra directo", codigo(API.cambiar_estado, "O1", E(version=1, estado="cerrado"), user=CUBI) == 409)
@@ -516,7 +559,8 @@ def lee(*partes):
 
 MAIN, REG, SH, APP = lee("main.py"), lee("static", "js", "app", "registry.js"), lee("static", "js", "app", "shell.js"), lee("templates", "app.html")
 HTM, AUTH = lee("templates", "tabs", "obras_registro.html"), lee("auth.py")
-JS = {n: lee("static", "js", "features", "obras_registro", n) for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js")}
+JS = {n: lee("static", "js", "features", "obras_registro", n)
+      for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js", "protocolos.js", "figura.js", "index.js")}
 API_FUENTE = lee("protocolo_api.py")
 rutas = {(sorted(r.methods)[0], r.path) for r in API.router.routes}
 check("el router se monta por /api/v1, que es por donde habla el front (como Cursos y Material)",
@@ -539,22 +583,46 @@ check("cada ruta de la obra pasa por el permiso de usuario interno",
       API_FUENTE.count("    _interno(user)\n") == API_FUENTE.count("user=Depends(get_current_user)") == 8)
 check("la lógica no sabe de HTTP (capas, PROTOCOLO_GENERAL_REP §10)", "from fastapi" not in FUENTE and "import fastapi" not in FUENTE)
 check("el cliente sigue sin entrar: ninguna ruta del protocolo está en su lista", "protocolo" not in AUTH.split("CLIENTE_PUEDE = (")[1].split(")\n_CLIENTE")[0])
-check("la pestaña Plantilla y su cargador; sólo administración",
-      "obr_plantilla: 'obrCargarPlantilla'" in SH and "function ajustarVisibilidadObras()" in SH and "switchTab('obr_plantilla')" in SH
-      and """<button class="tab-btn mod-obras" onclick="switchTab('obr_plantilla')" style="display:none;">Plantilla</button>""" in APP
-      and "global.obrCargarPlantilla = cargar" in JS["plantilla.js"])
-check("el Protocolo va en la ficha de la obra (caluga Obras): se lee al abrir su pestaña y pregunta antes de perder cambios",
-      'data-sec="protocolo"' in HTM and 'id="obrProtocolo"' in HTM and "A.protocolo.cargar(est.ficha.id)" in JS["ficha.js"]
-      and "if (!A.protocolo.salir()) return;" in JS["ficha.js"])
-check("los scripts del protocolo están incluidos después de la ventana de la obra",
-      APP.index("features/obras_registro/ficha.js") < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
-      < APP.index("features/obras_registro/index.js"))
-check("los contenedores que usa el JS están en la plantilla HTML",
-      all('id="%s"' % i in HTM for i in set(re.findall(r"el\('(obr[A-Za-z]+)'\)", JS["protocolo.js"] + JS["plantilla.js"]))
-          - {"obrVerTodos", "obrVerPend", "obrSecciones", "obrProtBotones", "obrPlBotones"})
-      and 'id="tab-obr_plantilla"' in HTM)
-check("las opciones con croquis se eligen con un clic sobre el croquis", 'class="obr-opcion' in JS["protocolo.js"]
-      and "data-accion=\"opcion\"" in JS["protocolo.js"])
+check("la pestaña Protocolos (7-dic) en lugar de Plantilla, para todos los usuarios internos; su cargador en index.js",
+      "obr_protocolos: 'obrCargarProtocolos'" in SH and "obr_protocolos: 'Protocolos'" in SH and "obr_plantilla" not in SH + APP + HTM
+      and "ajustarVisibilidadObras" not in SH
+      and """<button class="tab-btn mod-obras" onclick="switchTab('obr_protocolos')" style="display:none;">Protocolos</button>""" in APP
+      and "global.obrCargarProtocolos = A.protocolos.cargar;" in JS["index.js"] and 'id="tab-obr_protocolos"' in HTM)
+VIEJOS = ("Actualizar a plantilla", "Plantilla v", "Sin plantilla", "Abrir Plantilla", "Cargar plantilla inicial", ">Crear plantilla<",
+          "Plantilla guardada", "Publicar la plantilla", "plantilla vigente.", "Plantilla actualizada", ">Plantilla</button>")
+check("no se llama «plantilla» en pantalla: es la base (usuario 7-dic), ni en los avisos del servidor",
+      ">Protocolo de cubicación (base)</button>" in HTM and not [v for v in VIEJOS if v in todo_js + HTM + APP]
+      and not re.findall(r'(?:ErrorProtocolo\(\d+,|errores\.append\()\s*f?"[^"]*plantilla', FUENTE)
+      and "La plantilla no tiene" not in FUENTE
+      and "plantilla" not in " ".join(re.findall(r'detail="([^"]*)"', API_FUENTE)), [v for v in VIEJOS if v in todo_js + HTM + APP])
+check("el protocolo vive en un solo lugar: la ventana de la obra ya no lo edita; «Ver protocolo» lleva a Protocolos",
+      'data-sec="protocolo"' not in HTM and HTM.index('id="obrProtocolo"') > HTM.index('id="tab-obr_protocolos"')
+      and "A.protocolo." not in JS["ficha.js"] and "A.protocolos.ir(id);" in JS["ficha.js"])
+check("la lista: sólo las obras con protocolo; «Agregar protocolo» busca entre las de Obras que no lo tienen",
+      "return est.obras.filter(function (o) { return o.id && !est.protocolos[o.id]; });" in JS["protocolos.js"]
+      and 'id="obrPrAgregarBuscar"' in HTM and "await A.leerObras();" in JS["protocolos.js"]
+      and "Object.keys(est.protocolos)" in JS["protocolos.js"])
+check("en Obras, «Llenar protocolo» en la obra sin protocolo",
+      "data-llenar=" in lee("static", "js", "features", "obras_registro", "lista.js")
+      and "A.protocolos.ir(llenar.getAttribute('data-llenar'))" in lee("static", "js", "features", "obras_registro", "lista.js"))
+check("formato Cursos: índice de secciones, una a la vez, Anterior / Siguiente y flechas; «Datos de la obra» primero",
+      'id="obrProtIndice"' in JS["protocolo.js"] and 'data-accion="paso"' in JS["protocolo.js"] and "ArrowRight" in JS["protocolo.js"]
+      and "var DATOS_DE_LA_OBRA = 'Datos de la obra';" in JS["protocolo.js"] and "datosDelSistema(est.vista)" in JS["protocolo.js"])
+check("la figura se dibuja con el render de ArmaHub (no con imágenes)",
+      "global._bmFiguraSvg({ figura: codigo }, tam || 'm')" in JS["figura.js"] and "A.figura.html(o.figura" in JS["protocolo.js"]
+      and "A.figura.html(c.figura" in JS["protocolo.js"] and "campoFigura(o, 'item-figura')" in JS["plantilla.js"])
+check("los scripts del protocolo están incluidos después de la ventana de la obra, figura.js antes de quien la usa",
+      APP.index("features/obras_registro/ficha.js") < APP.index("features/obras_registro/figura.js")
+      < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
+      < APP.index("features/obras_registro/protocolos.js") < APP.index("features/obras_registro/index.js"))
+check("los contenedores que usa el JS están en la plantilla HTML (o los pinta el propio JS)",
+      all('id="%s"' % i in HTM for i in set(re.findall(r"el\('(obr[A-Za-z]+)'\)", JS["protocolo.js"] + JS["plantilla.js"] + JS["protocolos.js"]))
+          - set(re.findall(r'id="(obr[A-Za-z]+)"', JS["protocolo.js"] + JS["plantilla.js"]))),
+      sorted(i for i in set(re.findall(r"el\('(obr[A-Za-z]+)'\)", JS["protocolo.js"] + JS["plantilla.js"] + JS["protocolos.js"]))
+             if 'id="%s"' % i not in HTM))
+check("las opciones con croquis se eligen con un clic sobre el croquis, y la elegida se marca",
+      'class="obr-opcion' in JS["protocolo.js"] and "data-accion=\"opcion\"" in JS["protocolo.js"]
+      and ">Elegida</span>" in JS["protocolo.js"])
 check("nada del contenido del Excel en el front", not any(t in todo_js + HTM for t in ("Mallas horizontales", "Remates", "Trabas de muro", "In situ")))
 
 MIG = lee("migrations", "176_protocolo.sql")

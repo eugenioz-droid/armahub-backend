@@ -1,9 +1,12 @@
-/* obras_registro/plantilla.js — la plantilla del Protocolo de cubicación (3-dic, programa fila 8.1), pestaña «Plantilla»
- * de la caluga Obras. Rescatada de la rama `protocolo` del 22-nov.
+/* obras_registro/plantilla.js — la base del Protocolo de cubicación (3-dic, programa fila 8.1): «Protocolo de cubicación
+ * (base)», en la pestaña Protocolos de la caluga Obras (7-dic; antes la pestaña «Plantilla»: usuario 7-dic, «No debe
+ * llamarse plantilla»). Rescatada de la rama `protocolo` del 22-nov. Las rutas conservan el nombre «plantilla».
  *
- * Sólo administración. Secciones → criterios → opciones con su croquis: agregar, editar, quitar y reordenar. Se
- * trabaja sobre una copia en la pantalla; «Guardar» la deja como borrador (las obras no la ven) y «Publicar» la
- * deja vigente. Sin plantilla, «Cargar plantilla inicial» sube el Excel «Protocolo 2025» (datos, no código).
+ * Sólo administración. Como el protocolo, en el formato de Cursos: el índice de secciones a la izquierda y una
+ * sección a la vez. Secciones → criterios → opciones con su croquis y su figura (código del Catálogo Armacero,
+ * opcional; figura.js la dibuja al escribirla): agregar, editar, quitar y reordenar. Se trabaja sobre una copia en
+ * la pantalla; «Guardar» la deja como borrador (las obras no la ven) y «Publicar» la deja vigente. Sin base, «Cargar
+ * base inicial» sube el Excel «Protocolo 2025» (datos, no código).
  *
  *   GET  /protocolo/plantilla             el borrador si hay uno; si no, la vigente
  *   POST /protocolo/plantilla             guarda el borrador {contenido, revision}
@@ -15,13 +18,13 @@
 (function (global) {
   'use strict';
   var A = global.Obr, esc = A.esc, el = A.el;
-  // cont: la copia en edición. abierto: «sección-criterio» del criterio con el editor abierto.
-  var est = { datos: null, cont: null, sucio: false, abierto: '', destino: null, listo: false, ocupado: false };
+  // cont: la copia en edición. sec: la sección a la vista. abierto: «sección-criterio» del criterio con el editor abierto.
+  var est = { datos: null, cont: null, sucio: false, sec: 0, abierto: '', destino: null, listo: false, ocupado: false };
 
   var TIPOS = [['opcion', 'Una opción'], ['opciones', 'Varias opciones'], ['si_no', 'Sí / No'], ['numero', 'Número'],
                ['texto', 'Texto'], ['tabla', 'Tabla']];
   var NUEVO = {
-    opciones: function () { return { id: '', texto: '', croquis: '', croquis_url: '' }; },
+    opciones: function () { return { id: '', texto: '', croquis: '', croquis_url: '', figura: '' }; },
     columnas: function () { return { id: '', titulo: '', unidad: '' }; },
     filas: function () { return ''; }
   };
@@ -56,11 +59,19 @@
       '</button>' + (item.croquis ? '<button type="button" class="arm-button obr-mini" data-accion="quitar-croquis">Quitar croquis</button>' : '');
   }
 
+  // La figura: el código del Catálogo Armacero (se despliega la lista al escribir) y su dibujo al lado.
+  function campoFigura(item, nombre) {
+    return '<input type="text" class="arm-input obr-corto obr-figura-in" data-campo="' + nombre + '" list="obrFigurasLista" value="' +
+      esc(item.figura || '') + '" placeholder="Figura" aria-label="Figura">' +
+      '<span class="obr-fig-prev">' + A.figura.html(item.figura, 's') + '</span>';
+  }
+
   function editorOpciones(c) {
     return campo('Opciones', c.opciones.map(function (o, k) {
       return '<div class="obr-fila" data-lista="opciones" data-o="' + k + '">' + miniatura(o) +
         '<input type="text" class="arm-input" data-campo="item-texto" value="' + esc(o.texto) + '" placeholder="Opción">' +
-        botonesCroquis(o) + mover('item', k, c.opciones.length) + quitar('quitar-item', 'Quitar') + '</div>';
+        botonesCroquis(o) + campoFigura(o, 'item-figura') + mover('item', k, c.opciones.length) + quitar('quitar-item', 'Quitar') +
+        '</div>';
     }).join('') + agregar('opciones', 'Agregar opción'));
   }
 
@@ -94,7 +105,8 @@
           '">' + t[1] + '</button>';
       }).join('') + '</span>') + editorPorTipo(c) +
       campo('Ayuda', '<input type="text" class="arm-input" data-campo="ayuda" value="' + esc(c.ayuda) + '" style="max-width:760px;">') +
-      campo('Croquis del criterio', '<div class="obr-fila" data-lista="criterio">' + miniatura(c) + botonesCroquis(c) + '</div>') + '</div>';
+      campo('Croquis del criterio', '<div class="obr-fila" data-lista="criterio">' + miniatura(c) + botonesCroquis(c) + '</div>') +
+      campo('Figura del criterio', '<div class="obr-fila">' + campoFigura(c, 'figura') + '</div>') + '</div>';
   }
 
   function resumen(c) {
@@ -102,7 +114,7 @@
     var extra = { opcion: c.opciones.length && plural(c.opciones.length, 'opción', 'opciones'),
                   opciones: c.opciones.length && plural(c.opciones.length, 'opción', 'opciones'),
                   tabla: plural(c.columnas.length, 'columna', 'columnas'), numero: c.unidad }[c.tipo];
-    return (nombre ? nombre[1] : c.tipo) + (extra ? ' · ' + extra : '');
+    return (nombre ? nombre[1] : c.tipo) + (extra ? ' · ' + extra : '') + (c.figura ? ' · Figura ' + c.figura : '');
   }
 
   function fila(c, i, j, n) {
@@ -116,9 +128,11 @@
       mover('criterio', j, n) + quitar('quitar-criterio', 'Quitar') + '</div>' + (abierto ? editor(c, j) : '');
   }
 
+  // La sección a la vista (derecha), como una lámina de Cursos.
   function seccion(s, i) {
     var n = est.cont.secciones.length;
-    return '<div class="arm-card" data-s="' + i + '">' +
+    return '<section class="arm-card obr-hoja" data-s="' + i + '">' +
+      '<div class="obr-hoja__meta">Sección ' + (i + 1) + ' de ' + n + '</div>' +
       '<div class="obr-barra">' +
         '<input type="text" class="arm-input obr-pl-titulo" data-campo="titulo" value="' + esc(s.titulo) +
           '" placeholder="Título de la sección" aria-label="Título de la sección">' +
@@ -126,7 +140,25 @@
         '<span class="obr-derecha">' + mover('seccion', i, n) + quitar('quitar-seccion', 'Quitar sección') + '</span>' +
       '</div>' +
       s.criterios.map(function (c, j) { return fila(c, i, j, s.criterios.length); }).join('') +
-      '<div class="obr-pie"><button type="button" class="arm-button obr-mini" data-accion="agregar-criterio">Agregar criterio</button></div></div>';
+      '<div class="obr-pie"><button type="button" class="arm-button obr-mini" data-accion="agregar-criterio">Agregar criterio</button></div>' +
+      '<div class="obr-nav"><button type="button" class="arm-button" data-accion="paso" data-paso="-1"' + (i ? '' : ' disabled') +
+        '>Anterior</button><span>' + (i + 1) + ' / ' + n + '</span><button type="button" class="arm-button" data-accion="paso" ' +
+        'data-paso="1"' + (i < n - 1 ? '' : ' disabled') + '>Siguiente</button></div></section>';
+  }
+
+  // El índice de secciones (izquierda), con cuántos criterios tiene cada una.
+  function indice() {
+    return est.cont.secciones.map(function (s, k) {
+      return '<button type="button" class="obr-ind' + (k === est.sec ? ' is-on' : '') + '" data-accion="ir-seccion" data-sec="' + k + '"' +
+        (k === est.sec ? ' aria-current="true"' : '') + '><i></i><span>' + (k + 1) + '. ' + esc(s.titulo || 'Sin título') +
+        '</span><em>' + s.criterios.length + '</em></button>';
+    }).join('') +
+      '<div class="obr-indice__pie"><button type="button" class="arm-button obr-mini" data-accion="agregar-seccion">Agregar sección</button></div>';
+  }
+
+  function cabecera() {
+    return '<div class="obr-pcab"><button type="button" class="arm-button" data-accion="volver">← Todos los protocolos</button>' +
+      '<div class="obr-ptit"><h2>Protocolo de cubicación (base)</h2></div></div>';
   }
 
   function botones() {
@@ -151,21 +183,24 @@
                                              : '<span class="arm-tag arm-tag--success">Vigente</span>') +
         (p ? '<strong>v' + esc(p.version) + '</strong>' : '') + '<span class="obr-linea">' + esc(lineaEstado(d, p)) + '</span></span>' +
       '<span class="obr-grupo"><span class="obr-rotulo">Nombre</span><input type="text" class="arm-input" data-campo="nombre" value="' +
-        esc(est.cont.nombre || '') + '" aria-label="Nombre de la plantilla" style="width:220px;"></span>' +
+        esc(est.cont.nombre || '') + '" aria-label="Nombre de la base" style="width:220px;"></span>' +
       '<span class="obr-derecha" id="obrPlBotones">' + botones() + '</span></div>';
   }
 
   function pintar() {
     var d = est.datos, c = caja();
-    if (!d) { c.innerHTML = '<div class="arm-card obr-vacio">No se pudo leer la plantilla. Recarga la página.</div>'; return; }
+    if (!d) { c.innerHTML = cabecera() + '<div class="arm-card obr-vacio">No se pudo leer la base. Recarga la página.</div>'; return; }
     if (!est.cont) {
-      c.innerHTML = '<div class="arm-card obr-vacio">Sin plantilla.<div>' +
-        (d.hay_inicial ? '<button type="button" class="arm-button arm-button--primary" data-accion="cargar-inicial">Cargar plantilla inicial</button>' : '') +
-        '<button type="button" class="arm-button" data-accion="crear-plantilla">Crear plantilla</button></div></div>';
+      c.innerHTML = cabecera() + '<div class="arm-card obr-vacio">Sin base.<div>' +
+        (d.hay_inicial ? '<button type="button" class="arm-button arm-button--primary" data-accion="cargar-inicial">Cargar base inicial</button>' : '') +
+        '<button type="button" class="arm-button" data-accion="crear-plantilla">Crear base</button></div></div>';
       return;
     }
-    c.innerHTML = barra() + est.cont.secciones.map(seccion).join('') +
-      '<div><button type="button" class="arm-button" data-accion="agregar-seccion">Agregar sección</button></div>';
+    var secs = est.cont.secciones;
+    if (est.sec >= secs.length) est.sec = Math.max(0, secs.length - 1);
+    c.innerHTML = cabecera() + barra() + '<div class="obr-pcont"><nav class="arm-card obr-indice" id="obrPlIndice" ' +
+      'aria-label="Secciones de la base">' + indice() + '</nav>' +
+      (secs.length ? seccion(secs[est.sec], est.sec) : '<div class="arm-card obr-vacio">Sin secciones.</div>') + '</div>';
   }
 
   function marcar() {
@@ -184,9 +219,22 @@
 
   async function cargar() {
     unaVez();
-    if (est.sucio) return;   // volver a la pestaña no pisa lo que se está editando
+    if (est.sucio) return;   // volver a la base no pisa lo que se está editando
     est.abierto = '';
-    recibir(await global.apiGet('/protocolo/plantilla'));
+    caja().innerHTML = cabecera() + '<div class="arm-card obr-vacio">Cargando…</div>';
+    var d = await global.apiGet('/protocolo/plantilla');
+    await A.figura.preparar(null, true);   // para dibujar la figura mientras se escribe su código
+    listaFiguras();
+    recibir(d);
+  }
+
+  // La lista que se despliega al escribir una figura: los códigos del catálogo.
+  function listaFiguras() {
+    var lista = el('obrFigurasLista');
+    if (lista.children.length) return;
+    A.figura.catalogo().then(function (codigos) {
+      lista.innerHTML = codigos.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+    });
   }
 
   async function guardar() {
@@ -198,7 +246,7 @@
     est.ocupado = false;
     if (!d) return false;
     recibir(d);
-    global.showToast('Plantilla guardada.', 'success');
+    global.showToast('Base guardada.', 'success');
     return true;
   }
 
@@ -206,12 +254,12 @@
     if (!(await guardar())) return;
     var p = est.datos.plantilla;
     if (!p || p.estado !== 'borrador') return;
-    if (!global.confirm('¿Publicar la plantilla v' + p.version + '?\n\nLos protocolos nuevos nacen con esta versión. Los existentes ' +
+    if (!global.confirm('¿Publicar la base v' + p.version + '?\n\nLos protocolos nuevos nacen con esta versión. Los existentes ' +
                         'conservan la suya.')) return;
     var d = await A.enviar('/protocolo/plantilla/publicar');
     if (!d) return;
     recibir(d);
-    global.showToast('Plantilla v' + d.plantilla.version + ' publicada.', 'success');
+    global.showToast('Base v' + d.plantilla.version + ' publicada.', 'success');
   }
 
   async function descartar() {
@@ -227,9 +275,9 @@
     boton.disabled = true;
     boton.textContent = 'Cargando…';
     var d = await A.enviar('/protocolo/plantilla/inicial');
-    if (!d) { boton.disabled = false; boton.textContent = 'Cargar plantilla inicial'; return; }
+    if (!d) { boton.disabled = false; boton.textContent = 'Cargar base inicial'; return; }
     recibir(d);
-    global.showToast('Plantilla v1 cargada.', 'success');
+    global.showToast('Base v1 cargada.', 'success');
   }
 
   async function subirCroquis(archivo) {
@@ -272,12 +320,29 @@
     if (x.s.criterios.length && !global.confirm('¿Quitar la sección «' + (x.s.titulo || 'sin título') + '» y sus ' +
                                                 plural(x.s.criterios.length, 'criterio', 'criterios') + '?')) return false;
     est.cont.secciones.splice(x.i, 1);
+    est.sec = Math.max(0, Math.min(est.sec, est.cont.secciones.length - 1));
+    est.abierto = '';
+    return true;
+  }
+
+  function moverSeccion(b, x) {
+    var otra = x.i + x.paso;
+    if (otra < 0 || otra >= est.cont.secciones.length) return false;
+    cambiarDeLugar(est.cont.secciones, x.i, x.paso);
+    est.sec = otra;   // la sección sigue a la vista en su nuevo lugar
+    est.abierto = '';
+    return true;
+  }
+
+  function agregarSeccion() {
+    est.cont.secciones.push({ titulo: '', criterios: [] });
+    est.sec = est.cont.secciones.length - 1;
     est.abierto = '';
     return true;
   }
 
   function agregarCriterio(b, x) {
-    x.s.criterios.push({ clave: '', texto: '', tipo: 'texto', unidad: '', ayuda: '', croquis: '', croquis_url: '',
+    x.s.criterios.push({ clave: '', texto: '', tipo: 'texto', unidad: '', ayuda: '', croquis: '', croquis_url: '', figura: '',
                          opciones: [], columnas: [], filas: [] });
     est.abierto = x.i + '-' + (x.s.criterios.length - 1);
     return true;
@@ -307,9 +372,9 @@
 
   // Cada acción devuelve true si cambió la plantilla (queda «Sin guardar» y se vuelve a dibujar).
   var EDICION = {
-    'agregar-seccion': function () { est.cont.secciones.push({ titulo: '', criterios: [] }); return true; },
+    'agregar-seccion': agregarSeccion,
     'quitar-seccion': quitarSeccion,
-    'subir-seccion': function (b, x) { cambiarDeLugar(est.cont.secciones, x.i, x.paso); est.abierto = ''; return true; },
+    'subir-seccion': moverSeccion,
     'agregar-criterio': agregarCriterio,
     'quitar-criterio': quitarCriterio,
     'subir-criterio': moverCriterio,
@@ -325,12 +390,23 @@
   EDICION['bajar-criterio'] = EDICION['subir-criterio'];
   EDICION['bajar-item'] = EDICION['subir-item'];
 
+  // Cambiar de sección no cambia la base: sólo lo que se ve.
+  function verSeccion(k) {
+    if (k < 0 || k >= est.cont.secciones.length) return;
+    est.sec = k;
+    est.abierto = '';
+    pintar();
+  }
+
   var SERVIDOR = {
     'cargar-inicial': cargarInicial,
     'crear-plantilla': function () { est.cont = { nombre: '', secciones: [{ titulo: '', criterios: [] }] }; marcar(); pintar(); },
     'guardar': function () { guardar(); },
     'publicar': function () { publicar(); },
-    'descartar': function () { descartar(); }
+    'descartar': function () { descartar(); },
+    'volver': function () { if (salir()) A.protocolos.lista(); },
+    'ir-seccion': function (b) { verSeccion(Number(b.getAttribute('data-sec'))); },
+    'paso': function (b) { verSeccion(est.sec + Number(b.getAttribute('data-paso'))); }
   };
 
   function alClic(ev) {
@@ -346,7 +422,8 @@
     'item-texto': function (x, v) { x.c.opciones[x.k].texto = v; },
     'item-titulo': function (x, v) { x.c.columnas[x.k].titulo = v; },
     'item-unidad': function (x, v) { x.c.columnas[x.k].unidad = v; },
-    'item-fila': function (x, v) { x.c.filas[x.k] = v; }
+    'item-fila': function (x, v) { x.c.filas[x.k] = v; },
+    'item-figura': function (x, v) { x.c.opciones[x.k].figura = v; }
   };
 
   // La línea del criterio sigue a lo que se escribe en su texto.
@@ -357,18 +434,46 @@
     linea.classList.toggle('is-vacio', !v);
   }
 
+  // Lo que se hace con lo escrito antes de guardarlo en la copia (PREVIO) y lo que sigue en pantalla después (DESPUES).
+  var PREVIO = { 'figura': seguirFigura, 'item-figura': seguirFigura };
+  var DESPUES = {
+    'texto': function (campo, v) { seguirTexto(campo.closest('[data-c]'), v); },
+    'titulo': function () { el('obrPlIndice').innerHTML = indice(); }   // el índice sigue al título de la sección
+  };
+
+  // La sección, el criterio y el elemento de una lista (opción, columna, fila fija) donde está el campo.
+  function lugarDe(campo) {
+    var nl = campo.closest('[data-lista]'), nc = campo.closest('[data-c]');
+    var x = { s: est.cont.secciones[Number(campo.closest('[data-s]').getAttribute('data-s'))],
+              k: nl ? Number(nl.getAttribute('data-o')) : -1 };
+    x.c = nc ? x.s.criterios[Number(nc.getAttribute('data-c'))] : null;
+    return x;
+  }
+
   function alEscribir(ev) {
     var nombre = ev.target.getAttribute && ev.target.getAttribute('data-campo');
     if (!nombre || !est.cont) return;
-    var v = ev.target.value;
+    var v = PREVIO[nombre] ? PREVIO[nombre](ev.target, ev.target.value) : ev.target.value;
     if (nombre === 'nombre') { est.cont.nombre = v; marcar(); return; }
-    var nl = ev.target.closest('[data-lista]'), nc = ev.target.closest('[data-c]');
-    var x = { s: est.cont.secciones[Number(ev.target.closest('[data-s]').getAttribute('data-s'))],
-              k: nl ? Number(nl.getAttribute('data-o')) : -1 };
-    x.c = nc ? x.s.criterios[Number(nc.getAttribute('data-c'))] : null;
-    if (CAMPOS[nombre]) CAMPOS[nombre](x, v); else x.c[nombre] = v;   // texto, unidad, ayuda
-    if (nombre === 'texto') seguirTexto(nc, v);
+    var x = lugarDe(ev.target);
+    if (CAMPOS[nombre]) CAMPOS[nombre](x, v); else x.c[nombre] = v;   // texto, unidad, ayuda, figura
+    if (DESPUES[nombre]) DESPUES[nombre](ev.target, v);
     marcar();
+  }
+
+  // La figura se guarda en mayúsculas y se dibuja al lado mientras se escribe.
+  function seguirFigura(campo, v) {
+    v = v.trim().toUpperCase();
+    var prev = campo.parentNode.querySelector('.obr-fig-prev');
+    if (prev) prev.innerHTML = A.figura.html(v, 's');
+    return v;
+  }
+
+  // Salir de la base con cambios sin guardar: se pregunta; si se sale, la próxima vez se vuelve a leer.
+  function salir() {
+    if (est.sucio && !global.confirm('Hay cambios sin guardar en la base.\n\n¿Salir sin guardar?')) return false;
+    est.sucio = false;
+    return true;
   }
 
   function unaVez() {
@@ -386,6 +491,5 @@
     });
   }
 
-  A.plantilla = { cargar: cargar };
-  global.obrCargarPlantilla = cargar;
+  A.plantilla = { cargar: cargar, salir: salir };
 })(window);

@@ -1,17 +1,21 @@
 /* obras_registro/protocolo.js — el Protocolo de cubicación de una obra (3-dic, programa fila 8.2; SPECS §5.3), en la
- * pestaña Protocolo de la ficha de la obra (caluga Obras). Rescatado de la rama `protocolo` del 22-nov.
+ * pestaña Protocolos de la caluga Obras (7-dic; antes, en la ventana de la obra). Rescatado de la rama `protocolo`.
  *
- * Los criterios vienen de la plantilla de la empresa (nada fijo acá): cada uno se responde según su tipo: una
- * opción, varias, sí / no, número, texto o tabla. Las opciones con croquis se eligen con un clic sobre el croquis.
- * Lo que el sistema ya sabe de la obra (cliente y código de aSa en la cabecera de la ventana; pisos y ciclos del
- * programa) se muestra y no se pide.
+ * En el formato de los Cursos (usuario 7-dic: «Usemos el mismo formato de los cursos… con las distintas secciones del
+ * protocolo. Siendo la primera la data general de la obra»): el índice de secciones a la izquierda, con su avance, y
+ * una sección a la vez, con Anterior / Siguiente (y las flechas del teclado). La primera, «Datos de la obra», junta lo
+ * que ArmaHub y aSa ya saben de la obra (se muestra, no se pide) con la sección de la base que se llama así.
+ *
+ * Los criterios vienen de la base de la empresa (nada fijo acá): cada uno se responde según su tipo: una opción,
+ * varias, sí / no, número, texto o tabla. Las opciones con croquis o figura se eligen con un clic sobre la tarjeta,
+ * que queda marcada «Elegida». La figura es la barra dibujada con el render de ArmaHub (figura.js).
  *
  *   GET  /protocolo/obra/{id}?version=n       la ficha, las versiones y el protocolo
- *   POST /protocolo/obra/{id}/crear           versión 1 desde la plantilla vigente
+ *   POST /protocolo/obra/{id}/crear           versión 1 desde la base vigente
  *   POST …/guardar                            sólo los criterios cambiados (guardado no destructivo)
  *   POST …/estado                             borrador ⇄ revisado → cerrado
  *   POST …/nueva-version                      desde un cerrado; hereda las respuestas
- *   POST …/actualizar-plantilla               el borrador pasa a la plantilla vigente
+ *   POST …/actualizar-plantilla               el borrador pasa a la base vigente
  *
  * Sólo el borrador de la última versión se edita. Lo edita cualquier usuario interno (usuario 3-dic).
  */
@@ -19,7 +23,9 @@
   'use strict';
   var A = global.Obr, esc = A.esc, el = A.el, poner = A.poner;
   // cambios: {clave: {valor?, obs?}} sin guardar. tablas: filas en edición de cada criterio de tabla.
-  var est = { obra: '', vista: null, cambios: {}, tablas: {}, obsAbiertas: {}, filtro: '', listo: false, ocupado: false };
+  // partes: las secciones a la vista (la primera, «Datos de la obra»); sec: la que se está viendo.
+  var est = { obra: '', vista: null, cambios: {}, tablas: {}, obsAbiertas: {}, partes: [], sec: 0, listo: false, ocupado: false };
+  var DATOS_DE_LA_OBRA = 'Datos de la obra';
 
   function caja() { return el('obrProtocolo'); }
   function prot() { return est.vista && est.vista.protocolo; }
@@ -30,6 +36,15 @@
   }
   function hayCambios() { return Object.keys(est.cambios).length > 0; }
   function conOpciones(c) { return c.tipo === 'opcion' || c.tipo === 'opciones'; }
+
+  // Las secciones a la vista: «Datos de la obra» primero (con la sección de la base que se llame así) y después las
+  // demás secciones de la base, en su orden.
+  function partesDe(contenido) {
+    var secs = contenido.secciones || [], primera = secs[0];
+    var junta = !!primera && A.sinTildes(primera.titulo).trim() === A.sinTildes(DATOS_DE_LA_OBRA);
+    return [{ titulo: DATOS_DE_LA_OBRA, criterios: junta ? primera.criterios : [], sistema: true }]
+      .concat(secs.slice(junta ? 1 : 0).map(function (s) { return { titulo: s.titulo, criterios: s.criterios }; }));
+  }
 
   function criterioDe(clave) {
     var hallado = null;
@@ -61,6 +76,10 @@
   function numero(v) {
     if (typeof v === 'number') return v.toLocaleString('es-CL', { maximumFractionDigits: 6 });
     return v == null ? '' : String(v);
+  }
+  function cuenta(parte) {
+    var ok = parte.criterios.filter(function (c) { return respondido(valorDe(c.clave)); }).length;
+    return { ok: ok, total: parte.criterios.length };
   }
 
   // ── Dibujo de cada tipo de respuesta ──
@@ -103,20 +122,25 @@
       (quitar ? '<div><button type="button" class="arm-button obr-mini" data-accion="agregar-fila">Agregar fila</button></div>' : '');
   }
 
-  function botonOpcion(o, elegidas, dis, conCroquis) {
+  function conImagen(o) { return !!(o.croquis_url || o.figura); }
+
+  // Una opción con croquis o figura es una tarjeta: el croquis, la barra dibujada y su nombre; la elegida, marcada.
+  function botonOpcion(o, elegidas, dis, tarjeta) {
     var on = elegidas.indexOf(o.id) !== -1;
     var atr = ' data-accion="opcion" data-op="' + esc(o.id) + '" aria-pressed="' + on + '"' + dis + '>';
-    if (!conCroquis) return '<button type="button" class="arm-button' + (on ? ' is-on' : '') + '"' + atr + esc(o.texto) + '</button>';
+    if (!tarjeta) return '<button type="button" class="arm-button' + (on ? ' is-on' : '') + '"' + atr + esc(o.texto) + '</button>';
     return '<button type="button" class="obr-opcion' + (on ? ' is-on' : '') + '"' + atr +
-      (o.croquis_url ? '<img src="' + esc(o.croquis_url) + '" alt="' + esc(o.texto) + '">' : '<span></span>') +
+      '<span class="arm-tag arm-tag--success obr-elegida">Elegida</span>' +
+      (o.croquis_url ? '<img src="' + esc(o.croquis_url) + '" alt="' + esc(o.texto) + '">' : '') +
+      A.figura.html(o.figura, o.croquis_url ? 'm' : 'l') +
       '<span class="obr-opcion__texto">' + esc(o.texto) + '</span></button>';
   }
 
   function controlOpciones(c, v, dis) {
     var elegidas = Array.isArray(v) ? v : (v == null ? [] : [v]);
-    var conCroquis = c.opciones.some(function (o) { return o.croquis_url; });
-    return '<div class="' + (conCroquis ? 'obr-opciones' : 'obr-seg') + '">' + c.opciones.map(function (o) {
-      return botonOpcion(o, elegidas, dis, conCroquis);
+    var tarjeta = c.opciones.some(conImagen);
+    return '<div class="' + (tarjeta ? 'obr-opciones' : 'obr-seg') + '">' + c.opciones.map(function (o) {
+      return botonOpcion(o, elegidas, dis, tarjeta);
     }).join('') + '</div>';
   }
 
@@ -142,10 +166,10 @@
     return (CONTROLES[c.tipo] || CONTROLES.texto)(c, valorDe(c.clave), ed ? '' : ' disabled');
   }
 
-  // Respuesta corta (número, sí / no, pocas opciones sin croquis): va en la misma línea del criterio.
+  // Respuesta corta (número, sí / no, pocas opciones sin croquis ni figura): va en la misma línea del criterio.
   function enLinea(c) {
     if (c.tipo === 'numero' || c.tipo === 'si_no') return true;
-    if (!conOpciones(c) || c.opciones.some(function (o) { return o.croquis_url; })) return false;
+    if (!conOpciones(c) || c.opciones.some(conImagen)) return false;
     return c.opciones.map(function (o) { return o.texto; }).join('').length <= 40;
   }
 
@@ -158,6 +182,13 @@
     return !ed && obs ? '<div class="obr-obs"><span class="obr-rotulo">Observación</span><div>' + esc(obs) + '</div></div>' : '';
   }
 
+  // El croquis del criterio y su figura, lado a lado.
+  function medios(c) {
+    if (!c.croquis_url && !c.figura) return '';
+    return '<div class="obr-medios">' + (c.croquis_url ? '<img class="obr-croquis" src="' + esc(c.croquis_url) + '" alt="">' : '') +
+      A.figura.html(c.figura, 'l') + '</div>';
+  }
+
   function criterio(c, n, ed) {
     var abierta = !!(est.obsAbiertas[c.clave] || obsDe(c.clave)), linea = enLinea(c);
     return '<div class="obr-criterio' + (respondido(valorDe(c.clave)) ? ' is-ok' : '') + '" data-clave="' + esc(c.clave) +
@@ -165,33 +196,56 @@
         '<div class="obr-criterio__cabeza"><div class="obr-criterio__texto">' + esc(c.texto) + '</div>' +
           (linea ? control(c, ed) : '') +
           (ed && !abierta ? '<button type="button" class="arm-button obr-mini" data-accion="obs">Observación</button>' : '') + '</div>' +
-        (c.ayuda ? '<div class="obr-ayuda">' + esc(c.ayuda) + '</div>' : '') +
-        (c.croquis_url ? '<img class="obr-croquis" src="' + esc(c.croquis_url) + '" alt="">' : '') +
+        (c.ayuda ? '<div class="obr-ayuda">' + esc(c.ayuda) + '</div>' : '') + medios(c) +
         (linea ? '' : control(c, ed)) + bloqueObs(c, ed, abierta) +
       '</div></div>';
   }
 
-  function seccion(s, i, ed) {
-    var filas = '', ok = 0;
-    s.criterios.forEach(function (c, j) {
-      var r = respondido(valorDe(c.clave));
-      if (r) ok += 1;
-      if (est.filtro !== 'pendientes' || !r) filas += criterio(c, j + 1, ed);
-    });
-    return filas ? '<div class="arm-card obr-seccion"><h3>' + esc(s.titulo) + '<span class="obr-linea" data-cuenta="' + i + '">' +
-      ok + ' / ' + s.criterios.length + '</span></h3>' + filas + '</div>' : '';
+  // ── Lo que el sistema ya sabe de la obra (aSa y el programa): se muestra, no se pide ──
+  function lista(items, max) {
+    return items.slice(0, max).join(', ') + (items.length > max ? ' y ' + (items.length - max) + ' más' : '');
+  }
+  function datosDelSistema(v) {
+    var o = v.obra || {}, ciclos = (o.ciclos || []).map(function (c) { return c.ciclo + (c.despacho ? ' (' + c.despacho + ')' : ''); });
+    var filas = [['Obra', o.nombre], ['Cliente', o.cliente], ['Constructora', o.constructora !== o.cliente ? o.constructora : ''],
+                 ['Código aSa', o.codigo], ['Pisos', lista(o.pisos || [], 12)], ['Ciclos', lista(ciclos, 8)],
+                 ['Protocolo creado', prot().creado]];
+    return '<div class="obr-sistema"><span class="obr-rotulo">De ArmaHub y aSa</span><div class="obr-datos">' +
+      filas.filter(function (f) { return f[1]; }).map(function (f) {
+        return '<span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b>';
+      }).join('') + '</div></div>';
   }
 
-  function secciones() {
-    var ed = editable();
-    var html = prot().contenido.secciones.map(function (s, i) { return seccion(s, i, ed); }).join('');
-    return html || '<div class="arm-card obr-vacio">Sin criterios pendientes.</div>';
+  // ── El índice (izquierda) y la sección a la vista (derecha), como en Cursos ──
+  function indice() {
+    return est.partes.map(function (p, k) {
+      var n = cuenta(p), completa = n.total > 0 && n.ok === n.total;
+      return '<button type="button" class="obr-ind' + (k === est.sec ? ' is-on' : '') + '" data-accion="ir-seccion" data-sec="' + k + '"' +
+        (k === est.sec ? ' aria-current="true"' : '') + '><i>' + (completa ? '✓' : '') + '</i><span>' + (k + 1) + '. ' +
+        esc(p.titulo || 'Sin título') + '</span><em>' + (n.total ? n.ok + '/' + n.total : '') + '</em></button>';
+    }).join('');
+  }
+
+  function navegacion() {
+    var n = est.partes.length;
+    return '<div class="obr-nav"><button type="button" class="arm-button" data-accion="paso" data-paso="-1"' +
+      (est.sec ? '' : ' disabled') + '>Anterior</button><span>' + (est.sec + 1) + ' / ' + n + '</span>' +
+      '<button type="button" class="arm-button arm-button--primary" data-accion="paso" data-paso="1"' +
+      (est.sec < n - 1 ? '' : ' disabled') + '>Siguiente</button></div>';
+  }
+
+  function hoja() {
+    var p = est.partes[est.sec], ed = editable();
+    return '<div class="obr-hoja__meta">Sección ' + (est.sec + 1) + ' de ' + est.partes.length + '</div>' +
+      '<h3 class="obr-hoja__tit">' + esc(p.titulo || 'Sin título') + '</h3>' +
+      (p.sistema ? datosDelSistema(est.vista) : '') +
+      p.criterios.map(function (c, j) { return criterio(c, j + 1, ed); }).join('') + navegacion();
   }
 
   // ── La barra de acciones ──
   function botonesBorrador(v, p) {
     return (p.plantilla_al_dia ? '' : '<button type="button" class="arm-button" data-accion="actualizar-plantilla">' +
-        'Actualizar a plantilla v' + esc(v.plantilla_vigente) + '</button>') +
+        'Actualizar a la base v' + esc(v.plantilla_vigente) + '</button>') +
       (hayCambios() ? '<span class="arm-tag arm-tag--warning">Sin guardar</span>' : '') +
       '<button type="button" class="arm-button" data-accion="estado" data-estado="revisado">Marcar revisado</button>' +
       '<button type="button" class="arm-button arm-button--primary" data-accion="guardar"' + (hayCambios() ? '' : ' disabled') +
@@ -234,44 +288,31 @@
     var v = est.vista, p = prot();
     return '<div class="arm-card obr-barra-prot">' +
       '<span class="obr-grupo">' + A.tagEstado(p.estado) + '<strong>v' + esc(p.version) + '</strong>' +
-        '<strong id="obrProtAvance"></strong>' +
-        '<span class="obr-linea">Plantilla v' + esc(p.plantilla_version) + ' · ' + esc(sello(p)) + '</span></span>' +
+        '<span class="obr-linea">Base v' + esc(p.plantilla_version) + ' · ' + esc(sello(p)) + '</span></span>' +
       segVersiones(v, p) +
-      '<span class="obr-grupo"><span class="obr-rotulo">Ver</span><span class="obr-seg">' +
-        '<button type="button" class="arm-button' + (est.filtro ? '' : ' is-on') + '" data-accion="ver" data-ver="" id="obrVerTodos"></button>' +
-        '<button type="button" class="arm-button' + (est.filtro ? ' is-on' : '') + '" data-accion="ver" data-ver="pendientes" id="obrVerPend"></button>' +
-      '</span></span>' +
       '<span class="obr-derecha" id="obrProtBotones"></span></div>';
   }
 
-  // Lo que el programa ya sabe de la obra (pisos y ciclos con su despacho): se muestra, no se pide.
-  function lista(items, max) {
-    return items.slice(0, max).join(', ') + (items.length > max ? ' y ' + (items.length - max) + ' más' : '');
-  }
-  function ficha(o) {
-    var pisos = o.pisos || [], ciclos = o.ciclos || [];
-    if (!pisos.length && !ciclos.length) return '';
-    return '<div class="arm-card obr-ficha"><span class="obr-rotulo">Del programa</span>' +
-      (pisos.length ? '<span><b>Pisos</b> ' + esc(lista(pisos, 12)) + '</span>' : '') +
-      (ciclos.length ? '<span><b>Ciclos</b> ' + esc(lista(ciclos.map(function (c) {
-        return c.ciclo + (c.despacho ? ' (' + c.despacho + ')' : '');
-      }), 8)) + '</span>' : '') + '</div>';
+  // La cabecera, como la de un curso: volver a la lista, la obra y el avance.
+  function cabecera(v) {
+    var o = v.obra || {};
+    return '<div class="obr-pcab"><button type="button" class="arm-button" data-accion="volver">← Todos los protocolos</button>' +
+      '<div class="obr-ptit"><h2>' + esc(o.nombre || '') + '</h2><span class="obr-linea">' +
+        esc([o.cliente, o.codigo ? 'aSa ' + o.codigo : ''].filter(Boolean).join(' · ')) + '</span></div>' +
+      (v.protocolo ? '<div class="obr-pbar"><i><b id="obrProtBarra"></b></i><span id="obrProtAvance"></span></div>' : '') + '</div>';
   }
 
-  // Lo que cambia al responder: cuentas y botones. Los campos no se vuelven a dibujar (se perdería el cursor).
+  // Lo que cambia al responder: avance, índice y botones. Los campos no se vuelven a dibujar (se perdería el cursor).
   function cuentas() {
     var total = 0, ok = 0;
-    prot().contenido.secciones.forEach(function (s, i) {
-      var n = s.criterios.filter(function (c) { return respondido(valorDe(c.clave)); }).length;
-      total += s.criterios.length; ok += n;
-      var cuenta = caja().querySelector('[data-cuenta="' + i + '"]');
-      if (cuenta) cuenta.textContent = n + ' / ' + s.criterios.length;
-    });
+    est.partes.forEach(function (p) { var n = cuenta(p); total += n.total; ok += n.ok; });
     poner('obrProtAvance', ok + ' de ' + total);
-    poner('obrVerTodos', 'Todos ' + total);
-    poner('obrVerPend', 'Pendientes ' + (total - ok));
-    var b = el('obrProtBotones');
-    if (b) b.innerHTML = botones();
+    var b = el('obrProtBarra');
+    if (b) b.style.width = (total ? Math.round(100 * ok / total) : 0) + '%';
+    var ind = el('obrProtIndice');
+    if (ind) ind.innerHTML = indice();
+    var bt = el('obrProtBotones');
+    if (bt) bt.innerHTML = botones();
     return { total: total, ok: ok };
   }
 
@@ -282,17 +323,37 @@
       return '<div class="arm-card obr-vacio">Sin protocolo.<div><button type="button" class="arm-button arm-button--primary" ' +
         'data-accion="crear">Crear protocolo</button></div></div>';
     }
-    return '<div class="arm-card obr-vacio">Sin plantilla publicada.' + (A.esAdmin()
-      ? '<div><button type="button" class="arm-button" data-accion="ir-plantilla">Abrir Plantilla</button></div>' : '') + '</div>';
+    return '<div class="arm-card obr-vacio">Sin base publicada.' + (A.esAdmin()
+      ? '<div><button type="button" class="arm-button" data-accion="ir-plantilla">Abrir la base</button></div>' : '') + '</div>';
+  }
+
+  function pintarHoja() {
+    var h = el('obrProtHoja');
+    h.innerHTML = hoja();
+    h.querySelectorAll('textarea').forEach(alto);
   }
 
   function pintar() {
     var v = est.vista, c = caja();
-    if (!v) { c.innerHTML = '<div class="arm-card obr-vacio">No se pudo leer el protocolo. Recarga la página.</div>'; return; }
-    if (!v.protocolo) { c.innerHTML = ficha(v.obra) + sinProtocolo(v); return; }
-    c.innerHTML = barra() + ficha(v.obra) + '<div id="obrSecciones" class="obr-vista">' + secciones() + '</div>';
+    if (!v) {
+      c.innerHTML = '<div class="obr-pcab"><button type="button" class="arm-button" data-accion="volver">← Todos los protocolos</button></div>' +
+        '<div class="arm-card obr-vacio">No se pudo leer el protocolo. Recarga la página.</div>';
+      return;
+    }
+    if (!v.protocolo) { c.innerHTML = cabecera(v) + sinProtocolo(v); return; }
+    c.innerHTML = cabecera(v) + barra() + '<div class="obr-pcont"><nav class="arm-card obr-indice" id="obrProtIndice" ' +
+      'aria-label="Secciones del protocolo"></nav><section class="arm-card obr-hoja" id="obrProtHoja" aria-live="polite"></section></div>';
+    pintarHoja();
     cuentas();
-    c.querySelectorAll('textarea').forEach(alto);
+  }
+
+  function irSeccion(k) {
+    if (!prot() || k < 0 || k >= est.partes.length || k === est.sec) return;
+    est.sec = k;
+    pintarHoja();
+    cuentas();
+    var arriba = el('obrProtHoja').getBoundingClientRect().top;
+    if (arriba < 0 && global.scrollBy) global.scrollBy(0, arriba - 96);
   }
 
   function repintarCriterio(clave, foco) {
@@ -320,29 +381,52 @@
   function recibir(d) {
     est.vista = d;
     limpiar();
+    est.partes = d && d.protocolo ? partesDe(d.protocolo.contenido) : [];
+    if (est.sec >= est.partes.length) est.sec = 0;
     pintar();
   }
 
-  async function cargar(obra, version) {
+  function contenidoDe(d) { return d && d.protocolo && d.protocolo.contenido; }
+  function porCrear(d) { return !!(d && !d.protocolo && d.plantilla_vigente); }
+
+  // `crear`: la obra todavía no tiene protocolo y se abre para llenarlo («Llenar protocolo», «Agregar protocolo»).
+  async function cargar(obra, version, crear) {
     unaVez();
+    if (est.obra !== obra) est.sec = 0;
     est.obra = obra;
     limpiar();
-    if (!version) est.filtro = '';
     caja().innerHTML = '<div class="arm-card obr-vacio">Cargando…</div>';
     var d = await global.apiGet(ruta(version ? '?version=' + encodeURIComponent(version) : ''));
+    if (est.obra !== obra) return;
+    if (crear && porCrear(d)) { crearProtocolo(d); return; }
+    await A.figura.preparar(contenidoDe(d));   // las figuras se dibujan con el catálogo ya leído
     if (est.obra === obra) recibir(d);
   }
 
-  // Tras guardar o cambiar de estado, la columna Protocolo de la lista de Obras queda al día.
+  // Tras guardar o cambiar de estado, las listas (Obras y Protocolos) quedan al día.
   function alDia(d) {
-    var p = d && d.protocolo;
-    if (p) A.est.protocolos[est.obra] = { version: p.version, estado: p.estado, respondidos: p.avance.respondidos, total: p.avance.total };
+    var p = d && d.protocolo, o = (d && d.obra) || {};
+    if (p) {
+      A.est.protocolos[est.obra] = Object.assign({}, A.est.protocolos[est.obra], {
+        version: p.version, estado: p.estado, respondidos: p.avance.respondidos, total: p.avance.total,
+        nombre: o.nombre, cliente: o.cliente, codigo: o.codigo });
+    }
   }
 
   async function pedir(fin, cuerpo) {
     var d = await A.enviar(ruta(fin), cuerpo);
-    if (d) { recibir(d); alDia(d); }
+    if (d) {
+      await A.figura.preparar(contenidoDe(d));
+      recibir(d);
+      alDia(d);
+    }
     return d;
+  }
+
+  // `antes`: lo leído de la obra, para mostrarlo si no se pudo crear (el servidor ya dijo por qué).
+  async function crearProtocolo(antes) {
+    if (await pedir('/crear')) global.showToast('Protocolo creado.', 'success');
+    else if (antes) recibir(antes);
   }
 
   async function guardar() {
@@ -373,7 +457,7 @@
   }
 
   function avisoPerdidas(base, d) {
-    global.showToast(base + (d.perdidas ? ' ' + d.perdidas + ' respuestas no aplican a la plantilla vigente.' : ''),
+    global.showToast(base + (d.perdidas ? ' ' + d.perdidas + ' respuestas no aplican a la base vigente.' : ''),
                      d.perdidas ? 'warning' : 'success');
   }
 
@@ -386,10 +470,10 @@
 
   async function actualizarPlantilla() {
     if (!(await guardar())) return;
-    if (!global.confirm('¿Actualizar a la plantilla v' + est.vista.plantilla_vigente + '?\n\nLas respuestas de criterios ' +
+    if (!global.confirm('¿Actualizar a la base v' + est.vista.plantilla_vigente + '?\n\nLas respuestas de criterios ' +
                         'eliminados o modificados se descartan.')) return;
     var d = await pedir('/actualizar-plantilla');
-    if (d) avisoPerdidas('Plantilla actualizada.', d);
+    if (d) avisoPerdidas('Protocolo actualizado a la base v' + est.vista.plantilla_vigente + '.', d);
   }
 
   function elegir(boton) {
@@ -419,22 +503,6 @@
     repintarCriterio(clave, agregar ? 'tbody tr:last-child input' : '');
   }
 
-  function ver(b) {
-    est.filtro = b.getAttribute('data-ver') || '';
-    el('obrVerTodos').classList.toggle('is-on', !est.filtro);
-    el('obrVerPend').classList.toggle('is-on', !!est.filtro);
-    el('obrSecciones').innerHTML = secciones();
-    cuentas();
-    caja().querySelectorAll('textarea').forEach(alto);
-  }
-
-  function irPlantilla() {
-    if (!salir()) return;
-    global.hideModal('obrObraModal');
-    A.est.obra = null;
-    global.switchTab('obr_plantilla');
-  }
-
   var ACCIONES = {
     'opcion': function (b) { elegir(b); },
     'obs': function (b, clave) { est.obsAbiertas[clave] = true; repintarCriterio(clave, 'textarea[data-campo="obs"]'); },
@@ -444,10 +512,12 @@
     'estado': function (b) { cambiarEstado(b.getAttribute('data-estado')); },
     'nueva-version': function () { nuevaVersion(); },
     'actualizar-plantilla': function () { actualizarPlantilla(); },
-    'crear': function () { pedir('/crear'); },
-    'ir-plantilla': irPlantilla,
-    'version': function (b) { if (salir()) cargar(est.obra, b.getAttribute('data-v')); },
-    'ver': ver
+    'crear': function () { crearProtocolo(); },
+    'ir-plantilla': function () { if (salir()) A.protocolos.base(); },
+    'volver': function () { if (salir()) A.protocolos.lista(); },
+    'ir-seccion': function (b) { irSeccion(Number(b.getAttribute('data-sec'))); },
+    'paso': function (b) { irSeccion(est.sec + Number(b.getAttribute('data-paso'))); },
+    'version': function (b) { if (salir()) cargar(est.obra, b.getAttribute('data-v')); }
   };
 
   function alClic(ev) {
@@ -469,26 +539,39 @@
     cambiar(clave, 'valor', filas);
   }
 
-  // Salir de la obra o cambiar de versión con cambios sin guardar: se pregunta.
+  // Un croquis muy apaisado (la malla de un muro entero) ocupa la fila completa: en una tarjeta angosta no se lee.
+  function alCargarImagen(ev) {
+    var img = ev.target, tarjeta = img.tagName === 'IMG' && img.closest('.obr-opcion');
+    if (tarjeta && img.naturalWidth > 3 * img.naturalHeight) tarjeta.classList.add('is-ancha');
+  }
+
+  // Las flechas del teclado pasan de sección mientras se mira el protocolo y no se escribe (como en Cursos).
+  function alTeclear(ev) {
+    var tab = el('tab-obr_protocolos');
+    if (!prot() || !tab || !tab.classList.contains('active') || caja().style.display === 'none') return;
+    if (/input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
+    if (ev.key === 'ArrowRight') { irSeccion(est.sec + 1); ev.preventDefault(); }
+    else if (ev.key === 'ArrowLeft') { irSeccion(est.sec - 1); ev.preventDefault(); }
+  }
+
+  // Salir del protocolo o cambiar de versión con cambios sin guardar: se pregunta.
   function salir() {
     if (hayCambios() && !global.confirm('Hay cambios sin guardar en el protocolo.\n\n¿Salir sin guardar?')) return false;
     limpiar();
     return true;
   }
 
-  // Al abrir otra obra: el protocolo se vuelve a leer cuando se abra su sección.
-  function olvidar() { est.obra = ''; est.vista = null; limpiar(); }
-
   function unaVez() {
     if (est.listo) return;
     est.listo = true;
     caja().addEventListener('click', alClic);
     caja().addEventListener('input', alEscribir);
+    caja().addEventListener('load', alCargarImagen, true);
+    document.addEventListener('keydown', alTeclear);
     global.addEventListener('beforeunload', function (ev) {
       if (hayCambios()) { ev.preventDefault(); ev.returnValue = ''; }
     });
   }
 
-  A.protocolo = { cargar: cargar, salir: salir, hayCambios: hayCambios, olvidar: olvidar,
-                  obra: function () { return est.obra; } };
+  A.protocolo = { cargar: cargar, salir: salir, hayCambios: hayCambios, obra: function () { return est.obra; } };
 })(window);

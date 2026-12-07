@@ -24,7 +24,7 @@
     catalogo: 'Catálogo',
     admin: 'Admin',
     obr_obras: 'Obras',
-    obr_plantilla: 'Plantilla',
+    obr_protocolos: 'Protocolos',
     asc_obras: 'Mis obras',
     asc_instalar: 'Instalar',
     asc_licencias: 'Licencias',
@@ -126,7 +126,7 @@
     agregar2: 'loadAgregarCubicacion2', // 5N.20: creador de lotes v2 (contexto real)
     muros: 'loadMurosTab',              // muros consolidados de la obra (despiece banderado)
     obr_obras: 'obrCargarObras',        // Obras (4-dic): las obras agregadas y su estado global
-    obr_plantilla: 'obrCargarPlantilla',  // Obras: la plantilla del protocolo (administración)
+    obr_protocolos: 'obrCargarProtocolos',  // Obras (7-dic): los protocolos de cubicación y su base
     asc_obras: 'ascCargarObras',        // ArmaScanner (19-nov): cada pestaña carga lo suyo
     asc_instalar: 'ascCargarInstalar',
     asc_licencias: 'ascCargarLicencias',
@@ -179,9 +179,6 @@
     }
     if (mod === 'armascanner') {
       ajustarVisibilidadArmaScanner();
-    }
-    if (mod === 'obras') {
-      ajustarVisibilidadObras();
     }
     if (mod === 'admin') {
       ajustarVisibilidadAdmin();
@@ -241,14 +238,6 @@
       document.querySelectorAll("[onclick=\"switchTab('" + t + "')\"]").forEach(function (b) {
         b.style.display = adminAsc ? '' : 'none';
       });
-    });
-  }
-
-  function ajustarVisibilidadObras() {
-    // La plantilla del protocolo: sólo administración (el backend lo valida igual).
-    var admin = ['admin', 'admin_calidad'].indexOf(window.currentRole) !== -1;
-    document.querySelectorAll("[onclick=\"switchTab('obr_plantilla')\"]").forEach(function (b) {
-      b.style.display = admin ? '' : 'none';
     });
   }
 

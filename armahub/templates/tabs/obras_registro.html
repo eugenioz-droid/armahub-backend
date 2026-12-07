@@ -2,8 +2,11 @@
      Pestaña «Obras»: las obras agregadas desde aSa, con su estado global (lo cubicado con cada herramienta de ArmaHub,
      Solo aSa, Total en aSa y, al lado, Barras: el gemelo «- BARRAS»), su protocolo y su producción en aSa (los
      estados de aSa tal cual). Cada obra abre su ventana: Estado de obra (7-dic: los resúmenes y el edificio de
-     Deep Audit, sin hallazgos) y Protocolo (programa 8.1-8.2); ahí se irán habilitando más cosas (control documental). La plantilla del protocolo, en la
-     pestaña «Plantilla», sólo administración (shell.js). La ven los usuarios internos; el cliente, todavía no.
+     Deep Audit, sin hallazgos); ahí se irán habilitando más cosas (control documental).
+     Pestaña «Protocolos» (7-dic; programa 8.1-8.2): las obras con protocolo de cubicación, «Agregar protocolo» (de
+     las obras de Obras que no lo tienen) y cada protocolo en formato Cursos (índice de secciones y una sección a la
+     vez). Ahí mismo, la base («Protocolo de cubicación (base)», antes «Plantilla»), sólo administración.
+     La ven los usuarios internos; el cliente, todavía no.
      No es Mis obras de ArmaScanner (tabs/armascanner.html), que sigue en su caluga (usuario 4-dic).
      Sistema de Diseño Armacero (.arm-ds). Estilos colgados de «.obr» (tests/test_estilos_pestanas.py).
      Lógica: features/obras_registro/. -->
@@ -88,7 +91,7 @@
   .obr .obr-mini { min-height: 28px; padding: 2px 10px; font-size: 12px; font-weight: 500; }
   .obr .obr-tag-neutra { background: #EEF0F3; color: #475467; }
   .obr textarea.arm-input { resize: vertical; line-height: 1.4; width: 100%; max-width: 760px; display: block; }
-  .obr .obr-barra-prot { position: sticky; top: -24px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center;
+  .obr .obr-barra-prot { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center;
                          gap: 8px 16px; padding: 12px 16px; }
   .obr .obr-grupo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .obr .obr-ficha { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 13px; }
@@ -107,13 +110,18 @@
   .obr .obr-criterio__texto { flex: 1; font-size: 13px; font-weight: 600; line-height: 1.4; padding-top: 3px; }
   .obr .obr-num-fila { display: flex; align-items: center; gap: 8px; }
   .obr .obr-ayuda { font-size: 12px; color: var(--arm-text-muted); }
-  .obr .obr-croquis { max-width: 100%; max-height: 180px; align-self: flex-start; border: 1px solid var(--arm-border);
+  .obr .obr-croquis { height: 200px; width: auto; max-width: 100%; object-fit: contain; border: 1px solid var(--arm-border);
                       border-radius: var(--arm-radius-sm); background: #fff; }
-  .obr .obr-opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-  .obr .obr-opcion { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px;
-                     padding: 8px; background: #fff; border: 1px solid var(--arm-border); border-radius: var(--arm-radius-md);
-                     font: inherit; color: inherit; cursor: pointer; }
-  .obr .obr-opcion img { max-width: 100%; max-height: 200px; object-fit: contain; }
+  .obr .obr-medios { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+  .obr .obr-opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .obr .obr-opcion { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+                     gap: 8px; padding: 12px 8px 8px; background: #fff; border: 1px solid var(--arm-border);
+                     border-radius: var(--arm-radius-md); font: inherit; color: inherit; cursor: pointer; }
+  .obr .obr-opcion img { width: 100%; height: 190px; object-fit: contain; }
+  .obr .obr-opcion.is-ancha { grid-column: 1 / -1; }
+  .obr .obr-opcion.is-ancha img { height: auto; max-height: 160px; }
+  .obr .obr-elegida { display: none; position: absolute; top: 8px; right: 8px; }
+  .obr .obr-opcion.is-on .obr-elegida { display: inline-flex; }
   .obr .obr-opcion__texto { font-size: 13px; font-weight: 600; padding: 2px 12px; border-radius: var(--arm-radius-sm); }
   .obr .obr-opcion:hover:not(:disabled) { border-color: var(--arm-green); }
   .obr .obr-opcion:focus-visible { outline: 2px solid var(--arm-blue); outline-offset: 2px; }
@@ -130,6 +138,45 @@
                   font-size: 13px; }
   .obr .obr-obs > div { white-space: pre-wrap; }
   .obr .arm-input:disabled, .obr textarea:disabled { background: #F9FAFB; color: var(--arm-text); opacity: 1; }
+  /* La figura de la barra (Catálogo Armacero, dibujada con el render de ArmaHub: figura.js). */
+  .obr .obr-figura { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 8px;
+                     border: 1px solid var(--arm-border); border-radius: var(--arm-radius-sm); background: #fff; }
+  .obr .obr-opcion .obr-figura { border: 0; padding: 0; }
+  .obr .obr-figura__cod { font-size: 11px; font-weight: 600; color: var(--arm-text-muted); }
+  .obr .obr-figura__sin { font-size: 11px; color: var(--arm-text-muted); padding: 12px 8px; }
+
+  /* Protocolos (7-dic): la lista y cada protocolo en formato Cursos (índice a la izquierda, una sección a la vez). */
+  .obr .obr-pcab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .obr .obr-pcab h2 { margin: 0; font-size: 18px; color: var(--arm-text); }
+  .obr .obr-ptit { flex: 1; min-width: 240px; }
+  .obr .obr-pbar { display: flex; align-items: center; gap: 8px; min-width: 220px; }
+  .obr .obr-pbar i { flex: 1; height: 6px; border-radius: 99px; background: #E5E7EB; overflow: hidden; display: block; }
+  .obr .obr-pbar i b { display: block; height: 100%; background: var(--arm-green); border-radius: 99px; }
+  .obr .obr-pbar span { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .obr .obr-pcont { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .obr .obr-indice { padding: 8px; position: sticky; top: 72px; max-height: 76vh; overflow: auto; }
+  .obr .obr-ind { width: 100%; display: flex; gap: 8px; align-items: flex-start; border: 0; background: none; font: inherit;
+                  font-size: 13px; text-align: left; padding: 8px; border-radius: 6px; cursor: pointer; color: #475467; }
+  .obr .obr-ind:hover { background: var(--arm-background); }
+  .obr .obr-ind.is-on { background: var(--arm-green-tint); color: var(--arm-text); font-weight: 600; }
+  .obr .obr-ind i { font-style: normal; width: 14px; flex: none; color: #3F6B12; font-weight: 700; }
+  .obr .obr-ind span { flex: 1; }
+  .obr .obr-ind em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--arm-text-muted); white-space: nowrap; }
+  .obr .obr-indice__pie { padding: 8px; border-top: 1px solid var(--arm-border); margin-top: 4px; }
+  .obr .obr-hoja { padding: 24px 28px; min-height: 420px; display: flex; flex-direction: column; }
+  .obr .obr-hoja__meta { font-size: 11.5px; color: var(--arm-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+  .obr .obr-hoja__tit { margin: 6px 0 12px; font-size: 22px; color: var(--arm-text); }
+  .obr .obr-nav { margin-top: auto; padding-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .obr .obr-nav span { font-size: 12px; color: var(--arm-text-muted); font-variant-numeric: tabular-nums; }
+  .obr .obr-sistema { padding: 12px 16px; margin-bottom: 8px; background: #F9FAFB; border: 1px solid var(--arm-border);
+                      border-radius: var(--arm-radius-md); }
+  .obr .obr-sistema .obr-datos { margin: 8px 0 0; }
+  .obr .obr-prot-lista td { vertical-align: middle; }
+  .obr .obr-prot-lista .obr-pbar { min-width: 160px; }
+  @media (max-width: 900px) {
+    .obr .obr-pcont { grid-template-columns: minmax(0, 1fr); }
+    .obr .obr-indice { position: static; max-height: none; }
+  }
 
   /* Plantilla (programa 8.1, administración). */
   .obr .obr-pl-titulo { flex: 1; min-width: 200px; max-width: 420px; font-weight: 600; }
@@ -148,6 +195,8 @@
                         border-radius: var(--arm-radius-sm); background: #fff; flex: none; }
   .obr .obr-miniatura--vacia { display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
                                color: var(--arm-text-muted); border-style: dashed; }
+  .obr .obr-figura-in { text-transform: uppercase; }
+  .obr .obr-fig-prev:empty { display: none; }
 </style>
 
 <div id="tab-obr_obras" class="tab-content">
@@ -229,7 +278,6 @@
         </div>
         <div class="arm-tabs" role="tablist" id="obrObraTabs">
           <button type="button" class="arm-tab is-active" role="tab" data-sec="estado">Estado de obra</button>
-          <button type="button" class="arm-tab" role="tab" data-sec="protocolo">Protocolo</button>
         </div>
 
         <div class="obr-sec" data-sec="estado">
@@ -304,19 +352,66 @@
             </div>
           </div>
         </div>
-
-        <div class="obr-sec" data-sec="protocolo" style="display:none;">
-          <div id="obrProtocolo" class="obr-vista"></div>
-        </div>
       </div>
     </div>
   </div>
 </div>
 
 
-<div id="tab-obr_plantilla" class="tab-content">
+<!-- PROTOCOLOS (7-dic): tres vistas en la misma pestaña (protocolos.js): la lista, un protocolo (protocolo.js) y la
+     base (plantilla.js, sólo administración). -->
+<div id="tab-obr_protocolos" class="tab-content">
   <div class="arm-ds obr">
-    <div id="obrPlantilla" class="obr-vista"></div>
-    <input type="file" id="obrCroquisArchivo" accept="image/png,image/jpeg,image/webp" style="display:none;">
+    <div id="obrPrLista" class="obr-vista">
+      <div class="obr-kpis">
+        <div class="arm-kpi"><div class="arm-kpi__label">Protocolos</div><div class="arm-kpi__value" id="obrPrKpiTotal">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Borrador</div><div class="arm-kpi__value" id="obrPrKpiBorrador">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Revisados con el cliente</div><div class="arm-kpi__value" id="obrPrKpiRevisado">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Cerrados</div><div class="arm-kpi__value" id="obrPrKpiCerrado">—</div></div>
+      </div>
+      <div class="arm-card">
+        <div class="obr-barra">
+          <input type="text" id="obrPrBuscar" class="arm-input" placeholder="Buscar obra"
+                 autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 data-lpignore="true" data-form-type="other" style="width:260px;">
+          <span class="obr-derecha">
+            <button type="button" class="arm-button" id="obrPrVerBase" style="display:none;">Protocolo de cubicación (base)</button>
+            <button type="button" class="arm-button arm-button--primary" id="obrPrAgregar">Agregar protocolo</button>
+          </span>
+        </div>
+        <table class="arm-table obr-obras obr-prot-lista">
+          <thead><tr><th>Obra</th><th>Estado</th><th class="num">Versión</th><th>Avance</th><th>Actualizado</th><th></th></tr></thead>
+          <tbody id="obrPrFilas"></tbody>
+        </table>
+        <div id="obrPrVacio" class="obr-vacio" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div id="obrProtocolo" class="obr-vista" style="display:none;"></div>
+
+    <div id="obrPrBase" style="display:none;">
+      <div id="obrPlantilla" class="obr-vista"></div>
+      <input type="file" id="obrCroquisArchivo" accept="image/png,image/jpeg,image/webp" style="display:none;">
+      <datalist id="obrFigurasLista"></datalist>
+    </div>
+
+    <div id="obrPrAgregarModal" class="obr-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="obrPrAgregarTitulo">
+      <div class="obr-modal__caja obr-agregar">
+        <div class="obr-modal__cabeza">
+          <h3 id="obrPrAgregarTitulo">Agregar protocolo</h3>
+          <button type="button" class="arm-button" id="obrPrAgregarCerrar">Cerrar</button>
+        </div>
+        <div class="obr-barra">
+          <input type="text" id="obrPrAgregarBuscar" class="arm-input" placeholder="Buscar obra sin protocolo"
+                 autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 data-lpignore="true" data-form-type="other" style="width:320px;">
+        </div>
+        <table class="arm-table">
+          <thead><tr><th>Obra</th><th>Cliente</th><th>Código aSa</th><th></th></tr></thead>
+          <tbody id="obrPrAgregarLista"></tbody>
+        </table>
+        <div id="obrPrAgregarVacio" class="obr-vacio" style="display:none;"></div>
+      </div>
+    </div>
   </div>
 </div>

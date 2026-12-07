@@ -19,7 +19,8 @@ protocolo.py; acá el permiso, la conexión y la bitácora (audit).
     GET  /protocolo/obra/{id}/vigente            los criterios acordados, planos (para ArmaScanner, fila 8.5)
 
 Quién: el protocolo de la obra lo ve y lo edita cualquier usuario interno (usuario 3-dic); el cliente, no
-(tampoco pasa el filtro global de auth.CLIENTE_PUEDE). La plantilla, sólo administración.
+(tampoco pasa el filtro global de auth.CLIENTE_PUEDE). La plantilla, sólo administración. En pantalla la
+plantilla se llama «Protocolo de cubicación (base)» (usuario 7-dic); las rutas conservan su nombre.
 """
 from typing import Optional
 
@@ -89,7 +90,7 @@ def cargar_plantilla_inicial(admin=Depends(require_admin_or_admin_calidad)):
     vigente, con sus croquis en R2. Sólo si todavía no hay ninguna plantilla."""
     email = admin.get("email", "?")
     if _con_cursor(protocolo.hay_plantilla):
-        raise HTTPException(status_code=409, detail="Ya hay una plantilla: se edita en pantalla.")
+        raise HTTPException(status_code=409, detail="Ya hay una base: se edita en pantalla.")
     if not storage.is_configured():
         raise HTTPException(status_code=503, detail="El almacenamiento de archivos no está configurado.")
     try:

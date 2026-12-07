@@ -5,7 +5,8 @@
  *
  *   GET  /obras/registro          las obras agregadas, con su resumen (obras_registro.resumen) y sus kg por
  *                                 estado de aSa (asa_estados: la Producción)
- *   GET  /protocolo/obras         el estado del protocolo de cada obra (por id_proyecto)
+ *   GET  /protocolo/obras         el estado del protocolo de cada obra (por id_proyecto); sin protocolo, «Llenar
+ *                                 protocolo» lleva a la pestaña Protocolos con la obra abierta (usuario 7-dic)
  *   GET  /obras/registro/asa      las obras de aSa para agregar (sin los gemelos «- BARRAS»)
  *   POST /obras/registro/agregar  {asa}
  */
@@ -22,8 +23,12 @@
     });
   }
 
-  // El protocolo de la obra: su estado y cuántos criterios tienen respuesta.
-  function celdaProtocolo(p) {
+  // El protocolo de la obra: su estado y cuántos criterios tienen respuesta. Sin protocolo (y con base publicada), en
+  // la lista va el botón para llenarlo (`id`: la obra).
+  function celdaProtocolo(p, id) {
+    if (!p && id && est.hayPlantilla) {
+      return '<button type="button" class="arm-button obr-mini" data-llenar="' + esc(id) + '">Llenar protocolo</button>';
+    }
     if (!p) return '<span class="arm-tag obr-tag-neutra">Sin protocolo</span>';
     var pct = p.total ? Math.round(100 * p.respondidos / p.total) : 0;
     return '<div class="obr-tags">' + A.tagEstado(p.estado) + '<span class="obr-linea">v' + esc(p.version) + '</span></div>' +
@@ -63,7 +68,7 @@
       '<td class="num">' + celdaSoloAsa(r) + '</td>' +
       '<td class="num obr-total obr-sep">' + ton(r.asa) + '</td>' +
       '<td class="num">' + celda(r.barras) + '</td>' +
-      '<td class="obr-sep">' + celdaProtocolo(est.protocolos[o.id]) + '</td>' +
+      '<td class="obr-sep">' + celdaProtocolo(est.protocolos[o.id], o.id) + '</td>' +
       celdasProduccion(o) +
       '<td class="obr-acciones"><div><button type="button" class="arm-button">Abrir</button></div></td>' +
       '</tr>';
@@ -111,8 +116,9 @@
     est.listo = true;
     A.el('obrObraBuscar').addEventListener('input', pintarObras);
     A.el('obrObras').addEventListener('click', function (ev) {
-      var tr = ev.target.closest('tr[data-asa]');
-      if (tr) A.abrirObra(tr.getAttribute('data-asa'));
+      var llenar = ev.target.closest('[data-llenar]'), tr = ev.target.closest('tr[data-asa]');
+      if (llenar) A.protocolos.ir(llenar.getAttribute('data-llenar'));
+      else if (tr) A.abrirObra(tr.getAttribute('data-asa'));
     });
     A.el('obrAgregarObra').addEventListener('click', abrirAgregar);
     A.el('obrAgregarCerrar').addEventListener('click', cerrarAgregar);
@@ -131,8 +137,8 @@
     });
   }
 
-  async function cargarObras() {
-    prepararPantalla();
+  // Las obras agregadas y el protocolo de cada una (también las lee «Agregar protocolo», protocolos.js).
+  async function leerObras() {
     var res = await Promise.all([global.apiGet('/obras/registro'), global.apiGet('/protocolo/obras')]);
     var d = res[0], p = res[1];
     est.obras = (d && d.obras) || [];
@@ -140,6 +146,11 @@
     est.sinRespuesta = !d;
     est.protocolos = (p && p.obras) || {};
     est.hayPlantilla = !p || !!p.hay_plantilla;
+  }
+
+  async function cargarObras() {
+    prepararPantalla();
+    await leerObras();
     pintarObras();
   }
 
@@ -192,6 +203,7 @@
   }
 
   A.cargarObras = cargarObras;
+  A.leerObras = leerObras;
   A.pintarObras = pintarObras;
   A.celdaProtocolo = celdaProtocolo;   // la ficha lo muestra igual, en Gestión
   A.olvidarAsa = function () { est.asaObras = null; };

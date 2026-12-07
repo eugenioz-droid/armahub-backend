@@ -75,15 +75,15 @@ OBRAS = modulo("obras")
 check("registrada para los usuarios internos, no para el cliente; abre en Obras",
       "defaultTab: 'obr_obras'" in OBRAS and "'usc'" in OBRAS and "'miembro'" in OBRAS and "'cliente'" not in OBRAS
       and "licencia:" not in OBRAS)
-check("pestañas Obras y Plantilla; ninguna «Mis obras»",
+check("pestañas Obras y Protocolos (7-dic; antes Plantilla); ninguna «Mis obras»",
       """<button class="tab-btn mod-obras" onclick="switchTab('obr_obras')" style="display:none;">Obras</button>""" in APP
-      and "switchTab('obr_plantilla')" in APP and "obr_obras: 'Obras'" in SH
+      and "switchTab('obr_protocolos')" in APP and "obr_obras: 'Obras'" in SH and "obr_plantilla" not in APP
       and not re.search(r'mod-obras"[^>]*>Mis obras<', APP))
-check("su plantilla está incluida, con la lista, Agregar obra y la ventana con Estado de obra y Protocolo",
+check("su plantilla está incluida, con la lista, Agregar obra y la ventana con Estado de obra; el protocolo, en su pestaña",
       "{% include 'tabs/obras_registro.html' %}" in APP and 'id="tab-obr_obras"' in OBR_HTML
       and 'id="obrAgregarObra"' in OBR_HTML and 'id="obrObraModal"' in OBR_HTML
-      and 'data-sec="estado">Estado de obra</button>' in OBR_HTML and 'data-sec="protocolo"' in OBR_HTML
-      and 'id="obrProtocolo"' in OBR_HTML and "Resumen" not in OBR_HTML)
+      and 'data-sec="estado">Estado de obra</button>' in OBR_HTML and 'data-sec="protocolo"' not in OBR_HTML
+      and 'id="tab-obr_protocolos"' in OBR_HTML and 'id="obrProtocolo"' in OBR_HTML and "Resumen" not in OBR_HTML)
 CABEZA = OBR_HTML.split('id="obrObrasTabla"')[1].split("</thead>")[0]
 GRUPOS, COLUMNAS = CABEZA.split("</tr>")[0], CABEZA.split("</tr>")[1]
 check("la lista en bloques, en ese orden: Obra · Cubicación · aSa · Protocolo · Producción (usuario 4-dic: la "
@@ -113,10 +113,12 @@ ids_js = set(re.findall(r"(?:A\.el|el|poner)\('(obr[A-Za-z]+)'", TODO_OBR))
 generados = set(re.findall(r'id="(obr[A-Za-z]+)"', TODO_OBR))   # los que pinta el propio JS (protocolo, plantilla)
 fuera = sorted(i for i in ids_js - generados if 'id="%s"' % i not in OBR_HTML)
 check("cada contenedor que pide el JS está en la plantilla", not fuera, fuera)
-check("scripts en orden: armascanner/comun.js (formatos) → comun → lista → ficha → protocolo → plantilla → index",
+check("scripts en orden: armascanner/comun.js (formatos) → comun → lista → ficha → figura → protocolo → plantilla → "
+      "protocolos → index",
       APP.index("features/armascanner/comun.js") < APP.index("features/obras_registro/comun.js")
       < APP.index("features/obras_registro/lista.js") < APP.index("features/obras_registro/ficha.js")
-      < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
+      < APP.index("features/obras_registro/figura.js") < APP.index("features/obras_registro/protocolo.js")
+      < APP.index("features/obras_registro/plantilla.js") < APP.index("features/obras_registro/protocolos.js")
       < APP.index("features/obras_registro/index.js"))
 
 print("\nTEST: Estado de obra (7-dic): el Edificio de obra, la misma pieza que Deep Audit (componente común)")

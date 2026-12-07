@@ -1,7 +1,8 @@
 /* obras_registro/ficha.js — la ventana de una obra de la caluga Obras (SPECS §5). Su primera pestaña es el ESTADO DE
  * OBRA (7-dic; antes «Resumen»): 4 tarjetas (Obra, Cubicación, Producción en aSa y Gestión, 4-dic) y debajo el
  * Edificio de obra (componente común, shared/edificio_obra.js), de aSa en vivo y sin hallazgos. Después, lo que
- * se va habilitando (hoy el Protocolo de cubicación, protocolo.js; después control documental).
+ * se vaya habilitando (control documental). El Protocolo de cubicación vive en la pestaña Protocolos (7-dic): desde
+ * Gestión, «Ver protocolo» (o «Llenar protocolo») lleva ahí con la obra abierta.
  *
  *   GET  /obras/registro/{asa}            estado global, aSa por estado (también el gemelo «- BARRAS»), obras de
  *                                         ArmaHub, próxima entrega y último despacho
@@ -68,9 +69,12 @@
     }).join('') : '<tr><td class="obr-linea" colspan="2">Sin obras de ArmaHub.</td></tr>';
   }
 
-  // Gestión: el protocolo, igual que en la lista (lo mantiene al día protocolo.js).
+  // Gestión: el protocolo, igual que en la lista, y el botón que lleva a él (pestaña Protocolos).
   function tarjetaGestion() {
-    if (est.ficha) A.el('obrFiProtocolo').innerHTML = A.celdaProtocolo(est.protocolos[est.ficha.id]);
+    if (!est.ficha) return;
+    var p = est.protocolos[est.ficha.id];
+    A.el('obrFiProtocolo').innerHTML = A.celdaProtocolo(p);
+    poner('obrFiVerProtocolo', p ? 'Ver protocolo' : 'Llenar protocolo');
   }
 
   // ── EL EDIFICIO (7-dic) ── [Usuario: «una matriz con tejas y con sus estados… como se ven en la auditoría… acá no
@@ -173,8 +177,6 @@
     A.el('obrObraModal').querySelectorAll('.obr-sec').forEach(function (s) {
       s.style.display = s.getAttribute('data-sec') === sec ? '' : 'none';
     });
-    // El protocolo se lee al abrir su pestaña (cuelga de la obra de ArmaHub: est.ficha.id).
-    if (sec === 'protocolo' && est.ficha && A.protocolo.obra() !== est.ficha.id) A.protocolo.cargar(est.ficha.id);
     if (sec === 'estado') tarjetaGestion();
   }
 
@@ -182,7 +184,6 @@
   async function abrirObra(asa) {
     est.obra = asa;
     est.ficha = null;
-    A.protocolo.olvidar();
     poner('obrObraTitulo', 'Cargando…');
     poner('obrObraDatos', '');
     elegirSeccion('estado');
@@ -195,9 +196,7 @@
     pintarFicha();
   }
 
-  // Con respuestas del protocolo sin guardar, se pregunta antes de cerrar.
   function cerrarObra() {
-    if (!A.protocolo.salir()) return;
     global.hideModal('obrObraModal');
     global.EdificioObra.ocultarTip();
     est.obra = null;
@@ -211,7 +210,6 @@
                               'quedan, y vuelve con todo si se agrega de nuevo.')) return;
     if (!(await A.enviar('/obras/registro/quitar', { asa: o.asa }))) return;
     global.showToast('Obra quitada de Obras.', 'success');
-    A.protocolo.olvidar();
     global.hideModal('obrObraModal');
     est.obra = null;
     est.ficha = null;
@@ -222,7 +220,12 @@
   function prepararFicha() {
     A.el('obrObraCerrar').addEventListener('click', cerrarObra);
     A.el('obrObraQuitar').addEventListener('click', quitarObra);
-    A.el('obrFiVerProtocolo').addEventListener('click', function () { elegirSeccion('protocolo'); });
+    A.el('obrFiVerProtocolo').addEventListener('click', function () {
+      var id = est.ficha && est.ficha.id;
+      if (!id) return;
+      cerrarObra();
+      A.protocolos.ir(id);
+    });
     A.el('obrEdificioReintentar').addEventListener('click', function () { if (est.obra) cargarEdificio(est.obra); });
     A.el('obrEdificioColor').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-color]');

@@ -9,8 +9,10 @@ DOS COSAS:
 
   La PLANTILLA de la empresa (`protocolo_plantillas`): secciones → criterios → opciones con su croquis.
   Cada fila es una versión y su `contenido` es el documento entero. Nada del contenido vive en el código:
-  se edita en la pestaña Plantilla de la caluga Obras (administrador) y el Excel entra una vez, como datos
-  (armahub/data/protocolo_2025.json, botón «Cargar plantilla inicial»).
+  se edita en la pestaña Protocolos de la caluga Obras, como «Protocolo de cubicación (base)» (administrador;
+  usuario 7-dic: «No debe llamarse plantilla»), y el Excel entra una vez, como datos
+  (armahub/data/protocolo_2025.json, botón «Cargar base inicial»). Cada criterio y cada opción puede llevar
+  una figura del Catálogo Armacero (`figura`, opcional), que la pantalla dibuja con el render de ArmaHub.
       borrador  lo que el administrador está editando; no lo ve nadie más
       vigente   con la que nacen los protocolos (una sola)
       anterior  lo fue; la conservan los protocolos que nacieron de ella
@@ -93,6 +95,21 @@ def clave_croquis(v) -> str:
     return v if re.fullmatch(CARPETA_CROQUIS + r"/[A-Za-z0-9_.\-/]{1,200}", v) and ".." not in v else ""
 
 
+def codigo_figura(v) -> str:
+    """El código de una figura del Catálogo Armacero («103A»), en mayúsculas; vacío si no parece un código.
+    Nunca uno con «~»: es la marca de las figuras retiradas (catalogo.py)."""
+    v = str(v or "").strip().upper()
+    return v if re.fullmatch(r"[A-Z0-9][A-Z0-9_\-]{0,19}", v) else ""
+
+
+def _norm_figura(item: dict, donde: str, errores: list) -> str:
+    """La figura (opcional) de un criterio o de una opción: la barra dibujada con el render de ArmaHub."""
+    crudo, codigo = str(item.get("figura") or "").strip(), codigo_figura(item.get("figura"))
+    if crudo and not codigo:
+        errores.append(f"{donde}: «{crudo[:20]}» no es un código de figura.")
+    return codigo
+
+
 def _dicts(lista) -> list:
     return [x for x in (lista or []) if isinstance(x, dict)]
 
@@ -104,7 +121,8 @@ def _norm_opciones(c: dict, donde: str, errores: list) -> list:
         if not t:
             errores.append(f"{donde}: hay una opción sin texto.")
             continue
-        out.append({"id": slug(o.get("id") or t, ids), "texto": t, "croquis": clave_croquis(o.get("croquis"))})
+        out.append({"id": slug(o.get("id") or t, ids), "texto": t, "croquis": clave_croquis(o.get("croquis")),
+                    "figura": _norm_figura(o, f"{donde}, {t}", errores)})
     if len(out) < 2:
         errores.append(f"{donde}: requiere al menos dos opciones.")
     return out
@@ -142,7 +160,7 @@ def _norm_criterio(c: dict, donde: str, claves: set, errores: list) -> dict:
     crit = {"clave": slug(c.get("clave") or texto, claves), "texto": texto, "tipo": tipo,
             "unidad": _txt(c.get("unidad"), 20) if tipo == "numero" else "",
             "ayuda": _txt(c.get("ayuda"), 300), "croquis": clave_croquis(c.get("croquis")),
-            "opciones": [], "columnas": [], "filas": []}
+            "figura": _norm_figura(c, donde, errores), "opciones": [], "columnas": [], "filas": []}
     if tipo in TIPOS_CON_OPCIONES:
         crit["opciones"] = _norm_opciones(c, donde, errores)
     if tipo == "tabla":
@@ -166,11 +184,11 @@ def normalizar_plantilla(contenido) -> tuple:
     falta para poder guardar."""
     crudas = contenido.get("secciones") if isinstance(contenido, dict) else None
     if not isinstance(crudas, list):
-        return {"nombre": "", "secciones": []}, ["La plantilla no tiene secciones."]
+        return {"nombre": "", "secciones": []}, ["La base no tiene secciones."]
     errores, claves = [], set()
     secciones = [_norm_seccion(i, s, claves, errores) for i, s in enumerate(_dicts(crudas), 1)]
     if not any(s["criterios"] for s in secciones):
-        errores.append("La plantilla no tiene criterios.")
+        errores.append("La base no tiene criterios.")
     return {"nombre": _txt(contenido.get("nombre"), 80), "secciones": secciones}, errores
 
 
@@ -386,6 +404,14 @@ def claves_de_croquis(contenido) -> list:
     return [k for k in out if k]
 
 
+def figuras_de(contenido) -> list:
+    """Los códigos de figura que usa la base (criterios y opciones), sin repetir."""
+    out = set()
+    for c in criterios_de(contenido).values():
+        out |= {x.get("figura") for x in [c] + c.get("opciones", []) if x.get("figura")}
+    return sorted(out)
+
+
 def con_urls(contenido, url_de) -> dict:
     """Copia de la plantilla con `croquis_url` junto a cada `croquis` (enlace de lectura)."""
     copia = copy.deepcopy(contenido or {"secciones": []})
@@ -513,7 +539,7 @@ def _plantilla_por_id(cur, plantilla_id: int) -> dict:
     cur.execute(f"SELECT {_COLS_PLANTILLA} FROM protocolo_plantillas WHERE id = %s", (plantilla_id,))
     p = _plantilla_dict(cur.fetchone())
     if not p:
-        raise ErrorProtocolo(500, "El protocolo apunta a una plantilla que ya no existe.")
+        raise ErrorProtocolo(500, "El protocolo apunta a una base que ya no existe.")
     return p
 
 
@@ -548,10 +574,11 @@ def guardar_plantilla(cur, email: str, contenido, revision: Optional[int]) -> di
     limpio, errores = normalizar_plantilla(contenido)
     if errores:
         raise ErrorProtocolo(400, errores[0] + (f" (y {len(errores) - 1} más)" if len(errores) > 1 else ""))
+    _figuras_en_catalogo(cur, limpio)
     borrador = plantilla(cur, "borrador")
     if borrador:
         if revision is not None and revision != borrador["revision"]:
-            raise ErrorProtocolo(409, "Otro usuario guardó la plantilla. Recarga la página.")
+            raise ErrorProtocolo(409, "Otro usuario guardó la base. Recarga la página.")
         cur.execute("""UPDATE protocolo_plantillas
                           SET contenido = %s::jsonb, revision = revision + 1, guardada_por = %s, guardada_el = NOW()
                         WHERE id = %s""", (json.dumps(limpio), email, borrador["id"]))
@@ -562,6 +589,17 @@ def guardar_plantilla(cur, email: str, contenido, revision: Optional[int]) -> di
                        VALUES (%s, 'borrador', %s::jsonb, %s, %s, NOW())""",
                     (version, json.dumps(limpio), email, email))
     return leer_plantilla(cur)
+
+
+def _figuras_en_catalogo(cur, contenido) -> None:
+    """Cada figura de la base tiene que existir en el Catálogo Armacero (si no, no habría qué dibujar)."""
+    codigos = figuras_de(contenido)
+    if not codigos:
+        return
+    cur.execute("SELECT codigo FROM figuras_catalogo WHERE codigo = ANY(%s)", (codigos,))
+    faltan = sorted(set(codigos) - {r[0] for r in cur.fetchall()})
+    if faltan:
+        raise ErrorProtocolo(400, "No están en el Catálogo Armacero: " + ", ".join(faltan) + ".")
 
 
 def publicar_plantilla(cur, email: str) -> tuple:
@@ -607,7 +645,7 @@ def contenido_inicial(subir) -> dict:
 def guardar_inicial(cur, email: str, limpio: dict) -> dict:
     """La carga inicial entra como versión 1, vigente. Sólo si todavía no hay ninguna plantilla."""
     if hay_plantilla(cur):
-        raise ErrorProtocolo(409, "Ya hay una plantilla: se edita en pantalla.")
+        raise ErrorProtocolo(409, "Ya hay una base: se edita en pantalla.")
     cur.execute("""INSERT INTO protocolo_plantillas
                           (version, estado, contenido, creada_por, guardada_por, guardada_el, publicada_por, publicada_el)
                    VALUES (1, 'vigente', %s::jsonb, %s, %s, NOW(), %s, NOW())""",
@@ -683,21 +721,30 @@ def _en_borrador(p: dict) -> None:
 
 
 def estados_por_obra(cur) -> dict:
-    """{obra: {versión, estado, respondidos, total}} de la última versión del protocolo de cada obra (la
-    columna Protocolo de la lista de Mis obras), y si hay plantilla publicada."""
-    cur.execute("""SELECT DISTINCT ON (id_proyecto) id_proyecto, version, estado, plantilla_id, respuestas
+    """{obra: {versión, estado, respondidos, total, nombre, cliente, codigo, actualizado}} de la última versión
+    del protocolo de cada obra (la columna Protocolo de Obras y la lista de Protocolos), y si hay base
+    publicada."""
+    cur.execute("""SELECT DISTINCT ON (id_proyecto) id_proyecto, version, estado, plantilla_id, respuestas,
+                          creado_el, guardado_el, revisado_el, cerrado_el
                      FROM protocolos ORDER BY id_proyecto, version DESC""")
     ultimos = {r[0]: r for r in cur.fetchall()}
-    contenidos = {}
+    contenidos, obras = {}, {}
     if ultimos:
         cur.execute("SELECT id, contenido FROM protocolo_plantillas WHERE id = ANY(%s)",
                     (sorted({r[3] for r in ultimos.values()}),))
         contenidos = dict(cur.fetchall())
-    out = {}
-    for o, u in ultimos.items():
-        a = avance(contenidos.get(u[3]), u[4])
-        out[o] = {"version": u[1], "estado": u[2], "respondidos": a["respondidos"], "total": a["total"]}
-    return {"obras": out, "hay_plantilla": plantilla(cur, "vigente") is not None}
+        cur.execute(_SQL_OBRAS + " WHERE p.id_proyecto = ANY(%s)", (sorted(ultimos),))
+        obras = {f[0]: _obra_dict(f) for f in cur.fetchall()}
+    return {"obras": {o: _estado_de(u, contenidos.get(u[3]), obras.get(o)) for o, u in ultimos.items()},
+            "hay_plantilla": plantilla(cur, "vigente") is not None}
+
+
+def _estado_de(u, contenido, o: Optional[dict]) -> dict:
+    """El renglón de una obra en la lista: su última versión, su avance y cuándo se tocó por última vez."""
+    a, o = avance(contenido, u[4]), o or {"nombre": u[0], "cliente": "", "codigo": ""}
+    ultimo = max((t for t in u[5:9] if t), default=None)
+    return {"version": u[1], "estado": u[2], "respondidos": a["respondidos"], "total": a["total"],
+            "nombre": o["nombre"], "cliente": o["cliente"], "codigo": o["codigo"], "actualizado": _cuando(ultimo)}
 
 
 def _protocolo_a_la_vista(cur, p: dict, ultima: int, vigente: Optional[dict]) -> dict:
@@ -734,7 +781,7 @@ def crear(cur, id_proyecto: str, email: str) -> dict:
     obra(cur, id_proyecto)
     vigente = plantilla(cur, "vigente")
     if not vigente:
-        raise ErrorProtocolo(409, "No hay plantilla publicada.")
+        raise ErrorProtocolo(409, "No hay base publicada.")
     if _protocolo(cur, id_proyecto):
         raise ErrorProtocolo(409, "La obra ya tiene protocolo.")
     cur.execute("""INSERT INTO protocolos (id_proyecto, version, estado, plantilla_id, respuestas, creado_por)
@@ -801,7 +848,7 @@ def actualizar_plantilla(cur, id_proyecto: str, email: str) -> tuple:
     p = _existente(cur, id_proyecto)
     vigente = plantilla(cur, "vigente")
     if not vigente:
-        raise ErrorProtocolo(404, "No hay plantilla publicada.")
+        raise ErrorProtocolo(404, "No hay base publicada.")
     _en_borrador(p)
     respuestas, perdidas = heredar_respuestas(vigente["contenido"], p["respuestas"])
     cur.execute("""UPDATE protocolos SET plantilla_id = %s, respuestas = %s::jsonb, guardado_por = %s, guardado_el = NOW()
