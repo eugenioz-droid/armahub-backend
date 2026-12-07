@@ -1263,7 +1263,7 @@ pero el render pasa a ser SVG iso para todas.)
 >   **trabajo de aSa**, no una fila de `proyectos`: un trabajo puede tener varias obras en ArmaHub, San Pablo son
 >   tres, y se suman). Columnas, en toneladas: **ArmaScanner** (csv subido por ArmaScanner) · **A Detailer** (csv del
 >   resto) · **Despieces** (`manual`) · **Despieces 3D** (`enfierrador`/`template`) · **Solo aSa** · **Total en aSa**
->   · **Barras** · Protocolo. [Usuario 4-dic] **Total en aSa** = lo cubicado en aSa, sin cancelados ni eliminados y
+>   · **Barras** · Protocolo (sin protocolo, el botón «Llenar protocolo», 7-dic). [Usuario 4-dic] **Total en aSa** = lo cubicado en aSa, sin cancelados ni eliminados y
 >   sin el gemelo «- BARRAS»; **Barras** = el gemelo (mismo código con B), al lado del total, nunca dentro; **Solo
 >   aSa** = Total en aSa − lo de ArmaHub (lo ingresado directo en aSa; aSa no guarda de dónde vino cada pedido, así
 >   que es una resta por obra). Si ArmaHub tiene más que aSa, Solo aSa queda en 0 y la diferencia se marca «por
@@ -1281,7 +1281,8 @@ pero el render pasa a ser SVG iso para todas.)
 >   tarjetas: **Obra** (estado en aSa, quién la agregó, código de Barras, obras de ArmaHub del trabajo),
 >   **Cubicación** (por herramienta, con % de aSa), **Producción en aSa** (próxima entrega = fecha prometida más
 >   cercana desde hoy de lo no despachado; último despacho = la fecha de despacho más reciente; tabla por estado de
->   aSa de la obra y de Barras) y **Gestión** (el protocolo, con «Ver protocolo»; después control documental).
+>   aSa de la obra y de Barras) y **Gestión** (el protocolo, con «Ver protocolo» o, si no tiene, «Llenar protocolo»:
+>   los dos llevan a la pestaña Protocolos con la obra abierta; después control documental).
 >   Debajo, el **Edificio** [usuario 7-dic: «una matriz con tejas y con sus estados… como se ven en la auditoría…
 >   acá no queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»]: el **Edificio de obra
 >   (componente común, §16.1)**, el mismo edificio en corte de Deep Audit, no una copia: `shared/edificio_obra.js`
@@ -1319,25 +1320,72 @@ pero el render pasa a ser SVG iso para todas.)
 >   (`edificio_obra.LIMITE_EDIFICIO`): cada consulta espera a lo más lo que queda, la planta no pide otra página pasado
 >   el tope y a los 90 s se corta (502); si lo leído llega antes, queda guardado y «Reintentar» lo
 >   trae al tiro. «Reintentar» mientras el servidor sigue leyendo esa obra espera esa misma lectura, sin pedirle todo
->   de nuevo a aSa. Deep Audit lee sin tope, como siempre. Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
+>   de nuevo a aSa. Deep Audit lee sin tope, como siempre. La ventana ya no tiene pestaña Protocolo (7-dic: el protocolo vive en un
+>   solo lugar, la pestaña Protocolos). «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
 > - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). `GET /obras/registro/{job}/edificio`:
 >   el edificio (interno, como la ventana; 404 si la obra no está en Obras, 502 si aSa no responde; aSa se lee sin
 >   conexión a la base abierta). Tests: test_obras_registro.py y test_edificio_obra.js.
-> - **Plantilla** (sólo administración): la plantilla de la empresa con versiones (borrador · vigente · anterior):
->   secciones → criterios → opciones con croquis; tipo de respuesta (una opción · varias · sí/no · número · texto ·
->   tabla); «Guardar» deja borrador, «Publicar» la deja vigente, «Descartar borrador». Sin plantilla, «Cargar plantilla
->   inicial» sube el Excel «Protocolo 2025» (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28 croquis
->   a R2 en `protocolo/croquis/inicial/`). Nada del contenido vive en el código.
-> - **Protocolo de la obra** (pestaña de la ventana Estado de obra; cuelga de la obra de ArmaHub que devolvió adoptar_obra): nace de la plantilla vigente; estados borrador → revisado con el
->   cliente → cerrado (de revisado se vuelve a borrador); sólo el borrador de la última versión se edita; cerrado,
->   «Nueva versión» hereda las respuestas que sigan valiendo. Lo que el sistema sabe se muestra y no se pide: obra,
->   cliente, constructora y código de aSa en la cabecera; «Del programa»: pisos y ciclos con su primer despacho
->   (`tareas_programacion`). Las opciones con croquis se eligen con un clic sobre el croquis. Guardado no
->   destructivo (sólo los criterios enviados) y bitácora en `audit_log` (crear, guardar, estado, nueva versión,
->   actualizar plantilla, publicar, carga inicial). Lo edita cualquier usuario interno (no hay rol «cubicador»).
+> - **Protocolos** (7-dic; reemplaza la pestaña «Plantilla» y la pestaña Protocolo de la ventana de la obra). [Usuario
+>   7-dic: «No debe llamarse plantilla, debe llamarse protocolo de cubicación… Usemos el mismo formato de los cursos…
+>   con las distintas secciones del protocolo. Siendo la primera la data general de la obra… tenía demasiadas cosas en
+>   un formato que no entendí y no vi imágenes. Deberíamos renderizar las barras donde necesitemos explicitar el tipo
+>   de barra… me parece bien tener el tab de protocolos, ahí no agregamos obras. Solo podemos agregarle protocolo a
+>   las obras que están disponibles y sin este… mostramos listado solo de las obras que tienen protocolo»] Para todos
+>   los usuarios internos; el protocolo vive sólo acá. Tres vistas en la pestaña (`protocolos.js`):
+>   - **La lista**: KPIs Protocolos · Borrador · Revisados con el cliente · Cerrados (siguen a la búsqueda); buscador;
+>     tabla sólo con las obras que tienen protocolo: Obra (cliente · aSa) · Estado (etiqueta) · Versión · Avance
+>     (barra y «n de N») · Actualizado (lo último entre creado, guardado, revisado y cerrado) · Abrir. A la derecha,
+>     «Protocolo de cubicación (base)» (sólo admin y admin_calidad) y «Agregar protocolo» (primario).
+>   - **Agregar protocolo**: ventana con buscador (§2.4, nunca un desplegable largo) entre las obras de la pestaña
+>     Obras que no tienen protocolo (Obra · Cliente · Código aSa · «Agregar»). Elegir una crea la versión 1, en
+>     borrador, desde la base vigente, y la abre. Sin base publicada lo dice. No se agregan obras acá.
+>   - **Un protocolo**, en el formato de Cursos (§17): cabecera «← Todos los protocolos» · obra (cliente · aSa) ·
+>     barra de avance; la barra de acciones a la vista (estado, versión, «Base vN · sello», versiones, Actualizar a la
+>     base vN, Marcar revisado, Guardar, Volver a borrador, Cerrar protocolo, Nueva versión); a la izquierda el índice
+>     de secciones con «respondidos/total» y ✓ cuando está completa; a la derecha **una sección a la vez** («Sección n
+>     de N», título, criterios, Anterior · n / N · Siguiente; también las flechas del teclado cuando no se escribe).
+>     La primera sección es siempre **Datos de la obra**: lo que ArmaHub y aSa ya saben (obra, cliente, constructora
+>     si es otra, código aSa, pisos y ciclos del programa con su primer despacho, protocolo creado), en un recuadro
+>     gris «De ArmaHub y aSa» que no se edita, y debajo los criterios de la sección de la base que se llame así; si
+>     la base no la tiene, la sección sólo muestra lo del sistema. El filtro «Ver Todos · Pendientes» se quitó: el
+>     índice dice qué falta en cada sección. Los protocolos que ya existían se abren igual.
+>   - **La base** («Protocolo de cubicación (base)», antes «Plantilla»; sólo admin y admin_calidad): el mismo formato
+>     (índice de secciones con cuántos criterios tiene cada una y «Agregar sección»; la sección a la vista con su
+>     título, Subir · Bajar · Quitar sección y sus criterios con «Editar»). Versiones borrador · vigente · anterior;
+>     tipo de respuesta (una opción · varias · sí/no · número · texto · tabla); «Guardar» deja borrador, «Publicar»
+>     la deja vigente, «Descartar borrador». Sin base, «Cargar base inicial» sube el Excel «Protocolo 2025»
+>     (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28 croquis a R2 en `protocolo/croquis/inicial/`).
+>     Nada del contenido vive en el código. En la base y en los avisos del servidor ya no dice «plantilla»; las rutas
+>     y las tablas conservan el nombre.
+> - **Croquis y figuras** (7-dic): los croquis se ven a tamaño legible: el del criterio a 200 px de alto; cada opción
+>   es una tarjeta (croquis de 190 px, la figura y el nombre) y el croquis muy apaisado (más de 3 a 1, la malla de un
+>   muro entero) ocupa la fila completa. La opción elegida lleva borde verde y la etiqueta «Elegida». **Figura**:
+>   campo opcional `figura` en cada criterio y en cada opción de la base: el código de una figura del Catálogo
+>   Armacero, en mayúsculas, que se dibuja con el render de ArmaHub (`figura.js` sobre `_bmFiguraSvg` de
+>   barmanager.js, el mismo de Bar Manager y Auditorías; nunca una imagen) junto al croquis, con su código debajo.
+>   En la base se escribe en «Figura» (con la lista de códigos del catálogo al escribir) y se dibuja al lado
+>   mientras se escribe. Al guardar, un código que no está en el catálogo se rechaza («No están en el Catálogo
+>   Armacero: …») y uno con espacios o «~» (la marca de las figuras retiradas) no es un código. Sin figura no se
+>   dibuja nada. La base vigente no se tocó: **propuesta de figuras por confirmar** (sacada de los croquis): Trabas
+>   de muro 103B · Soportes de losa 105D · MH muro simple T1 104B, T2 105C · MH encuentro L T1 102A, T2 103A, T3
+>   103A, T4 103D · MH encuentro T T1 102A, T2 103A, T3 103D, T4 103D · MV remate superior T1 103A, T2 102A, T3 103D,
+>   T4 103D · MV remate inferior perimetral T1 103A, T2 103D, T3 103D · MV remate inferior interior T1 102A, T2 103D,
+>   T3 103D · Disminución de espesor concéntrico y excéntrico T1 103D, T2 103A, T3 102A.
+> - **Desde Obras**: en la lista, la columna Protocolo muestra «Llenar protocolo» en la obra sin protocolo (con base
+>   publicada): lleva a Protocolos, crea la versión 1 y la abre. Las que tienen protocolo muestran su estado como
+>   antes. En la ventana de la obra, Gestión: «Ver protocolo» / «Llenar protocolo», al mismo lugar.
+> - Estados borrador → revisado con el cliente → cerrado (de revisado se vuelve a borrador); sólo el borrador de la
+>   última versión se edita; cerrado, «Nueva versión» hereda las respuestas que sigan valiendo; «Actualizar a la
+>   base vN» pasa el borrador a la base vigente. Guardado no destructivo (sólo los criterios enviados) y bitácora en
+>   `audit_log` (crear, guardar, estado, nueva versión, actualizar base, publicar, carga inicial). Lo edita cualquier
+>   usuario interno (no hay rol «cubicador»).
 > - Datos: mig 176 (`protocolo_plantillas`, `protocolos`). Rutas `/protocolo/...` (protocolo_api.py; lógica en
->   protocolo.py). `GET /protocolo/obra/{id}/vigente` (la lista plana de criterios acordados) queda lista para la fila 8.5.
-> - Pendiente: modo reunión (8.3), PDF y correo (8.4), lectura desde ArmaScanner (8.5), acceso del cliente.
+>   protocolo.py). `GET /protocolo/obras` trae por obra su estado, versión, avance, nombre, cliente, código y
+>   actualizado. `GET /protocolo/obra/{id}/vigente` (la lista plana de criterios acordados) queda lista para la fila
+>   8.5. Front: `features/obras_registro/` protocolos.js (la pestaña), protocolo.js (un protocolo), plantilla.js
+>   (la base), figura.js (la figura). Tests: test_protocolo.py y test_protocolo.js.
+> - Pendiente: modo reunión (8.3), PDF y correo con registro de envíos (8.4), lectura desde ArmaScanner (8.5), acceso
+>   del cliente; cargar las figuras propuestas en la base cuando se confirmen.
 
 ### 5.1 Propósito
 
@@ -1369,7 +1417,7 @@ compactas.
 |---------|-----------|---------|---------|
 | Estado de obra (antes Resumen; hecho 7-dic con KPIs, 4 tarjetas y el edificio, ver arriba) | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
-| Protocolo | Plantilla editable de la empresa (secciones, criterios, opciones con croquis); protocolo por obra con versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic; modo reunión; PDF y correo (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
+| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión; PDF y correo (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
 | Pedidos | Cargas de despiece de la obra (`imports`) con su origen (ArmaScanner, A Detailer, manual), plano, ciclo, kg | Ve | No |
 | Terreno | Protocolo de entrega de enfierradura por elemento y ciclo: lista de chequeo, fotos, observaciones y aprobación. Pensada para pasar a la App Terreno (F13) | Ve | Revisa y aprueba |
@@ -1462,7 +1510,7 @@ flujos posteriores»]
 | Cargar y terminar planos | Con licencia de ArmaScanner, en todas las obras (usuario 20-nov: «pensaba que todos los usuarios tengan acceso a todo»). Nadie toma un plano (22-nov) |
 | Responder un pedido de reemplazo | El autor de la entrega; en su lugar, un administrador (web) |
 | Editar el programa | USC de la obra, admin |
-| Editar el protocolo | Cualquier usuario interno (3-dic; no hay rol «cubicador» de oficio). La plantilla, sólo admin y admin_calidad |
+| Editar el protocolo | Cualquier usuario interno (3-dic; no hay rol «cubicador» de oficio). La base («Protocolo de cubicación (base)», antes plantilla), sólo admin y admin_calidad |
 | Aprobar protocolo y entregas | Cliente de la obra |
 
 Antes del primer cliente real: mini-revisión de seguridad (programa 7.12).
