@@ -1290,13 +1290,19 @@ pero el render pasa a ser SVG iso para todas.)
 >   **en vivo** al abrir la ventana (la obra y su «- BARRAS»; no hace falta auditar), con el estado con palabra, el
 >   detalle al pasar el mouse y abajo la lista (Reposiciones · Adicionales · Barra en punta · Sin piso o ciclo en el
 >   nombre). Sin hallazgos, sin «Reubicar» y sin ventana del CC; lo reubicado a mano en Deep Audit (§16.5) se ve donde
->   se puso. Mientras lee: «Leyendo aSa…»; si aSa no responde: «No se pudo leer aSa.» con «Reintentar».
+>   se puso. Mientras lee: «Leyendo aSa…»; si la lectura falla: «No se pudo leer aSa.» con «Reintentar»; si pasan
+>   60 s sin respuesta: «aSa no responde.» con «Reintentar» (ver **Tiempo máximo**, abajo).
 >   **Por cubicador** (7-dic, segunda tanda) [usuario: «reflejar de alguna forma qué cubicador cubicó qué cosa»]:
 >   - «Color: Estado · Cubicador», junto a la leyenda; por omisión, Estado. Por cubicador, un color por persona, la
->     misma función de Deep Audit (`edificio_obra.js colorCubicador`); sin DetailPerson en aSa, «—» en gris propio.
+>     misma función de Deep Audit (`edificio_obra.js colorCubicador`; la paleta, en §16.1); sin DetailPerson en aSa,
+>     «—» en gris propio. La ficha va teñida con el color de quien la cubicó (el fondo, además del borde); la pastilla
+>     de estado no cambia.
 >   - Debajo del edificio, antes de las listas, la tabla **Por cubicador**: Cubicador · CC · kg · % de la obra, el de
 >     más kilos primero (`edificio_obra.cubicadores_obra`, que reusa `por_cubicador`, el de los indicadores de Deep
->     Audit).
+>     Audit). En «Color: Cubicador» cada fila lleva su punto de color.
+>   - **El nombre de la persona** (7-dic, cuarta tanda), no el usuario de aSa: el de toda ArmaHub (`nomCub`,
+>     shared/cubicadores.js, con el mapa de `GET /cubicadores/nombres`: jrodriguez → J Rodriguez, HMONDACA → H Mondaca),
+>     en la leyenda, la tabla y el detalle al pasar el mouse. El Estado de obra no lo pedía y mostraba el login tal cual.
 >   **Velocidad y tope** (7-dic): el 7-dic HOSPITAL ILLAPEL (aSa 2010159, 438 CC con su «- BARRAS») tardó 59 s en
 >   producción. Las 4 consultas a aSa (resumen y planta de la obra y de su «- BARRAS») iban en fila: ahora van a la
 >   vez (`edificio_obra.leer_ccs`) y lo leído se guarda 5 minutos por obra (`edificio_obra.leer_edificio`; lo reubicado
@@ -1304,7 +1310,16 @@ pero el render pasa a ser SVG iso para todas.)
 >   fila 5,1 s, a la vez 2,2 s, al volver a abrir 0 s. Cada respuesta trae cuánto tardó cada parte (cabecera
 >   Server-Timing: base, aSa o guardado, armar) y queda en el log. aSa no da más de 500 filas por consulta: la planta
 >   se pide por páginas de 500 hasta 5.000 filas por obra; si una obra pasa, el edificio dice «Despacho incompleto: aSa
->   tiene más filas de planta de las que se leen.». Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
+>   tiene más filas de planta de las que se leen.».
+>   **Tiempo máximo** (7-dic, cuarta tanda): la primera vez después de un despliegue la ventana quedó más de 9 minutos
+>   en «Leyendo aSa…». La lectura no tenía tope: la consulta agregada espera hasta 150 s (la espera de una carga de
+>   año) y se reintenta una vez (unos 5 minutos); cada página de planta, 20 s y su reintento (unos 43 s, hasta 10
+>   páginas); y la pantalla esperaba sin límite. Ahora la pantalla deja de esperar a los 60 s («aSa no responde.» y
+>   «Reintentar»; si lo leído llega después, se pinta igual). El servidor lee con tope de 90 s
+>   (`edificio_obra.LIMITE_EDIFICIO`): cada consulta espera a lo más lo que queda, la planta no pide otra página pasado
+>   el tope y a los 90 s se corta (502); si lo leído llega antes, queda guardado y «Reintentar» lo
+>   trae al tiro. «Reintentar» mientras el servidor sigue leyendo esa obra espera esa misma lectura, sin pedirle todo
+>   de nuevo a aSa. Deep Audit lee sin tope, como siempre. Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
 > - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). `GET /obras/registro/{job}/edificio`:
 >   el edificio (interno, como la ventana; 404 si la obra no está en Obras, 502 si aSa no responde; aSa se lee sin
 >   conexión a la base abierta). Tests: test_obras_registro.py y test_edificio_obra.js.
@@ -2424,8 +2439,9 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   Reposiciones · Adicionales · Barra en punta (stock) · Sin piso o ciclo en el nombre, cada
   grupo con su cantidad y sus kilos.
 - «Color por» (botones): **Estado** (Open gris · En producción [Processed] ámbar · Despachado
-  [Shipped] verde claro · Despachado en las últimas 3 semanas verde intenso) · **Cubicador** (un color estable por persona:
-  quién cubicó qué) · **Hallazgos** (por gravedad).
+  [Shipped] verde claro · Despachado en las últimas 3 semanas verde intenso) · **Cubicador** (un color por persona,
+  por kilos en la obra, con la ficha teñida y el nombre de ArmaHub: quién cubicó qué; la paleta, abajo) ·
+  **Hallazgos** (por gravedad).
 - Derecha: **los hallazgos por familia** (Nombres · Marcas · Duplicados · Estancados · Cambios
   tras confirmar · Figuras · Peso · Reprocesos · Reclamos · Cubicación), con su cantidad. Un
   clic en una familia ilumina en el edificio los CC afectados y apaga los demás: del concepto al
@@ -2448,14 +2464,23 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
     guarda 5 minutos), el lugar de cada CC (`leer_nombre`, `ubicar`, `en_su_lugar`), la foto (`foto_de`,
     `CAMPOS_FOTO`, `edificio_vivo`) y qué cubicó cada uno (`por_cubicador`, `cubicadores_obra`). deep_audit.py lo
     importa, sin copias; las reglas y las corridas siguen en deep_audit.py.
-  - También es común el color por cubicador (desde el 7-dic, un CC sin DetailPerson va «—» en gris y no con un color
-    de persona).
+  - También es común el color por cubicador. **La paleta** (7-dic, cuarta tanda): la de series del Design System
+    (DESIGN_RULES, «Gráficos»), sin su gris: verde #7EBA27 · azul #104F9E · naranjo #FF8A00 · morado #8344AD ·
+    turquesa #278E86 · rojo #DB3B3B. Seis tonos sin dos parecidos: el par más cercano (azul y morado) queda a ΔE 15,7
+    (OKLab, visión normal; el piso es 15). Se asignan por kilos en la obra, el que más cubicó primero (el orden de la
+    tabla «Por cubicador»): el color no se repite. Si hay más de seis cubicadores, el resto va junto en **Otros**
+    (#687582, «Otros · n» en la leyenda); un CC sin DetailPerson va en «—» (#C3C8D0). Antes eran siete colores en orden
+    alfabético, repetidos desde el octavo: en HOSPITAL ILLAPEL dos personas quedaban con el mismo azul y otras dos
+    con el mismo verde.
+  - La ficha por cubicador va teñida al 25 % (la opción `fuerte`); por estado, al 13 %, como antes. Más del 25 % no:
+    el texto chico deja de leerse (medido en Edge sin ventana: 4,8:1 el peor). El nombre de cada uno, el de toda
+    ArmaHub (`nomCub`), en la leyenda, la tabla y el detalle.
   - **Para usarlo en una pantalla nueva:** cargar el script en app.html (antes del de la pantalla); el servidor arma
     la foto con `edificio_obra.edificio_vivo` en una ruta propia, con el permiso de esa pantalla; la pantalla pinta
     `EdificioObra.mapa(EdificioObra.armar(foto), opciones)`, `listaFuera`, `leyenda` y, si quiere el detalle al
     pasar el mouse, `detalleAlPasar`. Las opciones, todas optativas (detalle en la cabecera de edificio_obra.js):
     `abre` (la ficha es un botón), `mover` (las fichas se arrastran a otro piso o ciclo), `color` (por cubicador u
-    otro), `apagada` (apagar las que no van), `marca` (lo que va junto al código, como los hallazgos) y `detalle`
+    otro), `fuerte` (el fondo teñido al 25 %, por cubicador), `apagada` (apagar las que no van), `marca` (lo que va junto al código, como los hallazgos) y `detalle`
     (filas más en el detalle al pasar el mouse). Sin opciones, sólo el estado (así lo usa el Estado de obra).
 
 ### 16.2 Las reglas (código · qué mira)
