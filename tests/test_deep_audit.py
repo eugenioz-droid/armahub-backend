@@ -258,6 +258,10 @@ check("los reubicados después de la corrida se cuentan (sus hallazgos son de an
 cur = Cur([("SU6F", "S1", "Z2", "eugenio.z@x.cl", "Eugenio", __import__("datetime").datetime(2026, 12, 7, 12, 0))])
 check("lo reubicado de una obra, por CC", D.ubicaciones(cur, ["2013218"])["SU6F"]["piso"] == "S1" and cur.hechos[0][1] == (["2013218"],))
 check("la ruta para reubicar", "/deep-audit/cc/{cc}/ubicacion" in rutas)
+# 7-dic: con el alias «u» la consulta chocaba con la de nombre_de (users u) y daba error interno al
+# abrir cualquier corrida y al auditar. Los cursores de mentira no lo ven: se fija el alias.
+check("la consulta de lo reubicado no usa el alias de la tabla de usuarios",
+      "FROM deep_audit_ubicacion lugar" in cur.hechos[0][0] and "LOWER(lugar.puesto_por)" in cur.hechos[0][0])
 
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)

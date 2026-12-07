@@ -525,8 +525,9 @@ FILA_FUND = "FUND"
 def ubicaciones(cur, jobs: list) -> dict:
     """{cc: {piso, ciclo, por, nombre, el}}: lo reubicado a mano en esas obras."""
     from .material import nombre_de
-    cur.execute("""SELECT u.cc, u.piso, u.ciclo, u.puesto_por, %s, u.puesto_el
-                     FROM deep_audit_ubicacion u WHERE u.job = ANY(%%s)""" % nombre_de("u.puesto_por"), (jobs,))
+    # El alias no puede ser «u»: nombre_de ya lo usa para la tabla de usuarios.
+    cur.execute("""SELECT lugar.cc, lugar.piso, lugar.ciclo, lugar.puesto_por, %s, lugar.puesto_el
+                     FROM deep_audit_ubicacion lugar WHERE lugar.job = ANY(%%s)""" % nombre_de("lugar.puesto_por"), (jobs,))
     return {r[0]: {"piso": r[1], "ciclo": r[2], "por": r[3], "nombre": r[4], "el": r[5].isoformat()}
             for r in cur.fetchall()}
 
