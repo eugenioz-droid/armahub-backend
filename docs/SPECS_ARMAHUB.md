@@ -2398,8 +2398,8 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   con la cantidad. Lo que no tiene piso ni ciclo va abajo en lista, por tipo (usuario, 26-nov):
   Reposiciones · Adicionales · Barra en punta (stock) · Sin piso o ciclo en el nombre, cada
   grupo con su cantidad y sus kilos.
-- «Color por» (botones): **Estado** (Open gris · Processed ámbar · Shipped verde claro ·
-  Shipped en las últimas 3 semanas verde intenso) · **Cubicador** (un color estable por persona:
+- «Color por» (botones): **Estado** (Open gris · En producción [Processed] ámbar · Despachado
+  [Shipped] verde claro · Despachado en las últimas 3 semanas verde intenso) · **Cubicador** (un color estable por persona:
   quién cubicó qué) · **Hallazgos** (por gravedad).
 - Derecha: **los hallazgos por familia** (Nombres · Marcas · Duplicados · Estancados · Cambios
   tras confirmar · Figuras · Peso · Reprocesos · Reclamos · Cubicación), con su cantidad. Un
@@ -2495,6 +2495,33 @@ Cada hallazgo: código de la regla, gravedad (alta · media · aviso), CC, detal
    descripción · hallazgo y nota · kg · quién validó) y el resumen por regla. Misma hoja que el
    informe de auditoría (`hoja_pdf.HojaPDF`, que ahora comparten). ☑ C1 muro con mallas y sin
    cabezal (`regla_c1`, versión de reglas 3). Pendiente: las demás C1 candidatas (§16.2).
+
+### 16.5 El estado con palabra, el detalle y reubicar a mano (7-dic)
+Usuario, 7-dic, sobre OPERA: un cubicador nuevo nombró «ELEV Z2 P2» cinco CC del subterráneo 1 (la P
+era una partición, no un piso) y quedaron en los pisos 1 a 4. «Una opción que yo pudiera marcar con
+confirmación y que me dejara arrastrar la teja para reacomodarla… no podemos estar haciendo reglas
+para cada caso». Y: «una marca clara que indique cuándo está en producción y cuándo despachada… si
+marco encima, un detalle más completo: fecha de despacho, subestados».
+- **Estado con palabra en cada ficha**, además del color: Open · En producción · Despachado dd-mm.
+  Se ve con cualquier «Color por». La leyenda y los indicadores usan las mismas palabras.
+- **Detalle al pasar el mouse** (ficha o fila de la lista de abajo): estado, planta (el subestado de
+  aSa, `SchedStatusDescr`), cubicador, kilos, creado, fabricación, despacho (fecha y remitos, o lo
+  programado), hallazgos y por revisar, y si está reubicado. Sólo informa: no esconde controles.
+- **«Reubicar»** (botón junto a «Color por»): encendido, las fichas se arrastran a la celda de su
+  piso y ciclo; también las de «Sin piso o ciclo en el nombre» (no las reposiciones ni el stock).
+  Al soltar pide confirmación («¿Mover SU6F…? De P2 · Z2 a S1 · Z2»). La ficha queda con la marca
+  «Reubicado»; su ventana dice dónde está, qué dice el nombre, quién la movió y cuándo, con
+  «Volver a su lugar». Soltarla donde dice su nombre también la devuelve.
+- **Qué se guarda:** `deep_audit_ubicacion` (migración 192): una fila por CC (obra, piso, ciclo,
+  quién, cuándo). Es de la obra, no de una corrida: vale para las corridas guardadas (la pantalla,
+  el Excel y el informe ubican cada CC por su nombre y lo puesto a mano, `deep_audit.ubicar`) y para
+  las siguientes (las reglas O1, K1, D2 y C1 usan el lugar puesto a mano). El nombre en aSa no
+  cambia: N1 lo sigue reportando. Los hallazgos de una corrida ya guardada no se recalculan: se
+  actualizan con la próxima auditoría. Ruta: `POST /deep-audit/cc/{cc}/ubicacion` (sin piso ni
+  ciclo = volver al nombre); sólo quien puede auditar.
+- **Un CC borrado en aSa** sale del edificio con la siguiente auditoría (la corrida es la foto de
+  ese día; caso SU3T de OPERA). Si el espejo de ArmaHub lo sigue teniendo, lo reporta E3.
+- Sólo se puede soltar en pisos y ciclos que ya tienen fila y columna.
 
 ---
 
