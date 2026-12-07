@@ -76,14 +76,33 @@
   // ── EL EDIFICIO (7-dic) ── [Usuario: «una matriz con tejas y con sus estados… como se ven en la auditoría… acá no
   // queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»] El mismo de Deep Audit, sin sus
   // opciones: color por estado, sin hallazgos, sin «Reubicar» y sin ventana del CC; el detalle al pasar el mouse.
+  // «Color: Estado · Cubicador» (usuario: «reflejar de alguna forma qué cubicador cubicó qué cosa»); por omisión, Estado.
   var AVISO_EDIFICIO = { cargando: 'Leyendo aSa…', error: 'No se pudo leer aSa.' };
 
+  // El color de las fichas y su leyenda, según «Color»: el de cada cubicador sale de la pieza común, como en Deep Audit.
+  function colorEdificio(foto) {
+    var E = global.Edificio;
+    if (est.colorEdificio !== 'cubicador') return { op: {}, pares: E.paresEstado() };
+    var cubs = E.colorCubicador(foto);
+    return { op: { color: function (c) { return cubs[E.cubicadorDe(c)]; } }, pares: E.paresCubicador(cubs) };
+  }
+
+  function pintarBarraEdificio(foto, pares, cortado) {
+    A.el('obrEdificioLeyenda').innerHTML = foto.length ? global.Edificio.leyenda(pares) : '';
+    A.el('obrEdificioColor').style.display = foto.length ? '' : 'none';
+    A.el('obrEdificioColor').querySelectorAll('[data-color]').forEach(function (b) {
+      b.classList.toggle('is-on', b.dataset.color === est.colorEdificio);
+    });
+    A.el('obrEdificioCortado').style.display = cortado ? '' : 'none';
+  }
+
   function pintarEdificio() {
-    var E = global.Edificio, foto = est.edificio || [], e = E.armar(foto);
+    var E = global.Edificio, d = est.edificio || {}, foto = d.foto || [], e = E.armar(foto), color = colorEdificio(foto);
     var aviso = AVISO_EDIFICIO[est.edificioLeido] || (foto.length ? '' : 'Sin pedidos en aSa.');
-    A.el('obrEdificio').innerHTML = e.pisos.length ? E.mapa(e, {}) : '';
+    A.el('obrEdificio').innerHTML = e.pisos.length ? E.mapa(e, color.op) : '';
+    A.el('obrEdificioCubicadores').innerHTML = E.listaCubicadores(d.cubicadores || []);
     A.el('obrEdificioFuera').innerHTML = E.listaFuera(e.fuera, {});
-    A.el('obrEdificioLeyenda').innerHTML = foto.length ? E.leyenda(E.paresEstado()) : '';
+    pintarBarraEdificio(foto, color.pares, d.cortado);
     poner('obrEdificioAviso', aviso);
     A.el('obrEdificioVacio').style.display = aviso ? '' : 'none';
     A.el('obrEdificioReintentar').style.display = est.edificioLeido === 'error' ? '' : 'none';
@@ -96,13 +115,13 @@
     var d = await global.apiGet('/obras/registro/' + encodeURIComponent(asa) + '/edificio')
       .catch(function () { return null; });
     if (est.obra !== asa) return;
-    est.edificio = d && d.foto;
+    est.edificio = d;
     est.edificioLeido = d ? 'listo' : 'error';
     pintarEdificio();
   }
 
   function detalleCc(cc) {
-    var c = (est.edificio || []).filter(function (x) { return x.cc === cc; })[0];
+    var c = ((est.edificio && est.edificio.foto) || []).filter(function (x) { return x.cc === cc; })[0];
     return c ? global.Edificio.tarjeta(c, {}) : '';
   }
 
@@ -180,6 +199,10 @@
     A.el('obrObraQuitar').addEventListener('click', quitarObra);
     A.el('obrFiVerProtocolo').addEventListener('click', function () { elegirSeccion('protocolo'); });
     A.el('obrEdificioReintentar').addEventListener('click', function () { if (est.obra) cargarEdificio(est.obra); });
+    A.el('obrEdificioColor').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-color]');
+      if (b) { est.colorEdificio = b.dataset.color; pintarEdificio(); }
+    });
     global.Edificio.detalleAlPasar(A.el('obrEdificioCaja'), detalleCc);
     A.el('obrObraModal').addEventListener('click', function (ev) { if (ev.target === this) cerrarObra(); });
     A.el('obrObraTabs').addEventListener('click', function (ev) {

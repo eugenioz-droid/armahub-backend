@@ -11,7 +11,7 @@
 // Cada pantalla pone lo suyo con opciones, todas optativas (sin ninguna: el Estado de obra, sólo el estado):
 //   abre        la ficha es un botón (Deep Audit abre la ventana del CC)
 //   mover       las fichas se arrastran y aparecen «+ Ciclo» y «+ Piso» donde soltarlas («Reubicar»)
-//   color(c)    el color de la ficha; sin esto, el de su estado
+//   color(c)    el color de la ficha; sin esto, el de su estado (por cubicador: colorCubicador, más abajo)
 //   apagada(c)  la ficha se apaga (el filtro de hallazgos)
 //   marca(c)    lo que va junto al código y al final de la fila de la lista (la marca de hallazgos)
 //   detalle(c)  filas más para el detalle al pasar el mouse: [[etiqueta, valor]]
@@ -164,6 +164,35 @@
   }
   function paresEstado() { return ESTADO_TXT.map(function (e) { return [ESTADO[e[0]], e[1]]; }); }
 
+  // ── POR CUBICADOR (usuario: «quién cubicó qué»; Deep Audit 26-nov, Estado de obra 7-dic) ──────
+  // Un color estable por persona (por orden alfabético); sin DetailPerson en aSa, «—» con su gris.
+  var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#687582', '#DB3B3B'];
+  var SIN_CUBICADOR = '—', GRIS_SIN_CUBICADOR = '#C3C8D0';
+
+  function cubicadorDe(c) { return c.cubicador || SIN_CUBICADOR; }
+
+  function colorCubicador(foto) {
+    var nombres = {}, out = {}, i = 0;
+    foto.forEach(function (c) { nombres[cubicadorDe(c)] = 1; });
+    Object.keys(nombres).sort().forEach(function (n) {
+      out[n] = n === SIN_CUBICADOR ? GRIS_SIN_CUBICADOR : SERIES[i++ % SERIES.length];
+    });
+    return out;
+  }
+
+  function paresCubicador(cubs) { return Object.keys(cubs).map(function (n) { return [cubs[n], nom(n)]; }); }
+
+  // La tabla «Por cubicador» del Estado de obra: [{cubicador, cc, kg, pct}] de deep_audit.cubicadores_obra, ya en orden.
+  function listaCubicadores(filas) {
+    if (!filas.length) return '';
+    return '<div class="dpa-sub">Por cubicador · ' + filas.length + '</div>' +
+      '<table class="audt dpa-fuera"><thead><tr><th>Cubicador</th><th class="num">CC</th><th class="num">Kg</th>' +
+      '<th class="num">% de la obra</th></tr></thead><tbody>' + filas.map(function (f) {
+        return '<tr><td>' + esc(nom(f.cubicador)) + '</td><td class="num">' + f.cc + '</td><td class="num">' + num(f.kg) +
+               '</td><td class="num">' + num(f.pct) + ' %</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
   // ── EL DETALLE AL PASAR EL MOUSE (7-dic): sólo informa, no esconde controles ────
   function filaTip(etiqueta, valor) {
     return valor ? '<tr><th>' + esc(etiqueta) + '</th><td>' + esc(valor) + '</td></tr>' : '';
@@ -221,6 +250,7 @@
                       estadoTxt: estadoTxt, marcaEstado: marcaEstado, colorEstado: colorEstado, lugar: lugar,
                       lugarNombre: lugarNombre, ficha: ficha, filaEdificio: filaEdificio, filaMas: filaMas, mapa: mapa,
                       grupoFuera: grupoFuera, filaFuera: filaFuera, listaFuera: listaFuera, leyenda: leyenda,
-                      paresEstado: paresEstado, tarjeta: tarjeta, mostrarTip: mostrarTip, ocultarTip: ocultarTip,
+                      paresEstado: paresEstado, cubicadorDe: cubicadorDe, colorCubicador: colorCubicador,
+                      paresCubicador: paresCubicador, listaCubicadores: listaCubicadores, tarjeta: tarjeta, mostrarTip: mostrarTip, ocultarTip: ocultarTip,
                       detalleAlPasar: detalleAlPasar };
 })(window);

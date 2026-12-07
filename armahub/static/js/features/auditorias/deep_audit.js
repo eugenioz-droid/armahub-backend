@@ -34,7 +34,6 @@
   // «Qué cambió desde la corrida anterior» (§16.3): dos filtros más, al lado de las familias.
   var NUEVOS = '+nuevos', RESUELTOS = '+resueltos';
   var GRAVEDAD = { alta: '#DC2626', media: '#D97706', aviso: '#687582', ninguno: '#D9DDE3' };
-  var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#687582', '#DB3B3B'];
   var COLORES = [['estado', 'Estado'], ['cubicador', 'Cubicador'], ['hallazgos', 'Hallazgos']];
   var DPA = { obras: null, cb: null, job: '', obra: '', corridas: [], corrida: null, color: 'estado', familia: '',
               corriendo: false, sondeo: null, modal: null, lista: [], vista: 'lista', mover: false, arrastre: '' };
@@ -93,23 +92,15 @@
     return !lista.some(function (h) { return coincide(h, filtro); });
   }
 
-  function colorCubicador(foto) {
-    var nombres = {};
-    foto.forEach(function (c) { nombres[c.cubicador || '—'] = 1; });
-    var out = {};
-    Object.keys(nombres).sort().forEach(function (n, i) { out[n] = SERIES[i % SERIES.length]; });
-    return out;
-  }
-
-  // El color de una ficha según «Color por».
+  // El color de una ficha según «Color por» (el de cada cubicador, E.colorCubicador: lo comparte el Estado de obra).
   function colorDe(c, modo, hs, cubs) {
-    if (modo === 'cubicador') return cubs[c.cubicador || '—'];
+    if (modo === 'cubicador') return cubs[E.cubicadorDe(c)];
     if (modo === 'hallazgos') return GRAVEDAD[peor(hs)];
     return E.colorEstado(c);
   }
 
   function leyenda(modo, cubs) {
-    return E.leyenda(modo === 'cubicador' ? Object.keys(cubs).map(function (n) { return [cubs[n], nom(n)]; })
+    return E.leyenda(modo === 'cubicador' ? E.paresCubicador(cubs)
       : modo === 'hallazgos' ? [[GRAVEDAD.alta, 'Alta'], [GRAVEDAD.media, 'Media'], [GRAVEDAD.aviso, 'Aviso'], [GRAVEDAD.ninguno, 'Sin hallazgos']]
       : E.paresEstado());
   }
@@ -152,7 +143,7 @@
   function listaFuera(fuera, hs) { return E.listaFuera(fuera, opciones(hs, {})); }
 
   function pintarEdificio() {
-    var foto = DPA.corrida.foto, e = E.armar(foto), hs = porCc(DPA.corrida.hallazgos), cubs = colorCubicador(foto);
+    var foto = DPA.corrida.foto, e = E.armar(foto), hs = porCc(DPA.corrida.hallazgos), cubs = E.colorCubicador(foto);
     $('dpaMapa').innerHTML = E.mapa(e, opciones(hs, cubs));
     $('dpaFuera').innerHTML = listaFuera(e.fuera, hs);
     $('dpaLeyenda').innerHTML = leyenda(DPA.color, cubs);
@@ -665,7 +656,7 @@
 
   global.__deepAuditTest = { DPA: DPA, filaPiso: filaPiso, enGrilla: E.enGrilla, cmpPiso: E.cmpPiso, cmpCiclo: E.cmpCiclo,
                              edificio: E.armar, porCc: porCc, peor: peor, familias: familias, colorDe: colorDe,
-                             colorCubicador: colorCubicador, ficha: ficha, filaHallazgo: filaHallazgo, filaBarra: filaBarra,
+                             colorCubicador: E.colorCubicador, ficha: ficha, filaHallazgo: filaHallazgo, filaBarra: filaBarra,
                              ESTADO: E.ESTADO, GRAVEDAD: GRAVEDAD, cargarCorridas: cargarCorridas, abrirCc: abrirCc,
                              filaLista: filaLista, estadoRevision: estadoRevision, barraGravedad: barraGravedad,
                              grupoFuera: E.grupoFuera, listaFuera: listaFuera, despacho: despacho,

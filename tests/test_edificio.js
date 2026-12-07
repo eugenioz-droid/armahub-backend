@@ -68,5 +68,20 @@ check('planta, fabricación, despacho programado y dónde está; sin hallazgos',
 check('la leyenda del estado, con las palabras de las fichas',
       E.leyenda(E.paresEstado()).includes('En producción') && E.leyenda(E.paresEstado()).includes('Despachado últimas 3 semanas'));
 
+console.log('Por cubicador (la pieza común; Deep Audit y el Estado de obra)');
+const cubs = E.colorCubicador(foto.concat([{ cc: 'X1', cubicador: 'nlopez' }]));
+check('un color estable por persona, en orden alfabético', cubs.hmondaca === '#7EBA27' && cubs.nlopez === '#104F9E');
+check('sin DetailPerson: «—», con un gris propio que no es de nadie',
+      cubs['—'] === '#C3C8D0' && Object.keys(cubs).filter(n => n !== '—').every(n => cubs[n] !== cubs['—']));
+check('la leyenda nombra a cada cubicador con nom() y «—» al final',
+      JSON.stringify(E.paresCubicador(cubs).map(p => p[1])) === JSON.stringify(['hmondaca', 'nlopez', '—']));
+check('con color por cubicador, cada ficha lleva el de quien la cubicó',
+      E.mapa(e, { color: c => cubs[E.cubicadorDe(c)] }).includes('data-cc="SU1S" style="border-left-color:#7EBA27'));
+const tabla = E.listaCubicadores([{ cubicador: 'jrodriguez', cc: 356, kg: 3840228.5, pct: 86.8 }, { cubicador: '—', cc: 2, kg: 1613, pct: 0.4 }]);
+check('la tabla «Por cubicador»: Cubicador, CC, kg y % de la obra, en el orden que llega',
+      tabla.includes('Por cubicador · 2') && tabla.includes('<th class="num">% de la obra</th>')
+      && tabla.indexOf('jrodriguez') < tabla.indexOf('<td>—</td>') && tabla.includes('3.840.229') && tabla.includes('>87 %<'));
+check('sin cubicadores, nada', E.listaCubicadores([]) === '');
+
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

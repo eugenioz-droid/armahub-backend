@@ -76,6 +76,8 @@
   .obr .obr-edificio { margin-top: 16px; }
   .obr .obr-edificio h3 { margin: 0; }
   .obr .obr-ley { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+  .obr .obr-color { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+  .obr .obr-cortado { font-size: 12px; color: #B54708; margin-bottom: 8px; }
   @media (max-width: 900px) {
     .obr .obr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .obr .obr-dos { grid-template-columns: minmax(0, 1fr); }
@@ -286,8 +288,15 @@
             <div class="obr-barra">
               <h3>Edificio</h3>
               <div class="obr-ley" id="obrEdificioLeyenda"></div>
+              <div class="obr-color" id="obrEdificioColor" style="display:none;">
+                <span class="obr-rotulo">Color</span>
+                <button type="button" class="arm-button obr-mini" data-color="estado">Estado</button>
+                <button type="button" class="arm-button obr-mini" data-color="cubicador">Cubicador</button>
+              </div>
             </div>
+            <div class="obr-cortado" id="obrEdificioCortado" style="display:none;">Despacho incompleto: aSa tiene más filas de planta de las que se leen.</div>
             <div class="obr-scroll" id="obrEdificio"></div>
+            <div id="obrEdificioCubicadores"></div>
             <div id="obrEdificioFuera"></div>
             <div id="obrEdificioVacio" class="obr-vacio" style="display:none;">
               <div id="obrEdificioAviso"></div>

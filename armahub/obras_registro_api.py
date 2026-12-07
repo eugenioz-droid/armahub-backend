@@ -12,7 +12,10 @@ permiso, la conexión y la bitácora (audit).
 
 Quién: cualquier usuario interno (usuario 4-dic); el cliente, no (tampoco pasa auth.CLIENTE_PUEDE).
 """
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from . import deep_audit, obra_asa, obras_registro as OR
@@ -22,6 +25,7 @@ from .db import audit, get_conn
 from .protocolo import es_interno
 
 router = APIRouter(tags=["obras"])
+log = logging.getLogger("armahub.obras_registro")
 
 
 def _interno(user) -> None:
@@ -93,19 +97,29 @@ def ficha(job: str, user=Depends(get_current_user)):
 
 
 @router.get("/obras/registro/{job}/edificio")
-def edificio(job: str, user=Depends(get_current_user)):
+def edificio(job: str, response: Response, user=Depends(get_current_user)):
     """El edificio de la obra y de su «- BARRAS», sin auditar: el mismo de Deep Audit (deep_audit.edificio_vivo).
-    aSa se lee entre dos conexiones a la base, nunca con una abierta."""
+    aSa se lee entre dos conexiones a la base, nunca con una abierta; lo leído se guarda unos minutos
+    (OR.leer_edificio). Cuánto tardó cada parte va en la cabecera Server-Timing y en el log."""
     _interno(user)
+    t0 = time.perf_counter()
     with get_conn() as conn:
         with conn.cursor() as cur:
             if not OR.esta_agregada(cur, job):
                 raise HTTPException(status_code=404, detail="Esa obra no está en Obras.")
             jobs = deep_audit.jobs_de(cur, job)
+    t1 = time.perf_counter()
     try:
-        leido = deep_audit.leer_ccs(jobs)
+        leido, guardado = OR.leer_edificio(jobs, deep_audit.leer_ccs)
     except AsaError as e:
         raise HTTPException(status_code=502, detail="aSa no respondió: %s" % e)
+    t2 = time.perf_counter()
     with get_conn() as conn:
         with conn.cursor() as cur:
-            return deep_audit.edificio_vivo(cur, jobs, leido)
+            out = deep_audit.edificio_vivo(cur, jobs, leido)
+    t3 = time.perf_counter()
+    response.headers["Server-Timing"] = 'base;dur=%.0f, asa;dur=%.0f;desc="%s", armar;dur=%.0f' % (
+        1000 * (t1 - t0), 1000 * (t2 - t1), "guardado" if guardado else "aSa", 1000 * (t3 - t2))
+    log.info("Estado de obra %s: base %.1f s, aSa %.1f s%s, armar %.1f s, %d CC", job, t1 - t0, t2 - t1,
+             " (guardado)" if guardado else "", t3 - t2, len(out["foto"]))
+    return out

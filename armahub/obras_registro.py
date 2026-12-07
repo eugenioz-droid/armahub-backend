@@ -26,6 +26,9 @@ Processed, Shipped, Incomplete), sin el gemelo «- BARRAS», que va sólo en la 
 entrega (la fecha prometida más cercana de lo que no se despachó) y el último despacho.
 """
 
+import threading
+import time
+
 FUENTES = (
     ("armascanner", "ArmaScanner"),
     ("armadetailer", "A Detailer"),
@@ -189,6 +192,29 @@ def ficha(cur, job: str):
 def esta_agregada(cur, job: str) -> bool:
     cur.execute("SELECT 1 FROM obras_registro WHERE asa_job_id = %s", (job,))
     return cur.fetchone() is not None
+
+
+# EL EDIFICIO DEL ESTADO DE OBRA, GUARDADO UNOS MINUTOS (7-dic). Volver a abrir la obra no le pide de nuevo a aSa: son
+# hasta 4 consultas por obra y aSa da 1.000 por hora a toda ArmaHub. Lo reubicado a mano se lee siempre de la base.
+SEGUNDOS_EDIFICIO = 300
+_leidos = {}
+_leidos_cerrojo = threading.Lock()
+
+
+def leer_edificio(jobs: list, leer) -> tuple:
+    """(leído, guardado): lo que devuelve leer(jobs) (deep_audit.leer_ccs), o lo leído hace menos de
+    SEGUNDOS_EDIFICIO para las mismas obras. Un error de aSa no se guarda."""
+    clave, ahora = tuple(jobs), time.monotonic()
+    with _leidos_cerrojo:
+        hace = _leidos.get(clave)
+    if hace and ahora - hace[0] < SEGUNDOS_EDIFICIO:
+        return hace[1], True
+    leido = leer(jobs)
+    with _leidos_cerrojo:
+        for k in [k for k, (cuando, _) in _leidos.items() if ahora - cuando >= SEGUNDOS_EDIFICIO]:
+            del _leidos[k]
+        _leidos[clave] = (time.monotonic(), leido)
+    return leido, False
 
 
 def obras_asa(cur) -> list:

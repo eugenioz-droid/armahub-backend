@@ -27,6 +27,7 @@ import json
 import logging
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from statistics import median
 from typing import Optional
@@ -595,9 +596,18 @@ def edificio_vivo(cur, jobs: list, leido: tuple, hoy: Optional[date] = None) -> 
     """EL EDIFICIO DE HOY, SIN AUDITAR (Obras › Estado de obra, SPECS §5): la misma foto de una
     corrida, de aSa en vivo y con lo reubicado a mano, sin reglas ni hallazgos."""
     hoy = hoy or datetime.now(timezone.utc).date()
-    obra, crudos = leido
+    obra, crudos, cortado = leido
     ccs = en_su_lugar(cur, jobs, crudos, hoy)
-    return {"obra": obra, "jobs": jobs, "foto": foto_de(ccs, CAMPOS_FOTO + ("reubicado",))}
+    return {"obra": obra, "jobs": jobs, "foto": foto_de(ccs, CAMPOS_FOTO + ("reubicado",)),
+            "cubicadores": cubicadores_obra(ccs), "cortado": cortado}
+
+
+def cubicadores_obra(ccs: list) -> list:
+    """Qué cubicó cada uno (por_cubicador, sin lo de hallazgos), el de más kilos primero, con su % de la obra
+    (usuario, 7-dic: «reflejar de alguna forma qué cubicador cubicó qué cosa»). Sin DetailPerson: «—»."""
+    total = sum(c["kg"] for c in ccs) or 1
+    return sorted(({"cubicador": n, "cc": v["cc"], "kg": v["kg"], "pct": round(100 * v["kg"] / total, 1)}
+                   for n, v in por_cubicador(ccs, []).items()), key=lambda f: (-f["kg"], f["cubicador"]))
 
 
 def hallazgos(cur, ccs: list, items: dict, jobs: list, hoy: date) -> list:
@@ -665,28 +675,58 @@ CAMPOS_ITEM = ["CtrlCode", "LineNum", "SeqNo", "BarMark", "Notes", "ElementID", 
                "GradeID", "ShpNameID", "LegAngle", "LengthTheor", "TotalQty", "LineWeight"]
 
 
-def leer_ccs(jobs: list) -> tuple:
-    """(obra, [CC]) en vivo desde aSa: estado, kilos y despacho de hoy, sin los anulados ni las barras.
-    Es lo que pinta el edificio: dos consultas por obra. Lo usan la auditoría (leer_asa) y el
-    Estado de obra de Obras (SPECS §5), que no audita."""
+# aSa no entrega más de 500 filas por consulta (HTTP 400 con $top=2000, medido 7-dic): la planta se pide por páginas.
+# 10 páginas por obra caben de sobra (HOSPITAL ILLAPEL, 397 pedidos: 416 filas); si una obra pasa, se avisa.
+PAGINA_ASA = 500
+MAX_FILAS_PLANTA = 5000
+
+
+def _resumen_asa(job: str) -> list:
+    """Los CC de una obra en aSa, agrupados por aSa (una consulta): estado, kilos, fecha, cubicador."""
     from . import asa
+    return asa.consultar_agregado("getOrderSummary", ["ControlCode", "Descr", "Status", "OrderDate", "DetailPerson",
+                                                      "JobName"], "TotalKgs", alias="Kg",
+                                  filtro="JobID eq '%s'" % job.replace("'", "''"), carga=True)
+
+
+def _planta_asa(job: str) -> tuple:
+    """(filas, cortado): la planta de una obra (getScheduling), de a una página hasta MAX_FILAS_PLANTA."""
+    from . import asa
+    filas = []
+    while len(filas) < MAX_FILAS_PLANTA:
+        pagina = asa.consultar("getScheduling", select=["CtrlCode", "ProjShipDate", "ShipID", "ProjFabDate",
+                                                        "SchedStatusDescr"],
+                               filtro="JobID eq '%s'" % job.replace("'", "''"), top=PAGINA_ASA, skip=len(filas))
+        filas += pagina
+        if len(pagina) < PAGINA_ASA:
+            return filas, False
+    log.warning("Deep Audit: la planta de %s pasa de %d filas; el despacho queda incompleto.", job, MAX_FILAS_PLANTA)
+    return filas, True
+
+
+def leer_ccs(jobs: list) -> tuple:
+    """(obra, [CC], cortado) en vivo desde aSa: estado, kilos y despacho de hoy, sin los anulados ni las barras.
+    `cortado`: la planta de alguna obra pasó de MAX_FILAS_PLANTA. Lo usan la auditoría (leer_asa) y el Estado
+    de obra de Obras (SPECS §5), que no audita. Las consultas van a la vez (7-dic: en fila sumaban sus
+    tiempos); el resultado se arma en el mismo orden de antes."""
+    with ThreadPoolExecutor(max_workers=2 * len(jobs)) as hilos:
+        resumenes = [hilos.submit(_resumen_asa, job) for job in jobs]
+        plantas = [hilos.submit(_planta_asa, job) for job in jobs]
+        resumenes = [f.result() for f in resumenes]
+        plantas = [f.result() for f in plantas]
     ccs = {}
-    for job in jobs:
-        for x in asa.consultar_agregado("getOrderSummary", ["ControlCode", "Descr", "Status", "OrderDate", "DetailPerson",
-                                                            "JobName"], "TotalKgs", alias="Kg",
-                                        filtro="JobID eq '%s'" % job.replace("'", "''"), carga=True):
+    for job, filas in zip(jobs, resumenes):
+        for x in filas:
             if x["Status"] == "Cancelled":
                 continue
             c = ccs.setdefault(x["ControlCode"], {"cc": x["ControlCode"], "descr": x["Descr"] or "", "estado": x["Status"],
                                                   "kg": 0.0, "fecha": x["OrderDate"], "cubicador": x["DetailPerson"],
                                                   "job": job, "obra": x["JobName"]})
             c["kg"] = round(c["kg"] + float(x["Kg"] or 0), 1)
-    for job in jobs:
-        _con_despacho(ccs, asa.consultar("getScheduling", select=["CtrlCode", "ProjShipDate", "ShipID", "ProjFabDate",
-                                                                   "SchedStatusDescr"],
-                                         filtro="JobID eq '%s'" % job.replace("'", "''"), top=500))
+    for filas, _ in plantas:
+        _con_despacho(ccs, filas)
     obra = next((c["obra"] for c in ccs.values() if c["job"] == jobs[0]), jobs[0])
-    return obra, list(ccs.values())
+    return obra, list(ccs.values()), any(cortado for _, cortado in plantas)
 
 
 def leer_asa(jobs: list) -> tuple:
@@ -694,7 +734,7 @@ def leer_asa(jobs: list) -> tuple:
     Va ANTES de abrir la base: son decenas de consultas y una transacción abierta tanto rato se
     corta (medido 26-nov)."""
     from . import asa
-    obra, ccs = leer_ccs(jobs)
+    obra, ccs, _ = leer_ccs(jobs)
     items = {c["cc"]: asa.consultar("getOrderItemView", select=CAMPOS_ITEM, filtro="CtrlCode eq '%s'" % c["cc"], top=500)
              for c in ccs}
     return obra, ccs, items
