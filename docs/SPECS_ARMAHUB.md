@@ -1276,19 +1276,30 @@ pero el render pasa a ser SVG iso para todas.)
 >   tiene); sin cancelados ni el gemelo «- BARRAS». KPIs: Obras · Total en aSa · Shipped (% del total) · Solo aSa
 >   (% del total) · Protocolos cerrados. Sin kg/m² por ahora (usuario 4-dic: llegará cuando ArmaScanner sea la única
 >   forma de trabajo).
-> - **Ficha de la obra** (clic en la fila): pestaña **Resumen** con KPIs (Total en aSa · Solo aSa · Pasó por ArmaHub
->   · Barras) y 4 tarjetas: **Obra** (estado en aSa, quién la agregó, código de Barras, obras de ArmaHub del
->   trabajo), **Cubicación** (por herramienta, con % de aSa), **Producción en aSa** (próxima entrega = fecha
->   prometida más cercana desde hoy de lo no despachado; último despacho = la fecha de despacho más reciente; tabla
->   por estado de aSa de la obra y de Barras) y **Gestión** (el protocolo, con «Ver protocolo»; después control
->   documental). Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
-> - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). Tests: test_obras_registro.py.
+> - **Estado de obra** (clic en la fila; 7-dic, antes «ficha» y su pestaña «Resumen»): la ventana de la obra. Su
+>   primera pestaña, **Estado de obra**, lleva KPIs (Total en aSa · Solo aSa · Pasó por ArmaHub · Barras) y 4
+>   tarjetas: **Obra** (estado en aSa, quién la agregó, código de Barras, obras de ArmaHub del trabajo),
+>   **Cubicación** (por herramienta, con % de aSa), **Producción en aSa** (próxima entrega = fecha prometida más
+>   cercana desde hoy de lo no despachado; último despacho = la fecha de despacho más reciente; tabla por estado de
+>   aSa de la obra y de Barras) y **Gestión** (el protocolo, con «Ver protocolo»; después control documental).
+>   Debajo, el **Edificio** [usuario 7-dic: «una matriz con tejas y con sus estados… como se ven en la auditoría…
+>   acá no queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»]: el edificio en corte de
+>   Deep Audit (§16.1), **la misma pieza**, no una copia: `auditorias/edificio.js` lo pinta en las dos pantallas y
+>   `deep_audit.edificio_vivo` (con `leer_ccs` y `en_su_lugar`, los mismos de la auditoría) lo arma. Se lee de aSa
+>   **en vivo** al abrir la ventana (la obra y su «- BARRAS»; no hace falta auditar), color sólo por estado, con el
+>   estado con palabra, el detalle al pasar el mouse y abajo la lista (Reposiciones · Adicionales · Barra en punta ·
+>   Sin piso o ciclo en el nombre). Sin hallazgos, sin «Reubicar» y sin ventana del CC; lo reubicado a mano en Deep
+>   Audit (§16.5) se ve donde se puso. Mientras lee: «Leyendo aSa…»; si aSa no responde: «No se pudo leer aSa.» con
+>   «Reintentar». Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
+> - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). `GET /obras/registro/{job}/edificio`:
+>   el edificio (interno, como la ventana; 404 si la obra no está en Obras, 502 si aSa no responde; aSa se lee sin
+>   conexión a la base abierta). Tests: test_obras_registro.py y test_edificio.js.
 > - **Plantilla** (sólo administración): la plantilla de la empresa con versiones (borrador · vigente · anterior):
 >   secciones → criterios → opciones con croquis; tipo de respuesta (una opción · varias · sí/no · número · texto ·
 >   tabla); «Guardar» deja borrador, «Publicar» la deja vigente, «Descartar borrador». Sin plantilla, «Cargar plantilla
 >   inicial» sube el Excel «Protocolo 2025» (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28 croquis
 >   a R2 en `protocolo/croquis/inicial/`). Nada del contenido vive en el código.
-> - **Protocolo de la obra** (pestaña de la ficha; cuelga de la obra de ArmaHub que devolvió adoptar_obra): nace de la plantilla vigente; estados borrador → revisado con el
+> - **Protocolo de la obra** (pestaña de la ventana Estado de obra; cuelga de la obra de ArmaHub que devolvió adoptar_obra): nace de la plantilla vigente; estados borrador → revisado con el
 >   cliente → cerrado (de revisado se vuelve a borrador); sólo el borrador de la última versión se edita; cerrado,
 >   «Nueva versión» hereda las respuestas que sigan valiendo. Lo que el sistema sabe se muestra y no se pide: obra,
 >   cliente, constructora y código de aSa en la cabecera; «Del programa»: pisos y ciclos con su primer despacho
@@ -1327,7 +1338,7 @@ compactas.
 
 | Pestaña | Contenido | Interno | Cliente |
 |---------|-----------|---------|---------|
-| Resumen | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
+| Estado de obra (antes Resumen; hecho 7-dic con KPIs, 4 tarjetas y el edificio, ver arriba) | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
 | Protocolo | Plantilla editable de la empresa (secciones, criterios, opciones con croquis); protocolo por obra con versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic; modo reunión; PDF y correo (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
@@ -2411,6 +2422,9 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   (cada uno se confirma o se descarta, con quién y cuándo; los nuevos llevan la etiqueta «nuevo»
   y debajo va lo resuelto de ese CC) · Historia (cambios tras confirmar, reclamos, material
   disponible).
+- **El edificio es compartido** (7-dic): lo pinta `auditorias/edificio.js` y también lo usa Obras › Estado de obra
+  (§5), sin hallazgos ni «Reubicar» y armado en vivo (`deep_audit.edificio_vivo`). Deep Audit le pasa sus opciones
+  (color, hallazgos, Reubicar, ventana del CC); un cambio en el edificio se ve en las dos pantallas.
 
 ### 16.2 Las reglas (código · qué mira)
 - **N1 Nombre fuera de norma.** El estándar es el que exporta ArmaHub: «SECTOR PISO CICLO» en
