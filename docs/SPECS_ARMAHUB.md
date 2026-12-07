@@ -2465,8 +2465,11 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
     `CAMPOS_FOTO`, `edificio_vivo`) y qué cubicó cada uno (`por_cubicador`, `cubicadores_obra`). deep_audit.py lo
     importa, sin copias; las reglas y las corridas siguen en deep_audit.py.
   - También es común el color por cubicador. **La paleta** (7-dic, cuarta tanda): la de series del Design System
-    (DESIGN_RULES, «Gráficos»), sin su gris: verde #7EBA27 · azul #104F9E · naranjo #FF8A00 · morado #8344AD ·
-    turquesa #278E86 · rojo #DB3B3B. Seis tonos sin dos parecidos: el par más cercano (azul y morado) queda a ΔE 15,7
+    (DESIGN_RULES, «Gráficos»), sin su gris, en este orden: azul #104F9E · morado #8344AD · turquesa #278E86 · rojo
+    #DB3B3B · naranjo #FF8A00 · verde #7EBA27. Del más lejano a los colores de estado al más cercano (7-dic, quinta
+    tanda): partía por el verde, el mismo de «Despachado», y en HOSPITAL ILLAPEL (J Rodriguez, 87 %) el modo
+    Cubicador se veía igual que el modo Estado; el naranjo, cerca del de «En producción», también va al final.
+    Seis tonos sin dos parecidos: el par más cercano (azul y morado) queda a ΔE 15,7
     (OKLab, visión normal; el piso es 15). Se asignan por kilos en la obra, el que más cubicó primero (el orden de la
     tabla «Por cubicador»): el color no se repite. Si hay más de seis cubicadores, el resto va junto en **Otros**
     (#687582, «Otros · n» en la leyenda); un CC sin DetailPerson va en «—» (#C3C8D0). Antes eran siete colores en orden
