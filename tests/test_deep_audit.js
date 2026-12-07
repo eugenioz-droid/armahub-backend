@@ -19,7 +19,10 @@ function check(nombre, cond) {
 const sandbox = { console, document: { getElementById: () => null }, setTimeout, clearTimeout };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'armahub', 'static', 'js', 'features', 'auditorias', 'deep_audit.js'), 'utf8'), sandbox);
+// El edificio es la pieza compartida con el Estado de obra (7-dic): se carga antes, como en app.html.
+['edificio.js', 'deep_audit.js'].forEach(function (f) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'armahub', 'static', 'js', 'features', 'auditorias', f), 'utf8'), sandbox);
+});
 const T = sandbox.__deepAuditTest;
 check('el archivo carga y expone su API', !!T && typeof sandbox.loadDeepAudit === 'function');
 

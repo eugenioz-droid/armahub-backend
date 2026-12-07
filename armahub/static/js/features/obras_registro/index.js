@@ -5,13 +5,14 @@
  * Pestañas (templates/tabs/obras_registro.html):
  *   Obras      las obras agregadas desde aSa, con su estado global: lo cubicado con cada herramienta (ArmaScanner,
  *              A Detailer, Despieces, Despieces 3D), Solo aSa, Total en aSa y, al lado, Barras (el gemelo
- *              «- BARRAS»); y el estado del protocolo. Cada obra abre su ficha: Resumen y Protocolo.
+ *              «- BARRAS»); y el estado del protocolo. Cada obra abre su ventana: Estado de obra y Protocolo.
  *   Plantilla  la plantilla del protocolo de cubicación (sólo administración, shell.js).
  *
  * Archivos, cargados en este orden por app.html (después de armascanner/comun.js, de donde toma los formatos):
  *   comun.js      el estado y lo que comparten (global.Obr)
  *   lista.js      la pestaña Obras y «Agregar obra»
- *   ficha.js      la ficha de la obra: Resumen y las pestañas que se habilitan
+ *   ficha.js      la ventana de la obra: Estado de obra (con el edificio de auditorias/edificio.js) y las
+ *                 pestañas que se habilitan
  *   protocolo.js  la pestaña Protocolo de la ficha
  *   plantilla.js  la pestaña Plantilla
  *   index.js      (éste, el último) lo que llama shell.js al abrir cada pestaña

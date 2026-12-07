@@ -79,10 +79,11 @@ check("pestañas Obras y Plantilla; ninguna «Mis obras»",
       """<button class="tab-btn mod-obras" onclick="switchTab('obr_obras')" style="display:none;">Obras</button>""" in APP
       and "switchTab('obr_plantilla')" in APP and "obr_obras: 'Obras'" in SH
       and not re.search(r'mod-obras"[^>]*>Mis obras<', APP))
-check("su plantilla está incluida, con la lista, Agregar obra y la ficha con Resumen y Protocolo",
+check("su plantilla está incluida, con la lista, Agregar obra y la ventana con Estado de obra y Protocolo",
       "{% include 'tabs/obras_registro.html' %}" in APP and 'id="tab-obr_obras"' in OBR_HTML
       and 'id="obrAgregarObra"' in OBR_HTML and 'id="obrObraModal"' in OBR_HTML
-      and 'data-sec="resumen"' in OBR_HTML and 'data-sec="protocolo"' in OBR_HTML and 'id="obrProtocolo"' in OBR_HTML)
+      and 'data-sec="estado">Estado de obra</button>' in OBR_HTML and 'data-sec="protocolo"' in OBR_HTML
+      and 'id="obrProtocolo"' in OBR_HTML and "Resumen" not in OBR_HTML)
 CABEZA = OBR_HTML.split('id="obrObrasTabla"')[1].split("</thead>")[0]
 GRUPOS, COLUMNAS = CABEZA.split("</tr>")[0], CABEZA.split("</tr>")[1]
 check("la lista en bloques, en ese orden: Obra · Cubicación · aSa · Protocolo · Producción (usuario 4-dic: la "
@@ -117,6 +118,70 @@ check("scripts en orden: armascanner/comun.js (formatos) → comun → lista →
       < APP.index("features/obras_registro/lista.js") < APP.index("features/obras_registro/ficha.js")
       < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
       < APP.index("features/obras_registro/index.js"))
+
+print("\nTEST: Estado de obra (7-dic): el edificio de Deep Audit, la misma pieza")
+FICHA_JS = open(os.path.join(JS_OBR, "ficha.js"), encoding="utf-8").read()
+EDIFICIO_JS = lee("static", "js", "features", "auditorias", "edificio.js")
+DA_JS = lee("static", "js", "features", "auditorias", "deep_audit.js")
+check("una sola pieza: Deep Audit y el Estado de obra pintan con auditorias/edificio.js, cargado antes de deep_audit.js",
+      "global.Edificio = {" in EDIFICIO_JS and "var E = global.Edificio;" in DA_JS and "E.mapa(e, opciones(hs, cubs))" in DA_JS
+      and "E.mapa(e, {})" in FICHA_JS and "E.listaFuera(e.fuera, {})" in FICHA_JS
+      and APP.index("features/auditorias/edificio.js") < APP.index("features/auditorias/deep_audit.js"))
+check("el edificio no se copió: ni la grilla ni la lista ni el detalle viven fuera de edificio.js",
+      all(f not in TODO_OBR + DA_JS for f in ("function filaEdificio(p, e, op)", "function listaFuera(fuera, op)",
+                                              "dpa-terreno", "function despachoTip", "function ordenPiso")))
+check("sin hallazgos, sin «Reubicar» y sin ventana del CC: el edificio va sin opciones",
+      re.search(r"E\.(mapa|listaFuera)\([^)]*\{\s*[a-z]", FICHA_JS) is None and "Edificio.tarjeta(c, {})" in FICHA_JS
+      and "/deep-audit/" not in TODO_OBR and not re.search(r"\b(abre|mover|marca|apagada|detalle)\s*:", FICHA_JS))
+check("el edificio se lee de aSa en vivo al abrir la ventana, a la vez que los resúmenes; si aSa falla, «Reintentar»",
+      "cargarEdificio(asa);\n    var d = await global.apiGet('/obras/registro/' + encodeURIComponent(asa));" in FICHA_JS
+      and "'/edificio'" in FICHA_JS and 'id="obrEdificioReintentar"' in OBR_HTML and ">Reintentar</button>" in OBR_HTML)
+
+from datetime import date, datetime  # noqa: E402
+from armahub import deep_audit as D  # noqa: E402
+
+
+class Cur:
+    """Un cursor de mentira: guarda lo que se ejecuta y devuelve las filas que se le dejan."""
+    def __init__(self, filas=()):
+        self.filas, self.hechos = list(filas), []
+
+    def execute(self, sql, params=()):
+        self.hechos.append((" ".join(sql.split()), params))
+
+    def fetchall(self):
+        return self.filas
+
+
+crudos = [{"cc": "SU6F", "descr": "ELEV Z2 P2", "estado": "Processed", "kg": 8034.0, "fecha": "2026-10-16",
+           "cubicador": "nlopez", "job": "2013218", "obra": "PL - EDIFICIO OPERA", "planta": "Scheduled",
+           "fab": "2026-12-01", "envio_plan": "2026-12-09"},
+          {"cc": "SU1S", "descr": "ELEV Z1 P1", "estado": "Shipped", "kg": 100.0, "fecha": "2026-10-01", "job": "2013218",
+           "obra": "PL - EDIFICIO OPERA", "envio": "2026-12-01", "remitos": ["REM-1"]},
+          {"cc": "SVAT", "descr": "BARRAS STOCK", "estado": "Shipped", "kg": 1513.0, "fecha": "2026-10-22", "job": "2013218B",
+           "obra": "PL - EDIFICIO OPERA - BARRAS"}]
+cur = Cur([("SU6F", "S1", "Z2", "eugenio.z@x.cl", "Eugenio", datetime(2026, 12, 7, 12, 0))])
+viva = D.edificio_vivo(cur, ["2013218", "2013218B"], ("PL - EDIFICIO OPERA", crudos), date(2026, 12, 7))
+f = {c["cc"]: c for c in viva["foto"]}
+check("el armado de una corrida, sin auditar: cada CC con su piso y ciclo, tipo y despacho reciente",
+      (f["SU1S"]["piso"], f["SU1S"]["ciclo"], f["SU1S"]["reciente"], f["SVAT"]["tipo"]) == ("P1", "Z1", True, "aparte"), f)
+check("lo reubicado a mano en Deep Audit (mig 192) también ubica el CC acá",
+      (f["SU6F"]["piso"], f["SU6F"]["reubicado"]["piso"], f["SU6F"]["reubicado"]["nombre"]) == ("S1", "P2", "Eugenio")
+      and f["SU1S"]["reubicado"] is None)
+check("los campos de la foto de una corrida (más reubicado); sin reglas: la única consulta es lo reubicado",
+      list(f["SU6F"]) == list(D.CAMPOS_FOTO) + ["reubicado"] and len(cur.hechos) == 1
+      and "FROM deep_audit_ubicacion" in cur.hechos[0][0] and cur.hechos[0][1] == (["2013218", "2013218B"],))
+FUENTE_DA = open(D.__file__, encoding="utf-8").read()
+check("Deep Audit arma igual: auditar usa en_su_lugar, leer_asa usa leer_ccs y la corrida guarda foto_de",
+      "ccs = en_su_lugar(cur, jobs, crudos, hoy)" in FUENTE_DA.split("def auditar(")[1]
+      and "obra, ccs = leer_ccs(jobs)" in FUENTE_DA.split("def leer_asa(")[1].split("def ")[0]
+      and "foto = foto_de(ccs)" in FUENTE_DA.split("def guardar(")[1].split("def ")[0])
+FUENTE_RUTAS = open(os.path.join(ROOT, "armahub", "obras_registro_api.py"), encoding="utf-8").read()
+RUTA = FUENTE_RUTAS.split('"/obras/registro/{job}/edificio"')[1]
+check("la ruta: sólo una obra agregada (404), con su «- BARRAS», y aSa entre dos conexiones a la base (502 si falla)",
+      "OR.esta_agregada(cur, job)" in RUTA and "deep_audit.jobs_de(cur, job)" in RUTA
+      and RUTA.index("deep_audit.leer_ccs(jobs)") > RUTA.index("jobs = deep_audit.jobs_de(cur, job)")
+      and "except AsaError" in RUTA and "status_code=502" in RUTA and "deep_audit.edificio_vivo(cur, jobs, leido)" in RUTA)
 
 print("\nTEST: de qué herramienta salió cada barra")
 check("ArmaScanner: csv subido por ArmaScanner", OR.fuente_de("csv", "ArmaScanner") == "armascanner")
@@ -194,7 +259,8 @@ def resultado(f, *a, **k):
 
 
 CLI, USC = {"email": "c@x.cl", "role": "cliente"}, {"email": "u@x.cl", "role": "usc"}
-lecturas = [(API.lista, ()), (API.obras_asa, ()), (API.ficha, ("2013218",)), (API.agregar, (API.ObraAsa(asa="2013218"),))]
+lecturas = [(API.lista, ()), (API.obras_asa, ()), (API.ficha, ("2013218",)), (API.edificio, ("2013218",)),
+            (API.agregar, (API.ObraAsa(asa="2013218"),))]
 check("el cliente no entra (403)", all(resultado(f, *a, user=CLI) == 403 for f, a in lecturas),
       [resultado(f, *a, user=CLI) for f, a in lecturas])
 check("cualquier usuario interno sí (un USC, sin licencia)", all(resultado(f, *a, user=USC) == "pasa" for f, a in lecturas),

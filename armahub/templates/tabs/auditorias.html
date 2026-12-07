@@ -918,7 +918,8 @@
   }
   /* ══════ EL FLUJO DE CHEQUEOS (13-oct) ══════ */
   .revcarga{font-size:10px; color:#546e7a; background:#eceff1; border-radius:99px; padding:1px 8px; margin-left:8px;}
-  /* DEEP AUDIT (26-nov): el edificio en corte. */
+  /* DEEP AUDIT (26-nov): el edificio en corte. Lo pinta auditorias/edificio.js, que también usa el Estado de obra
+     de Obras (7-dic): sus estilos son éstos, como los de la hoja de barras. */
   #audSubDeep .dshchips{display:flex; flex-wrap:wrap; gap:4px;}
   #audSubDeep .dshchips button{font-size:11px; font-weight:600; padding:3px 9px; border-radius:4px; cursor:pointer;
     background:#fff; border:1px solid #D9DDE3; color:#475467;}
@@ -953,6 +954,7 @@
   .dpa-ficha:hover, .dpa-ficha:focus-visible{border-color:#7EBA27; outline:none;}
   .dpa-ficha b{font-size:12px; color:#171717;} .dpa-ficha small{display:block; font-size:10.5px; color:#475467;}
   .dpa-ficha.apagada{opacity:.22;}
+  .dpa-ficha.dpa-quieta{cursor:default;}  /* sin nada que abrir (el Estado de obra) */
   /* El estado con palabra (7-dic): Open · En producción · Despachado y su fecha; y «Reubicado». */
   .dpa-est{display:inline-block; margin-top:3px; font-size:10px; font-weight:700; border-radius:4px; padding:1px 6px;
     background:#E5E7EB; color:#475467; white-space:nowrap;}
@@ -966,8 +968,8 @@
   .dpa-ed td.dpa-mas{min-width:70px; background:#fff; color:#98A2B3; font-size:10.5px; text-align:center; vertical-align:middle;}
   .dpa-ed th.dpa-mas{color:#98A2B3;} .dpa-linea.dpa-vieja{color:#B54708; font-weight:600;}
   .dpa-modal__mov{font-size:12px; color:#475467; margin-bottom:10px;} .dpa-modal__mov:empty{display:none;}
-  /* El detalle al pasar el mouse. */
-  .dpa-tip{position:fixed; z-index:940; display:none; max-width:340px; background:#fff; border:1px solid #D9DDE3;
+  /* El detalle al pasar el mouse. Sobre las ventanas (950): el Estado de obra de Obras lo muestra dentro de una. */
+  .dpa-tip{position:fixed; z-index:960; display:none; max-width:340px; background:#fff; border:1px solid #D9DDE3;
     border-radius:8px; box-shadow:0 6px 20px rgba(16,24,40,.16); padding:8px 10px; font-size:12px; color:#292D32;
     pointer-events:none;}
   .dpa-tip table{border-collapse:collapse; margin-top:4px;} .dpa-tip th{text-align:left; font-weight:600; color:#667085;

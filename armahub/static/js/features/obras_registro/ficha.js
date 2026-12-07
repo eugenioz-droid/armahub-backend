@@ -1,10 +1,12 @@
-/* obras_registro/ficha.js — la ficha de una obra de la caluga Obras (4-dic, SPECS §5): 4 tarjetas (Obra,
- * Cubicación, Producción en aSa y Gestión) y lo que se va habilitando en ella (hoy el Protocolo de cubicación,
- * protocolo.js; después control documental).
+/* obras_registro/ficha.js — la ventana de una obra de la caluga Obras (SPECS §5). Su primera pestaña es el ESTADO DE
+ * OBRA (7-dic; antes «Resumen»): 4 tarjetas (Obra, Cubicación, Producción en aSa y Gestión, 4-dic) y debajo el
+ * edificio de Deep Audit, de aSa en vivo y sin hallazgos (la pieza compartida auditorias/edificio.js). Después, lo que
+ * se va habilitando (hoy el Protocolo de cubicación, protocolo.js; después control documental).
  *
- *   GET  /obras/registro/{asa}    estado global, aSa por estado (también el gemelo «- BARRAS»), obras de ArmaHub,
- *                                 próxima entrega y último despacho
- *   POST /obras/registro/quitar   {asa} (administración): sale de Obras; no borra nada más
+ *   GET  /obras/registro/{asa}            estado global, aSa por estado (también el gemelo «- BARRAS»), obras de
+ *                                         ArmaHub, próxima entrega y último despacho
+ *   GET  /obras/registro/{asa}/edificio   los CC de la obra y de su «- BARRAS», cada uno en su piso y ciclo
+ *   POST /obras/registro/quitar           {asa} (administración): sale de Obras; no borra nada más
  */
 (function (global) {
   'use strict';
@@ -71,6 +73,39 @@
     if (est.ficha) A.el('obrFiProtocolo').innerHTML = A.celdaProtocolo(est.protocolos[est.ficha.id]);
   }
 
+  // ── EL EDIFICIO (7-dic) ── [Usuario: «una matriz con tejas y con sus estados… como se ven en la auditoría… acá no
+  // queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»] El mismo de Deep Audit, sin sus
+  // opciones: color por estado, sin hallazgos, sin «Reubicar» y sin ventana del CC; el detalle al pasar el mouse.
+  var AVISO_EDIFICIO = { cargando: 'Leyendo aSa…', error: 'No se pudo leer aSa.' };
+
+  function pintarEdificio() {
+    var E = global.Edificio, foto = est.edificio || [], e = E.armar(foto);
+    var aviso = AVISO_EDIFICIO[est.edificioLeido] || (foto.length ? '' : 'Sin pedidos en aSa.');
+    A.el('obrEdificio').innerHTML = e.pisos.length ? E.mapa(e, {}) : '';
+    A.el('obrEdificioFuera').innerHTML = E.listaFuera(e.fuera, {});
+    A.el('obrEdificioLeyenda').innerHTML = foto.length ? E.leyenda(E.paresEstado()) : '';
+    poner('obrEdificioAviso', aviso);
+    A.el('obrEdificioVacio').style.display = aviso ? '' : 'none';
+    A.el('obrEdificioReintentar').style.display = est.edificioLeido === 'error' ? '' : 'none';
+  }
+
+  async function cargarEdificio(asa) {
+    est.edificio = null;
+    est.edificioLeido = 'cargando';
+    pintarEdificio();
+    var d = await global.apiGet('/obras/registro/' + encodeURIComponent(asa) + '/edificio')
+      .catch(function () { return null; });
+    if (est.obra !== asa) return;
+    est.edificio = d && d.foto;
+    est.edificioLeido = d ? 'listo' : 'error';
+    pintarEdificio();
+  }
+
+  function detalleCc(cc) {
+    var c = (est.edificio || []).filter(function (x) { return x.cc === cc; })[0];
+    return c ? global.Edificio.tarjeta(c, {}) : '';
+  }
+
   function pintarFicha() {
     var o = est.ficha, r = o.resumen;
     poner('obrObraTitulo', o.nombre);
@@ -96,17 +131,19 @@
     });
     // El protocolo se lee al abrir su pestaña (cuelga de la obra de ArmaHub: est.ficha.id).
     if (sec === 'protocolo' && est.ficha && A.protocolo.obra() !== est.ficha.id) A.protocolo.cargar(est.ficha.id);
-    if (sec === 'resumen') tarjetaGestion();
+    if (sec === 'estado') tarjetaGestion();
   }
 
+  // Los resúmenes salen de la base y el edificio de aSa en vivo (tarda más): se piden a la vez.
   async function abrirObra(asa) {
     est.obra = asa;
     est.ficha = null;
     A.protocolo.olvidar();
     poner('obrObraTitulo', 'Cargando…');
     poner('obrObraDatos', '');
-    elegirSeccion('resumen');
+    elegirSeccion('estado');
     global.showModal('obrObraModal');
+    cargarEdificio(asa);
     var d = await global.apiGet('/obras/registro/' + encodeURIComponent(asa));
     if (est.obra !== asa) return;
     if (!d) { cerrarObra(); return; }
@@ -118,6 +155,7 @@
   function cerrarObra() {
     if (!A.protocolo.salir()) return;
     global.hideModal('obrObraModal');
+    global.Edificio.ocultarTip();
     est.obra = null;
     est.ficha = null;
     A.pintarObras();   // la columna Protocolo, al día
@@ -141,6 +179,8 @@
     A.el('obrObraCerrar').addEventListener('click', cerrarObra);
     A.el('obrObraQuitar').addEventListener('click', quitarObra);
     A.el('obrFiVerProtocolo').addEventListener('click', function () { elegirSeccion('protocolo'); });
+    A.el('obrEdificioReintentar').addEventListener('click', function () { if (est.obra) cargarEdificio(est.obra); });
+    global.Edificio.detalleAlPasar(A.el('obrEdificioCaja'), detalleCc);
     A.el('obrObraModal').addEventListener('click', function (ev) { if (ev.target === this) cerrarObra(); });
     A.el('obrObraTabs').addEventListener('click', function (ev) {
       var b = ev.target.closest('.arm-tab');

@@ -572,6 +572,34 @@ def reubicar(cur, cc: str, job: str, piso: Optional[str], ciclo: Optional[str], 
     return {"ok": True, "reubicado": True}
 
 
+# ---------------------------------------------------------------------------
+# El edificio: lo comparten Deep Audit y el Estado de obra de Obras (7-dic, SPECS §5 y §16.5)
+# ---------------------------------------------------------------------------
+# Lo que guarda la foto de una corrida de cada CC (y lo que pinta el edificio).
+CAMPOS_FOTO = ("cc", "descr", "estado", "kg", "fecha", "envio", "envio_plan", "remitos", "fab", "planta", "cubicador",
+               "sector", "piso", "ciclo", "tipo", "reciente", "job")
+
+
+def en_su_lugar(cur, jobs: list, crudos: list, hoy: date) -> list:
+    """Los CC leídos de aSa (leer_ccs) como los usan las reglas y el edificio: piso, ciclo y sector
+    del nombre o lo puesto a mano, tipo y si salió en las últimas 3 semanas."""
+    puestos = ubicaciones(cur, jobs)
+    return [ubicar(ficha_cc(c, hoy), puestos.get(c["cc"])) for c in crudos]
+
+
+def foto_de(ccs: list, campos: tuple = CAMPOS_FOTO) -> list:
+    return [{k: c.get(k) for k in campos} for c in ccs]
+
+
+def edificio_vivo(cur, jobs: list, leido: tuple, hoy: Optional[date] = None) -> dict:
+    """EL EDIFICIO DE HOY, SIN AUDITAR (Obras › Estado de obra, SPECS §5): la misma foto de una
+    corrida, de aSa en vivo y con lo reubicado a mano, sin reglas ni hallazgos."""
+    hoy = hoy or datetime.now(timezone.utc).date()
+    obra, crudos = leido
+    ccs = en_su_lugar(cur, jobs, crudos, hoy)
+    return {"obra": obra, "jobs": jobs, "foto": foto_de(ccs, CAMPOS_FOTO + ("reubicado",))}
+
+
 def hallazgos(cur, ccs: list, items: dict, jobs: list, hoy: date) -> list:
     d1 = regla_d1(ccs, items)
     return (regla_n1(ccs) + regla_n2(ccs, items) + d1 + regla_d2(ccs, items, {h["cc"] for h in d1})
@@ -612,9 +640,7 @@ def guardar(cur, obra: str, jobs: list, email: str, ccs: list, hs: list, items: 
     n_por_cc = {}
     for h in hs:
         n_por_cc[h["cc"]] = n_por_cc.get(h["cc"], 0) + 1
-    foto = [{k: c.get(k) for k in ("cc", "descr", "estado", "kg", "fecha", "envio", "envio_plan", "remitos", "fab",
-                                   "planta", "cubicador", "sector", "piso", "ciclo", "tipo", "reciente", "job")}
-            for c in ccs]
+    foto = foto_de(ccs)
     for f in foto:
         f["hallazgos"] = n_por_cc.get(f["cc"], 0)
     # Las barras quedan con la corrida (migración 188): el Excel de la pantalla es el de ese día.
@@ -639,10 +665,10 @@ CAMPOS_ITEM = ["CtrlCode", "LineNum", "SeqNo", "BarMark", "Notes", "ElementID", 
                "GradeID", "ShpNameID", "LegAngle", "LengthTheor", "TotalQty", "LineWeight"]
 
 
-def leer_asa(jobs: list) -> tuple:
-    """(obra, [CC], {cc: [ítems]}) en vivo desde aSa: estado y kilos de hoy, sin los anulados.
-    Va ANTES de abrir la base: son decenas de consultas y una transacción abierta tanto rato se
-    corta (medido 26-nov)."""
+def leer_ccs(jobs: list) -> tuple:
+    """(obra, [CC]) en vivo desde aSa: estado, kilos y despacho de hoy, sin los anulados ni las barras.
+    Es lo que pinta el edificio: dos consultas por obra. Lo usan la auditoría (leer_asa) y el
+    Estado de obra de Obras (SPECS §5), que no audita."""
     from . import asa
     ccs = {}
     for job in jobs:
@@ -659,10 +685,19 @@ def leer_asa(jobs: list) -> tuple:
         _con_despacho(ccs, asa.consultar("getScheduling", select=["CtrlCode", "ProjShipDate", "ShipID", "ProjFabDate",
                                                                    "SchedStatusDescr"],
                                          filtro="JobID eq '%s'" % job.replace("'", "''"), top=500))
-    items = {cc: asa.consultar("getOrderItemView", select=CAMPOS_ITEM, filtro="CtrlCode eq '%s'" % cc, top=500)
-             for cc in ccs}
     obra = next((c["obra"] for c in ccs.values() if c["job"] == jobs[0]), jobs[0])
-    return obra, list(ccs.values()), items
+    return obra, list(ccs.values())
+
+
+def leer_asa(jobs: list) -> tuple:
+    """(obra, [CC], {cc: [ítems]}) en vivo desde aSa: los CC (leer_ccs) y las barras de cada uno.
+    Va ANTES de abrir la base: son decenas de consultas y una transacción abierta tanto rato se
+    corta (medido 26-nov)."""
+    from . import asa
+    obra, ccs = leer_ccs(jobs)
+    items = {c["cc"]: asa.consultar("getOrderItemView", select=CAMPOS_ITEM, filtro="CtrlCode eq '%s'" % c["cc"], top=500)
+             for c in ccs}
+    return obra, ccs, items
 
 
 def _fecha10(v) -> Optional[str]:
@@ -695,8 +730,7 @@ def auditar(cur, jobs: list, email: str, leido: tuple, hoy: Optional[date] = Non
     la corrida con sus ítems (para el Excel de la fase 1; la pantalla no los necesita guardados)."""
     hoy = hoy or datetime.now(timezone.utc).date()
     obra, crudos, items = leido
-    puestos = ubicaciones(cur, jobs)
-    ccs = [ubicar(ficha_cc(c, hoy), puestos.get(c["cc"])) for c in crudos]
+    ccs = en_su_lugar(cur, jobs, crudos, hoy)
     hs = hallazgos(cur, ccs, items, jobs, hoy)
     audit_id = guardar(cur, obra, jobs, email, ccs, hs, items)
     return {"id": audit_id, "obra": obra, "ccs": ccs, "hallazgos": hs, "items": items, "kpis": kpis(ccs, hs)}

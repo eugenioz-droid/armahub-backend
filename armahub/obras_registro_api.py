@@ -7,14 +7,16 @@ permiso, la conexión y la bitácora (audit).
     GET  /obras/registro/asa          «Agregar obra»: las obras de aSa (sin los gemelos BARRAS) [interno]
     POST /obras/registro/agregar      la obra de aSa entra a ArmaHub (obra_asa) y a Obras    [interno]
     POST /obras/registro/quitar       la obra sale de Obras (no borra nada más)                [admin]
-    GET  /obras/registro/{job}        la ficha: estado global, aSa por estado, obras de ArmaHub [interno]
+    GET  /obras/registro/{job}        Estado de obra: estado global, aSa por estado, obras de ArmaHub [interno]
+    GET  /obras/registro/{job}/edificio  Estado de obra: el edificio de Deep Audit, de aSa en vivo    [interno]
 
 Quién: cualquier usuario interno (usuario 4-dic); el cliente, no (tampoco pasa auth.CLIENTE_PUEDE).
 """
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from . import obra_asa, obras_registro as OR
+from . import deep_audit, obra_asa, obras_registro as OR
+from .asa import AsaError
 from .auth import get_current_user, require_admin_or_admin_calidad
 from .db import audit, get_conn
 from .protocolo import es_interno
@@ -88,3 +90,22 @@ def ficha(job: str, user=Depends(get_current_user)):
     if not o:
         raise HTTPException(status_code=404, detail="Esa obra no está en Obras.")
     return o
+
+
+@router.get("/obras/registro/{job}/edificio")
+def edificio(job: str, user=Depends(get_current_user)):
+    """El edificio de la obra y de su «- BARRAS», sin auditar: el mismo de Deep Audit (deep_audit.edificio_vivo).
+    aSa se lee entre dos conexiones a la base, nunca con una abierta."""
+    _interno(user)
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            if not OR.esta_agregada(cur, job):
+                raise HTTPException(status_code=404, detail="Esa obra no está en Obras.")
+            jobs = deep_audit.jobs_de(cur, job)
+    try:
+        leido = deep_audit.leer_ccs(jobs)
+    except AsaError as e:
+        raise HTTPException(status_code=502, detail="aSa no respondió: %s" % e)
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            return deep_audit.edificio_vivo(cur, jobs, leido)

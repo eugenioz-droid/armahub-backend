@@ -6,10 +6,11 @@
   'use strict';
   var base = global.Asc;
 
-  // obras: las agregadas (GET /obras/registro). obra: el trabajo de aSa abierto en la ficha; ficha: sus datos.
+  // obras: las agregadas (GET /obras/registro). obra: el trabajo de aSa abierto en su ventana; ficha: sus datos;
+  // edificio: sus CC de aSa en vivo y edificioLeido si ya llegaron (cargando · listo · error).
   // protocolos: {id_proyecto: estado} (GET /protocolo/obras; protocolo.js lo mantiene al día).
-  var est = { obras: [], obra: null, ficha: null, sec: 'resumen', listo: false, admin: false, sinRespuesta: false,
-              asaObras: null, protocolos: {}, hayPlantilla: true };
+  var est = { obras: [], obra: null, ficha: null, sec: 'estado', listo: false, admin: false, sinRespuesta: false,
+              asaObras: null, protocolos: {}, hayPlantilla: true, edificio: null, edificioLeido: '' };
 
   // Los estados del protocolo de la obra, con su etiqueta (DESIGN_RULES: estado = etiqueta de color).
   var ESTADO_PROTOCOLO = {

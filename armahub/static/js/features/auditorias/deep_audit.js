@@ -16,9 +16,16 @@
 // lista de auditorías, como Auditorías. Una fila abre su corrida; «Todas las auditorías» vuelve.
 // Cada «Auditar» es una corrida nueva y queda guardada: arriba se elige cuál mirar.
 // El servidor: deep_audit.py (reglas) y las rutas /deep-audit en chequeos_api.py.
+//
+// EL EDIFICIO ES UNA PIEZA COMPARTIDA (7-dic): auditorias/edificio.js, la misma del Estado de obra de la
+// caluga Obras. Acá va lo de la auditoría sobre él: «Color por», el filtro que apaga fichas, la marca de
+// hallazgos, «Reubicar» y la ventana de cada CC.
 (function (global) {
   'use strict';
 
+  var E = global.Edificio;
+  var esc = E.esc, num = E.num, nom = E.nom, dia = E.dia, FUND = E.FUND, filaPiso = E.filaPiso, lugar = E.lugar,
+      lugarNombre = E.lugarNombre;
   var FAMILIAS = [['N1', 'Nombres'], ['N2', 'Marcas'], ['D1', 'Duplicados'], ['D2', 'Doble pedido'],
                   ['E1', 'Open estancados'], ['E2', 'Cambios tras confirmar'], ['E3', 'Borrados de aSa'],
                   ['O1', 'Despacho fuera de secuencia'],
@@ -26,11 +33,6 @@
                   ['C1', 'Cubicación']];
   // «Qué cambió desde la corrida anterior» (§16.3): dos filtros más, al lado de las familias.
   var NUEVOS = '+nuevos', RESUELTOS = '+resueltos';
-  var ESTADO = { Open: '#9CA3AF', Processed: '#D97706', Shipped: '#7EBA27', reciente: '#2E7D0F' };
-  // Los estados de aSa, con palabra (usuario, 7-dic: «una marca clara de cuándo está en producción y cuándo despachada»).
-  var ESTADO_NOMBRE = { Open: 'Open', Processed: 'En producción', Shipped: 'Despachado' };
-  var ESTADO_TXT = [['Open', 'Open'], ['Processed', 'En producción'], ['Shipped', 'Despachado'], ['reciente', 'Despachado últimas 3 semanas']];
-  var FUND = 'Fundación';
   var GRAVEDAD = { alta: '#DC2626', media: '#D97706', aviso: '#687582', ninguno: '#D9DDE3' };
   var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#687582', '#DB3B3B'];
   var COLORES = [['estado', 'Estado'], ['cubicador', 'Cubicador'], ['hallazgos', 'Hallazgos']];
@@ -39,41 +41,14 @@
   var _listo = false;
 
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
-  }
-  function num(n) { return Math.round(Number(n) || 0).toLocaleString('es-CL'); }
-  function nom(login) { return global.nomCub ? global.nomCub(login) : (login || ''); }
   function dos(n) { return ('0' + n).slice(-2); }
   function fecha(iso) {
     var d = new Date(iso || '');
     if (isNaN(d)) return '';
     return dos(d.getDate()) + '-' + dos(d.getMonth() + 1) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes());
   }
-  function dia(iso) { return iso ? String(iso).slice(8, 10) + '-' + String(iso).slice(5, 7) : ''; }
   function aviso(m) { if (global.showToast) global.showToast(m, 'error'); }
   function ok(m) { if (global.showToast) global.showToast(m, 'success'); }
-
-  // ── EL EDIFICIO (puro) ─────────────────────────────────────────────────────────
-  function filaPiso(c) { return c.sector === 'FUND' ? FUND : (c.piso || ''); }
-  function enGrilla(c) { return c.tipo === 'normal' && !!filaPiso(c) && !!c.ciclo; }
-
-  // La torre arriba, los subterráneos abajo, la fundación al fondo.
-  function ordenPiso(p) {
-    var m = /^([PS])(\d+)$/.exec(p || '');
-    if (!m) return [3, 0];
-    return m[1] === 'P' ? [0, -Number(m[2])] : [1, Number(m[2])];
-  }
-  function cmpPiso(a, b) { var x = ordenPiso(a), y = ordenPiso(b); return x[0] - y[0] || x[1] - y[1]; }
-  function cmpCiclo(a, b) { return a[0] === b[0] ? Number(a.slice(1)) - Number(b.slice(1)) : (a < b ? -1 : 1); }
-
-  function edificio(foto) {
-    var dentro = foto.filter(enGrilla), pisos = {}, ciclos = {};
-    dentro.forEach(function (c) { pisos[filaPiso(c)] = 1; ciclos[c.ciclo] = 1; });
-    return { pisos: Object.keys(pisos).sort(cmpPiso), ciclos: Object.keys(ciclos).sort(cmpCiclo), dentro: dentro,
-             fuera: foto.filter(function (c) { return !enGrilla(c); }) };
-  }
 
   // ── LOS HALLAZGOS (puro) ───────────────────────────────────────────────────────
   function porCc(hallazgos) {
@@ -130,16 +105,13 @@
   function colorDe(c, modo, hs, cubs) {
     if (modo === 'cubicador') return cubs[c.cubicador || '—'];
     if (modo === 'hallazgos') return GRAVEDAD[peor(hs)];
-    return c.reciente ? ESTADO.reciente : (ESTADO[c.estado] || '#D9DDE3');
+    return E.colorEstado(c);
   }
 
   function leyenda(modo, cubs) {
-    var pares = modo === 'cubicador' ? Object.keys(cubs).map(function (n) { return [cubs[n], nom(n)]; })
+    return E.leyenda(modo === 'cubicador' ? Object.keys(cubs).map(function (n) { return [cubs[n], nom(n)]; })
       : modo === 'hallazgos' ? [[GRAVEDAD.alta, 'Alta'], [GRAVEDAD.media, 'Media'], [GRAVEDAD.aviso, 'Aviso'], [GRAVEDAD.ninguno, 'Sin hallazgos']]
-      : ESTADO_TXT.map(function (e) { return [ESTADO[e[0]], e[1]]; });
-    return pares.map(function (p) {
-      return '<span class="dpa-ley"><i style="background:' + p[0] + '"></i>' + esc(p[1]) + '</span>';
-    }).join('');
+      : E.paresEstado());
   }
 
   // ── PINTAR ─────────────────────────────────────────────────────────────────────
@@ -161,101 +133,27 @@
       kpi('', num(k.kg_reprocesos) + ' kg', 'Reprocesos y adicionales', k.pct_reprocesos + ' % de la obra');
   }
 
-  // EL ESTADO, CON PALABRA: Open · En producción · Despachado y su fecha.
-  function estadoTxt(c) {
-    var n = ESTADO_NOMBRE[c.estado] || c.estado || '';
-    return c.estado === 'Shipped' && c.envio ? n + ' ' + dia(c.envio) : n;
+  // LO DE LA AUDITORÍA SOBRE EL EDIFICIO COMPARTIDO: el color según «Color por», el filtro que apaga las fichas,
+  // la marca de hallazgos, «Reubicar» y la ficha como botón que abre la ventana del CC.
+  function marcaHallazgos(lista) {
+    return lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '';
   }
 
-  function marcaEstado(c) {
-    return '<span class="dpa-est dpa-est--' + esc(c.estado) + (c.reciente ? ' dpa-est--reciente' : '') + '">' +
-           esc(estadoTxt(c)) + '</span>';
+  function opciones(hs, cubs) {
+    return { abre: true, mover: DPA.mover,
+             color: function (c) { return colorDe(c, DPA.color, hs[c.cc] || [], cubs); },
+             apagada: function (c) { return apagada(c, hs[c.cc] || [], DPA.familia, DPA.corrida.cambios); },
+             marca: function (c) { return marcaHallazgos(hs[c.cc] || []); } };
   }
 
-  // Dónde está un CC, en palabras: «S1 · Z2».
-  function lugar(piso, ciclo) { return [piso, ciclo].filter(Boolean).join(' · ') || 'sin piso ni ciclo'; }
-  function lugarNombre(r) { return lugar(r.sector === 'FUND' ? FUND : r.piso, r.ciclo); }
-
-  // En «Reubicar» la ficha se arrastra: va como caja y no como botón (Firefox no arrastra botones).
-  function ficha(c, hs, cubs) {
-    var lista = hs[c.cc] || [], apaga = apagada(c, lista, DPA.familia, DPA.corrida.cambios);
-    var col = colorDe(c, DPA.color, lista, cubs);
-    var tag = DPA.mover ? 'div role="button" tabindex="0" draggable="true"' : 'button type="button"';
-    return '<' + tag + ' class="dpa-ficha' + (apaga ? ' apagada' : '') + (DPA.mover ? ' dpa-arrastra' : '') + '" data-cc="' + esc(c.cc) + '"' +
-           ' style="border-left-color:' + col + ';background:' + col + '22">' +
-           '<b>' + esc(c.cc) + '</b>' + (lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '') +
-           '<small>' + esc(c.descr) + ' · ' + num(c.kg) + ' kg</small>' + marcaEstado(c) +
-           (c.reubicado ? '<span class="dpa-est dpa-est--mov">Reubicado</span>' : '') + '</' + tag.split(' ')[0] + '>';
-  }
-
-  function filaEdificio(p, e, hs, cubs) {
-    var celdas = e.ciclos.map(function (z) {
-      var de = e.dentro.filter(function (c) { return filaPiso(c) === p && c.ciclo === z; });
-      return '<td data-piso="' + esc(p) + '" data-ciclo="' + esc(z) + '">' + de.map(function (c) { return ficha(c, hs, cubs); }).join('') + '</td>';
-    }).join('') + (DPA.mover ? celdaMas(p, '') : '');
-    var kg = e.dentro.filter(function (c) { return filaPiso(c) === p; }).reduce(function (s, c) { return s + c.kg; }, 0);
-    return '<tr><th class="dpa-piso">' + esc(p) + '</th>' + celdas + '<td class="dpa-tot">' + num(kg) + '</td></tr>';
-  }
-
-  // CON «REUBICAR», UN CICLO Y UN PISO QUE TODAVÍA NO ESTÁN (usuario, 7-dic: «debiera poder soltarlo en
-  // cualquier parte… agregar un ciclo adicional o un piso si no existiera»): una columna «+ Ciclo» y
-  // una fila «+ Piso» donde soltar; al soltar se pregunta cuál.
-  function celdaMas(piso, ciclo) {
-    return '<td class="dpa-mas" data-piso="' + esc(piso) + '" data-ciclo="' + esc(ciclo) + '">' +
-           (piso ? '' : '+ piso') + (piso || ciclo ? '' : ' y ') + (ciclo ? '' : '+ ciclo') + '</td>';
-  }
-
-  function filaMas(e) {
-    return '<tr><th class="dpa-piso dpa-mas">+ Piso</th>' + e.ciclos.map(function (z) { return celdaMas('', z); }).join('') +
-           celdaMas('', '') + '<td class="dpa-tot"></td></tr>';
-  }
-
-  // FUERA DE LA GRILLA, EN LISTA Y POR TIPO (usuario, 26-nov): reposiciones, adicionales, barra en
-  // punta y lo que no dice piso o ciclo en el nombre.
-  var GRUPOS_FUERA = [['rep', 'Reposiciones'], ['adi', 'Adicionales'], ['stock', 'Barra en punta (stock)'],
-                      ['otro', 'Sin piso o ciclo en el nombre']];
-
-  function grupoFuera(c) {
-    var d = String(c.descr || '').toUpperCase().trim();
-    if (/^(REP\b|REPOSICI)/.test(d)) return 'rep';
-    if (/^ADICIONAL/.test(d)) return 'adi';
-    return c.tipo === 'aparte' ? 'stock' : 'otro';
-  }
-
-  function filaFuera(c, hs) {
-    var lista = hs[c.cc] || [];
-    var lleva = DPA.mover && c.tipo === 'normal';
-    return '<tr class="fila' + (lleva ? ' dpa-arrastra' : '') + '" data-cc="' + esc(c.cc) + '"' + (lleva ? ' draggable="true"' : '') +
-      '><td class="cc">' + esc(c.cc) + '</td><td>' + esc(c.descr) + '</td>' +
-      '<td><i class="dpa-punto" style="background:' + colorDe(c, 'estado', [], {}) + '"></i>' + esc(ESTADO_NOMBRE[c.estado] || c.estado) + '</td>' +
-      '<td>' + dia(c.fecha) + '</td><td>' + (c.envio ? dia(c.envio) : '') + '</td><td class="num">' + num(c.kg) + '</td>' +
-      '<td>' + (lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '') + '</td></tr>';
-  }
-
-  function listaFuera(fuera, hs) {
-    if (!fuera.length) return '';
-    return GRUPOS_FUERA.map(function (g) {
-      var de = fuera.filter(function (c) { return grupoFuera(c) === g[0]; })
-        .sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); });
-      if (!de.length) return '';
-      var kg = de.reduce(function (s, c) { return s + c.kg; }, 0);
-      return '<div class="dpa-sub">' + esc(g[1]) + ' · ' + de.length + ' · ' + num(kg) + ' kg</div>' +
-        '<table class="audt dpa-fuera"><thead><tr><th>CC</th><th>Descripción</th><th>Estado</th><th>Creado</th><th>Despacho</th>' +
-        '<th class="num">Kg</th><th></th></tr></thead><tbody>' + de.map(function (c) { return filaFuera(c, hs); }).join('') +
-        '</tbody></table>';
-    }).join('');
-  }
+  function ficha(c, hs, cubs) { return E.ficha(c, opciones(hs, cubs)); }
+  function filaEdificio(p, e, hs, cubs) { return E.filaEdificio(p, e, opciones(hs, cubs)); }
+  function filaFuera(c, hs) { return E.filaFuera(c, opciones(hs, {})); }
+  function listaFuera(fuera, hs) { return E.listaFuera(fuera, opciones(hs, {})); }
 
   function pintarEdificio() {
-    var foto = DPA.corrida.foto, e = edificio(foto), hs = porCc(DPA.corrida.hallazgos), cubs = colorCubicador(foto);
-    var ultimoP = e.pisos.filter(function (p) { return p.charAt(0) === 'P'; }).pop();
-    var filas = e.pisos.map(function (p) {
-      var f = filaEdificio(p, e, hs, cubs);
-      return p === ultimoP ? f + '<tr class="dpa-terreno"><td colspan="' + (e.ciclos.length + (DPA.mover ? 3 : 2)) + '">terreno</td></tr>' : f;
-    }).join('') + (DPA.mover ? filaMas(e) : '');
-    $('dpaMapa').innerHTML = '<table class="dpa-ed"><thead><tr><th></th>' + e.ciclos.map(function (z) {
-      return '<th>' + esc(z) + '</th>'; }).join('') + (DPA.mover ? '<th class="dpa-mas">+ Ciclo</th>' : '') +
-      '<th class="dpa-tot">kg</th></tr></thead><tbody>' + filas + '</tbody></table>';
+    var foto = DPA.corrida.foto, e = E.armar(foto), hs = porCc(DPA.corrida.hallazgos), cubs = colorCubicador(foto);
+    $('dpaMapa').innerHTML = E.mapa(e, opciones(hs, cubs));
     $('dpaFuera').innerHTML = listaFuera(e.fuera, hs);
     $('dpaLeyenda').innerHTML = leyenda(DPA.color, cubs);
     chips('dpaColor', COLORES, DPA.color, function (v) { DPA.color = v; pintarEdificio(); });
@@ -273,17 +171,8 @@
     $('dpaMapa').className = DPA.mover ? 'dpa-moviendo' : '';
   }
 
-  // ── EL DETALLE AL PASAR EL MOUSE (7-dic) ───────────────────────────────────────
+  // ── EL DETALLE AL PASAR EL MOUSE (7-dic): el del edificio, más los hallazgos ──────
   function ccDe(cc) { return DPA.corrida.foto.filter(function (x) { return x.cc === cc; })[0]; }
-
-  function filaTip(etiqueta, valor) {
-    return valor ? '<tr><th>' + esc(etiqueta) + '</th><td>' + esc(valor) + '</td></tr>' : '';
-  }
-
-  function despachoTip(c) {
-    if (c.envio) return dia(c.envio) + ((c.remitos || []).length ? ' · ' + c.remitos.length + ' remito(s): ' + c.remitos.join(', ') : '');
-    return c.envio_plan ? 'Programado ' + dia(c.envio_plan) : (c.estado === 'Open' ? '' : 'Sin fecha en aSa');
-  }
 
   function hallazgosTip(lista) {
     if (!lista.length) return 'Sin hallazgos';
@@ -292,39 +181,14 @@
   }
 
   function tarjeta(c, lista) {
-    var r = c.reubicado;
-    return '<b>' + esc(c.cc) + '</b> ' + esc(c.descr) + '<div>' + marcaEstado(c) +
-      (c.reciente ? '<span class="dpa-linea"> últimas 3 semanas</span>' : '') + '</div><table>' +
-      filaTip('Planta', c.planta) + filaTip('Cubicador', nom(c.cubicador)) + filaTip('Kilos', num(c.kg) + ' kg') +
-      filaTip('Creado', dia(c.fecha)) + filaTip('Fabricación', c.fab ? dia(c.fab) : '') + filaTip('Despacho', despachoTip(c)) +
-      filaTip('Hallazgos', hallazgosTip(lista)) +
-      filaTip('Ubicación', r ? 'A mano en ' + lugar(filaPiso(c), c.ciclo) + ' · el nombre dice ' + lugarNombre(r) : '') + '</table>';
+    return E.tarjeta(c, { detalle: function () { return [['Hallazgos', hallazgosTip(lista)]]; } });
   }
 
-  function tip() {
-    var t = $('dpaTip');
-    if (!t) {
-      t = document.createElement('div');
-      t.id = 'dpaTip';
-      t.className = 'dpa-tip';
-      document.body.appendChild(t);
-    }
-    return t;
+  // Lo que dice el detalle del CC bajo el mouse; nada mientras se arrastra una ficha.
+  function detalleDe(cc) {
+    var c = !DPA.arrastre && DPA.corrida && ccDe(cc);
+    return c ? tarjeta(c, porCc(DPA.corrida.hallazgos)[c.cc] || []) : '';
   }
-
-  function mostrarTip(el) {
-    var c = DPA.corrida && ccDe(el.dataset.cc);
-    if (!c || DPA.arrastre) return;
-    var t = tip(), r = el.getBoundingClientRect();
-    t.innerHTML = tarjeta(c, porCc(DPA.corrida.hallazgos)[c.cc] || []);
-    t.style.display = 'block';
-    var alto = t.offsetHeight, ancho = t.offsetWidth;
-    var arriba = r.bottom + 6 + alto > global.innerHeight ? r.top - alto - 6 : r.bottom + 6;
-    t.style.top = Math.max(4, arriba) + 'px';
-    t.style.left = Math.max(4, Math.min(r.left, global.innerWidth - ancho - 8)) + 'px';
-  }
-
-  function ocultarTip() { var t = $('dpaTip'); if (t) t.style.display = 'none'; }
 
   // ── REUBICAR A MANO (7-dic, §16.5) ─────────────────────────────────────────────
   // El destino de un arrastre: lo que se manda al servidor, o null si la ficha ya está ahí.
@@ -388,7 +252,7 @@
       DPA.arrastre = f.dataset.cc;
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', DPA.arrastre);
-      ocultarTip();
+      E.ocultarTip();
     });
     caja.addEventListener('dragover', function (e) {
       var td = celdaDe(e);
@@ -595,7 +459,7 @@
   function pintarModal() {
     var m = DPA.modal, c = m.c, hs = porCc(DPA.corrida.hallazgos)[c.cc] || [];
     $('dpaModalTit').innerHTML = '<b>' + esc(c.cc) + '</b> · ' + esc(c.descr);
-    $('dpaModalSub').textContent = [(ESTADO_NOMBRE[c.estado] || c.estado) + (c.reciente ? ' (últimas 3 semanas)' : ''),
+    $('dpaModalSub').textContent = [(E.ESTADO_NOMBRE[c.estado] || c.estado) + (c.reciente ? ' (últimas 3 semanas)' : ''),
                                     c.planta ? 'planta: ' + c.planta : '', nom(c.cubicador), num(c.kg) + ' kg',
                                     'creado ' + dia(c.fecha), c.fab ? 'fabricación ' + dia(c.fab) : '', despacho(c)].filter(Boolean).join(' · ');
     $('dpaModalMov').innerHTML = lineaReubicado(c);
@@ -761,7 +625,7 @@
   function clic(e) {
     var f = e.target.closest('[data-cc],[data-fam],[data-h],[data-corrida],[data-volver]');
     if (!f) return;
-    ocultarTip();
+    E.ocultarTip();
     if (f.dataset.volver) { volverALugar(f.dataset.volver); return; }
     if (f.dataset.corrida) { abrirCorrida(f.dataset.corrida, f.dataset.job, f.dataset.obra); return; }
     if (f.dataset.h) { validar(f.dataset.h, f.dataset.val); return; }
@@ -781,11 +645,7 @@
     $('dpaMover').addEventListener('click', function () { DPA.mover = !DPA.mover; pintarEdificio(); });
     var caja = $('dpaCuerpo');
     engancharArrastre(caja);
-    caja.addEventListener('mouseover', function (e) {
-      var f = e.target.closest('.dpa-ficha[data-cc], .dpa-fuera tr[data-cc]');
-      if (f) mostrarTip(f); else ocultarTip();
-    });
-    caja.addEventListener('mouseleave', ocultarTip);
+    E.detalleAlPasar(caja, detalleDe);
     caja.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.matches && e.target.matches('div.dpa-ficha')) abrirCc(e.target.dataset.cc);
     });
@@ -803,13 +663,13 @@
     else cargarLista();
   };
 
-  global.__deepAuditTest = { DPA: DPA, filaPiso: filaPiso, enGrilla: enGrilla, cmpPiso: cmpPiso, cmpCiclo: cmpCiclo,
-                             edificio: edificio, porCc: porCc, peor: peor, familias: familias, colorDe: colorDe,
+  global.__deepAuditTest = { DPA: DPA, filaPiso: filaPiso, enGrilla: E.enGrilla, cmpPiso: E.cmpPiso, cmpCiclo: E.cmpCiclo,
+                             edificio: E.armar, porCc: porCc, peor: peor, familias: familias, colorDe: colorDe,
                              colorCubicador: colorCubicador, ficha: ficha, filaHallazgo: filaHallazgo, filaBarra: filaBarra,
-                             ESTADO: ESTADO, GRAVEDAD: GRAVEDAD, cargarCorridas: cargarCorridas, abrirCc: abrirCc,
+                             ESTADO: E.ESTADO, GRAVEDAD: GRAVEDAD, cargarCorridas: cargarCorridas, abrirCc: abrirCc,
                              filaLista: filaLista, estadoRevision: estadoRevision, barraGravedad: barraGravedad,
-                             grupoFuera: grupoFuera, listaFuera: listaFuera, despacho: despacho,
+                             grupoFuera: E.grupoFuera, listaFuera: listaFuera, despacho: despacho,
                              coincide: coincide, apagada: apagada, pintarCambios: pintarCambios, resueltosDe: resueltosDe,
-                             estadoTxt: estadoTxt, tarjeta: tarjeta, destino: destino, lugar: lugar, lineaReubicado: lineaReubicado,
-                             filaFuera: filaFuera, normal: normal, filaMas: filaMas, filaEdificio: filaEdificio };
+                             estadoTxt: E.estadoTxt, tarjeta: tarjeta, destino: destino, lugar: lugar, lineaReubicado: lineaReubicado,
+                             filaFuera: filaFuera, normal: normal, filaMas: E.filaMas, filaEdificio: filaEdificio };
 })(window);

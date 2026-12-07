@@ -186,6 +186,11 @@ def ficha(cur, job: str):
     return o
 
 
+def esta_agregada(cur, job: str) -> bool:
+    cur.execute("SELECT 1 FROM obras_registro WHERE asa_job_id = %s", (job,))
+    return cur.fetchone() is not None
+
+
 def obras_asa(cur) -> list:
     """«Agregar obra»: las obras de aSa (el espejo), sin las marcadas no válidas ni los gemelos «- BARRAS»
     (van con su obra); `agregada` si ya está en Obras. Las abiertas y con movimiento, primero."""
