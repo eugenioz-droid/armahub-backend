@@ -70,13 +70,13 @@ check('la leyenda del estado, con las palabras de las fichas',
 
 console.log('Por cubicador (la pieza común; Deep Audit y el Estado de obra)');
 const cubs = E.colorCubicador(foto.concat([{ cc: 'X1', cubicador: 'nlopez' }]));
-check('un color por persona, por kilos en la obra', cubs.hmondaca === '#7EBA27' && cubs.nlopez === '#104F9E');
+check('un color por persona, por kilos en la obra', cubs.hmondaca === '#104F9E' && cubs.nlopez === '#8344AD');
 check('sin DetailPerson: «—», con un gris propio que no es de nadie',
       cubs['—'] === '#C3C8D0' && Object.keys(cubs).filter(n => n !== '—').every(n => cubs[n] !== cubs['—']));
 check('la leyenda nombra a cada cubicador con nom() y «—» al final',
       JSON.stringify(E.paresCubicador(cubs).map(p => p[1])) === JSON.stringify(['hmondaca', 'nlopez', '—']));
 check('con color por cubicador, cada ficha lleva el de quien la cubicó',
-      E.mapa(e, { color: c => cubs[E.cubicadorDe(c)] }).includes('data-cc="SU1S" style="border-left-color:#7EBA27'));
+      E.mapa(e, { color: c => cubs[E.cubicadorDe(c)] }).includes('data-cc="SU1S" style="border-left-color:#104F9E'));
 const tabla = E.listaCubicadores([{ cubicador: 'jrodriguez', cc: 356, kg: 3840228.5, pct: 86.8 }, { cubicador: '—', cc: 2, kg: 1613, pct: 0.4 }]);
 check('la tabla «Por cubicador»: Cubicador, CC, kg y % de la obra, en el orden que llega',
       tabla.includes('Por cubicador · 2') && tabla.includes('<th class="num">% de la obra</th>')
@@ -109,6 +109,14 @@ const pares = [];
 E.SERIES.forEach((a, i) => E.SERIES.slice(i + 1).forEach(b => pares.push(dE(a, b))));
 check('la paleta: ' + E.SERIES.length + ' tonos, el par más parecido a ΔE ' + Math.min(...pares).toFixed(1) + ' (piso 15), ninguno gris',
       E.SERIES.length === 6 && Math.min(...pares) >= 15 && E.SERIES.every(h => Math.hypot(...oklab(h).slice(1)) >= 0.09));
+// 7-dic, quinta tanda: partía por el verde de «Despachado» y el modo Cubicador se veía igual que el modo Estado.
+const ESTADOS = ['#9CA3AF', '#D97706', '#7EBA27', '#2E7D0F'];
+const lejos = h => Math.min(...ESTADOS.map(s => dE(h, s)));
+check('la paleta parte por el azul y deja al final el naranjo y el verde (los de En producción y Despachado)',
+      E.SERIES[0] === '#104F9E' && E.SERIES[4] === '#FF8A00' && E.SERIES[5] === '#7EBA27');
+check('los dos primeros, lejos de todo color de estado (ΔE ≥ 25), y del más lejano al más cercano',
+      lejos(E.SERIES[0]) >= 25 && lejos(E.SERIES[1]) >= 25
+      && E.SERIES.every((h, i) => i === 0 || lejos(E.SERIES[i - 1]) >= lejos(h)));
 const op8 = { color: c => c8[E.cubicadorDe(c)], fuerte: true };
 check('por cubicador, la ficha va teñida (25 %) además del borde; la pastilla de estado no cambia',
       E.ficha(ocho[7], op8).includes('style="border-left-color:' + E.SERIES[0] + ';background:' + E.SERIES[0] + '40"')

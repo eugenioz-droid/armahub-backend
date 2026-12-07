@@ -178,7 +178,11 @@
   // quedaban con el mismo azul y otras dos con el mismo verde. Ahora los colores no se repiten: van por kilos en la
   // obra, el que más cubicó primero (el mismo orden de la tabla «Por cubicador»), y los que no alcanzan van juntos en
   // «Otros», en gris. Sin DetailPerson en aSa, «—» en su gris claro. El nombre de cada uno, el de toda ArmaHub (nomCub).
-  var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#DB3B3B'];
+  // EL ORDEN (7-dic, quinta tanda): parte por el azul y deja al final el naranjo y el verde, los de «En producción»
+  // (ΔE 8,5) y «Despachado» (el mismo verde). Partía por el verde: en HOSPITAL ILLAPEL J Rodriguez tiene el 87 %, casi
+  // todo el edificio quedaba verde y el modo Cubicador se veía igual que el modo Estado. Van del más lejano a los
+  // colores de estado al más cercano: azul y morado (ΔE ≥ 25 de todos), turquesa, rojo, naranjo y verde.
+  var SERIES = ['#104F9E', '#8344AD', '#278E86', '#DB3B3B', '#FF8A00', '#7EBA27'];
   var SIN_CUBICADOR = '—', GRIS_SIN_CUBICADOR = '#C3C8D0', GRIS_OTROS = '#687582';
 
   function cubicadorDe(c) { return c.cubicador || SIN_CUBICADOR; }
