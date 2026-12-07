@@ -131,7 +131,7 @@
   }
 
   function opciones(hs, cubs) {
-    return { abre: true, mover: DPA.mover,
+    return { abre: true, mover: DPA.mover, fuerte: DPA.color === 'cubicador',
              color: function (c) { return colorDe(c, DPA.color, hs[c.cc] || [], cubs); },
              apagada: function (c) { return apagada(c, hs[c.cc] || [], DPA.familia, DPA.corrida.cambios); },
              marca: function (c) { return marcaHallazgos(hs[c.cc] || []); } };
@@ -648,6 +648,8 @@
   global.loadDeepAudit = async function () {
     if (!$('audSubDeep')) return;
     if (!_listo) { _listo = true; enganchar(); }
+    // Los nombres de los cubicadores (jrodriguez → J Rodriguez); si llegan con la corrida ya pintada, se repinta.
+    if (global.cargarNomCub) global.cargarNomCub().then(function () { if (DPA.vista === 'corrida' && DPA.corrida) pintarEdificio(); });
     estadoCarga();
     await cargarObras();
     if (DPA.vista === 'corrida' && DPA.job) cargarCorridas(DPA.corrida && DPA.corrida.id);

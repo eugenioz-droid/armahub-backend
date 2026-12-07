@@ -273,14 +273,15 @@ def _filas(payload: Any) -> List[dict]:
 
 def consultar(endpoint: str, select: Optional[List[str]] = None,
               filtro: Optional[str] = None, top: int = TOP_POR_PAGINA,
-              skip: int = 0, orderby: Optional[str] = None) -> List[dict]:
-    """Una página de un endpoint. `top` queda acotado a MAX_TOP pase lo que pase."""
+              skip: int = 0, orderby: Optional[str] = None, timeout: Optional[float] = None) -> List[dict]:
+    """Una página de un endpoint. `top` queda acotado a MAX_TOP pase lo que pase. `timeout`: la espera de esta
+    consulta, si quien llama tiene un tope (el Estado de obra); sin él, la de siempre."""
     top = max(1, min(int(top or TOP_POR_PAGINA), MAX_TOP))
     url = _armar_url(endpoint, {
         "$select": select, "$filter": filtro, "$top": top,
         "$skip": skip or None, "$orderby": orderby,
     })
-    return _filas(_pedir(url))
+    return _filas(_pedir(url, timeout=timeout))
 
 
 def consultar_todo(endpoint: str, select: Optional[List[str]] = None,
@@ -310,7 +311,8 @@ def consultar_todo(endpoint: str, select: Optional[List[str]] = None,
 
 def consultar_agregado(endpoint: str, dimensiones: List[str], medida: str,
                        alias: str = "Total", filtro: Optional[str] = None,
-                       carga: bool = False, extra: Optional[List[tuple]] = None) -> List[dict]:
+                       carga: bool = False, extra: Optional[List[tuple]] = None,
+                       timeout: Optional[float] = None) -> List[dict]:
     """Pide a aSa que AGREGUE, en vez de traerse el detalle y sumar acá (OData `$apply`).
 
     Es la diferencia entre una consulta viable y una que se atora. `getOrderSummary` viene
@@ -324,6 +326,7 @@ def consultar_agregado(endpoint: str, dimensiones: List[str], medida: str,
     `carga=True` para la carga de un año completo: espera larga (ver _timeout_carga).
     `extra` = más sumas en la misma consulta, como pares (campo, alias): el consumo pide
     kilos y piezas a la vez en vez de pedirle dos veces lo mismo a aSa.
+    `timeout`: la espera de esta consulta, si quien llama tiene un tope (manda sobre `carga`).
     """
     partes = []
     if filtro:
@@ -332,7 +335,7 @@ def consultar_agregado(endpoint: str, dimensiones: List[str], medida: str,
     partes.append("groupby((%s),aggregate(%s))"
                   % (",".join(dimensiones), ",".join("%s with sum as %s" % s for s in sumas)))
     return _filas(_pedir(_armar_url(endpoint, {"$apply": "/".join(partes)}),
-                         timeout=_timeout_carga() if carga else None))
+                         timeout=timeout or (_timeout_carga() if carga else None)))
 
 
 # ---------------------------------------------------------------------------

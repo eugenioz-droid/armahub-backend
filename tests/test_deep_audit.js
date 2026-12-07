@@ -60,6 +60,13 @@ check('por estado, y verde intenso si salió las últimas 3 semanas',
       T.colorDe(foto[1], 'estado', [], cubs) === T.ESTADO.Open && T.colorDe(foto[3], 'estado', [], cubs) === T.ESTADO.reciente);
 check('por hallazgos: la peor gravedad', T.colorDe(foto[1], 'hallazgos', pc.SVIP, cubs) === T.GRAVEDAD.alta);
 check('por cubicador', T.colorDe(foto[0], 'cubicador', [], cubs) === cubs.hmondaca);
+T.DPA.corrida = { cambios: null }; T.DPA.familia = '';
+T.DPA.color = 'cubicador';
+const fCub = T.ficha(foto[0], {}, cubs);
+T.DPA.color = 'estado';
+const fEst = T.ficha(foto[0], {}, cubs);
+check('por cubicador la ficha va teñida al 25 % (fuerte); por estado, al 13 % como antes',
+      fCub.includes(';background:' + cubs.hmondaca + '40"') && fEst.includes(';background:' + T.ESTADO.Shipped + '22"'));
 T.DPA.color = 'estado'; T.DPA.familia = 'D2'; T.DPA.corrida = { cambios: null };
 check('con una familia elegida, el CC sin ella se apaga y el que la tiene no',
       T.ficha(foto[2], pc, cubs).includes('apagada') && !T.ficha(foto[1], pc, cubs).includes('apagada'));

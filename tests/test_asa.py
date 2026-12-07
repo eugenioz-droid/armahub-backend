@@ -1015,6 +1015,15 @@ check("quien llama puede fijar la espera de una consulta", A._timeout(77) == 77.
 check("y la carga de un año la pide: es la consulta que se atoraba",
       'carga: bool = False' in SRC and "_timeout_carga() if carga else None" in SRC
       and 'alias="Kgs", carga=True' in SYNC)
+_esperas, _pedir_real = [], A._pedir
+A._pedir = lambda url, intento=0, timeout=None: _esperas.append(timeout) or []
+A.consultar_agregado("getOrderSummary", ["ControlCode"], "TotalKgs", carga=True)
+A.consultar_agregado("getOrderSummary", ["ControlCode"], "TotalKgs", carga=True, timeout=42)
+A.consultar("getScheduling")
+A.consultar("getScheduling", timeout=9)
+A._pedir = _pedir_real
+check("quien tiene un tope fija la espera de cada consulta (el Estado de obra, 7-dic); sin tope, la de siempre",
+      _esperas == [150.0, 42, None, 9])
 check("el reintento conserva la espera que le pidieron",
       "def _reintentar(url: str, intento: int, motivo: str, timeout: Optional[float] = None)" in SRC
       and "return _pedir(url, intento + 1, timeout)" in SRC)

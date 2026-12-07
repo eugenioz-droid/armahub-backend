@@ -21,6 +21,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as SinRespuesta
 from datetime import date, datetime, timezone
 from typing import Optional
 
@@ -231,23 +232,46 @@ def por_cubicador(ccs: list, hs: list) -> dict:
 PAGINA_ASA = 500
 MAX_FILAS_PLANTA = 5000
 
+# EL TOPE DEL ESTADO DE OBRA (7-dic, cuarta tanda). La primera vez después de un despliegue el Estado de obra quedó más
+# de 9 minutos en «Leyendo aSa…». La lectura no tenía tope: la consulta agregada espera hasta 150 s (la espera de una
+# carga) y se reintenta una vez, unos 5 minutos; cada página de planta, 20 s y su reintento, unos 43 s y hasta 10
+# páginas; y la pantalla esperaba sin límite. Con tope (leer_ccs(jobs, LIMITE_EDIFICIO), lo que usa el Estado de
+# obra), cada consulta espera a lo más lo que queda, la planta no pide otra página pasado el tope y a los
+# LIMITE_EDIFICIO s se corta (AsaError: la ruta responde 502). La pantalla deja de esperar a los 60 s; el servidor
+# sigue hasta los 90 s y, si llega, lo guarda (leer_edificio), así «Reintentar» lo trae al tiro. Deep Audit lee sin
+# tope, como siempre (leer_ccs(jobs)).
+LIMITE_EDIFICIO = 90
+SIN_RESPUESTA = "no hubo respuesta a tiempo"   # la ruta: «aSa no respondió: no hubo respuesta a tiempo»
 
-def _resumen_asa(job: str) -> list:
+
+def _espera(fin: Optional[float], normal: Optional[float] = None) -> Optional[float]:
+    """La espera de una consulta: sin tope (fin None), la de siempre; con tope, lo que queda y no más que `normal`."""
+    if fin is None:
+        return None
+    from . import asa
+    queda = fin - time.monotonic()
+    if queda <= 0:
+        raise asa.AsaError(SIN_RESPUESTA)
+    return min(queda, normal) if normal else queda
+
+
+def _resumen_asa(job: str, fin: Optional[float] = None) -> list:
     """Los CC de una obra en aSa, agrupados por aSa (una consulta): estado, kilos, fecha, cubicador."""
     from . import asa
     return asa.consultar_agregado("getOrderSummary", ["ControlCode", "Descr", "Status", "OrderDate", "DetailPerson",
                                                       "JobName"], "TotalKgs", alias="Kg",
-                                  filtro="JobID eq '%s'" % job.replace("'", "''"), carga=True)
+                                  filtro="JobID eq '%s'" % job.replace("'", "''"), carga=True, timeout=_espera(fin))
 
 
-def _planta_asa(job: str) -> tuple:
+def _planta_asa(job: str, fin: Optional[float] = None) -> tuple:
     """(filas, cortado): la planta de una obra (getScheduling), de a una página hasta MAX_FILAS_PLANTA."""
     from . import asa
     filas = []
     while len(filas) < MAX_FILAS_PLANTA:
         pagina = asa.consultar("getScheduling", select=["CtrlCode", "ProjShipDate", "ShipID", "ProjFabDate",
                                                         "SchedStatusDescr"],
-                               filtro="JobID eq '%s'" % job.replace("'", "''"), top=PAGINA_ASA, skip=len(filas))
+                               filtro="JobID eq '%s'" % job.replace("'", "''"), top=PAGINA_ASA, skip=len(filas),
+                               timeout=_espera(fin, asa._timeout()))
         filas += pagina
         if len(pagina) < PAGINA_ASA:
             return filas, False
@@ -255,16 +279,36 @@ def _planta_asa(job: str) -> tuple:
     return filas, True
 
 
-def leer_ccs(jobs: list) -> tuple:
+def _resultado(f, fin: Optional[float]):
+    """Lo de una consulta en vuelo: sin tope se espera lo que tarde; con tope, hasta `fin`."""
+    if fin is None:
+        return f.result()
+    from . import asa
+    try:
+        return f.result(timeout=max(0.0, fin - time.monotonic()))
+    except SinRespuesta:
+        raise asa.AsaError(SIN_RESPUESTA)
+
+
+def leer_ccs(jobs: list, limite: Optional[float] = None) -> tuple:
     """(obra, [CC], cortado) en vivo desde aSa: estado, kilos y despacho de hoy, sin los anulados ni las barras.
-    `cortado`: la planta de alguna obra pasó de MAX_FILAS_PLANTA. Lo usan la auditoría (leer_asa) y el Estado
-    de obra de Obras (SPECS §5), que no audita. Las consultas van a la vez (7-dic: en fila sumaban sus
-    tiempos); el resultado se arma en el mismo orden de antes."""
-    with ThreadPoolExecutor(max_workers=2 * len(jobs)) as hilos:
-        resumenes = [hilos.submit(_resumen_asa, job) for job in jobs]
-        plantas = [hilos.submit(_planta_asa, job) for job in jobs]
-        resumenes = [f.result() for f in resumenes]
-        plantas = [f.result() for f in plantas]
+    `cortado`: la planta de alguna obra pasó de MAX_FILAS_PLANTA. Lo usan la auditoría (leer_asa, sin tope) y el
+    Estado de obra de Obras (SPECS §5, con `limite` segundos: LIMITE_EDIFICIO), que no audita. Las consultas van a la
+    vez (7-dic: en fila sumaban sus tiempos); el resultado se arma en el mismo orden de antes."""
+    fin = time.monotonic() + limite if limite else None
+    hilos = ThreadPoolExecutor(max_workers=2 * len(jobs))
+    try:
+        resumenes = [hilos.submit(_resumen_asa, job, fin) for job in jobs]
+        plantas = [hilos.submit(_planta_asa, job, fin) for job in jobs]
+        resumenes = [_resultado(f, fin) for f in resumenes]
+        plantas = [_resultado(f, fin) for f in plantas]
+    finally:
+        # Sin tope se espera a todas, como siempre. Con tope no: lo que siga en vuelo termina solo, con su espera.
+        hilos.shutdown(wait=fin is None, cancel_futures=fin is not None)
+    return _armar_ccs(jobs, resumenes, plantas)
+
+
+def _armar_ccs(jobs: list, resumenes: list, plantas: list) -> tuple:
     ccs = {}
     for job, filas in zip(jobs, resumenes):
         for x in filas:
@@ -310,20 +354,55 @@ def _con_despacho(ccs: dict, filas: list):
 # Audit no lo usa: una auditoría lee aSa en el momento.
 SEGUNDOS_EDIFICIO = 300
 _leidos = {}
+_en_curso = {}        # {obras: threading.Event}: la lectura que va en vuelo
 _leidos_cerrojo = threading.Lock()
 
 
+def _leer_con_tope(jobs: list) -> tuple:
+    return leer_ccs(jobs, LIMITE_EDIFICIO)
+
+
+def _guardado(clave: tuple):
+    """Lo leído de esas obras hace menos de SEGUNDOS_EDIFICIO, o None. Con el cerrojo tomado."""
+    hace = _leidos.get(clave)
+    return hace[1] if hace and time.monotonic() - hace[0] < SEGUNDOS_EDIFICIO else None
+
+
+def _esperar_otra(clave: tuple, otra: threading.Event):
+    """«Reintentar» mientras el servidor sigue leyendo esas obras: se espera esa lectura en vez de pedirle todo de
+    nuevo a aSa. Si termina sin nada guardado (falló o pasó el tope), AsaError."""
+    from . import asa
+    otra.wait(LIMITE_EDIFICIO)
+    with _leidos_cerrojo:
+        leido = _guardado(clave)
+    if leido is None:
+        raise asa.AsaError(SIN_RESPUESTA)
+    return leido
+
+
 def leer_edificio(jobs: list, leer=None) -> tuple:
-    """(leído, guardado): lo que devuelve leer(jobs) (por omisión leer_ccs), o lo leído hace menos de
-    SEGUNDOS_EDIFICIO para las mismas obras. Un error de aSa no se guarda."""
-    clave, ahora = tuple(jobs), time.monotonic()
+    """(leído, guardado): lo leído hace menos de SEGUNDOS_EDIFICIO para las mismas obras o, si no, leer(jobs) (por
+    omisión leer_ccs con el tope LIMITE_EDIFICIO). Si ya hay una lectura de esas obras en vuelo, se espera esa. Un
+    error de aSa no se guarda."""
+    clave = tuple(jobs)
     with _leidos_cerrojo:
-        hace = _leidos.get(clave)
-    if hace and ahora - hace[0] < SEGUNDOS_EDIFICIO:
-        return hace[1], True
-    leido = (leer or leer_ccs)(jobs)
-    with _leidos_cerrojo:
-        for k in [k for k, (cuando, _) in _leidos.items() if ahora - cuando >= SEGUNDOS_EDIFICIO]:
-            del _leidos[k]
-        _leidos[clave] = (time.monotonic(), leido)
-    return leido, False
+        leido = _guardado(clave)
+        otra = _en_curso.get(clave) if leido is None else None
+        if leido is None and otra is None:
+            _en_curso[clave] = mia = threading.Event()
+    if leido is not None:
+        return leido, True
+    if otra is not None:
+        return _esperar_otra(clave, otra), True
+    try:
+        leido = (leer or _leer_con_tope)(jobs)
+        ahora = time.monotonic()
+        with _leidos_cerrojo:
+            for k in [k for k, (cuando, _) in _leidos.items() if ahora - cuando >= SEGUNDOS_EDIFICIO]:
+                del _leidos[k]
+            _leidos[clave] = (ahora, leido)
+        return leido, False
+    finally:
+        with _leidos_cerrojo:
+            _en_curso.pop(clave, None)
+        mia.set()

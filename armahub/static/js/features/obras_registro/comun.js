@@ -7,7 +7,8 @@
   var base = global.Asc;
 
   // obras: las agregadas (GET /obras/registro). obra: el trabajo de aSa abierto en su ventana; ficha: sus datos;
-  // edificio: lo de aSa en vivo (foto, cubicadores, cortado) y edificioLeido si ya llegó (cargando · listo · error);
+  // edificio: lo de aSa en vivo (foto, cubicadores, cortado) y edificioLeido si ya llegó (cargando · listo · error ·
+  // sin_respuesta, a los 60 s);
   // colorEdificio: «Color» del edificio (estado · cubicador).
   // protocolos: {id_proyecto: estado} (GET /protocolo/obras; protocolo.js lo mantiene al día).
   var est = { obras: [], obra: null, ficha: null, sec: 'estado', listo: false, admin: false, sinRespuesta: false,

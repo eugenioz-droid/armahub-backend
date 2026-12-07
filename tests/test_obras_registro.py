@@ -218,6 +218,7 @@ class AsaFalsa:
     def __init__(self, planta_por_pagina, filas_resumen, espera=0.05):
         self.planta, self.resumen, self.espera = planta_por_pagina, filas_resumen, espera
         self.llamadas, self.a_la_vez, self.max_a_la_vez, self.cerrojo = [], 0, 0, threading.Lock()
+        self.esperas = []
 
     def _entra(self, que):
         with self.cerrojo:
@@ -228,11 +229,13 @@ class AsaFalsa:
         with self.cerrojo:
             self.a_la_vez -= 1
 
-    def consultar(self, endpoint, select=None, filtro=None, top=200, skip=0, orderby=None):
+    def consultar(self, endpoint, select=None, filtro=None, top=200, skip=0, orderby=None, timeout=None):
+        self.esperas.append(("planta", timeout))
         self._entra((endpoint, filtro, top, skip))
         return self.planta(filtro, top, skip)
 
-    def consultar_agregado(self, endpoint, dims, medida, alias="Total", filtro=None, carga=False, extra=None):
+    def consultar_agregado(self, endpoint, dims, medida, alias="Total", filtro=None, carga=False, extra=None, timeout=None):
+        self.esperas.append(("resumen", carga, timeout))
         self._entra((endpoint, filtro))
         return self.resumen(filtro)
 
@@ -303,10 +306,53 @@ check("cuánto tardó cada parte queda en la respuesta (Server-Timing) y en el l
 check("«Color: Estado · Cubicador» arriba del edificio, Estado por omisión; la tabla «Por cubicador» antes de las listas",
       'data-color="estado">Estado</button>' in OBR_HTML and 'data-color="cubicador">Cubicador</button>' in OBR_HTML
       and "colorEdificio: 'estado'" in TODO_OBR and OBR_HTML.index('id="obrEdificio"') < OBR_HTML.index('id="obrEdificioCubicadores"')
-      < OBR_HTML.index('id="obrEdificioFuera"') and "E.listaCubicadores(d.cubicadores || [])" in FICHA_JS)
+      < OBR_HTML.index('id="obrEdificioFuera"') and "E.listaCubicadores(d.cubicadores || [], color.cubs)" in FICHA_JS)
 check("el color por cubicador es el de Deep Audit: una sola función en la pieza común",
       "E.colorCubicador(foto)" in FICHA_JS and "E.colorCubicador(foto)" in DA_JS and "function colorCubicador" not in DA_JS
       and "SERIES" not in DA_JS and "function colorCubicador(foto)" in EDIFICIO_JS)
+
+print("\nTEST: Estado de obra, cuarta tanda (7-dic): colores, nombres y tiempo máximo")
+check("Deep Audit lee como siempre: sin tope, la consulta agregada con la espera de una carga (150 s)",
+      ("resumen", True, None) in falsa.esperas and ("planta", None) in falsa.esperas)
+lenta = AsaFalsa(planta_de, resumen_de, espera=1.5)
+t0 = _time.monotonic()
+try:
+    con_asa(lenta, lambda: EO.leer_ccs(["9", "9B"], 0.3))
+    corto = None
+except ASA.AsaError as e:
+    corto = str(e)
+check("con tope, la lectura se corta a tiempo (no espera lo que tarda aSa)",
+      corto == EO.SIN_RESPUESTA and _time.monotonic() - t0 < 1.2, (corto, _time.monotonic() - t0))
+check("...y cada consulta espera a lo más lo que queda (la agregada ya no 150 s; la planta, no más que la de siempre)",
+      all(e[2] is not None and e[2] <= 0.3 for e in lenta.esperas if e[0] == "resumen")
+      and all(e[1] is not None and e[1] <= 0.3 for e in lenta.esperas if e[0] == "planta"), lenta.esperas)
+check("el Estado de obra lee con el tope del servidor (90 s); la pantalla deja de esperar antes, a los 60 s",
+      EO.LIMITE_EDIFICIO == 90 and "return leer_ccs(jobs, LIMITE_EDIFICIO)" in FUENTE_EO
+      and "leido = (leer or _leer_con_tope)(jobs)" in FUENTE_EO and "var ESPERA_EDIFICIO_MS = 60000;" in FICHA_JS
+      and EO.LIMITE_EDIFICIO * 1000 > 60000)
+check("a los 60 s: «aSa no responde.» con «Reintentar»; si lo leído llega después, se pinta igual",
+      "sin_respuesta: 'aSa no responde.'" in FICHA_JS and "est.edificioLeido = 'sin_respuesta';" in FICHA_JS
+      and "est.edificioLeido === 'error' || est.edificioLeido === 'sin_respuesta'" in FICHA_JS
+      and "if (!d && est.edificioLeido === 'sin_respuesta') return;" in FICHA_JS)
+lecturas_lentas = []
+def leer_lento(jobs):
+    lecturas_lentas.append(list(jobs))
+    _time.sleep(0.3)
+    return ("OBRA", [], False)
+EO._leidos.clear()
+dos_a_la_vez = []
+hilos = [threading.Thread(target=lambda: dos_a_la_vez.append(EO.leer_edificio(["5", "5B"], leer_lento))) for _ in range(2)]
+for h in hilos:
+    h.start()
+for h in hilos:
+    h.join()
+check("«Reintentar» mientras el servidor sigue leyendo esa obra: espera esa lectura, no le pide todo de nuevo a aSa",
+      lecturas_lentas == [["5", "5B"]] and len(dos_a_la_vez) == 2 and dos_a_la_vez[0][0] is dos_a_la_vez[1][0]
+      and sorted(g for _, g in dos_a_la_vez) == [False, True] and not EO._en_curso, (lecturas_lentas, dos_a_la_vez))
+EO._leidos.clear()
+check("el nombre de cada cubicador, el de toda ArmaHub (cargarNomCub: jrodriguez → J Rodriguez), en las dos pantallas",
+      "global.cargarNomCub().then(" in FICHA_JS and "global.cargarNomCub().then(" in DA_JS
+      and "fuerte: true" in FICHA_JS and "fuerte: DPA.color === 'cubicador'" in DA_JS)
 
 print("\nTEST: de qué herramienta salió cada barra")
 check("ArmaScanner: csv subido por ArmaScanner", OR.fuente_de("csv", "ArmaScanner") == "armascanner")

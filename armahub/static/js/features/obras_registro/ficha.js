@@ -77,14 +77,19 @@
   // queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»] El Edificio de obra, como en Deep
   // Audit pero sin sus opciones: color por estado, sin hallazgos, sin «Reubicar» y sin ventana del CC; el detalle al pasar el mouse.
   // «Color: Estado · Cubicador» (usuario: «reflejar de alguna forma qué cubicador cubicó qué cosa»); por omisión, Estado.
-  var AVISO_EDIFICIO = { cargando: 'Leyendo aSa…', error: 'No se pudo leer aSa.' };
+  var AVISO_EDIFICIO = { cargando: 'Leyendo aSa…', error: 'No se pudo leer aSa.', sin_respuesta: 'aSa no responde.' };
+  // EL TIEMPO MÁXIMO (7-dic, cuarta tanda): la primera vez después de un despliegue quedó más de 9 minutos en
+  // «Leyendo aSa…». A los 60 s se deja de esperar: «aSa no responde.» y «Reintentar». El servidor corta a los 90 s
+  // (edificio_obra.LIMITE_EDIFICIO); si lo leído llega entre medio, queda guardado y «Reintentar» lo trae al tiro.
+  var ESPERA_EDIFICIO_MS = 60000;
 
   // El color de las fichas y su leyenda, según «Color»: el de cada cubicador sale del componente, como en Deep Audit.
   function colorEdificio(foto) {
     var E = global.EdificioObra;
     if (est.colorEdificio !== 'cubicador') return { op: {}, pares: E.paresEstado() };
     var cubs = E.colorCubicador(foto);
-    return { op: { color: function (c) { return cubs[E.cubicadorDe(c)]; } }, pares: E.paresCubicador(cubs) };
+    return { op: { color: function (c) { return cubs[E.cubicadorDe(c)]; }, fuerte: true }, pares: E.paresCubicador(cubs),
+             cubs: cubs };
   }
 
   function pintarBarraEdificio(foto, pares, cortado) {
@@ -100,21 +105,41 @@
     var E = global.EdificioObra, d = est.edificio || {}, foto = d.foto || [], e = E.armar(foto), color = colorEdificio(foto);
     var aviso = AVISO_EDIFICIO[est.edificioLeido] || (foto.length ? '' : 'Sin pedidos en aSa.');
     A.el('obrEdificio').innerHTML = e.pisos.length ? E.mapa(e, color.op) : '';
-    A.el('obrEdificioCubicadores').innerHTML = E.listaCubicadores(d.cubicadores || []);
+    A.el('obrEdificioCubicadores').innerHTML = E.listaCubicadores(d.cubicadores || [], color.cubs);
     A.el('obrEdificioFuera').innerHTML = E.listaFuera(e.fuera, {});
     pintarBarraEdificio(foto, color.pares, d.cortado);
     poner('obrEdificioAviso', aviso);
     A.el('obrEdificioVacio').style.display = aviso ? '' : 'none';
-    A.el('obrEdificioReintentar').style.display = est.edificioLeido === 'error' ? '' : 'none';
+    var fallo = est.edificioLeido === 'error' || est.edificioLeido === 'sin_respuesta';
+    A.el('obrEdificioReintentar').style.display = fallo ? '' : 'none';
   }
 
+  // Los nombres de los cubicadores, los de toda ArmaHub (shared/cubicadores.js: jrodriguez → J Rodriguez); si llegan
+  // después que el edificio, se vuelve a pintar.
+  function cargarNombres(asa) {
+    if (!global.cargarNomCub) return;
+    global.cargarNomCub().then(function () { if (est.obra === asa && est.edificioLeido === 'listo') pintarEdificio(); });
+  }
+
+  // Cada lectura lleva su número: lo que llega de una lectura anterior (o de otra obra) no pisa a la última.
+  var lecturaEdificio = 0;
+
   async function cargarEdificio(asa) {
+    var esta = ++lecturaEdificio;
     est.edificio = null;
     est.edificioLeido = 'cargando';
     pintarEdificio();
+    cargarNombres(asa);
+    var reloj = setTimeout(function () {
+      if (esta !== lecturaEdificio || est.edificioLeido !== 'cargando') return;
+      est.edificioLeido = 'sin_respuesta';
+      pintarEdificio();
+    }, ESPERA_EDIFICIO_MS);
     var d = await global.apiGet('/obras/registro/' + encodeURIComponent(asa) + '/edificio')
       .catch(function () { return null; });
-    if (est.obra !== asa) return;
+    clearTimeout(reloj);
+    if (est.obra !== asa || esta !== lecturaEdificio) return;
+    if (!d && est.edificioLeido === 'sin_respuesta') return;   // ya dice «aSa no responde.»
     est.edificio = d;
     est.edificioLeido = d ? 'listo' : 'error';
     pintarEdificio();

@@ -16,6 +16,7 @@
 //   abre        la ficha es un botón (Deep Audit abre la ventana del CC)
 //   mover       las fichas se arrastran y aparecen «+ Ciclo» y «+ Piso» donde soltarlas («Reubicar»)
 //   color(c)    el color de la ficha; sin esto, el de su estado (por cubicador: colorCubicador, más abajo)
+//   fuerte      el color manda (por cubicador): el fondo va teñido al 25 % y no al 13 %
 //   apagada(c)  la ficha se apaga (el filtro de hallazgos)
 //   marca(c)    lo que va junto al código y al final de la fila de la lista (la marca de hallazgos)
 //   detalle(c)  filas más para el detalle al pasar el mouse: [[etiqueta, valor]]
@@ -81,11 +82,13 @@
     return op.abre ? 'button type="button"' : 'div';
   }
 
+  // El fondo, teñido con el color de la ficha: apenas (13 %) por estado; con «fuerte» (por cubicador), el 25 %, para que
+  // el color se lea en toda la ficha y no sólo en el borde. Más no: el texto chico deja de leerse (25 % ⇒ 4,8:1).
   function ficha(c, op) {
     var col = op.color ? op.color(c) : colorEstado(c), tag = etiqueta(op);
     return '<' + tag + ' class="edo-ficha' + (op.apagada && op.apagada(c) ? ' apagada' : '') + (op.mover ? ' edo-arrastra' : '') +
            (tag === 'div' ? ' edo-quieta' : '') + '" data-cc="' + esc(c.cc) + '"' +
-           ' style="border-left-color:' + col + ';background:' + col + '22">' +
+           ' style="border-left-color:' + col + ';background:' + col + (op.fuerte ? '40' : '22') + '">' +
            '<b>' + esc(c.cc) + '</b>' + (op.marca ? op.marca(c) : '') +
            '<small>' + esc(c.descr) + ' · ' + num(c.kg) + ' kg</small>' + marcaEstado(c) +
            (c.reubicado ? '<span class="edo-est edo-est--mov">Reubicado</span>' : '') + '</' + tag.split(' ')[0] + '>';
@@ -169,30 +172,50 @@
   function paresEstado() { return ESTADO_TXT.map(function (e) { return [ESTADO[e[0]], e[1]]; }); }
 
   // ── POR CUBICADOR (usuario: «quién cubicó qué»; Deep Audit 26-nov, Estado de obra 7-dic) ──────
-  // Un color estable por persona (por orden alfabético); sin DetailPerson en aSa, «—» con su gris.
-  var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#687582', '#DB3B3B'];
-  var SIN_CUBICADOR = '—', GRIS_SIN_CUBICADOR = '#C3C8D0';
+  // LA PALETA (7-dic, cuarta tanda): la de series del Design System (DESIGN_RULES, «Gráficos»), sin su gris, que acá es «Otros».
+  // Seis tonos bien separados: el par más parecido (azul y morado) queda a ΔE 15,7 (OKLab, visión normal), sobre el
+  // piso de 15. Antes eran siete en orden alfabético y se repetían desde el octavo: en HOSPITAL ILLAPEL dos personas
+  // quedaban con el mismo azul y otras dos con el mismo verde. Ahora los colores no se repiten: van por kilos en la
+  // obra, el que más cubicó primero (el mismo orden de la tabla «Por cubicador»), y los que no alcanzan van juntos en
+  // «Otros», en gris. Sin DetailPerson en aSa, «—» en su gris claro. El nombre de cada uno, el de toda ArmaHub (nomCub).
+  var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#DB3B3B'];
+  var SIN_CUBICADOR = '—', GRIS_SIN_CUBICADOR = '#C3C8D0', GRIS_OTROS = '#687582';
 
   function cubicadorDe(c) { return c.cubicador || SIN_CUBICADOR; }
 
+  function porKilos(kg) {
+    return function (a, b) { return kg[b] - kg[a] || (a < b ? -1 : a > b ? 1 : 0); };
+  }
+
+  // {cubicador: color}: el de más kilos, el primer color; del séptimo en adelante, «Otros».
   function colorCubicador(foto) {
-    var nombres = {}, out = {}, i = 0;
-    foto.forEach(function (c) { nombres[cubicadorDe(c)] = 1; });
-    Object.keys(nombres).sort().forEach(function (n) {
-      out[n] = n === SIN_CUBICADOR ? GRIS_SIN_CUBICADOR : SERIES[i++ % SERIES.length];
+    var kg = {}, out = {};
+    foto.forEach(function (c) { var n = cubicadorDe(c); kg[n] = (kg[n] || 0) + (Number(c.kg) || 0); });
+    Object.keys(kg).filter(function (n) { return n !== SIN_CUBICADOR; }).sort(porKilos(kg)).forEach(function (n, i) {
+      out[n] = i < SERIES.length ? SERIES[i] : GRIS_OTROS;
     });
+    if (SIN_CUBICADOR in kg) out[SIN_CUBICADOR] = GRIS_SIN_CUBICADOR;
     return out;
   }
 
-  function paresCubicador(cubs) { return Object.keys(cubs).map(function (n) { return [cubs[n], nom(n)]; }); }
+  // La leyenda: uno por color, en el orden de los kilos; después «Otros · n» y «—».
+  function paresCubicador(cubs) {
+    var nombres = Object.keys(cubs), otros = nombres.filter(function (n) { return cubs[n] === GRIS_OTROS; }).length;
+    return nombres.filter(function (n) { return SERIES.indexOf(cubs[n]) >= 0; })
+      .sort(function (a, b) { return SERIES.indexOf(cubs[a]) - SERIES.indexOf(cubs[b]); })
+      .map(function (n) { return [cubs[n], nom(n)]; })
+      .concat(otros ? [[GRIS_OTROS, 'Otros · ' + otros]] : [], SIN_CUBICADOR in cubs ? [[GRIS_SIN_CUBICADOR, nom(SIN_CUBICADOR)]] : []);
+  }
 
-  // La tabla «Por cubicador» del Estado de obra: [{cubicador, cc, kg, pct}] de deep_audit.cubicadores_obra, ya en orden.
-  function listaCubicadores(filas) {
+  // La tabla «Por cubicador» del Estado de obra: [{cubicador, cc, kg, pct}] de edificio_obra.cubicadores_obra, ya en
+  // orden. Con los colores (cubs, en «Color: Cubicador»), cada fila lleva el suyo.
+  function listaCubicadores(filas, cubs) {
     if (!filas.length) return '';
     return '<div class="edo-sub">Por cubicador · ' + filas.length + '</div>' +
       '<table class="edo-fuera"><thead><tr><th>Cubicador</th><th class="num">CC</th><th class="num">Kg</th>' +
       '<th class="num">% de la obra</th></tr></thead><tbody>' + filas.map(function (f) {
-        return '<tr><td>' + esc(nom(f.cubicador)) + '</td><td class="num">' + f.cc + '</td><td class="num">' + num(f.kg) +
+        var punto = cubs ? '<i class="edo-punto" style="background:' + (cubs[f.cubicador] || GRIS_SIN_CUBICADOR) + '"></i>' : '';
+        return '<tr><td>' + punto + esc(nom(f.cubicador)) + '</td><td class="num">' + f.cc + '</td><td class="num">' + num(f.kg) +
                '</td><td class="num">' + num(f.pct) + ' %</td></tr>';
       }).join('') + '</tbody></table>';
   }
@@ -254,7 +277,7 @@
                       estadoTxt: estadoTxt, marcaEstado: marcaEstado, colorEstado: colorEstado, lugar: lugar,
                       lugarNombre: lugarNombre, ficha: ficha, filaEdificio: filaEdificio, filaMas: filaMas, mapa: mapa,
                       grupoFuera: grupoFuera, filaFuera: filaFuera, listaFuera: listaFuera, leyenda: leyenda,
-                      paresEstado: paresEstado, cubicadorDe: cubicadorDe, colorCubicador: colorCubicador,
+                      paresEstado: paresEstado, cubicadorDe: cubicadorDe, colorCubicador: colorCubicador, SERIES: SERIES,
                       paresCubicador: paresCubicador, listaCubicadores: listaCubicadores, tarjeta: tarjeta, mostrarTip: mostrarTip, ocultarTip: ocultarTip,
                       detalleAlPasar: detalleAlPasar };
 })(window);
