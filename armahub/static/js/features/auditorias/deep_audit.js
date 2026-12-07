@@ -7,6 +7,11 @@
 // los demás. Clic en un CC: su ventana, con sus hallazgos (confirmar o descartar, queda quién y
 // cuándo) y sus barras (la hoja estándar, con las marcas contra el modelo de A Detailer).
 //
+// 7-dic (§16.5): cada ficha dice su estado con palabra (Open · En producción · Despachado y su
+// fecha); al pasar el mouse, el detalle de aSa (planta, fabricación, despacho, remitos); y
+// «Reubicar» deja arrastrar una ficha a su piso y ciclo cuando el nombre los dice mal (con
+// confirmación; queda marcada «Reubicado» y se devuelve desde su ventana).
+//
 // LA PESTAÑA ABRE CON LO QUE YA EXISTE (usuario, 26-nov: «te faltó lo básico»): indicadores y la
 // lista de auditorías, como Auditorías. Una fila abre su corrida; «Todas las auditorías» vuelve.
 // Cada «Auditar» es una corrida nueva y queda guardada: arriba se elige cuál mirar.
@@ -22,12 +27,15 @@
   // «Qué cambió desde la corrida anterior» (§16.3): dos filtros más, al lado de las familias.
   var NUEVOS = '+nuevos', RESUELTOS = '+resueltos';
   var ESTADO = { Open: '#9CA3AF', Processed: '#D97706', Shipped: '#7EBA27', reciente: '#2E7D0F' };
-  var ESTADO_TXT = [['Open', 'Open'], ['Processed', 'Processed'], ['Shipped', 'Shipped'], ['reciente', 'Shipped últimas 3 semanas']];
+  // Los estados de aSa, con palabra (usuario, 7-dic: «una marca clara de cuándo está en producción y cuándo despachada»).
+  var ESTADO_NOMBRE = { Open: 'Open', Processed: 'En producción', Shipped: 'Despachado' };
+  var ESTADO_TXT = [['Open', 'Open'], ['Processed', 'En producción'], ['Shipped', 'Despachado'], ['reciente', 'Despachado últimas 3 semanas']];
+  var FUND = 'Fundación';
   var GRAVEDAD = { alta: '#DC2626', media: '#D97706', aviso: '#687582', ninguno: '#D9DDE3' };
   var SERIES = ['#7EBA27', '#104F9E', '#FF8A00', '#8344AD', '#278E86', '#687582', '#DB3B3B'];
   var COLORES = [['estado', 'Estado'], ['cubicador', 'Cubicador'], ['hallazgos', 'Hallazgos']];
   var DPA = { obras: null, cb: null, job: '', obra: '', corridas: [], corrida: null, color: 'estado', familia: '',
-              corriendo: false, sondeo: null, modal: null, lista: [], vista: 'lista' };
+              corriendo: false, sondeo: null, modal: null, lista: [], vista: 'lista', mover: false, arrastre: '' };
   var _listo = false;
 
   function $(id) { return document.getElementById(id); }
@@ -48,7 +56,7 @@
   function ok(m) { if (global.showToast) global.showToast(m, 'success'); }
 
   // ── EL EDIFICIO (puro) ─────────────────────────────────────────────────────────
-  function filaPiso(c) { return c.sector === 'FUND' ? 'Fundación' : (c.piso || ''); }
+  function filaPiso(c) { return c.sector === 'FUND' ? FUND : (c.piso || ''); }
   function enGrilla(c) { return c.tipo === 'normal' && !!filaPiso(c) && !!c.ciclo; }
 
   // La torre arriba, los subterráneos abajo, la fundación al fondo.
@@ -146,26 +154,44 @@
     // De la foto: los CC borrados de aSa tienen hallazgo pero ya no son de la obra.
     var conH = DPA.corrida.foto.filter(function (c) { return (porCc(hs)[c.cc] || []).length; }).length;
     $('dpaKpis').innerHTML =
-      kpi('', num(k.kg_total) + ' kg', 'Kilos de la obra', 'Open ' + num(e.Open) + ' · Processed ' + num(e.Processed) +
-          ' · Shipped ' + num(e.Shipped)) +
+      kpi('', num(k.kg_total) + ' kg', 'Kilos de la obra', 'Open ' + num(e.Open) + ' · En producción ' + num(e.Processed) +
+          ' · Despachado ' + num(e.Shipped)) +
       kpi(conH ? 'ocupa' : 'listo', conH + ' de ' + DPA.corrida.foto.length, 'CC con hallazgos', '') +
       kpi(pend ? 'urge' : 'listo', pend, 'Hallazgos por revisar', hs.length + ' en total') +
       kpi('', num(k.kg_reprocesos) + ' kg', 'Reprocesos y adicionales', k.pct_reprocesos + ' % de la obra');
   }
 
+  // EL ESTADO, CON PALABRA: Open · En producción · Despachado y su fecha.
+  function estadoTxt(c) {
+    var n = ESTADO_NOMBRE[c.estado] || c.estado || '';
+    return c.estado === 'Shipped' && c.envio ? n + ' ' + dia(c.envio) : n;
+  }
+
+  function marcaEstado(c) {
+    return '<span class="dpa-est dpa-est--' + esc(c.estado) + (c.reciente ? ' dpa-est--reciente' : '') + '">' +
+           esc(estadoTxt(c)) + '</span>';
+  }
+
+  // Dónde está un CC, en palabras: «S1 · Z2».
+  function lugar(piso, ciclo) { return [piso, ciclo].filter(Boolean).join(' · ') || 'sin piso ni ciclo'; }
+  function lugarNombre(r) { return lugar(r.sector === 'FUND' ? FUND : r.piso, r.ciclo); }
+
+  // En «Reubicar» la ficha se arrastra: va como caja y no como botón (Firefox no arrastra botones).
   function ficha(c, hs, cubs) {
     var lista = hs[c.cc] || [], apaga = apagada(c, lista, DPA.familia, DPA.corrida.cambios);
     var col = colorDe(c, DPA.color, lista, cubs);
-    return '<button type="button" class="dpa-ficha' + (apaga ? ' apagada' : '') + '" data-cc="' + esc(c.cc) + '"' +
-           ' style="border-left-color:' + col + ';background:' + col + '22" title="' + esc(c.descr) + '">' +
+    var tag = DPA.mover ? 'div role="button" tabindex="0" draggable="true"' : 'button type="button"';
+    return '<' + tag + ' class="dpa-ficha' + (apaga ? ' apagada' : '') + (DPA.mover ? ' dpa-arrastra' : '') + '" data-cc="' + esc(c.cc) + '"' +
+           ' style="border-left-color:' + col + ';background:' + col + '22">' +
            '<b>' + esc(c.cc) + '</b>' + (lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '') +
-           '<small>' + esc(c.descr) + ' · ' + num(c.kg) + ' kg</small></button>';
+           '<small>' + esc(c.descr) + ' · ' + num(c.kg) + ' kg</small>' + marcaEstado(c) +
+           (c.reubicado ? '<span class="dpa-est dpa-est--mov">Reubicado</span>' : '') + '</' + tag.split(' ')[0] + '>';
   }
 
   function filaEdificio(p, e, hs, cubs) {
     var celdas = e.ciclos.map(function (z) {
       var de = e.dentro.filter(function (c) { return filaPiso(c) === p && c.ciclo === z; });
-      return '<td>' + de.map(function (c) { return ficha(c, hs, cubs); }).join('') + '</td>';
+      return '<td data-piso="' + esc(p) + '" data-ciclo="' + esc(z) + '">' + de.map(function (c) { return ficha(c, hs, cubs); }).join('') + '</td>';
     }).join('');
     var kg = e.dentro.filter(function (c) { return filaPiso(c) === p; }).reduce(function (s, c) { return s + c.kg; }, 0);
     return '<tr><th class="dpa-piso">' + esc(p) + '</th>' + celdas + '<td class="dpa-tot">' + num(kg) + '</td></tr>';
@@ -185,8 +211,10 @@
 
   function filaFuera(c, hs) {
     var lista = hs[c.cc] || [];
-    return '<tr class="fila" data-cc="' + esc(c.cc) + '"><td class="cc">' + esc(c.cc) + '</td><td>' + esc(c.descr) + '</td>' +
-      '<td><i class="dpa-punto" style="background:' + colorDe(c, 'estado', [], {}) + '"></i>' + esc(c.estado) + '</td>' +
+    var lleva = DPA.mover && c.tipo === 'normal';
+    return '<tr class="fila' + (lleva ? ' dpa-arrastra' : '') + '" data-cc="' + esc(c.cc) + '"' + (lleva ? ' draggable="true"' : '') +
+      '><td class="cc">' + esc(c.cc) + '</td><td>' + esc(c.descr) + '</td>' +
+      '<td><i class="dpa-punto" style="background:' + colorDe(c, 'estado', [], {}) + '"></i>' + esc(ESTADO_NOMBRE[c.estado] || c.estado) + '</td>' +
       '<td>' + dia(c.fecha) + '</td><td>' + (c.envio ? dia(c.envio) : '') + '</td><td class="num">' + num(c.kg) + '</td>' +
       '<td>' + (lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '') + '</td></tr>';
   }
@@ -217,6 +245,135 @@
     $('dpaFuera').innerHTML = listaFuera(e.fuera, hs);
     $('dpaLeyenda').innerHTML = leyenda(DPA.color, cubs);
     chips('dpaColor', COLORES, DPA.color, function (v) { DPA.color = v; pintarEdificio(); });
+    pintarMover();
+  }
+
+  function pintarMover() {
+    var b = $('dpaMover');
+    if (!b) return;
+    b.className = 'dpa-bt' + (DPA.mover ? ' on' : '');
+    $('dpaMoverTxt').textContent = DPA.mover ? 'Arrastra un CC a su piso y ciclo' : '';
+    $('dpaMapa').className = DPA.mover ? 'dpa-moviendo' : '';
+  }
+
+  // ── EL DETALLE AL PASAR EL MOUSE (7-dic) ───────────────────────────────────────
+  function ccDe(cc) { return DPA.corrida.foto.filter(function (x) { return x.cc === cc; })[0]; }
+
+  function filaTip(etiqueta, valor) {
+    return valor ? '<tr><th>' + esc(etiqueta) + '</th><td>' + esc(valor) + '</td></tr>' : '';
+  }
+
+  function despachoTip(c) {
+    if (c.envio) return dia(c.envio) + ((c.remitos || []).length ? ' · ' + c.remitos.length + ' remito(s): ' + c.remitos.join(', ') : '');
+    return c.envio_plan ? 'Programado ' + dia(c.envio_plan) : (c.estado === 'Open' ? '' : 'Sin fecha en aSa');
+  }
+
+  function hallazgosTip(lista) {
+    if (!lista.length) return 'Sin hallazgos';
+    var pend = lista.filter(function (h) { return h.estado === 'pendiente'; }).length;
+    return lista.length + ' · ' + pend + ' por revisar';
+  }
+
+  function tarjeta(c, lista) {
+    var r = c.reubicado;
+    return '<b>' + esc(c.cc) + '</b> ' + esc(c.descr) + '<div>' + marcaEstado(c) +
+      (c.reciente ? '<span class="dpa-linea"> últimas 3 semanas</span>' : '') + '</div><table>' +
+      filaTip('Planta', c.planta) + filaTip('Cubicador', nom(c.cubicador)) + filaTip('Kilos', num(c.kg) + ' kg') +
+      filaTip('Creado', dia(c.fecha)) + filaTip('Fabricación', c.fab ? dia(c.fab) : '') + filaTip('Despacho', despachoTip(c)) +
+      filaTip('Hallazgos', hallazgosTip(lista)) +
+      filaTip('Ubicación', r ? 'A mano en ' + lugar(filaPiso(c), c.ciclo) + ' · el nombre dice ' + lugarNombre(r) : '') + '</table>';
+  }
+
+  function tip() {
+    var t = $('dpaTip');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'dpaTip';
+      t.className = 'dpa-tip';
+      document.body.appendChild(t);
+    }
+    return t;
+  }
+
+  function mostrarTip(el) {
+    var c = DPA.corrida && ccDe(el.dataset.cc);
+    if (!c || DPA.arrastre) return;
+    var t = tip(), r = el.getBoundingClientRect();
+    t.innerHTML = tarjeta(c, porCc(DPA.corrida.hallazgos)[c.cc] || []);
+    t.style.display = 'block';
+    var alto = t.offsetHeight, ancho = t.offsetWidth;
+    var arriba = r.bottom + 6 + alto > global.innerHeight ? r.top - alto - 6 : r.bottom + 6;
+    t.style.top = Math.max(4, arriba) + 'px';
+    t.style.left = Math.max(4, Math.min(r.left, global.innerWidth - ancho - 8)) + 'px';
+  }
+
+  function ocultarTip() { var t = $('dpaTip'); if (t) t.style.display = 'none'; }
+
+  // ── REUBICAR A MANO (7-dic, §16.5) ─────────────────────────────────────────────
+  // El destino de un arrastre: lo que se manda al servidor, o null si la ficha ya está ahí.
+  // Soltarla donde dice su nombre la devuelve (sin piso ni ciclo).
+  function destino(c, piso, ciclo) {
+    if (filaPiso(c) === piso && c.ciclo === ciclo) return null;
+    var r = c.reubicado, job = c.job || DPA.job;
+    if (r && lugarNombre(r) === lugar(piso, ciclo)) return { job: job, piso: null, ciclo: null };
+    return { job: job, piso: piso === FUND ? 'FUND' : piso, ciclo: ciclo };
+  }
+
+  async function guardarUbicacion(c, cuerpo, mensaje) {
+    var r = await global.apiPostJson('/deep-audit/cc/' + encodeURIComponent(c.cc) + '/ubicacion', cuerpo);
+    if (!r || r.detail) { aviso((r && r.detail) || 'No se pudo reubicar.'); return; }
+    ok(mensaje);
+    await cargarCorrida(DPA.corrida.id);
+  }
+
+  function soltar(cc, piso, ciclo) {
+    var c = ccDe(cc), d = c && destino(c, piso, ciclo);
+    if (!d) return;
+    var hacia = lugar(piso, ciclo);
+    if (!global.confirm('¿Mover ' + cc + ' · ' + c.descr + '?\n\nDe ' + lugar(filaPiso(c), c.ciclo) + ' a ' + hacia + '.\n' +
+                        (d.piso ? 'El nombre en aSa no cambia. Los hallazgos se actualizan con la próxima auditoría.'
+                                : 'Vuelve al lugar que dice su nombre.'))) return;
+    guardarUbicacion(c, d, cc + ' en ' + hacia);
+  }
+
+  function volverALugar(cc) {
+    var c = ccDe(cc);
+    if (!c || !c.reubicado) return;
+    if (!global.confirm('¿Volver ' + cc + ' a ' + lugarNombre(c.reubicado) + ', el lugar que dice su nombre?')) return;
+    cerrarModal();
+    guardarUbicacion(c, { job: c.job || DPA.job, piso: null, ciclo: null }, cc + ' en ' + lugarNombre(c.reubicado));
+  }
+
+  function celdaDe(e) { return DPA.arrastre && e.target.closest ? e.target.closest('td[data-piso]') : null; }
+
+  function engancharArrastre(caja) {
+    caja.addEventListener('dragstart', function (e) {
+      var f = e.target.closest ? e.target.closest('[data-cc][draggable]') : null;
+      if (!f) return;
+      DPA.arrastre = f.dataset.cc;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', DPA.arrastre);
+      ocultarTip();
+    });
+    caja.addEventListener('dragover', function (e) {
+      var td = celdaDe(e);
+      if (!td) return;
+      e.preventDefault();
+      td.classList.add('dpa-suelta');
+    });
+    caja.addEventListener('dragleave', function (e) {
+      var td = celdaDe(e);
+      if (td && !td.contains(e.relatedTarget)) td.classList.remove('dpa-suelta');
+    });
+    caja.addEventListener('drop', function (e) {
+      var td = celdaDe(e), cc = DPA.arrastre;
+      if (!td) return;
+      e.preventDefault();
+      td.classList.remove('dpa-suelta');
+      DPA.arrastre = '';
+      soltar(cc, td.dataset.piso, td.dataset.ciclo);
+    });
+    caja.addEventListener('dragend', function () { DPA.arrastre = ''; });
   }
 
   function botonFam(valor, nombre, cuenta) {
@@ -403,8 +560,10 @@
   function pintarModal() {
     var m = DPA.modal, c = m.c, hs = porCc(DPA.corrida.hallazgos)[c.cc] || [];
     $('dpaModalTit').innerHTML = '<b>' + esc(c.cc) + '</b> · ' + esc(c.descr);
-    $('dpaModalSub').textContent = [c.estado + (c.reciente ? ' (últimas 3 semanas)' : ''), nom(c.cubicador), num(c.kg) + ' kg',
-                                    'creado ' + dia(c.fecha), despacho(c)].filter(Boolean).join(' · ');
+    $('dpaModalSub').textContent = [(ESTADO_NOMBRE[c.estado] || c.estado) + (c.reciente ? ' (últimas 3 semanas)' : ''),
+                                    c.planta ? 'planta: ' + c.planta : '', nom(c.cubicador), num(c.kg) + ' kg',
+                                    'creado ' + dia(c.fecha), c.fab ? 'fabricación ' + dia(c.fab) : '', despacho(c)].filter(Boolean).join(' · ');
+    $('dpaModalMov').innerHTML = lineaReubicado(c);
     chips('dpaModalTabs', [['hall', 'Hallazgos (' + hs.length + ')'], ['barras', 'Barras']], m.tab, function (v) {
       m.tab = v; pintarModal(); if (v === 'barras' && !m.barras) cargarBarras(); });
     if (m.tab === 'hall') {
@@ -414,6 +573,15 @@
       $('dpaModalCuerpo').innerHTML = m.barras ? '<div class="dpa-hoja">' + pintarBarras(m.barras, hs) + '</div>'
         : '<div class="dpa-vacio">Leyendo ' + esc(c.cc) + ' en aSa…</div>';
     }
+  }
+
+  // El CC reubicado a mano: dónde está, qué dice su nombre, quién lo movió, y cómo devolverlo.
+  function lineaReubicado(c) {
+    var r = c.reubicado;
+    if (!r) return '';
+    return '<span class="dpa-est dpa-est--mov">Reubicado</span> En ' + esc(lugar(filaPiso(c), c.ciclo)) + ' · el nombre dice ' +
+      esc(lugarNombre(r)) + ' · ' + esc(r.nombre || String(r.por || '').split('@')[0]) + ' ' + dia(r.el) +
+      ' <button type="button" class="dpa-bt" data-volver="' + esc(c.cc) + '">Volver a su lugar</button>';
   }
 
   // Lo del CC que estaba en la corrida anterior y ya no está.
@@ -556,8 +724,10 @@
 
   // ── EVENTOS ────────────────────────────────────────────────────────────────────
   function clic(e) {
-    var f = e.target.closest('[data-cc],[data-fam],[data-h],[data-corrida]');
+    var f = e.target.closest('[data-cc],[data-fam],[data-h],[data-corrida],[data-volver]');
     if (!f) return;
+    ocultarTip();
+    if (f.dataset.volver) { volverALugar(f.dataset.volver); return; }
     if (f.dataset.corrida) { abrirCorrida(f.dataset.corrida, f.dataset.job, f.dataset.obra); return; }
     if (f.dataset.h) { validar(f.dataset.h, f.dataset.val); return; }
     if (f.dataset.fam != null && !f.dataset.cc) { DPA.familia = f.dataset.fam; pintarEdificio(); pintarFamilias(); return; }
@@ -573,6 +743,17 @@
     $('dpaExcel').addEventListener('click', function () { descargar('excel'); });
     $('dpaPdf').addEventListener('click', function () { descargar('pdf'); });
     $('dpaCerrar').addEventListener('click', cerrarModal);
+    $('dpaMover').addEventListener('click', function () { DPA.mover = !DPA.mover; pintarEdificio(); });
+    var caja = $('dpaCuerpo');
+    engancharArrastre(caja);
+    caja.addEventListener('mouseover', function (e) {
+      var f = e.target.closest('.dpa-ficha[data-cc], .dpa-fuera tr[data-cc]');
+      if (f) mostrarTip(f); else ocultarTip();
+    });
+    caja.addEventListener('mouseleave', ocultarTip);
+    caja.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.matches && e.target.matches('div.dpa-ficha')) abrirCc(e.target.dataset.cc);
+    });
     var m = $('dpaModal'), desde = null;
     m.addEventListener('mousedown', function (e) { desde = e.target; });
     m.addEventListener('click', function (e) { if (e.target === m && desde === m) cerrarModal(); });
@@ -593,5 +774,7 @@
                              ESTADO: ESTADO, GRAVEDAD: GRAVEDAD, cargarCorridas: cargarCorridas, abrirCc: abrirCc,
                              filaLista: filaLista, estadoRevision: estadoRevision, barraGravedad: barraGravedad,
                              grupoFuera: grupoFuera, listaFuera: listaFuera, despacho: despacho,
-                             coincide: coincide, apagada: apagada, pintarCambios: pintarCambios, resueltosDe: resueltosDe };
+                             coincide: coincide, apagada: apagada, pintarCambios: pintarCambios, resueltosDe: resueltosDe,
+                             estadoTxt: estadoTxt, tarjeta: tarjeta, destino: destino, lugar: lugar, lineaReubicado: lineaReubicado,
+                             filaFuera: filaFuera };
 })(window);

@@ -30,7 +30,7 @@ def main(args):
     try:
         with conn.cursor() as cur:
             if probar:
-                for m in ("186_deep_audit.sql", "188_deep_audit_items.sql"):
+                for m in ("186_deep_audit.sql", "188_deep_audit_items.sql", "192_deep_audit_ubicacion.sql"):
                     cur.execute(open(os.path.join(RAIZ, "armahub", "migrations", m), encoding="utf-8").read())
             corrida = deep_audit.auditar(cur, jobs, os.environ.get("DEEP_AUDIT_POR", "deep-audit@local"), leido)
         conn.rollback() if probar else conn.commit()

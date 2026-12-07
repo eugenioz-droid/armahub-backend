@@ -513,6 +513,58 @@ def ficha_cc(c: dict, hoy: date) -> dict:
                 problemas_nombre=n["problemas"], reciente=reciente)
 
 
+# ---------------------------------------------------------------------------
+# La ubicación a mano (7-dic, §16.5)
+# ---------------------------------------------------------------------------
+# El piso y el ciclo salen del nombre. Cuando el nombre los dice mal (OPERA: «ELEV Z2 P2», donde
+# la P era una partición), quien audita arrastra la ficha a su lugar. Es de la obra, no de una
+# corrida: las reglas y la pantalla usan lo puesto a mano; el nombre lo sigue reportando N1.
+FILA_FUND = "FUND"
+
+
+def ubicaciones(cur, jobs: list) -> dict:
+    """{cc: {piso, ciclo, por, nombre, el}}: lo reubicado a mano en esas obras."""
+    from .material import nombre_de
+    cur.execute("""SELECT u.cc, u.piso, u.ciclo, u.puesto_por, %s, u.puesto_el
+                     FROM deep_audit_ubicacion u WHERE u.job = ANY(%%s)""" % nombre_de("u.puesto_por"), (jobs,))
+    return {r[0]: {"piso": r[1], "ciclo": r[2], "por": r[3], "nombre": r[4], "el": r[5].isoformat()}
+            for r in cur.fetchall()}
+
+
+def ubicar(c: dict, u: Optional[dict]) -> dict:
+    """El CC en su lugar: el que dice su nombre o, si alguien lo reubicó, el puesto a mano. En
+    `reubicado` queda lo que decía el nombre, quién lo movió y cuándo."""
+    n = leer_nombre(c.get("descr"))
+    c["sector"], c["piso"], c["ciclo"] = n["sector"], n["piso"], n["ciclo"]
+    c.pop("reubicado", None)
+    if not u:
+        return c
+    c["reubicado"] = {"sector": n["sector"], "piso": n["piso"], "ciclo": n["ciclo"], "por": u.get("por"),
+                      "nombre": u.get("nombre"), "el": u.get("el")}
+    c["ciclo"] = u["ciclo"]
+    if u["piso"] == FILA_FUND:
+        c["sector"], c["piso"] = "FUND", None
+    else:
+        c["piso"] = u["piso"]
+        c["sector"] = None if n["sector"] == "FUND" else n["sector"]
+    return c
+
+
+def reubicar(cur, cc: str, job: str, piso: Optional[str], ciclo: Optional[str], email: str) -> dict:
+    """Pone un CC a mano en un piso y un ciclo; sin piso ni ciclo, vuelve a lo que dice su nombre."""
+    if not piso and not ciclo:
+        cur.execute("DELETE FROM deep_audit_ubicacion WHERE cc = %s", (cc,))
+        return {"ok": True, "reubicado": False}
+    piso, ciclo = str(piso or "").strip().upper(), str(ciclo or "").strip().upper()
+    if not (piso == FILA_FUND or _RE_PISO.match(piso)) or not _RE_CICLO.match(ciclo):
+        raise ValueError("Piso o ciclo no válido.")
+    cur.execute("""INSERT INTO deep_audit_ubicacion (cc, job, piso, ciclo, puesto_por) VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (cc) DO UPDATE SET job = EXCLUDED.job, piso = EXCLUDED.piso, ciclo = EXCLUDED.ciclo,
+                                                  puesto_por = EXCLUDED.puesto_por, puesto_el = now()""",
+                (cc, job, piso, ciclo, email))
+    return {"ok": True, "reubicado": True}
+
+
 def hallazgos(cur, ccs: list, items: dict, jobs: list, hoy: date) -> list:
     d1 = regla_d1(ccs, items)
     return (regla_n1(ccs) + regla_n2(ccs, items) + d1 + regla_d2(ccs, items, {h["cc"] for h in d1})
@@ -636,7 +688,8 @@ def auditar(cur, jobs: list, email: str, leido: tuple, hoy: Optional[date] = Non
     la corrida con sus ítems (para el Excel de la fase 1; la pantalla no los necesita guardados)."""
     hoy = hoy or datetime.now(timezone.utc).date()
     obra, crudos, items = leido
-    ccs = [ficha_cc(c, hoy) for c in crudos]
+    puestos = ubicaciones(cur, jobs)
+    ccs = [ubicar(ficha_cc(c, hoy), puestos.get(c["cc"])) for c in crudos]
     hs = hallazgos(cur, ccs, items, jobs, hoy)
     audit_id = guardar(cur, obra, jobs, email, ccs, hs, items)
     return {"id": audit_id, "obra": obra, "ccs": ccs, "hallazgos": hs, "items": items, "kpis": kpis(ccs, hs)}
@@ -701,8 +754,11 @@ def corrida(cur, audit_id: int) -> Optional[dict]:
                 % nombre_de("h.revisado_por"), (audit_id,))
     filas = cur.fetchall()
     nombres = {f[8]: f[11] for f in filas if f[8]}
+    # La foto, con cada CC donde está hoy: lo reubicado a mano vale también para las corridas de antes.
+    puestos = ubicaciones(cur, r[2])
+    foto = [ubicar(c, puestos.get(c["cc"])) for c in r[8]]
     out = {"id": r[0], "obra": r[1], "jobs": r[2], "creado_el": r[3].isoformat(), "creado_por": r[4],
-           "creado_nombre": r[5], "version": r[6], "kpis": r[7], "foto": r[8],
+           "creado_nombre": r[5], "version": r[6], "kpis": r[7], "foto": foto,
            "hallazgos": [_hallazgo(f[:11], nombres) for f in filas]}
     out["cambios"] = _cambios(cur, r[2][0], r[3], out)
     return out

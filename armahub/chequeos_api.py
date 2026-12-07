@@ -1926,6 +1926,12 @@ class DeepValidarBody(BaseModel):
     nota: Optional[str] = None
 
 
+class DeepUbicarBody(BaseModel):
+    job: str
+    piso: Optional[str] = None
+    ciclo: Optional[str] = None
+
+
 @router.get("/deep-audit/obras")
 def deep_audit_obras(user=Depends(get_current_user)):
     """Las obras de aSa para el campo desplegable."""
@@ -2023,6 +2029,21 @@ def deep_audit_validar(hallazgo_id: int, body: DeepValidarBody, user=Depends(get
     if not r:
         raise HTTPException(status_code=404, detail="Ese hallazgo no existe.")
     audit(email, "deep_audit_" + body.estado, "", "deep_audit_hallazgo", str(hallazgo_id))
+    return r
+
+
+@router.post("/deep-audit/cc/{cc}/ubicacion")
+def deep_audit_ubicar(cc: str, body: DeepUbicarBody, user=Depends(get_current_user)):
+    """Reubicar un CC a mano en el edificio (§16.5); sin piso ni ciclo vuelve a lo que dice su nombre."""
+    _puede_auditar(user)
+    email = user.get("email", "")
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                r = deep_audit.reubicar(cur, cc.strip(), body.job.strip(), body.piso, body.ciclo, email)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    audit(email, "deep_audit_reubicar", "%s → %s %s" % (cc, body.piso or "su nombre", body.ciclo or ""), "deep_audit_cc", cc)
     return r
 
 

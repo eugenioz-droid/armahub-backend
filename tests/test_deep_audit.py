@@ -205,5 +205,49 @@ check("el informe de cierre sale en PDF", pdf[:5] == b"%PDF-" and len(pdf) > 150
 check("...también sin nada confirmado", P.InformeCierre(dict(guardada, hallazgos=[]))
       .build()[:5] == b"%PDF-")
 
+print("Reubicar a mano (7-dic)")
+
+
+class Cur:
+    """Un cursor de mentira: guarda lo que se ejecuta y devuelve las filas que se le dejan."""
+    def __init__(self, filas=()):
+        self.filas, self.hechos = list(filas), []
+
+    def execute(self, sql, params=()):
+        self.hechos.append((" ".join(sql.split()), params))
+
+    def fetchall(self):
+        return self.filas
+
+
+c6 = D.ubicar({"cc": "SU6F", "descr": "ELEV Z2 P2"}, None)
+check("sin reubicar, el lugar es el que dice el nombre", (c6["piso"], c6["ciclo"], "reubicado" in c6) == ("P2", "Z2", False))
+u = {"piso": "S1", "ciclo": "Z2", "por": "eugenio.z@x.cl", "nombre": "Eugenio", "el": "2026-12-07T12:00:00+00:00"}
+c6 = D.ubicar({"cc": "SU6F", "descr": "ELEV Z2 P2", "piso": "P2", "ciclo": "Z2", "sector": "ELEV"}, u)
+check("el caso de OPERA: «ELEV Z2 P2» (la P era una partición) queda en S1 · Z2, y se guarda lo que decía el nombre",
+      (c6["sector"], c6["piso"], c6["ciclo"]) == ("ELEV", "S1", "Z2")
+      and (c6["reubicado"]["piso"], c6["reubicado"]["ciclo"], c6["reubicado"]["nombre"]) == ("P2", "Z2", "Eugenio"))
+check("al devolverlo vuelve a su nombre, aunque la foto guardada lo tuviera movido",
+      (D.ubicar(dict(c6), None)["piso"], "reubicado" in D.ubicar(dict(c6), None)) == ("P2", False))
+f = D.ubicar({"cc": "X", "descr": "Estanque de Agua"}, dict(u, piso="FUND", ciclo="Z1"))
+check("a la fila de la fundación", (f["sector"], f["piso"], f["ciclo"], D.nivel(f)) == ("FUND", None, "Z1", -99))
+o = [D.ubicar(cc("SU1S", "ELEV Z1 P2", "Shipped", envio="2026-10-20"), dict(u, ciclo="Z1")), cc("SVIP", "ELEVACIONES PISO 1 Z1", "Open")]
+check("las reglas usan el lugar puesto a mano: ya no es un despacho fuera de secuencia", D.regla_o1(o) == [])
+cur = Cur()
+check("guardar: una fila por CC, que se pisa", D.reubicar(cur, "SU6F", "2013218", "s1", "z2", "eugenio.z@x.cl")["reubicado"]
+      and "ON CONFLICT (cc) DO UPDATE" in cur.hechos[0][0] and cur.hechos[0][1] == ("SU6F", "2013218", "S1", "Z2", "eugenio.z@x.cl"))
+cur = Cur()
+check("sin piso ni ciclo se borra: vuelve a su nombre", not D.reubicar(cur, "SU6F", "2013218", None, None, "x")["reubicado"]
+      and cur.hechos[0][0].startswith("DELETE FROM deep_audit_ubicacion"))
+try:
+    D.reubicar(Cur(), "SU6F", "2013218", "PISO 2", "Z2", "x")
+    malo = False
+except ValueError:
+    malo = True
+check("un piso o un ciclo que no existe se rechaza", malo)
+cur = Cur([("SU6F", "S1", "Z2", "eugenio.z@x.cl", "Eugenio", __import__("datetime").datetime(2026, 12, 7, 12, 0))])
+check("lo reubicado de una obra, por CC", D.ubicaciones(cur, ["2013218"])["SU6F"]["piso"] == "S1" and cur.hechos[0][1] == (["2013218"],))
+check("la ruta para reubicar", "/deep-audit/cc/{cc}/ubicacion" in rutas)
+
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)

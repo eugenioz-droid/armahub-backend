@@ -127,5 +127,37 @@ check('en la ventana del CC: la marca de nuevo y lo resuelto de ese CC', T.filaH
       && T.resueltosDe('SVIP', cambios) === '');
 check('la familia nueva C1 (Cubicación) tiene nombre', T.familias([{ regla: 'C1', estado: 'pendiente' }])[0].nombre === 'Cubicación');
 
+console.log('El estado con palabra, el detalle y reubicar a mano (7-dic)');
+T.DPA.corrida = { cambios: null, foto: foto, hallazgos: hs };
+T.DPA.mover = false;
+const prod = { cc: 'SU6F', descr: 'ELEV Z2 P2', estado: 'Processed', kg: 8034, sector: 'ELEV', piso: 'P2', ciclo: 'Z2', tipo: 'normal',
+               cubicador: 'nlopez', job: '2013218', fecha: '2026-10-16', fab: '2026-12-01', envio_plan: '2026-12-09', planta: 'Scheduled' };
+const desp = Object.assign({}, prod, { cc: 'SU1S', estado: 'Shipped', envio: '2026-10-20', remitos: ['REM-1', 'REM-2'] });
+check('cada ficha dice su estado: Open, En producción, Despachado con su fecha',
+      T.estadoTxt(foto[1]) === 'Open' && T.estadoTxt(prod) === 'En producción' && T.estadoTxt(desp) === 'Despachado 20-10'
+      && T.ficha(prod, {}, cubs).includes('dpa-est--Processed">En producción<') && T.ficha(desp, {}, cubs).includes('Despachado 20-10'));
+const tj = T.tarjeta(desp, [hs[0], hs[1]]);
+check('el detalle: planta, fabricación, despacho con sus remitos y los hallazgos por revisar',
+      tj.includes('Scheduled') && tj.includes('01-12') && tj.includes('20-10 · 2 remito(s): REM-1, REM-2') && tj.includes('2 · 1 por revisar')
+      && T.tarjeta(prod, []).includes('Programado 09-12') && T.tarjeta(prod, []).includes('Sin hallazgos'));
+check('sin «Reubicar» la ficha es un botón y no se arrastra', T.ficha(prod, {}, cubs).startsWith('<button') && !T.ficha(prod, {}, cubs).includes('draggable'));
+T.DPA.mover = true;
+check('con «Reubicar» la ficha se arrastra', T.ficha(prod, {}, cubs).includes('draggable="true"') && T.ficha(prod, {}, cubs).endsWith('</div>'));
+check('...y de la lista de abajo, sólo lo que no dice piso o ciclo (no las reposiciones)',
+      T.filaFuera(fuera[4], {}).includes('draggable') && !T.filaFuera(fuera[0], {}).includes('draggable'));
+T.DPA.mover = false;
+const d1 = T.destino(prod, 'S1', 'Z2');
+check('soltar en otra celda: su piso y su ciclo', d1.piso === 'S1' && d1.ciclo === 'Z2' && d1.job === '2013218');
+check('soltar donde ya está no hace nada', T.destino(prod, 'P2', 'Z2') === null);
+check('la fila de la fundación viaja como FUND', T.destino(prod, 'Fundación', 'Z2').piso === 'FUND');
+const movido = Object.assign({}, prod, { piso: 'S1', reubicado: { sector: 'ELEV', piso: 'P2', ciclo: 'Z2', por: 'eugenio.z@x.cl', nombre: 'Eugenio', el: '2026-12-07T12:00:00+00:00' } });
+check('soltarlo donde dice su nombre lo devuelve', T.destino(movido, 'P2', 'Z2').piso === null && T.destino(movido, 'P2', 'Z2').ciclo === null);
+check('el reubicado lleva su marca; en su ventana, dónde está, qué dice el nombre, quién, y «Volver a su lugar»',
+      T.ficha(movido, {}, cubs).includes('Reubicado') && !T.ficha(prod, {}, cubs).includes('Reubicado')
+      && T.lineaReubicado(movido).includes('En S1 · Z2 · el nombre dice P2 · Z2 · Eugenio 07-12')
+      && T.lineaReubicado(movido).includes('data-volver="SU6F"') && T.lineaReubicado(prod) === ''
+      && T.tarjeta(movido, []).includes('A mano en S1 · Z2 · el nombre dice P2 · Z2'));
+check('el edificio lo pinta donde se puso', T.edificio([movido]).pisos.join() === 'S1');
+
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

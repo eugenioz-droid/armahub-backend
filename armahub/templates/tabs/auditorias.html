@@ -447,7 +447,9 @@
       <div class="dpa-cuerpo" id="dpaCuerpo" style="display:none;">
         <div class="card audc dpa-izq">
           <div class="dpa-cab"><span class="dpa-tit">El edificio</span><span class="dpa-sub" style="margin:0 0 0 12px;">Color por</span>
-            <div class="dshchips" id="dpaColor"></div><span class="dpa-leyendas" id="dpaLeyenda"></span></div>
+            <div class="dshchips" id="dpaColor"></div>
+            <button type="button" class="dpa-bt" id="dpaMover" title="Mover un CC a su piso y ciclo cuando el nombre los dice mal">Reubicar</button>
+            <span class="dpa-linea" id="dpaMoverTxt"></span><span class="dpa-leyendas" id="dpaLeyenda"></span></div>
           <div class="dpa-scroll"><div id="dpaMapa"></div></div>
           <div id="dpaFuera"></div>
         </div>
@@ -461,6 +463,7 @@
         <div class="dpa-modal__caja">
           <div class="dpa-modal__cab"><div id="dpaModalTit"></div><button type="button" class="dpa-bt" id="dpaCerrar">Cerrar</button></div>
           <div class="dpa-modal__sub" id="dpaModalSub"></div>
+          <div class="dpa-modal__mov" id="dpaModalMov"></div>
           <div class="dshchips" id="dpaModalTabs" style="margin-bottom:10px;"></div>
           <div id="dpaModalCuerpo"></div>
         </div>
@@ -950,6 +953,23 @@
   .dpa-ficha:hover, .dpa-ficha:focus-visible{border-color:#7EBA27; outline:none;}
   .dpa-ficha b{font-size:12px; color:#171717;} .dpa-ficha small{display:block; font-size:10.5px; color:#475467;}
   .dpa-ficha.apagada{opacity:.22;}
+  /* El estado con palabra (7-dic): Open · En producción · Despachado y su fecha; y «Reubicado». */
+  .dpa-est{display:inline-block; margin-top:3px; font-size:10px; font-weight:700; border-radius:4px; padding:1px 6px;
+    background:#E5E7EB; color:#475467; white-space:nowrap;}
+  .dpa-est--Processed{background:#D97706; color:#fff;} .dpa-est--Shipped{background:#7EBA27; color:#16330A;}
+  .dpa-est--reciente{background:#2E7D0F; color:#fff;}
+  .dpa-est--mov{background:#fff; color:#104F9E; border:1px dashed #104F9E; margin-left:4px;}
+  /* Reubicar: la ficha se arrastra a su piso y ciclo. */
+  .dpa-bt.on{background:#EEF6E2; border-color:#7EBA27; color:#2E5B0B;}
+  .dpa-ficha{box-sizing:border-box;} .dpa-arrastra{cursor:grab;} .dpa-moviendo td[data-piso]{outline:1px dashed #C9CED6; outline-offset:-2px;}
+  .dpa-ed td.dpa-suelta{background:#EEF6E2; outline:2px solid #7EBA27;}
+  .dpa-modal__mov{font-size:12px; color:#475467; margin-bottom:10px;} .dpa-modal__mov:empty{display:none;}
+  /* El detalle al pasar el mouse. */
+  .dpa-tip{position:fixed; z-index:940; display:none; max-width:340px; background:#fff; border:1px solid #D9DDE3;
+    border-radius:8px; box-shadow:0 6px 20px rgba(16,24,40,.16); padding:8px 10px; font-size:12px; color:#292D32;
+    pointer-events:none;}
+  .dpa-tip table{border-collapse:collapse; margin-top:4px;} .dpa-tip th{text-align:left; font-weight:600; color:#667085;
+    padding:1px 10px 1px 0; vertical-align:top; white-space:nowrap;} .dpa-tip td{padding:1px 0;}
   .dpa-n{float:right; font-size:10.5px; font-weight:700; border-radius:99px; padding:0 6px; color:#fff;}
   .dpa-n.dpa-alta, .dpa-g.dpa-alta{background:#DC2626;} .dpa-n.dpa-media, .dpa-g.dpa-media{background:#D97706;}
   .dpa-n.dpa-aviso, .dpa-g.dpa-aviso{background:#687582;}
