@@ -4,8 +4,9 @@
 Sin base de datos: (1) las reglas puras de armahub/protocolo.py; (2) la carga inicial, que es
 el Excel «Protocolo 2025» pasado a datos; (3) las rutas enteras (protocolo_api.py) contra una
 base simulada que lee cada sentencia (columnas, marcadores y parámetros en su orden) y guarda en
-memoria; (4) el cableado en la caluga Obras (pestaña Protocolos: la lista, cada protocolo en formato
-Cursos y la base, antes «Plantilla»; usuario 7-dic).
+memoria; (4) el PDF, el correo y el registro de envíos (7-dic, programa fila 8.4); (5) el cableado en la
+caluga Obras (pestaña Protocolos: la lista, cada protocolo en formato Cursos y la base, antes «Plantilla»; modo
+reunión; usuario 7-dic).
 
 Correr con: python tests/test_protocolo.py
 """
@@ -221,6 +222,27 @@ FUENTE = open(os.path.join(ROOT, "armahub", "protocolo.py"), encoding="utf-8").r
 check("nada del contenido vive en el código: ni criterios ni opciones del Excel en protocolo.py",
       not any(t in FUENTE for t in ("Mallas horizontales", "Remates", "Trabas de muro", "In situ", "Tipo 1", "mh_muro_simple")))
 
+print("\nTEST: destinatarios y secciones como se leen (PDF y pantalla)")
+check("destinatarios: coma, punto y coma o espacio; sin repetir y en minúsculas",
+      P.destinatarios(" Ana@Cliente.cl; jose@obra.cl,ana@cliente.cl  otro@x.com ") == ["ana@cliente.cl", "jose@obra.cl", "otro@x.com"])
+for malo, dice in (("ana@cliente", "ana@cliente"), ("", "Falta"), ("a@b.cl, <c@d.cl>", "<c@d.cl>"),
+                   (",".join("u%d@x.cl" % i for i in range(11)), "A lo más 10")):
+    try:
+        P.destinatarios(malo)
+        rechazo = None
+    except P.ErrorProtocolo as e:
+        rechazo = e
+    check("destinatarios: «%s» se rechaza y dice por qué" % malo[:30], rechazo is not None and rechazo.codigo == 400 and dice in str(rechazo),
+          rechazo)
+PARTES = P.partes_del_protocolo({"secciones": [{"titulo": "DATOS DE LA OBRA", "criterios": [{"clave": "a"}]},
+                                               {"titulo": "Muros", "criterios": [{"clave": "b"}]}]})
+check("«Datos de la obra» primero, junto con la sección de la base que se llama así (como protocolo.js)",
+      [(x["titulo"], [c["clave"] for c in x["criterios"]], x["sistema"]) for x in PARTES]
+      == [("Datos de la obra", ["a"], True), ("Muros", ["b"], False)], PARTES)
+PARTES = P.partes_del_protocolo({"secciones": [{"titulo": "Muros", "criterios": [{"clave": "b"}]}]})
+check("si la base no la tiene, «Datos de la obra» va sólo con lo del sistema",
+      [(x["titulo"], len(x["criterios"]), x["sistema"]) for x in PARTES] == [("Datos de la obra", 0, True), ("Muros", 1, False)])
+
 # ───────────────────────── 3. Rutas contra una base simulada ─────────────────────────
 AHORA = datetime.datetime(2026, 11, 21, 15, 30, tzinfo=datetime.timezone.utc)
 
@@ -230,7 +252,7 @@ class Base:
     marcador, y las condiciones del WHERE. Una sentencia que no entiende hace fallar la prueba."""
 
     def __init__(self):
-        self.t = {"protocolo_plantillas": [], "protocolos": [], "figuras_catalogo": [{"codigo": c} for c in ("102A", "103A", "103B")],
+        self.t = {"protocolo_plantillas": [], "protocolos": [], "protocolo_envios": [], "figuras_catalogo": [{"codigo": c} for c in ("102A", "103A", "103B")],
                   "tareas_programacion": [
             {"id_proyecto": "O1", "piso": "P10", "ciclo": "C2", "fecha_despacho": datetime.date(2027, 2, 1)},
             {"id_proyecto": "O1", "piso": "P2", "ciclo": "C1", "fecha_despacho": datetime.date(2027, 1, 20)},
@@ -549,7 +571,99 @@ check("queda en la bitácora: carga, publicaciones, creación, guardados, estado
       {"protocolo_plantilla_inicial", "protocolo_plantilla_publicar", "protocolo_crear", "protocolo_guardar", "protocolo_estado",
        "protocolo_nueva_version", "protocolo_actualizar_plantilla"} == {a[1] for a in bitacora}, {a[1] for a in bitacora})
 
-# ───────────────────────── 4. Cableado ─────────────────────────
+# ───────────────────────── 4. PDF, correo y registro de envíos ─────────────────────────
+print("\nTEST: PDF, correo y registro de envíos (fila 8.4)")
+from armahub import protocolo_pdf as PDF  # noqa: E402
+
+PNG = open(os.path.join(ROOT, "armahub", "data", "protocolo_2025", "croquis",
+                        sorted(os.listdir(os.path.join(ROOT, "armahub", "data", "protocolo_2025", "croquis")))[0]), "rb").read()
+leidos = []
+
+
+def bajar(clave):
+    leidos.append(clave)
+    if "no_esta" in clave:
+        raise RuntimeError("NoSuchKey")
+    return PNG
+
+
+API.storage.download_file = bajar
+check("una obra sin protocolo no tiene PDF ni se envía", codigo(API.pdf_del_protocolo, "O2", user=USC) == 404)
+check("el cliente no pide el PDF ni lo manda", codigo(API.pdf_del_protocolo, "O1", user=CLI) == 403
+      and codigo(API.enviar_protocolo, "O1", API.EnviarProtocolo(para="a@b.cl"), user=CLI) == 403)
+r = API.pdf_del_protocolo("O1", version=1, user=USC)
+check("PDF de la versión 1 (cerrada): un PDF, con su nombre (también con tildes) y para verlo en el navegador",
+      r.body[:5] == b"%PDF-" and r.media_type == "application/pdf"
+      and r.headers["content-disposition"].startswith('inline; filename="Protocolo de cubicaci?n - INGEVEC - EDIFICIO LOS LILENES - v1.pdf"')
+      and "filename*=UTF-8''Protocolo%20de%20cubicaci%C3%B3n" in r.headers["content-disposition"], r.headers)
+check("el PDF trae el croquis de lo elegido (MH muro simple, tipo 2) desde el almacenamiento",
+      any(k.endswith(".png") for k in leidos) and len(r.body) > 5000, leidos)
+v1 = API.protocolo_de_obra("O1", version=1, user=USC)
+check("el PDF va sección por sección con su respuesta en texto, «Sin respuesta» y la observación",
+      [x["titulo"] for x in P.partes_del_protocolo(v1["protocolo"]["contenido"])][:2] == ["Datos de la obra", "Losas"])
+v1["protocolo"]["contenido"]["secciones"][2]["criterios"][0]["croquis"] = "protocolo/croquis/no_esta.png"
+v1["protocolo"]["contenido"]["secciones"][1]["criterios"][0]["figura"] = "103B"
+leidos.clear()
+pdf = PDF.InformeProtocolo(v1, API._croquis)
+pdf.pdf.set_compression(False)
+crudo = pdf.build()
+check("en el PDF: la obra, el estado, la respuesta, lo que falta, la observación, la figura y el croquis que no está",
+      all(t in crudo for t in (b"Protocolo de cubicaci", b"INGEVEC - EDIFICIO LOS LILENES", b"CERRADO", b"Tipo 2", b"Sin respuesta",
+                               b"Seg\xfan EETT 5.3", b"103B", b"Cat\xe1logo Armacero", b"No disponible", b"Datos de la obra"))
+      and "protocolo/croquis/no_esta.png" in leidos,
+      [t for t in (b"CERRADO", b"Tipo 2", b"103B", b"Cat\xe1logo Armacero", b"No disponible") if t not in crudo])
+r = API.pdf_del_protocolo("O1", user=USC)
+ultima = PDF.InformeProtocolo(API.protocolo_de_obra("O1", user=USC), API._croquis)
+ultima.pdf.set_compression(False)
+check("sin versión, el PDF de la última (v2, en borrador)",
+      r.body[:5] == b"%PDF-" and "v2.pdf" in r.headers["content-disposition"] and b"BORRADOR" in ultima.build())
+
+enviados = []
+API.mailer.is_configured = lambda: False
+EP = API.EnviarProtocolo
+check("sin correo configurado: lo dice (503) y no anota nada",
+      codigo(API.enviar_protocolo, "O1", EP(version=1, para="ana@cliente.cl"), user=CUBI) == 503 and B.t["protocolo_envios"] == [])
+API.mailer.is_configured = lambda: True
+API.mailer.send_email = lambda to, subject, html, reply_to=None, attachments=None: enviados.append(
+    (to, subject, html, reply_to, attachments)) or {"via": "smtp"}
+check("un destinatario que no es correo: 400, sin mandar ni anotar",
+      codigo(API.enviar_protocolo, "O1", EP(version=1, para="ana@cliente, jose@obra.cl"), user=CUBI) == 400
+      and enviados == [] and B.t["protocolo_envios"] == [])
+r = API.enviar_protocolo("O1", EP(version=1, para="Ana@Cliente.cl; jose@obra.cl", mensaje="Hola Ana,\n<b>revisemos</b> el jueves."),
+                         user=CUBI)
+to, asunto, cuerpo, responder, adjuntos = enviados[0]
+check("enviar: a cada destinatario, con el PDF adjunto; la respuesta vuelve a quien lo mandó",
+      to == ["ana@cliente.cl", "jose@obra.cl"] and responder == "cubi@x.cl" and len(adjuntos) == 1
+      and adjuntos[0]["filename"] == "Protocolo de cubicación - INGEVEC - EDIFICIO LOS LILENES - v1.pdf"
+      and adjuntos[0]["content"][:5] == b"%PDF-", (to, responder, adjuntos and adjuntos[0]["filename"]))
+check("el correo: asunto con la obra y la versión; el mensaje escapado y con sus saltos; quién lo manda",
+      asunto == "Protocolo de cubicación · INGEVEC - EDIFICIO LOS LILENES · versión 1"
+      and "Hola Ana,<br>&lt;b&gt;revisemos&lt;/b&gt; el jueves." in cuerpo and "<b>revisemos" not in cuerpo
+      and "versión 1 (cerrado)" in cuerpo and "Enviado por Emilio desde ArmaHub" in cuerpo, cuerpo)
+check("queda en el registro: quién, a quién, cuándo, qué versión y en qué estado",
+      r["ok"] and r["envios"] == [{"cuando": "21-11-2026 12:30", "version": 1, "estado": "cerrado",
+                                   "para": "ana@cliente.cl, jose@obra.cl", "por": "Emilio"}]
+      and B.t["protocolo_envios"][0]["enviado_por"] == "cubi@x.cl" and B.t["protocolo_envios"][0]["asunto"] == asunto, r)
+API.enviar_protocolo("O1", EP(para="otro@x.com"), user=ADMIN)
+v = API.protocolo_de_obra("O1", user=USC)
+check("sin versión se manda la última; el registro viene con el protocolo, el último primero",
+      [(e["version"], e["estado"], e["para"], e["por"]) for e in v["envios"]]
+      == [(2, "borrador", "otro@x.com", "Eugenio Zalazar"), (1, "cerrado", "ana@cliente.cl, jose@obra.cl", "Emilio")], v["envios"])
+check("una obra sin protocolo no tiene registro", API.protocolo_de_obra("O2", user=USC)["envios"] == [])
+
+
+def falla(*a, **k):
+    raise RuntimeError("SMTP caído")
+
+
+API.mailer.send_email = falla
+antes = len(B.t["protocolo_envios"])
+check("si el correo falla: 502 con el motivo y no queda anotado como enviado",
+      codigo(API.enviar_protocolo, "O1", EP(para="ana@cliente.cl"), user=CUBI) == 502 and len(B.t["protocolo_envios"]) == antes)
+check("queda en la bitácora: PDF y envíos", {"protocolo_pdf", "protocolo_enviar"} <= {a[1] for a in bitacora}
+      and [a[2] for a in bitacora if a[1] == "protocolo_enviar"] == ["v1 a ana@cliente.cl, jose@obra.cl", "v2 a otro@x.com"])
+
+# ───────────────────────── 5. Cableado ─────────────────────────
 print("\nTEST: cableado de la caluga Obras")
 
 
@@ -560,7 +674,7 @@ def lee(*partes):
 MAIN, REG, SH, APP = lee("main.py"), lee("static", "js", "app", "registry.js"), lee("static", "js", "app", "shell.js"), lee("templates", "app.html")
 HTM, AUTH = lee("templates", "tabs", "obras_registro.html"), lee("auth.py")
 JS = {n: lee("static", "js", "features", "obras_registro", n)
-      for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js", "protocolos.js", "figura.js", "index.js")}
+      for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js", "protocolos.js", "figura.js", "envio.js", "index.js")}
 API_FUENTE = lee("protocolo_api.py")
 rutas = {(sorted(r.methods)[0], r.path) for r in API.router.routes}
 check("el router se monta por /api/v1, que es por donde habla el front (como Cursos y Material)",
@@ -571,16 +685,17 @@ check("las rutas que usa la pantalla existen",
        ("GET", "/protocolo/obras"), ("GET", "/protocolo/obra/{id_proyecto}"), ("POST", "/protocolo/obra/{id_proyecto}/crear"),
        ("POST", "/protocolo/obra/{id_proyecto}/guardar"), ("POST", "/protocolo/obra/{id_proyecto}/estado"),
        ("POST", "/protocolo/obra/{id_proyecto}/nueva-version"), ("POST", "/protocolo/obra/{id_proyecto}/actualizar-plantilla"),
-       ("GET", "/protocolo/obra/{id_proyecto}/vigente")} == rutas, rutas)
+       ("GET", "/protocolo/obra/{id_proyecto}/vigente"), ("GET", "/protocolo/obra/{id_proyecto}/pdf"),
+       ("POST", "/protocolo/obra/{id_proyecto}/enviar")} == rutas, rutas)
 todo_js = "\n".join(JS.values()) + lee("static", "js", "features", "obras_registro", "lista.js")
 directas = set(re.findall(r"'(/protocolo/[a-z/\-]+)'", todo_js)) - {"/protocolo/obra/"}
 de_obra = {"/protocolo/obra/{id_proyecto}" + x for x in re.findall(r"(?:ruta|pedir)\('(/[a-z\-]+)'", todo_js)}
 check("cada ruta que pide el front está en el router",
-      directas | de_obra <= {q for _, q in rutas} and len(directas) == 6 and len(de_obra) == 5, (directas, de_obra))
+      directas | de_obra <= {q for _, q in rutas} and len(directas) == 6 and len(de_obra) == 7, (directas, de_obra))
 check("la plantilla es sólo del administrador, en cada ruta",
       API_FUENTE.count("admin=Depends(require_admin_or_admin_calidad)") == 6 and API_FUENTE.count('@router.post("/protocolo/plantilla') == 5)
 check("cada ruta de la obra pasa por el permiso de usuario interno",
-      API_FUENTE.count("    _interno(user)\n") == API_FUENTE.count("user=Depends(get_current_user)") == 8)
+      API_FUENTE.count("    _interno(user)\n") == API_FUENTE.count("user=Depends(get_current_user)") == 10)
 check("la lógica no sabe de HTTP (capas, PROTOCOLO_GENERAL_REP §10)", "from fastapi" not in FUENTE and "import fastapi" not in FUENTE)
 check("el cliente sigue sin entrar: ninguna ruta del protocolo está en su lista", "protocolo" not in AUTH.split("CLIENTE_PUEDE = (")[1].split(")\n_CLIENTE")[0])
 check("la pestaña Protocolos (7-dic) en lugar de Plantilla, para todos los usuarios internos; su cargador en index.js",
@@ -623,6 +738,19 @@ check("los contenedores que usa el JS están en la plantilla HTML (o los pinta e
 check("las opciones con croquis se eligen con un clic sobre el croquis, y la elegida se marca",
       'class="obr-opcion' in JS["protocolo.js"] and "data-accion=\"opcion\"" in JS["protocolo.js"]
       and ">Elegida</span>" in JS["protocolo.js"])
+check("modo reunión: pantalla completa, sin índice, letra grande; sale con el botón, con Esc o al dejar el protocolo",
+      'data-accion="reunion"' in JS["protocolo.js"] and "raiz.requestFullscreen()" in JS["protocolo.js"]
+      and "document.addEventListener('fullscreenchange', alCambiarPantalla);" in JS["protocolo.js"]
+      and "if (ev.key === 'Escape' && est.reunion && !global.isModalOpen('obrPrEnviarModal')) { reunion(false); return; }" in JS["protocolo.js"]
+      and "if (est.reunion) reunion(false);\n    return true;" in JS["protocolo.js"]
+      and ".obr .obr-vista.is-reunion { position: fixed;" in HTM and ".obr .is-reunion .obr-pcab > .arm-button, .obr .is-reunion .obr-indice { display: none; }" in HTM)
+check("PDF y Enviar desde la barra del protocolo; guardan antes; la ventana con el registro de envíos",
+      'data-accion="pdf"' in JS["protocolo.js"] and 'data-accion="enviar"' in JS["protocolo.js"]
+      and "if (await guardar()) hacer({ vista: est.vista, ruta: ruta });" in JS["protocolo.js"]
+      and all('id="%s"' % i in HTM for i in ("obrPrEnviarModal", "obrPrEnviarPara", "obrPrEnviarMensaje", "obrPrEnviarBoton",
+                                             "obrPrEnvios", "obrPrEnviosTabla", "obrPrEnviosVacio", "obrPrEnviarQue", "obrPrEnviarCerrar"))
+      and "<th>Fecha</th><th class=\"num\">Versión</th><th>Para</th><th>Envió</th>" in HTM
+      and APP.index("features/obras_registro/envio.js") < APP.index("features/obras_registro/protocolo.js"))
 check("nada del contenido del Excel en el front", not any(t in todo_js + HTM for t in ("Mallas horizontales", "Remates", "Trabas de muro", "In situ")))
 
 MIG = lee("migrations", "176_protocolo.sql")
@@ -639,6 +767,20 @@ for tabla, cols in (("protocolo_plantillas", P._COLS_PLANTILLA), ("protocolos", 
         usadas |= {c.strip() for c in bloque.split(",")}
     check("%s: cada columna que usa el código existe en la migración" % tabla,
           all(re.search(r"\n\s+%s\s" % c, cuerpo) for c in usadas), sorted(c for c in usadas if not re.search(r"\n\s+%s\s" % c, cuerpo)))
+
+sentencias = [m for m in DB._load_file_migrations() if m[0] == 193][0][2]
+check("migración 193 (registro de envíos): sólo crea, repetible, y no toca nada de lo que existe",
+      len(sentencias) == 2 and all(s.startswith(("CREATE TABLE IF NOT EXISTS protocolo_envios", "CREATE INDEX IF NOT EXISTS"))
+                                   for s in sentencias)
+      and not re.search(r"\b(DROP|DELETE|ALTER|UPDATE|TRUNCATE)\b", "\n".join(sentencias)), sentencias)
+usadas = set()
+for bloque in re.findall(r"INSERT INTO protocolo_envios\s*\((.+?)\)", " ".join(FUENTE.split())):
+    usadas |= {c.strip() for c in bloque.split(",")}
+for bloque in re.findall(r"SELECT ([a-z_, ]+?) FROM protocolo_envios", " ".join(FUENTE.split())):
+    usadas |= {c.strip() for c in bloque.split(",")}
+check("protocolo_envios: cada columna que usa el código existe en la migración",
+      len(usadas) >= 7 and all(re.search(r"\n\s+%s\s" % c, sentencias[0]) for c in usadas),
+      sorted(c for c in usadas if not re.search(r"\n\s+%s\s" % c, sentencias[0])))
 
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)

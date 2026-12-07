@@ -1,0 +1,227 @@
+# -*- coding: utf-8 -*-
+"""
+PROTOCOLO DE CUBICACIÓN › EL PDF (7-dic, SPECS §5.3; programa fila 8.4).
+
+Una versión del protocolo de una obra, para revisarla con el cliente o mandársela: la cabecera (obra, estado,
+versión, base, avance y quién lo creó, guardó, revisó y cerró), «Datos de la obra» con lo que ArmaHub y aSa ya
+saben y, sección por sección como en pantalla, cada criterio con su respuesta en texto (o «Sin respuesta»), su
+observación, la figura de la barra por su código del Catálogo Armacero, el croquis del criterio y el de la opción
+elegida.
+
+La misma hoja de los informes (hoja_pdf.HojaPDF). Sin rutas ni almacenamiento: el croquis lo lee quien llama
+(`leer(clave)` → bytes, o None si no está).
+"""
+import io
+import re
+
+from . import protocolo as P
+from .hoja_pdf import HojaPDF
+
+ALTO_CROQUIS = 36            # mm: el detalle se lee sin que una sección ocupe tres hojas
+SANGRIA = 7                  # mm: la respuesta, bajo el texto del criterio (después de su número)
+PIE = 297 - 20               # mm: donde empieza el pie (el corte automático deja 20)
+
+
+def nombre_archivo(vista: dict) -> str:
+    """«Protocolo de cubicación - EURO - EDIFICIO SAN PABLO - v2.pdf», sin lo que Windows no acepta en un nombre."""
+    o = vista["obra"]
+    obra = re.sub(r'[\\/:*?"<>|]+', " ", o.get("nombre") or o.get("id") or "obra").strip()
+    return "Protocolo de cubicación - %s - v%s.pdf" % (obra, vista["protocolo"]["version"])
+
+
+def _medida(datos: bytes):
+    """(ancho, alto) en píxeles; None si no es una imagen que se pueda leer."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(datos)) as im:
+            return im.size
+    except Exception:
+        return None
+
+
+def _elegidas(valor) -> list:
+    return valor if isinstance(valor, list) else [valor]
+
+
+class InformeProtocolo(HojaPDF):
+    """El PDF de la versión a la vista de protocolo.vista_obra (self.v); `leer` trae cada croquis."""
+
+    COLOR_ESTADO = {"borrador": HojaPDF.AMBAR, "revisado": HojaPDF.AZUL, "cerrado": HojaPDF.VERDE}
+
+    def __init__(self, vista: dict, leer):
+        super().__init__()
+        self.v, self.p, self.leer = vista, vista["protocolo"], leer
+        self.r = self.p.get("respuestas") or {}
+        self.pdf.set_auto_page_break(True, margin=20)
+
+    @staticmethod
+    def _s(t):
+        """Las letras griegas de las columnas (α, β) no están en Latin-1: se escriben."""
+        t = "" if t is None else str(t)
+        for a, b in (("α", "alfa"), ("β", "beta"), ("γ", "gamma"), ("✓", "")):
+            t = t.replace(a, b)
+        return HojaPDF._s(t)
+
+    def build(self) -> bytes:
+        self._encabezado()
+        for n, parte in enumerate(P.partes_del_protocolo(self.p["contenido"]), 1):
+            self._seccion(n, parte)
+        return self._bytes()
+
+    def _encabezado(self):
+        p, s, pr, o = self.pdf, self._s, self.p, self.v["obra"]
+        p.set_font("Helvetica", "B", 15)
+        p.set_text_color(*self.TXT)
+        p.cell(140, 8, s("Protocolo de cubicación"))
+        p.set_font("Helvetica", "B", 8)
+        p.set_fill_color(*self.COLOR_ESTADO[pr["estado"]])
+        p.set_text_color(255, 255, 255)
+        p.cell(46, 6, s(P.ESTADO_EN_TEXTO[pr["estado"]].upper()), align="C", fill=True, new_x="LMARGIN", new_y="NEXT")
+        p.set_fill_color(255, 255, 255)
+        p.set_font("Helvetica", "B", 11)
+        p.set_text_color(*self.TXT)
+        p.multi_cell(self.W, 6, s(o.get("nombre")), align="L", new_x="LMARGIN", new_y="NEXT")
+        p.set_font("Helvetica", "", 9)
+        p.set_text_color(*self.GRIS)
+        p.cell(0, 5, s(" · ".join(x for x in (o.get("cliente"), ("aSa " + o["codigo"]) if o.get("codigo") else "") if x)),
+               new_x="LMARGIN", new_y="NEXT")
+        p.ln(1.5)
+        a = pr["avance"]
+        ficha = [f for f in (("Versión", "v%s · base v%s" % (pr["version"], pr["plantilla_version"])),
+                             ("Avance", "%d de %d criterios respondidos" % (a["respondidos"], a["total"])),
+                             ("Creado", pr.get("creado")), ("Guardado", pr.get("guardado")),
+                             ("Revisado", pr.get("revisado")), ("Cerrado", pr.get("cerrado"))) if f[1]]
+        y0 = p.get_y()
+        for i, (etq, v) in enumerate(ficha):
+            p.set_xy(self.X0 + (i % 2) * 93, y0 + (i // 2) * 5)
+            self._dato(etq, v, 76)
+        y = y0 + 5 * ((len(ficha) + 1) // 2) + 1
+        p.set_draw_color(*self.BORDE)
+        p.line(self.X0, y, self.X0 + self.W, y)
+        p.set_xy(self.X0, y + 3)
+
+    def _seccion(self, n, parte):
+        p = self.pdf
+        if p.get_y() > PIE - 30:
+            p.add_page()
+        p.ln(2)
+        self._titulo("%d. %s" % (n, parte["titulo"] or "Sin título"))
+        if parte["sistema"]:
+            self._sistema()
+        for k, c in enumerate(parte["criterios"], 1):
+            self._criterio(k, c)
+
+    def _par(self, etiqueta, valor, sangria=0, estilo="", color=None):
+        """Una línea «etiqueta  valor»; el valor parte en varias líneas si es largo."""
+        p = self.pdf
+        p.set_x(self.X0 + sangria)
+        p.set_font("Helvetica", "B", 8)
+        p.set_text_color(*self.GRIS)
+        p.cell(26, 4.6, self._s(etiqueta))
+        p.set_font("Helvetica", estilo, 8.5)
+        p.set_text_color(*(color or self.TXT))
+        p.multi_cell(self.W - 26 - sangria, 4.6, self._s(valor), align="L", new_x="LMARGIN", new_y="NEXT")
+
+    def _sistema(self):
+        """Lo que ArmaHub y aSa ya saben de la obra: se muestra, no se pregunta (como en pantalla)."""
+        o = self.v["obra"]
+        ciclos = [c["ciclo"] + (" (%s)" % c["despacho"] if c.get("despacho") else "") for c in o.get("ciclos") or []]
+        for k, v in (("Obra", o.get("nombre")), ("Cliente", o.get("cliente")),
+                     ("Constructora", o.get("constructora") if o.get("constructora") != o.get("cliente") else ""),
+                     ("Código aSa", o.get("codigo")), ("Pisos", ", ".join(o.get("pisos") or [])), ("Ciclos", ", ".join(ciclos))):
+            if v:
+                self._par(k, v)
+        self.pdf.ln(2)
+
+    def _criterio(self, k, c):
+        p, r = self.pdf, self.r.get(c["clave"]) or {}
+        claves = self._claves_croquis(c, r.get("valor"))
+        if p.get_y() > PIE - 18 - (ALTO_CROQUIS + 4 if claves else 0):   # el criterio no se separa de su croquis
+            p.add_page()
+        p.set_draw_color(*self.BORDE)
+        p.line(self.X0, p.get_y(), self.X0 + self.W, p.get_y())
+        p.ln(1.2)
+        p.set_font("Helvetica", "B", 8.5)
+        p.set_text_color(*self.TXT)
+        p.cell(SANGRIA, 4.6, str(k))
+        p.multi_cell(self.W - SANGRIA, 4.6, self._s(c["texto"]), align="L", new_x="LMARGIN", new_y="NEXT")
+        self._respuesta(c, r.get("valor"))
+        figuras = [f for f in dict.fromkeys([c.get("figura")] + [o.get("figura") for o in c.get("opciones") or []
+                                                                  if o["id"] in _elegidas(r.get("valor"))]) if f]
+        if figuras:
+            self._par("Figura", ", ".join(figuras) + " (Catálogo Armacero)", SANGRIA)
+        if r.get("obs"):
+            self._par("Observación", r["obs"], SANGRIA, "I")
+        self._croquis(claves)
+        p.ln(1.5)
+
+    def _respuesta(self, c, valor):
+        texto = P.valor_en_texto(c, valor)
+        if c["tipo"] == "tabla" and texto:
+            self._tabla(c, valor)
+        elif texto:
+            self._par("Respuesta", texto, SANGRIA)
+        else:
+            self._par("Respuesta", "Sin respuesta", SANGRIA, "I", self.AMBAR)
+
+    def _tabla(self, c, filas):
+        """Una respuesta de tipo tabla, como tabla (las filas fijas, si las tiene, a la izquierda)."""
+        from fpdf.fonts import FontFace
+        p, s, fijas = self.pdf, self._s, bool(c.get("filas"))
+        cols = c["columnas"]
+        cabeza = ([""] if fijas else []) + [k["titulo"] + (" (%s)" % k["unidad"] if k.get("unidad") else "") for k in cols]
+        cuerpo = [([f.get("_fila", "")] if fijas else []) + [str(f.get(k["id"], "")) for k in cols] for f in filas]
+        anchos = ((40,) if fijas else ()) + (24,) * len(cols)
+        p.set_left_margin(self.X0 + SANGRIA)
+        p.set_font("Helvetica", "", 8)
+        p.set_text_color(*self.TXT)
+        with p.table(col_widths=anchos, width=min(sum(anchos), self.W - SANGRIA), align="LEFT", line_height=4,
+                     padding=(0.6, 1), borders_layout="HORIZONTAL_LINES", first_row_as_headings=True,
+                     headings_style=FontFace(emphasis="BOLD", color=self.GRIS, fill_color=self.FONDO, size_pt=7.5)) as t:
+            for fila in [cabeza] + cuerpo:
+                renglon = t.row()
+                for x in fila:
+                    renglon.cell(s(x))
+        p.set_left_margin(self.X0)
+        p.ln(1)
+
+    @staticmethod
+    def _claves_croquis(c, valor) -> list:
+        """El croquis del criterio y el de la opción elegida."""
+        return [k for k in [c.get("croquis")] + [o.get("croquis") for o in c.get("opciones") or []
+                                                 if o["id"] in _elegidas(valor)] if k]
+
+    def _croquis(self, claves):
+        """Los croquis en fila, a una altura que se lee; el muy apaisado (la malla de un muro entero) se achica al
+        ancho de la hoja. El que no se pudo leer, se dice."""
+        imagenes, faltan = [], 0
+        for clave in claves:
+            datos = self.leer(clave)
+            medida = _medida(datos) if datos else None
+            if medida:
+                imagenes.append((datos,) + self._caja(*medida))
+            else:
+                faltan += 1
+        self._en_fila(imagenes)
+        if faltan:
+            self._par("Croquis", "No disponible", SANGRIA, "I", self.GRIS)
+
+    def _caja(self, ancho_px, alto_px):
+        libre = self.W - SANGRIA
+        ancho = ALTO_CROQUIS * ancho_px / max(alto_px, 1)
+        return (ancho, ALTO_CROQUIS) if ancho <= libre else (libre, libre * alto_px / max(ancho_px, 1))
+
+    def _en_fila(self, imagenes):
+        p = self.pdf
+        x0 = x = self.X0 + SANGRIA
+        y, alto_fila = p.get_y() + 1, 0
+        for datos, ancho, alto in imagenes:
+            if x > x0 and x + ancho > self.X0 + self.W:
+                x, y, alto_fila = x0, y + alto_fila + 3, 0
+            if y + alto > PIE:
+                p.add_page()
+                x, y, alto_fila = x0, p.get_y(), 0
+            p.image(io.BytesIO(datos), x=x, y=y, w=ancho, h=alto)
+            x, alto_fila = x + ancho + 4, max(alto_fila, alto)
+        if imagenes:
+            p.set_xy(self.X0, y + alto_fila + 1)

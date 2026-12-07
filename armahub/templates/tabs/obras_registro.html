@@ -173,6 +173,30 @@
   .obr .obr-sistema .obr-datos { margin: 8px 0 0; }
   .obr .obr-prot-lista td { vertical-align: middle; }
   .obr .obr-prot-lista .obr-pbar { min-width: 160px; }
+  /* Modo reunión (7-dic): a pantalla completa, una sección, letra grande; sin índice ni «Todos los protocolos». */
+  .obr .obr-vista.is-reunion { position: fixed; inset: 0; z-index: 900; overflow: auto; background: var(--arm-background);
+                               padding: 16px 32px 32px; display: flex; flex-direction: column; gap: 12px; }
+  .obr .is-reunion .obr-pcab > .arm-button, .obr .is-reunion .obr-indice { display: none; }
+  .obr .is-reunion .obr-pcab h2 { font-size: 26px; }
+  .obr .is-reunion .obr-pcont { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 1400px; margin: 0 auto; }
+  .obr .is-reunion .obr-hoja { padding: 32px 40px; }
+  .obr .is-reunion .obr-hoja__meta { font-size: 14px; }
+  .obr .is-reunion .obr-hoja__tit { font-size: 34px; margin-bottom: 16px; }
+  .obr .is-reunion .obr-criterio { grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 18px 0; }
+  .obr .is-reunion .obr-n { width: 32px; height: 32px; border-radius: 16px; font-size: 15px; }
+  .obr .is-reunion .obr-criterio__texto { font-size: 21px; }
+  .obr .is-reunion .obr-ayuda, .obr .is-reunion .obr-obs, .obr .is-reunion .obr-sistema .obr-datos { font-size: 17px; }
+  .obr .is-reunion .obr-hoja .arm-input, .obr .is-reunion .obr-hoja .arm-button { font-size: 18px; }
+  .obr .is-reunion .obr-croquis { height: 300px; }
+  .obr .is-reunion .obr-opciones { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+  .obr .is-reunion .obr-opcion img { height: 270px; }
+  .obr .is-reunion .obr-opcion__texto { font-size: 19px; }
+  .obr .is-reunion .obr-nav span { font-size: 16px; }
+  /* Enviar protocolo (7-dic): para, mensaje y el registro de envíos. */
+  .obr .obr-modal__caja.obr-enviar { max-width: 760px; }
+  .obr .obr-enviar .obr-campo { margin-bottom: 12px; }
+  .obr .obr-enviar .obr-campo .arm-input { width: 100%; }
+  .obr .obr-enviar h4 { margin: 20px 0 8px; font-size: 14px; }
   @media (max-width: 900px) {
     .obr .obr-pcont { grid-template-columns: minmax(0, 1fr); }
     .obr .obr-indice { position: static; max-height: none; }
@@ -411,6 +435,30 @@
           <tbody id="obrPrAgregarLista"></tbody>
         </table>
         <div id="obrPrAgregarVacio" class="obr-vacio" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- Enviar protocolo (7-dic, envio.js): el PDF por correo y el registro de envíos de la obra. -->
+    <div id="obrPrEnviarModal" class="obr-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="obrPrEnviarTitulo">
+      <div class="obr-modal__caja obr-enviar">
+        <div class="obr-modal__cabeza">
+          <h3 id="obrPrEnviarTitulo">Enviar protocolo</h3>
+          <button type="button" class="arm-button" id="obrPrEnviarCerrar">Cerrar</button>
+        </div>
+        <div class="obr-linea" id="obrPrEnviarQue" style="margin-bottom:12px;"></div>
+        <label class="obr-campo"><span>Para</span>
+          <input type="text" id="obrPrEnviarPara" class="arm-input" placeholder="correo@cliente.cl, otro@cliente.cl"
+                 autocomplete="off" spellcheck="false" data-lpignore="true" data-form-type="other"></label>
+        <label class="obr-campo"><span>Mensaje (opcional)</span>
+          <textarea id="obrPrEnviarMensaje" class="arm-input" rows="3"></textarea></label>
+        <div class="obr-fila"><span class="obr-derecha">
+          <button type="button" class="arm-button arm-button--primary" id="obrPrEnviarBoton">Enviar</button></span></div>
+        <h4>Envíos</h4>
+        <table class="arm-table" id="obrPrEnviosTabla">
+          <thead><tr><th>Fecha</th><th class="num">Versión</th><th>Para</th><th>Envió</th></tr></thead>
+          <tbody id="obrPrEnvios"></tbody>
+        </table>
+        <div id="obrPrEnviosVacio" class="obr-vacio" style="display:none;">Sin envíos.</div>
       </div>
     </div>
   </div>

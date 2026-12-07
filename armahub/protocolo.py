@@ -24,6 +24,9 @@ DOS COSAS:
       borrador → revisado (con el cliente) → cerrado
   Sólo el borrador se edita. Cerrado, «Nueva versión» abre la siguiente, que hereda las respuestas.
 
+  Cualquier versión sale en PDF (protocolo_pdf.py) y se manda por correo con el PDF adjunto; cada envío queda
+  en `protocolo_envios` (quién, a quién, cuándo, qué versión; 7-dic, programa fila 8.4).
+
 Quién (usuario 3-dic): lo ve y lo edita cualquier usuario interno (no hay un rol «cubicador» de oficio: no
 se filtra por rol); el cliente, todavía no. La plantilla, sólo administración (protocolo_api.py).
 
@@ -773,7 +776,8 @@ def vista_obra(cur, id_proyecto: str, version: int = 0) -> dict:
         raise ErrorProtocolo(404, "Esa versión del protocolo no existe.")
     return {"obra": ficha, "puede_editar": True, "versiones": versiones,
             "plantilla_vigente": vigente["version"] if vigente else None,
-            "protocolo": _protocolo_a_la_vista(cur, p, versiones[-1]["version"], vigente) if p else None}
+            "protocolo": _protocolo_a_la_vista(cur, p, versiones[-1]["version"], vigente) if p else None,
+            "envios": envios(cur, id_proyecto) if p else []}
 
 
 def crear(cur, id_proyecto: str, email: str) -> dict:
@@ -871,3 +875,84 @@ def vigente_de_obra(cur, id_proyecto: str, en_curso: bool) -> dict:
     contenido = _plantilla_por_id(cur, elegida[2])["contenido"]
     return {"obra": o, "protocolo": {"version": elegida[0], "estado": elegida[1], "cerrado_el": _cuando(elegida[4])},
             "criterios": criterios_vigentes(contenido, elegida[3] or {}), "en_curso": None}
+
+
+# ══════ PDF y correo (7-dic, programa fila 8.4) ══════
+
+DATOS_DE_LA_OBRA = "Datos de la obra"
+ESTADO_EN_TEXTO = {"borrador": "Borrador", "revisado": "Revisado con el cliente", "cerrado": "Cerrado"}
+MAX_DESTINATARIOS = 10
+_CORREO = re.compile(r"[^@\s,;<>\"']+@[^@\s,;<>\"']+\.[A-Za-z]{2,}")
+
+
+def partes_del_protocolo(contenido) -> list:
+    """Las secciones como se leen, en pantalla y en el PDF: «Datos de la obra» primero (con la sección de la base
+    que se llame así, si la tiene) y después las demás, en su orden. La primera lleva `sistema`: va con lo que
+    ArmaHub y aSa ya saben de la obra. Lo mismo que protocolo.js (partesDe)."""
+    secs = (contenido or {}).get("secciones", [])
+    junta = bool(secs) and slug(secs[0].get("titulo")) == slug(DATOS_DE_LA_OBRA)
+    return ([{"titulo": DATOS_DE_LA_OBRA, "criterios": secs[0]["criterios"] if junta else [], "sistema": True}]
+            + [{"titulo": s["titulo"], "criterios": s["criterios"], "sistema": False} for s in secs[1 if junta else 0:]])
+
+
+def destinatarios(texto) -> list:
+    """Los correos de «Para» (separados por coma, punto y coma o espacio), sin repetir y en minúsculas. Uno que
+    no es un correo se rechaza diciendo cuál."""
+    partes = [x for x in re.split(r"[,;\s]+", str(texto or "")) if x]
+    malos = [x for x in partes if not _CORREO.fullmatch(x)]
+    if malos:
+        raise ErrorProtocolo(400, "No es un correo: " + ", ".join(malos[:3]) + ".")
+    out = list(dict.fromkeys(x.lower() for x in partes))
+    if not out:
+        raise ErrorProtocolo(400, "Falta a quién enviarlo.")
+    if len(out) > MAX_DESTINATARIOS:
+        raise ErrorProtocolo(400, f"A lo más {MAX_DESTINATARIOS} destinatarios por envío.")
+    return out
+
+
+def asunto_envio(vista: dict) -> str:
+    return f"Protocolo de cubicación · {vista['obra']['nombre']} · versión {vista['protocolo']['version']}"
+
+
+def html_envio(vista: dict, mensaje: str, quien: str) -> str:
+    """El correo que lleva el PDF: la obra, el mensaje de quien lo manda (escapado, con sus saltos de línea) y
+    qué versión va adjunta. Los colores son los tokens de Armacero."""
+    import html
+    o, p = vista["obra"], vista["protocolo"]
+    linea = " · ".join(x for x in (o.get("cliente"), ("aSa " + o["codigo"]) if o.get("codigo") else "") if x)
+    obra = html.escape(" · ".join(x for x in (o["nombre"], linea) if x))
+    texto = html.escape(str(mensaje or "").strip()).replace("\n", "<br>")
+    parrafo = "<p style='margin:0 0 12px'>%s</p>" % texto if texto else ""
+    return ("<div style=\"font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;color:#292D32;"
+            "max-width:620px\"><h2 style='color:#104F9E;margin:0 0 4px;font-size:18px'>Protocolo de cubicación</h2>"
+            f"<p style='margin:0 0 14px;color:#687582'>{obra}</p>{parrafo}"
+            f"<p style='margin:0 0 8px'>Se adjunta el protocolo de cubicación de la obra, versión {p['version']} "
+            f"({ESTADO_EN_TEXTO[p['estado']].lower()}), en PDF.</p>"
+            f"<p style='margin-top:18px;font-size:12px;color:#687582'>Enviado por {html.escape(quien)} desde ArmaHub · "
+            "Armacero</p></div>")
+
+
+def para_enviar(cur, id_proyecto: str, version: int, email: str) -> tuple:
+    """La versión que va en el PDF (la pedida o la última) y el nombre de quien la manda."""
+    vista = vista_obra(cur, id_proyecto, version)
+    if not vista["protocolo"]:
+        raise ErrorProtocolo(404, "La obra no tiene protocolo.")
+    return vista, _nombres(cur, [email]).get(email, email)
+
+
+def envios(cur, id_proyecto: str) -> list:
+    """El registro de envíos de la obra, el último primero: cuándo, qué versión (y su estado), a quién y quién."""
+    cur.execute("SELECT version, estado, para, enviado_por, enviado_el FROM protocolo_envios WHERE id_proyecto = %s "
+                "ORDER BY id DESC", (id_proyecto,))
+    filas = cur.fetchall()
+    nombres = _nombres(cur, [f[3] for f in filas])
+    return [{"cuando": _cuando(f[4]), "version": f[0], "estado": f[1], "para": f[2], "por": nombres.get(f[3], f[3] or "")}
+            for f in filas]
+
+
+def registrar_envio(cur, id_proyecto: str, p: dict, para: list, asunto: str, email: str) -> list:
+    """Anota un correo enviado (quién, a quién, cuándo, qué versión) y devuelve el registro de la obra."""
+    cur.execute("""INSERT INTO protocolo_envios (id_proyecto, version, estado, para, asunto, enviado_por, enviado_el)
+                   VALUES (%s, %s, %s, %s, %s, %s, NOW())""",
+                (id_proyecto, p["version"], p["estado"], ", ".join(para), asunto, email))
+    return envios(cur, id_proyecto)

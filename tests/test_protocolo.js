@@ -4,7 +4,7 @@
 // Lo que se prueba: el formato Cursos (índice + una sección a la vez, con «Datos de la obra» primero), la figura con
 // el render de ArmaHub, la tarjeta «Elegida», que un protocolo sin figuras (los que ya existen) se lea igual, y que
 // «Llenar protocolo» abra la obra creando su protocolo; la lista sólo con obras con protocolo y «Agregar protocolo»
-// sólo con las que no lo tienen.
+// sólo con las que no lo tienen; el modo reunión, el PDF y «Enviar» con su registro de envíos (envio.js).
 //
 // Correr con: node tests/test_protocolo.js
 'use strict';
@@ -34,13 +34,16 @@ const oyentesDoc = {};
 const document = {
   getElementById: (id) => elementos[id] || (elementos[id] = elemento(id)),
   addEventListener: (t, f) => { (oyentesDoc[t] = oyentesDoc[t] || []).push(f); },
-  createElement: () => elemento(''), activeElement: null
+  createElement: () => elemento(''), activeElement: null, documentElement: elemento('html')
 };
-const pedidos = [], enviados = [];
+const pedidos = [], enviados = [], modales = [], avisos = [], abiertos = [], bajados = [];
 let respuestas = {};
 const sandbox = {
   console, document, setTimeout, Promise, Object, JSON, Math, String, Number, Array, encodeURIComponent,
-  currentRole: 'admin', confirm: () => true, showToast() {}, showModal() {}, hideModal() {}, isModalOpen: () => false,
+  currentRole: 'admin', confirm: () => true, showToast: (t, tipo) => avisos.push([t, tipo]),
+  showModal: (id) => modales.push(['abre', id]), hideModal: (id) => modales.push(['cierra', id]), isModalOpen: () => false,
+  fetch: async (url, op) => { bajados.push([url, op]); return { ok: true, status: 200, blob: async () => 'PDF' }; },
+  URL: { createObjectURL: (b) => 'blob:' + b }, open: (u, donde) => abiertos.push([u, donde]), logout() {},
   addEventListener() {}, scrollBy() {},
   switchTab(t) { sandbox.tabActiva = t; elementos['tab-' + t] = elementos['tab-' + t] || elemento('tab-' + t);
                  elementos['tab-' + t].classList.add('active'); },
@@ -52,7 +55,7 @@ const sandbox = {
 sandbox.window = sandbox;
 vm.createContext(sandbox);
 const JS = path.join(__dirname, '..', 'armahub', 'static', 'js', 'features');
-for (const f of ['armascanner/comun.js', 'obras_registro/comun.js', 'obras_registro/lista.js', 'obras_registro/figura.js', 'obras_registro/protocolo.js', 'obras_registro/plantilla.js',
+for (const f of ['armascanner/comun.js', 'obras_registro/comun.js', 'obras_registro/lista.js', 'obras_registro/figura.js', 'obras_registro/envio.js', 'obras_registro/protocolo.js', 'obras_registro/plantilla.js',
                  'obras_registro/protocolos.js']) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sandbox, { filename: f });
 }
@@ -134,6 +137,68 @@ const CON_FIGURAS = [
   hoja = html('obrProtHoja');
   check('sin figura no se dibuja nada; la opción respondida queda elegida',
         !/obr-figura/.test(hoja) && /class="obr-opcion is-on" data-accion="opcion" data-op="tipo_2" aria-pressed="true"/.test(hoja), hoja.slice(0, 300));
+
+  console.log('\nModo reunión, PDF y Enviar (con el registro de envíos)');
+  respuestas['/protocolo/obra/O1'] = Object.assign(vista(CON_FIGURAS, { ubicacion: { valor: 'Av. Uno 123', obs: '' } }), {
+    envios: [{ cuando: '07-12-2026 11:40', version: 1, estado: 'borrador', para: 'ana@cliente.cl, jose@obra.cl', por: 'Eugenio Zalazar' }] });
+  const caja = document.getElementById('obrProtocolo');
+  let pantallas = 0;
+  document.documentElement.requestFullscreen = () => { pantallas++; return Promise.resolve(); };
+  await A.protocolo.cargar('O1');
+  check('la barra: Modo reunión, PDF y Enviar', /data-accion="reunion" id="obrProtReunion">Modo reunión</.test(html('obrProtocolo'))
+        && /data-accion="pdf">PDF</.test(html('obrProtocolo')) && /data-accion="enviar">Enviar</.test(html('obrProtocolo')));
+  await clic('obrProtocolo', { 'data-accion': 'reunion' });
+  check('modo reunión: la vista a pantalla completa (la clase y la del navegador) y el botón para salir',
+        caja.classList.contains('is-reunion') && pantallas === 1
+        && document.getElementById('obrProtReunion').textContent === 'Salir del modo reunión');
+  oyentesDoc.keydown.forEach((f) => f({ key: 'ArrowRight', preventDefault() {} }));
+  check('en la reunión se pasa de sección con las flechas', /Sección 2 de 2/.test(html('obrProtHoja')) && caja.classList.contains('is-reunion'));
+  oyentesDoc.keydown.forEach((f) => f({ key: 'Escape', preventDefault() {} }));
+  check('Esc sale del modo reunión', !caja.classList.contains('is-reunion')
+        && document.getElementById('obrProtReunion').textContent === 'Modo reunión');
+  await clic('obrProtocolo', { 'data-accion': 'reunion' });
+  document.fullscreenElement = null;
+  oyentesDoc.fullscreenchange.forEach((f) => f({}));
+  check('salir de la pantalla completa del navegador también sale del modo reunión', !caja.classList.contains('is-reunion'));
+
+  const nodo = { getAttribute: (k) => (k === 'data-clave' ? 'ubicacion' : null) };
+  caja.oyentes.input.forEach((f) => f({ target: { tagName: 'INPUT', value: 'Av. Dos 456', getAttribute: (k) => (k === 'data-campo' ? 'valor' : null),
+                                                  closest: () => nodo } }));
+  respuestas['POST /protocolo/obra/O1/guardar'] = respuestas['/protocolo/obra/O1'];
+  enviados.length = 0;
+  await clic('obrProtocolo', { 'data-accion': 'pdf' });
+  await new Promise((r) => setTimeout(r, 0));
+  check('PDF: primero guarda lo escrito y después pide el PDF de la versión a la vista, con el token, y lo abre',
+        enviados.length === 1 && enviados[0][0] === '/protocolo/obra/O1/guardar' && enviados[0][1].respuestas.ubicacion.valor === 'Av. Dos 456'
+        && bajados.length === 1 && bajados[0][0] === '/protocolo/obra/O1/pdf?version=1' && abiertos[0][0] === 'blob:PDF' && abiertos[0][1] === '_blank',
+        JSON.stringify([enviados, bajados]));
+
+  enviados.length = 0;
+  await clic('obrProtocolo', { 'data-accion': 'enviar' });
+  check('Enviar: la ventana con la versión, «Para» con el último envío y el registro (fecha, versión, a quién, quién)',
+        modales[modales.length - 1].join() === 'abre,obrPrEnviarModal' && enviados.length === 0
+        && /v1<\/strong>/.test(html('obrPrEnviarQue')) && /PDF adjunto/.test(html('obrPrEnviarQue'))
+        && document.getElementById('obrPrEnviarPara').value === 'ana@cliente.cl, jose@obra.cl'
+        && /<td>07-12-2026 11:40<\/td><td class="num">v1<\/td><td>ana@cliente.cl, jose@obra.cl<\/td><td>Eugenio Zalazar<\/td>/.test(html('obrPrEnvios'))
+        && document.getElementById('obrPrEnviosVacio').style.display === 'none', html('obrPrEnvios'));
+  document.getElementById('obrPrEnviarPara').value = '  ';
+  await document.getElementById('obrPrEnviarBoton').oyentes.click[0]();
+  check('sin destinatario no se manda: se avisa', enviados.length === 0 && avisos[avisos.length - 1][0] === 'Falta a quién enviarlo.');
+  document.getElementById('obrPrEnviarPara').value = 'otro@cliente.cl';
+  document.getElementById('obrPrEnviarMensaje').value = 'Para revisar el jueves.';
+  respuestas['POST /protocolo/obra/O1/enviar'] = (c) => ({ ok: true, envios: [
+    { cuando: '07-12-2026 12:00', version: 1, estado: 'borrador', para: c.para, por: 'Eugenio Zalazar' }] });
+  await document.getElementById('obrPrEnviarBoton').oyentes.click[0]();
+  check('enviar: la versión, a quién y el mensaje; cierra, avisa y el registro queda al día',
+        enviados.length === 1 && enviados[0][0] === '/protocolo/obra/O1/enviar'
+        && JSON.stringify(enviados[0][1]) === JSON.stringify({ version: 1, para: 'otro@cliente.cl', mensaje: 'Para revisar el jueves.' })
+        && modales[modales.length - 1].join() === 'cierra,obrPrEnviarModal'
+        && avisos[avisos.length - 1].join() === 'Protocolo v1 enviado a otro@cliente.cl.,success'
+        && document.getElementById('obrPrEnviarBoton').textContent === 'Enviar' && !document.getElementById('obrPrEnviarBoton').disabled,
+        JSON.stringify(avisos[avisos.length - 1]));
+  await clic('obrProtocolo', { 'data-accion': 'enviar' });
+  check('al volver a abrirla, el envío nuevo está en el registro', /otro@cliente.cl/.test(html('obrPrEnvios'))
+        && document.getElementById('obrPrEnviarPara').value === 'otro@cliente.cl');
 
   console.log('\nLa pestaña Protocolos');
   respuestas['/protocolo/obras'] = { hay_plantilla: true, obras: {

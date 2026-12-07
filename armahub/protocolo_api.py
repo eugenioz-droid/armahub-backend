@@ -17,6 +17,8 @@ protocolo.py; acá el permiso, la conexión y la bitácora (audit).
     POST /protocolo/obra/{id}/nueva-version      desde la última, si está cerrada
     POST /protocolo/obra/{id}/actualizar-plantilla   pasa el borrador a la plantilla vigente
     GET  /protocolo/obra/{id}/vigente            los criterios acordados, planos (para ArmaScanner, fila 8.5)
+    GET  /protocolo/obra/{id}/pdf                el PDF de una versión (?version=n; si no, la última)
+    POST /protocolo/obra/{id}/enviar             el PDF por correo; queda en el registro de envíos (fila 8.4)
 
 Quién: el protocolo de la obra lo ve y lo edita cualquier usuario interno (usuario 3-dic); el cliente, no
 (tampoco pasa el filtro global de auth.CLIENTE_PUEDE). La plantilla, sólo administración. En pantalla la
@@ -24,10 +26,10 @@ plantilla se llama «Protocolo de cubicación (base)» (usuario 7-dic); las ruta
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
-from . import protocolo, storage
+from . import mailer, protocolo, protocolo_pdf, storage
 from .auth import get_current_user, require_admin_or_admin_calidad
 from .db import audit, get_conn
 
@@ -195,3 +197,66 @@ def criterios_de_la_obra(id_proyecto: str, en_curso: int = 0, user=Depends(get_c
     """Los criterios acordados de la obra (última versión cerrada; con en_curso=1, la última)."""
     _interno(user)
     return _con_cursor(protocolo.vigente_de_obra, id_proyecto, bool(en_curso))
+
+
+# ══════ PDF y correo (7-dic, programa fila 8.4) ══════
+
+def _croquis(clave: str):
+    """El croquis para el PDF, desde R2. Sin almacenamiento o si no se pudo leer, None: el PDF dice «No disponible»."""
+    if not storage.is_configured():
+        return None
+    try:
+        return storage.download_file(clave)
+    except Exception:
+        return None
+
+
+def _pdf(id_proyecto: str, version: int, email: str) -> tuple:
+    """(la vista de la versión, el nombre de quien la pide, el PDF)."""
+    vista, nombre = _con_cursor(protocolo.para_enviar, id_proyecto, version, email)
+    return vista, nombre, protocolo_pdf.InformeProtocolo(vista, _croquis).build()
+
+
+@router.get("/protocolo/obra/{id_proyecto}/pdf")
+def pdf_del_protocolo(id_proyecto: str, version: int = 0, user=Depends(get_current_user)):
+    """El PDF de la versión pedida (o de la última), para verlo en el navegador, imprimirlo o mandarlo."""
+    _interno(user)
+    email = user.get("email", "?")
+    vista, _, pdf = _pdf(id_proyecto, version, email)
+    audit(email, "protocolo_pdf", f"v{vista['protocolo']['version']}", "proyecto", id_proyecto)
+    from urllib.parse import quote
+    nombre = protocolo_pdf.nombre_archivo(vista)
+    plano = nombre.encode("ascii", "replace").decode("ascii").replace('"', "'")
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename=\"{plano}\"; filename*=UTF-8''{quote(nombre)}"})
+
+
+class EnviarProtocolo(BaseModel):
+    version: int = 0
+    para: str
+    mensaje: str = ""
+
+
+@router.post("/protocolo/obra/{id_proyecto}/enviar")
+def enviar_protocolo(id_proyecto: str, datos: EnviarProtocolo, user=Depends(get_current_user)):
+    """Manda el PDF de la versión por correo (el correo de ArmaHub: mailer.py; la respuesta llega a quien lo
+    mandó) y lo anota en el registro de envíos. Devuelve el registro."""
+    _interno(user)
+    email = user.get("email", "?")
+    if not mailer.is_configured():
+        raise HTTPException(status_code=503, detail="El correo de ArmaHub no está configurado.")
+    try:
+        para = protocolo.destinatarios(datos.para)
+    except protocolo.ErrorProtocolo as e:
+        raise HTTPException(status_code=e.codigo, detail=str(e))
+    vista, nombre, pdf = _pdf(id_proyecto, datos.version, email)
+    asunto = protocolo.asunto_envio(vista)
+    try:
+        mailer.send_email(para, asunto, protocolo.html_envio(vista, datos.mensaje[:4000], nombre), reply_to=email,
+                          attachments=[{"filename": protocolo_pdf.nombre_archivo(vista), "content": pdf}])
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=f"No se pudo enviar el correo: {str(e)[:200]}")
+    p = vista["protocolo"]
+    envios = _con_cursor(protocolo.registrar_envio, id_proyecto, p, para, asunto, email)
+    audit(email, "protocolo_enviar", f"v{p['version']} a {', '.join(para)}"[:500], "proyecto", id_proyecto)
+    return {"ok": True, "envios": envios}

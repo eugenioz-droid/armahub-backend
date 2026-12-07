@@ -16,15 +16,21 @@
  *   POST …/estado                             borrador ⇄ revisado → cerrado
  *   POST …/nueva-version                      desde un cerrado; hereda las respuestas
  *   POST …/actualizar-plantilla               el borrador pasa a la base vigente
+ *   GET  …/pdf · POST …/enviar                el PDF y el correo con el PDF (envio.js; 7-dic, programa fila 8.4)
  *
  * Sólo el borrador de la última versión se edita. Lo edita cualquier usuario interno (usuario 3-dic).
+ *
+ * Modo reunión (7-dic, programa fila 8.3): el protocolo a pantalla completa, una sección a la vez y con letra grande,
+ * para revisarlo con el cliente; se sigue respondiendo y guardando. Sale con el mismo botón o con Esc.
  */
 (function (global) {
   'use strict';
   var A = global.Obr, esc = A.esc, el = A.el, poner = A.poner;
   // cambios: {clave: {valor?, obs?}} sin guardar. tablas: filas en edición de cada criterio de tabla.
   // partes: las secciones a la vista (la primera, «Datos de la obra»); sec: la que se está viendo.
-  var est = { obra: '', vista: null, cambios: {}, tablas: {}, obsAbiertas: {}, partes: [], sec: 0, listo: false, ocupado: false };
+  // reunion: el modo reunión está puesto.
+  var est = { obra: '', vista: null, cambios: {}, tablas: {}, obsAbiertas: {}, partes: [], sec: 0, listo: false, ocupado: false,
+              reunion: false };
   var DATOS_DE_LA_OBRA = 'Datos de la obra';
 
   function caja() { return el('obrProtocolo'); }
@@ -123,6 +129,9 @@
   }
 
   function conImagen(o) { return !!(o.croquis_url || o.figura); }
+  // En el modo reunión la figura va un tamaño más grande, como la letra.
+  var MAYOR = { m: 'l', l: 'xl' };
+  function tamFigura(tam) { return est.reunion ? MAYOR[tam] : tam; }
 
   // Una opción con croquis o figura es una tarjeta: el croquis, la barra dibujada y su nombre; la elegida, marcada.
   function botonOpcion(o, elegidas, dis, tarjeta) {
@@ -132,7 +141,7 @@
     return '<button type="button" class="obr-opcion' + (on ? ' is-on' : '') + '"' + atr +
       '<span class="arm-tag arm-tag--success obr-elegida">Elegida</span>' +
       (o.croquis_url ? '<img src="' + esc(o.croquis_url) + '" alt="' + esc(o.texto) + '">' : '') +
-      A.figura.html(o.figura, o.croquis_url ? 'm' : 'l') +
+      A.figura.html(o.figura, tamFigura(o.croquis_url ? 'm' : 'l')) +
       '<span class="obr-opcion__texto">' + esc(o.texto) + '</span></button>';
   }
 
@@ -186,7 +195,7 @@
   function medios(c) {
     if (!c.croquis_url && !c.figura) return '';
     return '<div class="obr-medios">' + (c.croquis_url ? '<img class="obr-croquis" src="' + esc(c.croquis_url) + '" alt="">' : '') +
-      A.figura.html(c.figura, 'l') + '</div>';
+      A.figura.html(c.figura, tamFigura('l')) + '</div>';
   }
 
   function criterio(c, n, ed) {
@@ -284,13 +293,21 @@
       }).join('') + '</span></span>';
   }
 
+  // Modo reunión, PDF y Enviar: para cualquier versión y estado.
+  function salidas() {
+    return '<span class="obr-grupo"><button type="button" class="arm-button" data-accion="reunion" id="obrProtReunion">' +
+      (est.reunion ? 'Salir del modo reunión' : 'Modo reunión') + '</button>' +
+      '<button type="button" class="arm-button" data-accion="pdf">PDF</button>' +
+      '<button type="button" class="arm-button" data-accion="enviar">Enviar</button></span>';
+  }
+
   function barra() {
     var v = est.vista, p = prot();
     return '<div class="arm-card obr-barra-prot">' +
       '<span class="obr-grupo">' + A.tagEstado(p.estado) + '<strong>v' + esc(p.version) + '</strong>' +
         '<span class="obr-linea">Base v' + esc(p.plantilla_version) + ' · ' + esc(sello(p)) + '</span></span>' +
       segVersiones(v, p) +
-      '<span class="obr-derecha" id="obrProtBotones"></span></div>';
+      '<span class="obr-derecha">' + salidas() + '<span class="obr-grupo" id="obrProtBotones"></span></span></div>';
   }
 
   // La cabecera, como la de un curso: volver a la lista, la obra y el avance.
@@ -476,6 +493,31 @@
     if (d) avisoPerdidas('Protocolo actualizado a la base v' + est.vista.plantilla_vigente + '.', d);
   }
 
+  // ── Modo reunión: pantalla completa, una sección, letra grande ──
+  // La clase basta (la vista queda fija sobre toda la ventana); la pantalla completa del navegador, si la da, es de la
+  // página entera: así los avisos y la ventana «Enviar protocolo» se siguen viendo encima.
+  function pantallaCompleta(on) {
+    var raiz = document.documentElement, pantalla = document.fullscreenElement;
+    if (on && !pantalla && raiz.requestFullscreen) raiz.requestFullscreen().catch(function () {});
+    if (!on && pantalla && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+  }
+
+  function reunion(on) {
+    est.reunion = on;
+    caja().classList.toggle('is-reunion', on);
+    poner('obrProtReunion', on ? 'Salir del modo reunión' : 'Modo reunión');
+    if (prot() && el('obrProtHoja')) pintarHoja();   // la figura cambia de tamaño
+    pantallaCompleta(on);
+  }
+
+  // Esc (o salir de la pantalla completa del navegador) sale también del modo reunión.
+  function alCambiarPantalla() { if (!document.fullscreenElement && est.reunion) reunion(false); }
+
+  // El PDF y el correo llevan lo guardado: lo escrito se guarda antes.
+  async function salida(hacer) {
+    if (await guardar()) hacer({ vista: est.vista, ruta: ruta });
+  }
+
   function elegir(boton) {
     var nodo = boton.closest('.obr-criterio'), clave = nodo.getAttribute('data-clave');
     var c = criterioDe(clave), op = boton.getAttribute('data-op'), v = valorDe(clave), nuevo;
@@ -517,7 +559,10 @@
     'volver': function () { if (salir()) A.protocolos.lista(); },
     'ir-seccion': function (b) { irSeccion(Number(b.getAttribute('data-sec'))); },
     'paso': function (b) { irSeccion(est.sec + Number(b.getAttribute('data-paso'))); },
-    'version': function (b) { if (salir()) cargar(est.obra, b.getAttribute('data-v')); }
+    'version': function (b) { if (salir()) cargar(est.obra, b.getAttribute('data-v')); },
+    'reunion': function () { reunion(!est.reunion); },
+    'pdf': function () { salida(A.envio.pdf); },
+    'enviar': function () { salida(A.envio.abrir); }
   };
 
   function alClic(ev) {
@@ -545,19 +590,27 @@
     if (tarjeta && img.naturalWidth > 3 * img.naturalHeight) tarjeta.classList.add('is-ancha');
   }
 
-  // Las flechas del teclado pasan de sección mientras se mira el protocolo y no se escribe (como en Cursos).
-  function alTeclear(ev) {
+  function aLaVista() {
     var tab = el('tab-obr_protocolos');
-    if (!prot() || !tab || !tab.classList.contains('active') || caja().style.display === 'none') return;
-    if (/input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
-    if (ev.key === 'ArrowRight') { irSeccion(est.sec + 1); ev.preventDefault(); }
-    else if (ev.key === 'ArrowLeft') { irSeccion(est.sec - 1); ev.preventDefault(); }
+    return !!(prot() && tab && tab.classList.contains('active') && caja().style.display !== 'none');
+  }
+
+  // Las flechas del teclado pasan de sección mientras se mira el protocolo y no se escribe (como en Cursos); Esc sale
+  // del modo reunión.
+  var FLECHAS = { ArrowRight: 1, ArrowLeft: -1 };
+  function alTeclear(ev) {
+    if (!aLaVista()) return;
+    if (ev.key === 'Escape' && est.reunion && !global.isModalOpen('obrPrEnviarModal')) { reunion(false); return; }
+    if (!FLECHAS[ev.key] || /input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
+    irSeccion(est.sec + FLECHAS[ev.key]);
+    ev.preventDefault();
   }
 
   // Salir del protocolo o cambiar de versión con cambios sin guardar: se pregunta.
   function salir() {
     if (hayCambios() && !global.confirm('Hay cambios sin guardar en el protocolo.\n\n¿Salir sin guardar?')) return false;
     limpiar();
+    if (est.reunion) reunion(false);
     return true;
   }
 
@@ -568,6 +621,7 @@
     caja().addEventListener('input', alEscribir);
     caja().addEventListener('load', alCargarImagen, true);
     document.addEventListener('keydown', alTeclear);
+    document.addEventListener('fullscreenchange', alCambiarPantalla);
     global.addEventListener('beforeunload', function (ev) {
       if (hayCambios()) { ev.preventDefault(); ev.returnValue = ''; }
     });
