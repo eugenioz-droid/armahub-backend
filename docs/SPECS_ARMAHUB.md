@@ -1286,11 +1286,23 @@ pero el render pasa a ser SVG iso para todas.)
 >   acá no queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»]: el edificio en corte de
 >   Deep Audit (§16.1), **la misma pieza**, no una copia: `auditorias/edificio.js` lo pinta en las dos pantallas y
 >   `deep_audit.edificio_vivo` (con `leer_ccs` y `en_su_lugar`, los mismos de la auditoría) lo arma. Se lee de aSa
->   **en vivo** al abrir la ventana (la obra y su «- BARRAS»; no hace falta auditar), color sólo por estado, con el
->   estado con palabra, el detalle al pasar el mouse y abajo la lista (Reposiciones · Adicionales · Barra en punta ·
->   Sin piso o ciclo en el nombre). Sin hallazgos, sin «Reubicar» y sin ventana del CC; lo reubicado a mano en Deep
->   Audit (§16.5) se ve donde se puso. Mientras lee: «Leyendo aSa…»; si aSa no responde: «No se pudo leer aSa.» con
->   «Reintentar». Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
+>   **en vivo** al abrir la ventana (la obra y su «- BARRAS»; no hace falta auditar), con el estado con palabra, el
+>   detalle al pasar el mouse y abajo la lista (Reposiciones · Adicionales · Barra en punta · Sin piso o ciclo en el
+>   nombre). Sin hallazgos, sin «Reubicar» y sin ventana del CC; lo reubicado a mano en Deep Audit (§16.5) se ve donde
+>   se puso. Mientras lee: «Leyendo aSa…»; si aSa no responde: «No se pudo leer aSa.» con «Reintentar».
+>   **Por cubicador** (7-dic, segunda tanda) [usuario: «reflejar de alguna forma qué cubicador cubicó qué cosa»]:
+>   - «Color: Estado · Cubicador», junto a la leyenda; por omisión, Estado. Por cubicador, un color por persona, la
+>     misma función de Deep Audit (`edificio.js colorCubicador`); sin DetailPerson en aSa, «—» en gris propio.
+>   - Debajo del edificio, antes de las listas, la tabla **Por cubicador**: Cubicador · CC · kg · % de la obra, el de
+>     más kilos primero (`deep_audit.cubicadores_obra`, que reusa `por_cubicador`).
+>   **Velocidad y tope** (7-dic): el 7-dic HOSPITAL ILLAPEL (aSa 2010159, 438 CC con su «- BARRAS») tardó 59 s en
+>   producción. Las 4 consultas a aSa (resumen y planta de la obra y de su «- BARRAS») iban en fila: ahora van a la
+>   vez (`deep_audit.leer_ccs`) y lo leído se guarda 5 minutos por obra (`obras_registro.leer_edificio`; lo reubicado
+>   se lee siempre de la base, un error no se guarda). Medido desde fuera de Render contra aSa y la base reales: en
+>   fila 5,1 s, a la vez 2,2 s, al volver a abrir 0 s. Cada respuesta trae cuánto tardó cada parte (cabecera
+>   Server-Timing: base, aSa o guardado, armar) y queda en el log. aSa no da más de 500 filas por consulta: la planta
+>   se pide por páginas de 500 hasta 5.000 filas por obra; si una obra pasa, el edificio dice «Despacho incompleto: aSa
+>   tiene más filas de planta de las que se leen.». Pestaña **Protocolo**. «Quitar de Obras» (administración) no borra nada: protocolo y barras quedan.
 > - Rutas `/obras/registro` (obras_registro_api.py; lógica en obras_registro.py). `GET /obras/registro/{job}/edificio`:
 >   el edificio (interno, como la ventana; 404 si la obra no está en Obras, 502 si aSa no responde; aSa se lee sin
 >   conexión a la base abierta). Tests: test_obras_registro.py y test_edificio.js.
@@ -2424,7 +2436,10 @@ se puede estudiar (usuario, 26-nov). Primera obra: PL - EDIFICIO OPERA (Plaenge)
   disponible).
 - **El edificio es compartido** (7-dic): lo pinta `auditorias/edificio.js` y también lo usa Obras › Estado de obra
   (§5), sin hallazgos ni «Reubicar» y armado en vivo (`deep_audit.edificio_vivo`). Deep Audit le pasa sus opciones
-  (color, hallazgos, Reubicar, ventana del CC); un cambio en el edificio se ve en las dos pantallas.
+  (color, hallazgos, Reubicar, ventana del CC); un cambio en el edificio se ve en las dos pantallas. También son
+  comunes el color por cubicador (desde el 7-dic, un CC sin DetailPerson va «—» en gris y no con un color de persona)
+  y la lectura de aSa (`leer_ccs`: las consultas a la vez y la planta por páginas de 500, el tope de aSa; si una obra
+  pasa de 5.000 filas de planta queda en el log).
 
 ### 16.2 Las reglas (código · qué mira)
 - **N1 Nombre fuera de norma.** El estándar es el que exporta ArmaHub: «SECTOR PISO CICLO» en
