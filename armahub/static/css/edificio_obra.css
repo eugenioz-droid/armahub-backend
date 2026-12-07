@@ -1,0 +1,63 @@
+/* EDIFICIO DE OBRA (componente común, shared/edificio_obra.js; SPECS §5 y §16.1).
+   El edificio en corte de una obra: lo pintan Deep Audit y el Estado de obra de Obras, y lo puede usar cualquier
+   pantalla. Hasta el 7-dic estos estilos vivían en tabs/auditorias.html como .dpa-*; pasaron tal cual, con prefijo
+   .edo-*. Lo propio de cada pantalla (en Deep Audit: «Color por», «Reubicar», la marca de hallazgos, la ventana del
+   CC) sigue en su pestaña. */
+
+/* El título de cada lista de abajo: «Reposiciones · 2 · 464 kg». */
+.edo-sub{font-size:11px; font-weight:700; color:#667085; text-transform:uppercase; letter-spacing:.04em; margin:12px 0 6px;}
+.edo-linea{font-size:11.5px; color:#667085;}
+
+/* La leyenda: un cuadrito de color y su nombre. */
+.edo-ley{font-size:11px; color:#475467; display:inline-flex; align-items:center; gap:4px;}
+.edo-ley i{width:12px; height:12px; border-radius:3px; display:inline-block;}
+
+/* La grilla: pisos en filas, ciclos en columnas, la línea de terreno y los kilos de cada piso. */
+.edo-ed{border-collapse:separate; border-spacing:4px; min-width:100%;}
+.edo-ed th{font-size:11px; color:#667085; font-weight:700; text-align:center; padding:2px 4px;}
+.edo-ed td{vertical-align:top; background:#F7F8FA; border-radius:6px; padding:4px; min-width:150px;}
+.edo-ed th.edo-piso{background:#F3F4F6; border-radius:6px; color:#292D32; font-size:12px; width:70px;}
+.edo-ed .edo-tot{background:none; font-size:11px; color:#475467; text-align:right; min-width:60px; font-variant-numeric:tabular-nums;}
+.edo-ed tr.edo-terreno td{background:none; border-top:2px dashed #A8B0BB; padding:0; height:10px; font-size:9px;
+  color:#98A2B3; text-align:right; min-width:0;}
+
+/* La ficha de cada CC: código, descripción y kilos, con el color a la izquierda. */
+.edo-ficha{display:block; width:100%; text-align:left; border:1px solid #D9DDE3; border-left:5px solid #D9DDE3;
+  border-radius:5px; padding:4px 6px; margin-bottom:4px; cursor:pointer; font:inherit; transition:opacity .15s;}
+.edo-ficha:hover, .edo-ficha:focus-visible{border-color:#7EBA27; outline:none;}
+.edo-ficha b{font-size:12px; color:#171717;} .edo-ficha small{display:block; font-size:10.5px; color:#475467;}
+.edo-ficha.apagada{opacity:.22;}
+.edo-ficha.edo-quieta{cursor:default;}  /* sin nada que abrir (el Estado de obra) */
+/* El estado con palabra (7-dic): Open · En producción · Despachado y su fecha; y «Reubicado». */
+.edo-est{display:inline-block; margin-top:3px; font-size:10px; font-weight:700; border-radius:4px; padding:1px 6px;
+  background:#E5E7EB; color:#475467; white-space:nowrap;}
+.edo-est--Processed{background:#D97706; color:#fff;} .edo-est--Shipped{background:#7EBA27; color:#16330A;}
+.edo-est--reciente{background:#2E7D0F; color:#fff;}
+.edo-est--mov{background:#fff; color:#104F9E; border:1px dashed #104F9E; margin-left:4px;}
+
+/* Con la opción mover: la ficha se arrastra, la celda donde se suelta se marca y aparecen «+ Ciclo» y «+ Piso». */
+.edo-ficha{box-sizing:border-box;} .edo-arrastra{cursor:grab;}
+.edo-ed td.edo-suelta{background:#EEF6E2; outline:2px solid #7EBA27;}
+.edo-ed td.edo-mas{min-width:70px; background:#fff; color:#98A2B3; font-size:10.5px; text-align:center; vertical-align:middle;}
+.edo-ed th.edo-mas{color:#98A2B3;}
+
+/* Lo que no tiene piso ni ciclo, en lista y por tipo (y la tabla «Por cubicador»). */
+.edo-fuera{width:100%; border-collapse:collapse; font-size:11px; font-variant-numeric:tabular-nums; margin-bottom:6px;}
+.edo-fuera th{position:sticky; top:0; z-index:3; background:#fafbfc; text-align:left; color:#546e7a;
+  font-weight:600; padding:4px 6px; box-shadow:0 1px 0 #e3e8ef; border-bottom:1px solid #e3e8ef; white-space:nowrap;
+  font-size:10.5px; border-right:1px solid #e8ebef;}
+.edo-fuera td{padding:4px 6px; border-top:1px solid #edf0f3; border-right:1px solid #f2f4f7;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px;}
+.edo-fuera td:last-child, .edo-fuera th:last-child{border-right:0;}
+.edo-fuera tbody tr:nth-child(even) td{background:#fcfdfe;}
+.edo-fuera .num{text-align:right;}
+.edo-fuera tbody tr.fila{cursor:pointer;} .edo-fuera tbody tr.fila:hover td{background:#f3f7fc;}
+.edo-fuera td.cc{font-family:ui-monospace,Consolas,monospace; font-size:10px; color:#455a64;}
+.edo-punto{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle;}
+
+/* El detalle al pasar el mouse. Sobre las ventanas (950): el Estado de obra lo muestra dentro de una. */
+.edo-tip{position:fixed; z-index:960; display:none; max-width:340px; background:#fff; border:1px solid #D9DDE3;
+  border-radius:8px; box-shadow:0 6px 20px rgba(16,24,40,.16); padding:8px 10px; font-size:12px; color:#292D32;
+  pointer-events:none;}
+.edo-tip table{border-collapse:collapse; margin-top:4px;} .edo-tip th{text-align:left; font-weight:600; color:#667085;
+  padding:1px 10px 1px 0; vertical-align:top; white-space:nowrap;} .edo-tip td{padding:1px 0;}

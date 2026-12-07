@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ cache_bust }}">
   <!-- Sistema de Diseño Armacero: opt-in, sólo afecta a lo que está dentro de .arm-ds -->
   <link rel="stylesheet" href="/static/css/armacero-theme.css?v={{ cache_bust }}">
+  <!-- Edificio de obra (componente común, shared/edificio_obra.js): sus estilos .edo-* -->
+  <link rel="stylesheet" href="/static/css/edificio_obra.css?v={{ cache_bust }}">
 </head>
 <body>
   <!-- Header -->
@@ -359,6 +361,8 @@
 <script src="/static/js/shared/orden_pisos.js?v={{ cache_bust }}"></script>
 <script src="/static/js/shared/rol_colores.js?v={{ cache_bust }}"></script>
 <script src="/static/js/shared/cubicadores.js?v={{ cache_bust }}"></script>
+<!-- Edificio de obra: el edificio en corte, componente común (Deep Audit, Estado de obra). Antes de deep_audit.js. -->
+<script src="/static/js/shared/edificio_obra.js?v={{ cache_bust }}"></script>
 <script src="/static/js/shared/charts.js?v={{ cache_bust }}"></script>
 <script src="/static/js/shared/panel_cubicacion.js?v={{ cache_bust }}"></script>
 <script src="/static/js/shared/modals.js?v={{ cache_bust }}"></script>
@@ -388,8 +392,6 @@
 <script src="/static/js/features/programacion/consumo.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/programacion/semana.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/auditorias/hoja_barras.js?v={{ cache_bust }}"></script>
-<!-- El edificio en corte: lo comparten Deep Audit y el Estado de obra de Obras (antes de deep_audit.js). -->
-<script src="/static/js/features/auditorias/edificio.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/auditorias/index.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/auditorias/revision.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/auditorias/confirmados.js?v={{ cache_bust }}"></script>

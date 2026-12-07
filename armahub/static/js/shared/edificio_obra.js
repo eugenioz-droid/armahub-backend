@@ -1,13 +1,17 @@
-// EL EDIFICIO EN CORTE (26-nov, SPECS §16.1 y §16.5; pieza compartida desde el 7-dic) — lo pintan Deep Audit
-// (auditorias/deep_audit.js) y el Estado de obra de la caluga Obras (obras_registro/ficha.js, SPECS §5). Una
-// mejora acá se ve en las dos (usuario, 7-dic: «las mejoras que hagamos se reflejen en ambos»).
+// EDIFICIO DE OBRA (componente común; SPECS §5 y §16.1) — el edificio en corte de una obra. Nació en Deep Audit
+// (26-nov) y desde el 7-dic es una pieza común con nombre propio [usuario: «renombra el componente, ya que no es
+// exclusivo de deep audit (o no lo será)»]. Hoy lo usan Deep Audit (auditorias/deep_audit.js) y el Estado de obra de
+// la caluga Obras (obras_registro/ficha.js); una mejora acá se ve en todas.
 //
 // Los pisos apilados como la obra (la torre arriba, los subterráneos bajo la línea de terreno, la fundación al
 // fondo) y los ciclos en columnas. Cada CC es una ficha (código · descripción · kg) con su estado en color y con
 // palabra: Open · En producción · Despachado dd-mm. Lo que no tiene piso ni ciclo va abajo en lista, por tipo.
-// Al pasar el mouse, el detalle de aSa. Los estilos (.dpa-*) están en tabs/auditorias.html, como los de la hoja
-// de barras. Los datos: la foto de una corrida o deep_audit.edificio_vivo (el mismo armado en el servidor).
+// Al pasar el mouse, el detalle de aSa. Los estilos (.edo-*): static/css/edificio_obra.css. Los datos: la foto de
+// una corrida de Deep Audit o edificio_obra.edificio_vivo (el mismo armado en el servidor).
 //
+// Para usarlo en una pantalla nueva: cargar este archivo (app.html), pedir la foto (edificio_obra.edificio_vivo en
+// una ruta propia, con el permiso de esa pantalla) y pintar EdificioObra.mapa(EdificioObra.armar(foto), opciones),
+// listaFuera(...), leyenda(...) y, si quiere el detalle al pasar el mouse, detalleAlPasar(caja, cc => tarjeta(...)).
 // Cada pantalla pone lo suyo con opciones, todas optativas (sin ninguna: el Estado de obra, sólo el estado):
 //   abre        la ficha es un botón (Deep Audit abre la ventana del CC)
 //   mover       las fichas se arrastran y aparecen «+ Ciclo» y «+ Piso» donde soltarlas («Reubicar»)
@@ -59,7 +63,7 @@
   }
 
   function marcaEstado(c) {
-    return '<span class="dpa-est dpa-est--' + esc(c.estado) + (c.reciente ? ' dpa-est--reciente' : '') + '">' +
+    return '<span class="edo-est edo-est--' + esc(c.estado) + (c.reciente ? ' edo-est--reciente' : '') + '">' +
            esc(estadoTxt(c)) + '</span>';
   }
 
@@ -79,12 +83,12 @@
 
   function ficha(c, op) {
     var col = op.color ? op.color(c) : colorEstado(c), tag = etiqueta(op);
-    return '<' + tag + ' class="dpa-ficha' + (op.apagada && op.apagada(c) ? ' apagada' : '') + (op.mover ? ' dpa-arrastra' : '') +
-           (tag === 'div' ? ' dpa-quieta' : '') + '" data-cc="' + esc(c.cc) + '"' +
+    return '<' + tag + ' class="edo-ficha' + (op.apagada && op.apagada(c) ? ' apagada' : '') + (op.mover ? ' edo-arrastra' : '') +
+           (tag === 'div' ? ' edo-quieta' : '') + '" data-cc="' + esc(c.cc) + '"' +
            ' style="border-left-color:' + col + ';background:' + col + '22">' +
            '<b>' + esc(c.cc) + '</b>' + (op.marca ? op.marca(c) : '') +
            '<small>' + esc(c.descr) + ' · ' + num(c.kg) + ' kg</small>' + marcaEstado(c) +
-           (c.reubicado ? '<span class="dpa-est dpa-est--mov">Reubicado</span>' : '') + '</' + tag.split(' ')[0] + '>';
+           (c.reubicado ? '<span class="edo-est edo-est--mov">Reubicado</span>' : '') + '</' + tag.split(' ')[0] + '>';
   }
 
   function filaEdificio(p, e, op) {
@@ -93,20 +97,20 @@
       return '<td data-piso="' + esc(p) + '" data-ciclo="' + esc(z) + '">' + de.map(function (c) { return ficha(c, op); }).join('') + '</td>';
     }).join('') + (op.mover ? celdaMas(p, '') : '');
     var kg = e.dentro.filter(function (c) { return filaPiso(c) === p; }).reduce(function (s, c) { return s + c.kg; }, 0);
-    return '<tr><th class="dpa-piso">' + esc(p) + '</th>' + celdas + '<td class="dpa-tot">' + num(kg) + '</td></tr>';
+    return '<tr><th class="edo-piso">' + esc(p) + '</th>' + celdas + '<td class="edo-tot">' + num(kg) + '</td></tr>';
   }
 
   // CON «REUBICAR», UN CICLO Y UN PISO QUE TODAVÍA NO ESTÁN (usuario, 7-dic: «debiera poder soltarlo en
   // cualquier parte… agregar un ciclo adicional o un piso si no existiera»): una columna «+ Ciclo» y
   // una fila «+ Piso» donde soltar; al soltar se pregunta cuál.
   function celdaMas(piso, ciclo) {
-    return '<td class="dpa-mas" data-piso="' + esc(piso) + '" data-ciclo="' + esc(ciclo) + '">' +
+    return '<td class="edo-mas" data-piso="' + esc(piso) + '" data-ciclo="' + esc(ciclo) + '">' +
            (piso ? '' : '+ piso') + (piso || ciclo ? '' : ' y ') + (ciclo ? '' : '+ ciclo') + '</td>';
   }
 
   function filaMas(e) {
-    return '<tr><th class="dpa-piso dpa-mas">+ Piso</th>' + e.ciclos.map(function (z) { return celdaMas('', z); }).join('') +
-           celdaMas('', '') + '<td class="dpa-tot"></td></tr>';
+    return '<tr><th class="edo-piso edo-mas">+ Piso</th>' + e.ciclos.map(function (z) { return celdaMas('', z); }).join('') +
+           celdaMas('', '') + '<td class="edo-tot"></td></tr>';
   }
 
   // La tabla del edificio, con la línea de terreno bajo el primer piso.
@@ -114,11 +118,11 @@
     var ultimoP = e.pisos.filter(function (p) { return p.charAt(0) === 'P'; }).pop();
     var filas = e.pisos.map(function (p) {
       var f = filaEdificio(p, e, op);
-      return p === ultimoP ? f + '<tr class="dpa-terreno"><td colspan="' + (e.ciclos.length + (op.mover ? 3 : 2)) + '">terreno</td></tr>' : f;
+      return p === ultimoP ? f + '<tr class="edo-terreno"><td colspan="' + (e.ciclos.length + (op.mover ? 3 : 2)) + '">terreno</td></tr>' : f;
     }).join('') + (op.mover ? filaMas(e) : '');
-    return '<table class="dpa-ed"><thead><tr><th></th>' + e.ciclos.map(function (z) {
-      return '<th>' + esc(z) + '</th>'; }).join('') + (op.mover ? '<th class="dpa-mas">+ Ciclo</th>' : '') +
-      '<th class="dpa-tot">kg</th></tr></thead><tbody>' + filas + '</tbody></table>';
+    return '<table class="edo-ed"><thead><tr><th></th>' + e.ciclos.map(function (z) {
+      return '<th>' + esc(z) + '</th>'; }).join('') + (op.mover ? '<th class="edo-mas">+ Ciclo</th>' : '') +
+      '<th class="edo-tot">kg</th></tr></thead><tbody>' + filas + '</tbody></table>';
   }
 
   // ── FUERA DE LA GRILLA, EN LISTA Y POR TIPO (usuario, 26-nov) ──────────────────
@@ -135,9 +139,9 @@
 
   function filaFuera(c, op) {
     var lleva = op.mover && c.tipo === 'normal';
-    return '<tr class="' + (op.abre ? 'fila' : '') + (lleva ? ' dpa-arrastra' : '') + '" data-cc="' + esc(c.cc) + '"' +
+    return '<tr class="' + (op.abre ? 'fila' : '') + (lleva ? ' edo-arrastra' : '') + '" data-cc="' + esc(c.cc) + '"' +
       (lleva ? ' draggable="true"' : '') + '><td class="cc">' + esc(c.cc) + '</td><td>' + esc(c.descr) + '</td>' +
-      '<td><i class="dpa-punto" style="background:' + colorEstado(c) + '"></i>' + esc(ESTADO_NOMBRE[c.estado] || c.estado) + '</td>' +
+      '<td><i class="edo-punto" style="background:' + colorEstado(c) + '"></i>' + esc(ESTADO_NOMBRE[c.estado] || c.estado) + '</td>' +
       '<td>' + dia(c.fecha) + '</td><td>' + (c.envio ? dia(c.envio) : '') + '</td><td class="num">' + num(c.kg) + '</td>' +
       (op.marca ? '<td>' + op.marca(c) + '</td>' : '') + '</tr>';
   }
@@ -149,8 +153,8 @@
         .sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); });
       if (!de.length) return '';
       var kg = de.reduce(function (s, c) { return s + c.kg; }, 0);
-      return '<div class="dpa-sub">' + esc(g[1]) + ' · ' + de.length + ' · ' + num(kg) + ' kg</div>' +
-        '<table class="audt dpa-fuera"><thead><tr><th>CC</th><th>Descripción</th><th>Estado</th><th>Creado</th><th>Despacho</th>' +
+      return '<div class="edo-sub">' + esc(g[1]) + ' · ' + de.length + ' · ' + num(kg) + ' kg</div>' +
+        '<table class="edo-fuera"><thead><tr><th>CC</th><th>Descripción</th><th>Estado</th><th>Creado</th><th>Despacho</th>' +
         '<th class="num">Kg</th>' + (op.marca ? '<th></th>' : '') + '</tr></thead><tbody>' +
         de.map(function (c) { return filaFuera(c, op); }).join('') + '</tbody></table>';
     }).join('');
@@ -159,7 +163,7 @@
   // La leyenda: [[color, nombre]]. La del estado, con las mismas palabras de las fichas.
   function leyenda(pares) {
     return pares.map(function (p) {
-      return '<span class="dpa-ley"><i style="background:' + p[0] + '"></i>' + esc(p[1]) + '</span>';
+      return '<span class="edo-ley"><i style="background:' + p[0] + '"></i>' + esc(p[1]) + '</span>';
     }).join('');
   }
   function paresEstado() { return ESTADO_TXT.map(function (e) { return [ESTADO[e[0]], e[1]]; }); }
@@ -185,8 +189,8 @@
   // La tabla «Por cubicador» del Estado de obra: [{cubicador, cc, kg, pct}] de deep_audit.cubicadores_obra, ya en orden.
   function listaCubicadores(filas) {
     if (!filas.length) return '';
-    return '<div class="dpa-sub">Por cubicador · ' + filas.length + '</div>' +
-      '<table class="audt dpa-fuera"><thead><tr><th>Cubicador</th><th class="num">CC</th><th class="num">Kg</th>' +
+    return '<div class="edo-sub">Por cubicador · ' + filas.length + '</div>' +
+      '<table class="edo-fuera"><thead><tr><th>Cubicador</th><th class="num">CC</th><th class="num">Kg</th>' +
       '<th class="num">% de la obra</th></tr></thead><tbody>' + filas.map(function (f) {
         return '<tr><td>' + esc(nom(f.cubicador)) + '</td><td class="num">' + f.cc + '</td><td class="num">' + num(f.kg) +
                '</td><td class="num">' + num(f.pct) + ' %</td></tr>';
@@ -206,7 +210,7 @@
   function tarjeta(c, op) {
     var r = c.reubicado, mas = op.detalle ? op.detalle(c) : [];
     return '<b>' + esc(c.cc) + '</b> ' + esc(c.descr) + '<div>' + marcaEstado(c) +
-      (c.reciente ? '<span class="dpa-linea"> últimas 3 semanas</span>' : '') + '</div><table>' +
+      (c.reciente ? '<span class="edo-linea"> últimas 3 semanas</span>' : '') + '</div><table>' +
       filaTip('Planta', c.planta) + filaTip('Cubicador', nom(c.cubicador)) + filaTip('Kilos', num(c.kg) + ' kg') +
       filaTip('Creado', dia(c.fecha)) + filaTip('Fabricación', c.fab ? dia(c.fab) : '') + filaTip('Despacho', despachoTip(c)) +
       mas.map(function (f) { return filaTip(f[0], f[1]); }).join('') +
@@ -214,11 +218,11 @@
   }
 
   function tip() {
-    var t = document.getElementById('dpaTip');
+    var t = document.getElementById('edoTip');
     if (!t) {
       t = document.createElement('div');
-      t.id = 'dpaTip';
-      t.className = 'dpa-tip';
+      t.id = 'edoTip';
+      t.className = 'edo-tip';
       document.body.appendChild(t);
     }
     return t;
@@ -234,18 +238,18 @@
     t.style.left = Math.max(4, Math.min(r.left, global.innerWidth - ancho - 8)) + 'px';
   }
 
-  function ocultarTip() { var t = document.getElementById('dpaTip'); if (t) t.style.display = 'none'; }
+  function ocultarTip() { var t = document.getElementById('edoTip'); if (t) t.style.display = 'none'; }
 
   // El detalle de la ficha o de la fila de la lista bajo el mouse: contenido(cc) da lo que se muestra ('' = nada).
   function detalleAlPasar(caja, contenido) {
     caja.addEventListener('mouseover', function (e) {
-      var f = e.target.closest('.dpa-ficha[data-cc], .dpa-fuera tr[data-cc]'), html = f ? contenido(f.dataset.cc) : '';
+      var f = e.target.closest('.edo-ficha[data-cc], .edo-fuera tr[data-cc]'), html = f ? contenido(f.dataset.cc) : '';
       if (html) mostrarTip(f, html); else ocultarTip();
     });
     caja.addEventListener('mouseleave', ocultarTip);
   }
 
-  global.Edificio = { ESTADO: ESTADO, ESTADO_NOMBRE: ESTADO_NOMBRE, FUND: FUND, esc: esc, num: num, nom: nom, dia: dia,
+  global.EdificioObra = { ESTADO: ESTADO, ESTADO_NOMBRE: ESTADO_NOMBRE, FUND: FUND, esc: esc, num: num, nom: nom, dia: dia,
                       filaPiso: filaPiso, enGrilla: enGrilla, cmpPiso: cmpPiso, cmpCiclo: cmpCiclo, armar: armar,
                       estadoTxt: estadoTxt, marcaEstado: marcaEstado, colorEstado: colorEstado, lugar: lugar,
                       lugarNombre: lugarNombre, ficha: ficha, filaEdificio: filaEdificio, filaMas: filaMas, mapa: mapa,

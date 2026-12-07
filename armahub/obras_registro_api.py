@@ -8,7 +8,7 @@ permiso, la conexión y la bitácora (audit).
     POST /obras/registro/agregar      la obra de aSa entra a ArmaHub (obra_asa) y a Obras    [interno]
     POST /obras/registro/quitar       la obra sale de Obras (no borra nada más)                [admin]
     GET  /obras/registro/{job}        Estado de obra: estado global, aSa por estado, obras de ArmaHub [interno]
-    GET  /obras/registro/{job}/edificio  Estado de obra: el edificio de Deep Audit, de aSa en vivo    [interno]
+    GET  /obras/registro/{job}/edificio  Estado de obra: el Edificio de obra, de aSa en vivo           [interno]
 
 Quién: cualquier usuario interno (usuario 4-dic); el cliente, no (tampoco pasa auth.CLIENTE_PUEDE).
 """
@@ -18,7 +18,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
-from . import deep_audit, obra_asa, obras_registro as OR
+from . import edificio_obra, obra_asa, obras_registro as OR
 from .asa import AsaError
 from .auth import get_current_user, require_admin_or_admin_calidad
 from .db import audit, get_conn
@@ -98,25 +98,25 @@ def ficha(job: str, user=Depends(get_current_user)):
 
 @router.get("/obras/registro/{job}/edificio")
 def edificio(job: str, response: Response, user=Depends(get_current_user)):
-    """El edificio de la obra y de su «- BARRAS», sin auditar: el mismo de Deep Audit (deep_audit.edificio_vivo).
-    aSa se lee entre dos conexiones a la base, nunca con una abierta; lo leído se guarda unos minutos
-    (OR.leer_edificio). Cuánto tardó cada parte va en la cabecera Server-Timing y en el log."""
+    """El edificio de la obra y de su «- BARRAS», sin auditar: el Edificio de obra, el componente común que
+    también pinta Deep Audit (edificio_obra.edificio_vivo). aSa se lee entre dos conexiones a la base, nunca con
+    una abierta; lo leído se guarda unos minutos (edificio_obra.leer_edificio). Cuánto tardó cada parte va en la cabecera Server-Timing y en el log."""
     _interno(user)
     t0 = time.perf_counter()
     with get_conn() as conn:
         with conn.cursor() as cur:
             if not OR.esta_agregada(cur, job):
                 raise HTTPException(status_code=404, detail="Esa obra no está en Obras.")
-            jobs = deep_audit.jobs_de(cur, job)
+            jobs = edificio_obra.jobs_de(cur, job)
     t1 = time.perf_counter()
     try:
-        leido, guardado = OR.leer_edificio(jobs, deep_audit.leer_ccs)
+        leido, guardado = edificio_obra.leer_edificio(jobs)
     except AsaError as e:
         raise HTTPException(status_code=502, detail="aSa no respondió: %s" % e)
     t2 = time.perf_counter()
     with get_conn() as conn:
         with conn.cursor() as cur:
-            out = deep_audit.edificio_vivo(cur, jobs, leido)
+            out = edificio_obra.edificio_vivo(cur, jobs, leido)
     t3 = time.perf_counter()
     response.headers["Server-Timing"] = 'base;dur=%.0f, asa;dur=%.0f;desc="%s", armar;dur=%.0f' % (
         1000 * (t1 - t0), 1000 * (t2 - t1), "guardado" if guardado else "aSa", 1000 * (t3 - t2))

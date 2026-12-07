@@ -17,13 +17,13 @@
 // Cada «Auditar» es una corrida nueva y queda guardada: arriba se elige cuál mirar.
 // El servidor: deep_audit.py (reglas) y las rutas /deep-audit en chequeos_api.py.
 //
-// EL EDIFICIO ES UNA PIEZA COMPARTIDA (7-dic): auditorias/edificio.js, la misma del Estado de obra de la
-// caluga Obras. Acá va lo de la auditoría sobre él: «Color por», el filtro que apaga fichas, la marca de
-// hallazgos, «Reubicar» y la ventana de cada CC.
+// EL EDIFICIO ES EL EDIFICIO DE OBRA, EL COMPONENTE COMÚN (shared/edificio_obra.js, global.EdificioObra), el mismo
+// del Estado de obra de la caluga Obras. Acá va lo de la auditoría sobre él: «Color por», el filtro que apaga fichas,
+// la marca de hallazgos, «Reubicar» y la ventana de cada CC.
 (function (global) {
   'use strict';
 
-  var E = global.Edificio;
+  var E = global.EdificioObra;
   var esc = E.esc, num = E.num, nom = E.nom, dia = E.dia, FUND = E.FUND, filaPiso = E.filaPiso, lugar = E.lugar,
       lugarNombre = E.lugarNombre;
   var FAMILIAS = [['N1', 'Nombres'], ['N2', 'Marcas'], ['D1', 'Duplicados'], ['D2', 'Doble pedido'],
@@ -124,7 +124,7 @@
       kpi('', num(k.kg_reprocesos) + ' kg', 'Reprocesos y adicionales', k.pct_reprocesos + ' % de la obra');
   }
 
-  // LO DE LA AUDITORÍA SOBRE EL EDIFICIO COMPARTIDO: el color según «Color por», el filtro que apaga las fichas,
+  // LO DE LA AUDITORÍA SOBRE EL EDIFICIO DE OBRA (el componente común): el color según «Color por», el filtro que apaga las fichas,
   // la marca de hallazgos, «Reubicar» y la ficha como botón que abre la ventana del CC.
   function marcaHallazgos(lista) {
     return lista.length ? '<span class="dpa-n dpa-' + peor(lista) + '">⚠ ' + lista.length + '</span>' : '';
@@ -249,17 +249,17 @@
       var td = celdaDe(e);
       if (!td) return;
       e.preventDefault();
-      td.classList.add('dpa-suelta');
+      td.classList.add('edo-suelta');
     });
     caja.addEventListener('dragleave', function (e) {
       var td = celdaDe(e);
-      if (td && !td.contains(e.relatedTarget)) td.classList.remove('dpa-suelta');
+      if (td && !td.contains(e.relatedTarget)) td.classList.remove('edo-suelta');
     });
     caja.addEventListener('drop', function (e) {
       var td = celdaDe(e), cc = DPA.arrastre;
       if (!td) return;
       e.preventDefault();
-      td.classList.remove('dpa-suelta');
+      td.classList.remove('edo-suelta');
       DPA.arrastre = '';
       soltar(cc, td.dataset.piso, td.dataset.ciclo);
     });
@@ -469,7 +469,7 @@
   function lineaReubicado(c) {
     var r = c.reubicado;
     if (!r) return '';
-    return '<span class="dpa-est dpa-est--mov">Reubicado</span> En ' + esc(lugar(filaPiso(c), c.ciclo)) + ' · el nombre dice ' +
+    return '<span class="edo-est edo-est--mov">Reubicado</span> En ' + esc(lugar(filaPiso(c), c.ciclo)) + ' · el nombre dice ' +
       esc(lugarNombre(r)) + ' · ' + esc(r.nombre || String(r.por || '').split('@')[0]) + ' ' + dia(r.el) +
       ' <button type="button" class="dpa-bt" data-volver="' + esc(c.cc) + '">Volver a su lugar</button>';
   }
@@ -638,7 +638,7 @@
     engancharArrastre(caja);
     E.detalleAlPasar(caja, detalleDe);
     caja.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && e.target.matches && e.target.matches('div.dpa-ficha')) abrirCc(e.target.dataset.cc);
+      if (e.key === 'Enter' && e.target.matches && e.target.matches('div.edo-ficha')) abrirCc(e.target.dataset.cc);
     });
     var m = $('dpaModal'), desde = null;
     m.addEventListener('mousedown', function (e) { desde = e.target; });

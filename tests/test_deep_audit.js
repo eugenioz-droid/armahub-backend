@@ -19,9 +19,9 @@ function check(nombre, cond) {
 const sandbox = { console, document: { getElementById: () => null }, setTimeout, clearTimeout };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-// El edificio es la pieza compartida con el Estado de obra (7-dic): se carga antes, como en app.html.
-['edificio.js', 'deep_audit.js'].forEach(function (f) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'armahub', 'static', 'js', 'features', 'auditorias', f), 'utf8'), sandbox);
+// El edificio es el Edificio de obra, el componente común (shared/edificio_obra.js): se carga antes, como en app.html.
+[['shared', 'edificio_obra.js'], ['features', 'auditorias', 'deep_audit.js']].forEach(function (f) {
+  vm.runInContext(fs.readFileSync(path.join.apply(path, [__dirname, '..', 'armahub', 'static', 'js'].concat(f)), 'utf8'), sandbox);
 });
 const T = sandbox.__deepAuditTest;
 check('el archivo carga y expone su API', !!T && typeof sandbox.loadDeepAudit === 'function');
@@ -138,7 +138,7 @@ const prod = { cc: 'SU6F', descr: 'ELEV Z2 P2', estado: 'Processed', kg: 8034, s
 const desp = Object.assign({}, prod, { cc: 'SU1S', estado: 'Shipped', envio: '2026-10-20', remitos: ['REM-1', 'REM-2'] });
 check('cada ficha dice su estado: Open, En producción, Despachado con su fecha',
       T.estadoTxt(foto[1]) === 'Open' && T.estadoTxt(prod) === 'En producción' && T.estadoTxt(desp) === 'Despachado 20-10'
-      && T.ficha(prod, {}, cubs).includes('dpa-est--Processed">En producción<') && T.ficha(desp, {}, cubs).includes('Despachado 20-10'));
+      && T.ficha(prod, {}, cubs).includes('edo-est--Processed">En producción<') && T.ficha(desp, {}, cubs).includes('Despachado 20-10'));
 const tj = T.tarjeta(desp, [hs[0], hs[1]]);
 check('el detalle: planta, fabricación, despacho con sus remitos y los hallazgos por revisar',
       tj.includes('Scheduled') && tj.includes('01-12') && tj.includes('20-10 · 2 remito(s): REM-1, REM-2') && tj.includes('2 · 1 por revisar')
@@ -170,7 +170,7 @@ check('con «Reubicar», una columna y una fila donde soltar en un ciclo o un pi
       T.filaEdificio('P2', ed, {}, cubs).includes('data-piso="P2" data-ciclo=""') && T.filaMas(ed).includes('data-piso="" data-ciclo="Z2"')
       && T.filaMas(ed).includes('data-piso="" data-ciclo=""'));
 T.DPA.mover = false;
-check('...y sin «Reubicar» no están', !T.filaEdificio('P2', ed, {}, cubs).includes('dpa-mas'));
+check('...y sin «Reubicar» no están', !T.filaEdificio('P2', ed, {}, cubs).includes('edo-mas'));
 
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTodo OK');
 process.exit(fallos ? 1 : 0);

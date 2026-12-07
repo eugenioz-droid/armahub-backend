@@ -1,10 +1,10 @@
-// TEST DEL EDIFICIO EN CORTE COMPARTIDO (7-dic, SPECS §5 y §16) — ejecuta el archivo de verdad.
+// TEST DEL EDIFICIO DE OBRA, EL COMPONENTE COMÚN (7-dic, SPECS §5 y §16.1) — ejecuta el archivo de verdad.
 //
-// auditorias/edificio.js lo pintan Deep Audit (con sus opciones: color, hallazgos, Reubicar, ventana del CC; eso
+// shared/edificio_obra.js (global EdificioObra) lo pintan Deep Audit (con sus opciones: color, hallazgos, Reubicar, ventana del CC; eso
 // lo prueba test_deep_audit.js) y el Estado de obra de Obras, sin opciones: sólo el estado, sin hallazgos, sin
 // mover y sin nada que abrir. Acá, esa segunda forma.
 //
-// Correr con: node tests/test_edificio.js
+// Correr con: node tests/test_edificio_obra.js
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -19,8 +19,8 @@ function check(nombre, cond) {
 const sandbox = { console, document: { getElementById: () => null } };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'armahub', 'static', 'js', 'features', 'auditorias', 'edificio.js'), 'utf8'), sandbox);
-const E = sandbox.Edificio;
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'armahub', 'static', 'js', 'shared', 'edificio_obra.js'), 'utf8'), sandbox);
+const E = sandbox.EdificioObra;
 check('el archivo carga y expone la pieza', !!E && typeof E.mapa === 'function' && typeof E.detalleAlPasar === 'function');
 
 const foto = [
@@ -39,18 +39,18 @@ const mapa = E.mapa(e, {});
 
 console.log('El edificio, sin opciones (Estado de obra)');
 check('los pisos como la obra: la torre, la línea de terreno, los subterráneos y la fundación al fondo',
-      e.pisos.join() === 'P1,S1,Fundación' && mapa.indexOf('>P1<') < mapa.indexOf('dpa-terreno')
-      && mapa.indexOf('dpa-terreno') < mapa.indexOf('>S1<') && mapa.indexOf('>S1<') < mapa.indexOf('>Fundación<'));
+      e.pisos.join() === 'P1,S1,Fundación' && mapa.indexOf('>P1<') < mapa.indexOf('edo-terreno')
+      && mapa.indexOf('edo-terreno') < mapa.indexOf('>S1<') && mapa.indexOf('>S1<') < mapa.indexOf('>Fundación<'));
 check('cada ficha: código, descripción, kilos y el estado con palabra',
       mapa.includes('<b>SU1S</b>') && mapa.includes('ELEV Z1 P1 · 19.913 kg') && mapa.includes('>Despachado 20-10<')
-      && mapa.includes('dpa-est--Processed">En producción<'));
+      && mapa.includes('edo-est--Processed">En producción<'));
 check('el color es el del estado (despachado las últimas 3 semanas, el verde intenso)',
       mapa.includes('border-left-color:' + E.ESTADO.Shipped) && mapa.includes('border-left-color:' + E.ESTADO.reciente)
       && mapa.includes('border-left-color:' + E.ESTADO.Processed));
 check('sin hallazgos: ni la marca ⚠ ni fichas apagadas', !mapa.includes('⚠') && !mapa.includes('apagada'));
 check('sin «Reubicar»: nada se arrastra y no aparecen «+ Ciclo» ni «+ Piso»',
-      !mapa.includes('draggable') && !mapa.includes('dpa-mas'));
-check('sin nada que abrir: la ficha es una caja quieta, no un botón', !mapa.includes('<button') && mapa.includes('dpa-ficha dpa-quieta'));
+      !mapa.includes('draggable') && !mapa.includes('edo-mas'));
+check('sin nada que abrir: la ficha es una caja quieta, no un botón', !mapa.includes('<button') && mapa.includes('edo-ficha edo-quieta'));
 check('lo reubicado a mano en Deep Audit se ve donde se puso, con su marca', mapa.indexOf('SU6F') > mapa.indexOf('>S1<')
       && mapa.includes('Reubicado'));
 

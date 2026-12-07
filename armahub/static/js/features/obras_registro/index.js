@@ -11,7 +11,7 @@
  * Archivos, cargados en este orden por app.html (después de armascanner/comun.js, de donde toma los formatos):
  *   comun.js      el estado y lo que comparten (global.Obr)
  *   lista.js      la pestaña Obras y «Agregar obra»
- *   ficha.js      la ventana de la obra: Estado de obra (con el edificio de auditorias/edificio.js) y las
+ *   ficha.js      la ventana de la obra: Estado de obra (con el Edificio de obra, shared/edificio_obra.js) y las
  *                 pestañas que se habilitan
  *   protocolo.js  la pestaña Protocolo de la ficha
  *   plantilla.js  la pestaña Plantilla

@@ -1,6 +1,6 @@
 /* obras_registro/ficha.js — la ventana de una obra de la caluga Obras (SPECS §5). Su primera pestaña es el ESTADO DE
  * OBRA (7-dic; antes «Resumen»): 4 tarjetas (Obra, Cubicación, Producción en aSa y Gestión, 4-dic) y debajo el
- * edificio de Deep Audit, de aSa en vivo y sin hallazgos (la pieza compartida auditorias/edificio.js). Después, lo que
+ * Edificio de obra (componente común, shared/edificio_obra.js), de aSa en vivo y sin hallazgos. Después, lo que
  * se va habilitando (hoy el Protocolo de cubicación, protocolo.js; después control documental).
  *
  *   GET  /obras/registro/{asa}            estado global, aSa por estado (también el gemelo «- BARRAS»), obras de
@@ -74,21 +74,21 @@
   }
 
   // ── EL EDIFICIO (7-dic) ── [Usuario: «una matriz con tejas y con sus estados… como se ven en la auditoría… acá no
-  // queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»] El mismo de Deep Audit, sin sus
-  // opciones: color por estado, sin hallazgos, sin «Reubicar» y sin ventana del CC; el detalle al pasar el mouse.
+  // queremos ver hallazgos ni errores, pero sí el desglose de los CC, sus estados»] El Edificio de obra, como en Deep
+  // Audit pero sin sus opciones: color por estado, sin hallazgos, sin «Reubicar» y sin ventana del CC; el detalle al pasar el mouse.
   // «Color: Estado · Cubicador» (usuario: «reflejar de alguna forma qué cubicador cubicó qué cosa»); por omisión, Estado.
   var AVISO_EDIFICIO = { cargando: 'Leyendo aSa…', error: 'No se pudo leer aSa.' };
 
-  // El color de las fichas y su leyenda, según «Color»: el de cada cubicador sale de la pieza común, como en Deep Audit.
+  // El color de las fichas y su leyenda, según «Color»: el de cada cubicador sale del componente, como en Deep Audit.
   function colorEdificio(foto) {
-    var E = global.Edificio;
+    var E = global.EdificioObra;
     if (est.colorEdificio !== 'cubicador') return { op: {}, pares: E.paresEstado() };
     var cubs = E.colorCubicador(foto);
     return { op: { color: function (c) { return cubs[E.cubicadorDe(c)]; } }, pares: E.paresCubicador(cubs) };
   }
 
   function pintarBarraEdificio(foto, pares, cortado) {
-    A.el('obrEdificioLeyenda').innerHTML = foto.length ? global.Edificio.leyenda(pares) : '';
+    A.el('obrEdificioLeyenda').innerHTML = foto.length ? global.EdificioObra.leyenda(pares) : '';
     A.el('obrEdificioColor').style.display = foto.length ? '' : 'none';
     A.el('obrEdificioColor').querySelectorAll('[data-color]').forEach(function (b) {
       b.classList.toggle('is-on', b.dataset.color === est.colorEdificio);
@@ -97,7 +97,7 @@
   }
 
   function pintarEdificio() {
-    var E = global.Edificio, d = est.edificio || {}, foto = d.foto || [], e = E.armar(foto), color = colorEdificio(foto);
+    var E = global.EdificioObra, d = est.edificio || {}, foto = d.foto || [], e = E.armar(foto), color = colorEdificio(foto);
     var aviso = AVISO_EDIFICIO[est.edificioLeido] || (foto.length ? '' : 'Sin pedidos en aSa.');
     A.el('obrEdificio').innerHTML = e.pisos.length ? E.mapa(e, color.op) : '';
     A.el('obrEdificioCubicadores').innerHTML = E.listaCubicadores(d.cubicadores || []);
@@ -122,7 +122,7 @@
 
   function detalleCc(cc) {
     var c = ((est.edificio && est.edificio.foto) || []).filter(function (x) { return x.cc === cc; })[0];
-    return c ? global.Edificio.tarjeta(c, {}) : '';
+    return c ? global.EdificioObra.tarjeta(c, {}) : '';
   }
 
   function pintarFicha() {
@@ -174,7 +174,7 @@
   function cerrarObra() {
     if (!A.protocolo.salir()) return;
     global.hideModal('obrObraModal');
-    global.Edificio.ocultarTip();
+    global.EdificioObra.ocultarTip();
     est.obra = null;
     est.ficha = null;
     A.pintarObras();   // la columna Protocolo, al día
@@ -203,7 +203,7 @@
       var b = ev.target.closest('[data-color]');
       if (b) { est.colorEdificio = b.dataset.color; pintarEdificio(); }
     });
-    global.Edificio.detalleAlPasar(A.el('obrEdificioCaja'), detalleCc);
+    global.EdificioObra.detalleAlPasar(A.el('obrEdificioCaja'), detalleCc);
     A.el('obrObraModal').addEventListener('click', function (ev) { if (ev.target === this) cerrarObra(); });
     A.el('obrObraTabs').addEventListener('click', function (ev) {
       var b = ev.target.closest('.arm-tab');

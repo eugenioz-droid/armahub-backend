@@ -32,26 +32,27 @@ def check(nombre, cond):
 
 from armahub import deep_audit as D  # noqa: E402
 from armahub import deep_audit_excel as X  # noqa: E402
+from armahub import edificio_obra as EO  # noqa: E402  (el nombre, el lugar y el despacho: Edificio de obra)
 
 print("El nombre del CC")
-n = D.leer_nombre("ELEV P1 C1")
+n = EO.leer_nombre("ELEV P1 C1")
 check("el estándar no tiene problemas", (n["sector"], n["piso"], n["ciclo"], n["problemas"]) == ("ELEV", "P1", "C1", []))
-check("LC → LCIELO, y se reporta", D.leer_nombre("LC S1 Z1")["sector"] == "LCIELO"
-      and "sector «LC» (debe ser LCIELO)" in D.leer_nombre("LC S1 Z1")["problemas"])
-n = D.leer_nombre("ELEV Z1 P2")
+check("LC → LCIELO, y se reporta", EO.leer_nombre("LC S1 Z1")["sector"] == "LCIELO"
+      and "sector «LC» (debe ser LCIELO)" in EO.leer_nombre("LC S1 Z1")["problemas"])
+n = EO.leer_nombre("ELEV Z1 P2")
 check("la P es el piso aunque vaya después (usuario, 26-nov), y el orden se reporta",
       (n["piso"], n["ciclo"]) == ("P2", "Z1") and "el ciclo va antes que el piso" in n["problemas"])
-n = D.leer_nombre("ELEV Z1 S1 P4")
+n = EO.leer_nombre("ELEV Z1 S1 P4")
 check("con dos pisos manda el de la torre, y se reporta", n["piso"] == "P4" and "dos pisos: S1 y P4" in n["problemas"])
-check("«PISO 1» se lee como P1", D.leer_nombre("ELEVACIONES PISO 1 Z1")["piso"] == "P1")
-check("minúsculas", "minúsculas" in D.leer_nombre("Elev p1 c1")["problemas"])
-check("agregados y punto final", D.leer_nombre("ELEV Z2 P1.")["problemas"][-1] == "termina en punto"
-      and "agregados: (1°)" in D.leer_nombre("ELEV S1 C1 (1°)")["problemas"])
-check("una fundación no necesita piso", "sin piso" not in D.leer_nombre("FUND Z3")["problemas"])
+check("«PISO 1» se lee como P1", EO.leer_nombre("ELEVACIONES PISO 1 Z1")["piso"] == "P1")
+check("minúsculas", "minúsculas" in EO.leer_nombre("Elev p1 c1")["problemas"])
+check("agregados y punto final", EO.leer_nombre("ELEV Z2 P1.")["problemas"][-1] == "termina en punto"
+      and "agregados: (1°)" in EO.leer_nombre("ELEV S1 C1 (1°)")["problemas"])
+check("una fundación no necesita piso", "sin piso" not in EO.leer_nombre("FUND Z3")["problemas"])
 
 
 def cc(codigo, descr, estado="Open", kg=1000.0, fecha="2026-11-01", cub="nlopez", envio=None):
-    return D.ficha_cc({"cc": codigo, "descr": descr, "estado": estado, "kg": kg, "fecha": fecha, "cubicador": cub,
+    return EO.ficha_cc({"cc": codigo, "descr": descr, "estado": estado, "kg": kg, "fecha": fecha, "cubicador": cub,
                        "envio": envio, "job": "2013218"}, date(2026, 11, 26))
 
 
@@ -112,7 +113,7 @@ check("otro ciclo u otro sector no cuentan", D.regla_o1([cc("A", "ELEV P2 Z1", "
 check("la altura: P3 = 3, S1 = -1, la fundación más abajo que todo",
       (D.nivel(cc("x", "ELEV P3 Z1")), D.nivel(cc("x", "ELEV S1 Z1")), D.nivel(cc("x", "FUND Z1"))) == (3, -1, -99))
 ccs_asa = {"SU1S": {"cc": "SU1S"}, "SVIP": {"cc": "SVIP"}}
-D._con_despacho(ccs_asa, [
+EO._con_despacho(ccs_asa, [
     {"CtrlCode": "SU1S", "ShipID": "REM-1", "ProjShipDate": "2026-10-18T00:00:00", "SchedStatusDescr": "Confirmed"},
     {"CtrlCode": "SU1S", "ShipID": "REM-2", "ProjShipDate": "2026-10-20T00:00:00", "SchedStatusDescr": "Confirmed"},
     {"CtrlCode": "SVIP", "ShipID": None, "ProjShipDate": "2026-12-02T00:00:00", "ProjFabDate": "2026-11-30T00:00:00"}])
@@ -220,18 +221,18 @@ class Cur:
         return self.filas
 
 
-c6 = D.ubicar({"cc": "SU6F", "descr": "ELEV Z2 P2"}, None)
+c6 = EO.ubicar({"cc": "SU6F", "descr": "ELEV Z2 P2"}, None)
 check("sin reubicar, el lugar es el que dice el nombre", (c6["piso"], c6["ciclo"], "reubicado" in c6) == ("P2", "Z2", False))
 u = {"piso": "S1", "ciclo": "Z2", "por": "eugenio.z@x.cl", "nombre": "Eugenio", "el": "2026-12-07T12:00:00+00:00"}
-c6 = D.ubicar({"cc": "SU6F", "descr": "ELEV Z2 P2", "piso": "P2", "ciclo": "Z2", "sector": "ELEV"}, u)
+c6 = EO.ubicar({"cc": "SU6F", "descr": "ELEV Z2 P2", "piso": "P2", "ciclo": "Z2", "sector": "ELEV"}, u)
 check("el caso de OPERA: «ELEV Z2 P2» (la P era una partición) queda en S1 · Z2, y se guarda lo que decía el nombre",
       (c6["sector"], c6["piso"], c6["ciclo"]) == ("ELEV", "S1", "Z2")
       and (c6["reubicado"]["piso"], c6["reubicado"]["ciclo"], c6["reubicado"]["nombre"]) == ("P2", "Z2", "Eugenio"))
 check("al devolverlo vuelve a su nombre, aunque la foto guardada lo tuviera movido",
-      (D.ubicar(dict(c6), None)["piso"], "reubicado" in D.ubicar(dict(c6), None)) == ("P2", False))
-f = D.ubicar({"cc": "X", "descr": "Estanque de Agua"}, dict(u, piso="FUND", ciclo="Z1"))
+      (EO.ubicar(dict(c6), None)["piso"], "reubicado" in EO.ubicar(dict(c6), None)) == ("P2", False))
+f = EO.ubicar({"cc": "X", "descr": "Estanque de Agua"}, dict(u, piso="FUND", ciclo="Z1"))
 check("a la fila de la fundación", (f["sector"], f["piso"], f["ciclo"], D.nivel(f)) == ("FUND", None, "Z1", -99))
-o = [D.ubicar(cc("SU1S", "ELEV Z1 P2", "Shipped", envio="2026-10-20"), dict(u, ciclo="Z1")), cc("SVIP", "ELEVACIONES PISO 1 Z1", "Open")]
+o = [EO.ubicar(cc("SU1S", "ELEV Z1 P2", "Shipped", envio="2026-10-20"), dict(u, ciclo="Z1")), cc("SVIP", "ELEVACIONES PISO 1 Z1", "Open")]
 check("las reglas usan el lugar puesto a mano: ya no es un despacho fuera de secuencia", D.regla_o1(o) == [])
 cur = Cur()
 check("guardar: una fila por CC, que se pisa", D.reubicar(cur, "SU6F", "2013218", "s1", "z2", "eugenio.z@x.cl")["reubicado"]
@@ -256,7 +257,7 @@ check("los reubicados después de la corrida se cuentan (sus hallazgos son de an
       D.despues([c6, {"cc": "X"}], datetime(2026, 12, 1, tzinfo=timezone.utc)) == 1
       and D.despues([c6], datetime(2026, 12, 8, tzinfo=timezone.utc)) == 0)
 cur = Cur([("SU6F", "S1", "Z2", "eugenio.z@x.cl", "Eugenio", __import__("datetime").datetime(2026, 12, 7, 12, 0))])
-check("lo reubicado de una obra, por CC", D.ubicaciones(cur, ["2013218"])["SU6F"]["piso"] == "S1" and cur.hechos[0][1] == (["2013218"],))
+check("lo reubicado de una obra, por CC", EO.ubicaciones(cur, ["2013218"])["SU6F"]["piso"] == "S1" and cur.hechos[0][1] == (["2013218"],))
 check("la ruta para reubicar", "/deep-audit/cc/{cc}/ubicacion" in rutas)
 # 7-dic: con el alias «u» la consulta chocaba con la de nombre_de (users u) y daba error interno al
 # abrir cualquier corrida y al auditar. Los cursores de mentira no lo ven: se fija el alias.

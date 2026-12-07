@@ -119,19 +119,26 @@ check("scripts en orden: armascanner/comun.js (formatos) → comun → lista →
       < APP.index("features/obras_registro/protocolo.js") < APP.index("features/obras_registro/plantilla.js")
       < APP.index("features/obras_registro/index.js"))
 
-print("\nTEST: Estado de obra (7-dic): el edificio de Deep Audit, la misma pieza")
+print("\nTEST: Estado de obra (7-dic): el Edificio de obra, la misma pieza que Deep Audit (componente común)")
 FICHA_JS = open(os.path.join(JS_OBR, "ficha.js"), encoding="utf-8").read()
-EDIFICIO_JS = lee("static", "js", "features", "auditorias", "edificio.js")
+EDIFICIO_JS = lee("static", "js", "shared", "edificio_obra.js")
+EDIFICIO_CSS = lee("static", "css", "edificio_obra.css")
 DA_JS = lee("static", "js", "features", "auditorias", "deep_audit.js")
-check("una sola pieza: Deep Audit y el Estado de obra pintan con auditorias/edificio.js, cargado antes de deep_audit.js",
-      "global.Edificio = {" in EDIFICIO_JS and "var E = global.Edificio;" in DA_JS and "E.mapa(e, opciones(hs, cubs))" in DA_JS
+check("una sola pieza: Deep Audit y el Estado de obra pintan con shared/edificio_obra.js, cargado antes de deep_audit.js",
+      "global.EdificioObra = {" in EDIFICIO_JS and "var E = global.EdificioObra;" in DA_JS and "E.mapa(e, opciones(hs, cubs))" in DA_JS
       and "E.mapa(e, color.op)" in FICHA_JS and "E.listaFuera(e.fuera, {})" in FICHA_JS
-      and APP.index("features/auditorias/edificio.js") < APP.index("features/auditorias/deep_audit.js"))
-check("el edificio no se copió: ni la grilla ni la lista ni el detalle viven fuera de edificio.js",
+      and APP.index("shared/edificio_obra.js") < APP.index("features/auditorias/deep_audit.js")
+      and "auditorias/edificio.js" not in APP and "global.Edificio " not in EDIFICIO_JS)
+check("sus estilos .edo-* en una hoja común (static/css/edificio_obra.css), cargada en app.html; ya no en la pestaña de Deep Audit",
+      "/static/css/edificio_obra.css" in APP and ".edo-ed td{" in EDIFICIO_CSS and ".edo-ficha{" in EDIFICIO_CSS
+      and "dpa-" not in EDIFICIO_JS and "dpa-" not in EDIFICIO_CSS.split("*/", 1)[1]
+      and re.search(r"dpa-(ed|ficha|est|tip|piso|terreno|punto|ley|fuera|mas|tot|quieta|arrastra|suelta)\b",
+                    lee("templates", "tabs", "auditorias.html") + DA_JS) is None)
+check("el edificio no se copió: ni la grilla ni la lista ni el detalle viven fuera de edificio_obra.js",
       all(f not in TODO_OBR + DA_JS for f in ("function filaEdificio(p, e, op)", "function listaFuera(fuera, op)",
-                                              "dpa-terreno", "function despachoTip", "function ordenPiso")))
+                                              "edo-terreno", "function despachoTip", "function ordenPiso")))
 check("sin hallazgos, sin «Reubicar» y sin ventana del CC: el edificio va sin opciones (sólo el color, si es por cubicador)",
-      re.search(r"E\.(mapa|listaFuera)\([^)]*\{\s*[a-z]", FICHA_JS) is None and "Edificio.tarjeta(c, {})" in FICHA_JS
+      re.search(r"E\.(mapa|listaFuera)\([^)]*\{\s*[a-z]", FICHA_JS) is None and "EdificioObra.tarjeta(c, {})" in FICHA_JS
       and "/deep-audit/" not in TODO_OBR and not re.search(r"\b(abre|mover|marca|apagada|detalle)\s*:", FICHA_JS))
 check("el edificio se lee de aSa en vivo al abrir la ventana, a la vez que los resúmenes; si aSa falla, «Reintentar»",
       "cargarEdificio(asa);\n    var d = await global.apiGet('/obras/registro/' + encodeURIComponent(asa));" in FICHA_JS
@@ -139,6 +146,7 @@ check("el edificio se lee de aSa en vivo al abrir la ventana, a la vez que los r
 
 from datetime import date, datetime  # noqa: E402
 from armahub import deep_audit as D  # noqa: E402
+from armahub import edificio_obra as EO  # noqa: E402
 
 
 class Cur:
@@ -161,7 +169,7 @@ crudos = [{"cc": "SU6F", "descr": "ELEV Z2 P2", "estado": "Processed", "kg": 803
           {"cc": "SVAT", "descr": "BARRAS STOCK", "estado": "Shipped", "kg": 1513.0, "fecha": "2026-10-22", "job": "2013218B",
            "obra": "PL - EDIFICIO OPERA - BARRAS"}]
 cur = Cur([("SU6F", "S1", "Z2", "eugenio.z@x.cl", "Eugenio", datetime(2026, 12, 7, 12, 0))])
-viva = D.edificio_vivo(cur, ["2013218", "2013218B"], ("PL - EDIFICIO OPERA", crudos, False), date(2026, 12, 7))
+viva = EO.edificio_vivo(cur, ["2013218", "2013218B"], ("PL - EDIFICIO OPERA", crudos, False), date(2026, 12, 7))
 f = {c["cc"]: c for c in viva["foto"]}
 check("el armado de una corrida, sin auditar: cada CC con su piso y ciclo, tipo y despacho reciente",
       (f["SU1S"]["piso"], f["SU1S"]["ciclo"], f["SU1S"]["reciente"], f["SVAT"]["tipo"]) == ("P1", "Z1", True, "aparte"), f)
@@ -169,9 +177,17 @@ check("lo reubicado a mano en Deep Audit (mig 192) también ubica el CC acá",
       (f["SU6F"]["piso"], f["SU6F"]["reubicado"]["piso"], f["SU6F"]["reubicado"]["nombre"]) == ("S1", "P2", "Eugenio")
       and f["SU1S"]["reubicado"] is None)
 check("los campos de la foto de una corrida (más reubicado); sin reglas: la única consulta es lo reubicado",
-      list(f["SU6F"]) == list(D.CAMPOS_FOTO) + ["reubicado"] and len(cur.hechos) == 1
+      list(f["SU6F"]) == list(EO.CAMPOS_FOTO) + ["reubicado"] and len(cur.hechos) == 1
       and "FROM deep_audit_ubicacion" in cur.hechos[0][0] and cur.hechos[0][1] == (["2013218", "2013218B"],))
 FUENTE_DA = open(D.__file__, encoding="utf-8").read()
+FUENTE_EO = open(EO.__file__, encoding="utf-8").read()
+check("lo común vive en edificio_obra.py y Deep Audit lo importa, sin copias; edificio_obra no depende de Deep Audit",
+      "from .edificio_obra import (" in FUENTE_DA
+      and not any(f in FUENTE_DA for f in ("def leer_ccs(", "def en_su_lugar(", "def foto_de(", "def edificio_vivo(",
+                                           "def cubicadores_obra(", "def por_cubicador(", "CAMPOS_FOTO =", "def leer_nombre(",
+                                           "def ubicar(", "def jobs_de(", "def _planta_asa("))
+      and "deep_audit import" not in FUENTE_EO and "import deep_audit" not in FUENTE_EO
+      and D.leer_ccs is EO.leer_ccs and D.en_su_lugar is EO.en_su_lugar and D.por_cubicador is EO.por_cubicador)
 check("Deep Audit arma igual: auditar usa en_su_lugar, leer_asa usa leer_ccs y la corrida guarda foto_de",
       "ccs = en_su_lugar(cur, jobs, crudos, hoy)" in FUENTE_DA.split("def auditar(")[1]
       and "obra, ccs, _ = leer_ccs(jobs)" in FUENTE_DA.split("def leer_asa(")[1].split("def ")[0]
@@ -179,16 +195,18 @@ check("Deep Audit arma igual: auditar usa en_su_lugar, leer_asa usa leer_ccs y l
 FUENTE_RUTAS = open(os.path.join(ROOT, "armahub", "obras_registro_api.py"), encoding="utf-8").read()
 RUTA = FUENTE_RUTAS.split('"/obras/registro/{job}/edificio"')[1]
 check("la ruta: sólo una obra agregada (404), con su «- BARRAS», y aSa entre dos conexiones a la base (502 si falla)",
-      "OR.esta_agregada(cur, job)" in RUTA and "deep_audit.jobs_de(cur, job)" in RUTA
-      and RUTA.index("OR.leer_edificio(jobs, deep_audit.leer_ccs)") > RUTA.index("jobs = deep_audit.jobs_de(cur, job)")
-      and "except AsaError" in RUTA and "status_code=502" in RUTA and "deep_audit.edificio_vivo(cur, jobs, leido)" in RUTA)
+      "OR.esta_agregada(cur, job)" in RUTA and "edificio_obra.jobs_de(cur, job)" in RUTA
+      and RUTA.index("edificio_obra.leer_edificio(jobs)") > RUTA.index("jobs = edificio_obra.jobs_de(cur, job)")
+      and "except AsaError" in RUTA and "status_code=502" in RUTA and "edificio_obra.edificio_vivo(cur, jobs, leido)" in RUTA
+      and "deep_audit" not in FUENTE_RUTAS)
 
 print("\nTEST: Estado de obra, segunda tanda (7-dic): rápido, sin tope de 500 filas y por cubicador")
 check("la foto trae qué cubicó cada uno (sin DetailPerson: «—») y si la planta quedó cortada",
       viva["cortado"] is False and [(x["cubicador"], x["cc"], x["kg"], x["pct"]) for x in viva["cubicadores"]]
       == [("nlopez", 1, 8034.0, 83.3), ("—", 2, 1613.0, 16.7)], viva["cubicadores"])
-check("«Por cubicador» reusa por_cubicador de Deep Audit (no lo copia)",
-      "por_cubicador(ccs, [])" in FUENTE_DA.split("def cubicadores_obra(")[1].split("def ")[0])
+check("«Por cubicador» reusa por_cubicador, el mismo de los indicadores de Deep Audit (no lo copia)",
+      "por_cubicador(ccs, [])" in FUENTE_EO.split("def cubicadores_obra(")[1].split("def ")[0]
+      and '"cubicadores": por_cubicador(ccs, hs)' in FUENTE_DA.split("def kpis(")[1].split("def ")[0])
 
 import threading  # noqa: E402
 import time as _time  # noqa: E402
@@ -241,7 +259,7 @@ def planta_de(filtro, top, skip):
 
 
 falsa = AsaFalsa(planta_de, resumen_de)
-leido = con_asa(falsa, lambda: D.leer_ccs(["9", "9B"]))
+leido = con_asa(falsa, lambda: EO.leer_ccs(["9", "9B"]))
 check("las 4 consultas del edificio (resumen y planta de la obra y de su «- BARRAS») van a la vez",
       len(falsa.llamadas) == 4 and falsa.max_a_la_vez == 4, (falsa.llamadas, falsa.max_a_la_vez))
 check("y el resultado se arma en el mismo orden de antes: la obra, después su «- BARRAS», con el despacho",
@@ -251,35 +269,35 @@ check("la primera página de la planta es la misma consulta de siempre (500 fila
       ("getScheduling", "JobID eq '9'", 500, 0) in falsa.llamadas)
 
 paginas = AsaFalsa(lambda f, top, skip: [{"CtrlCode": "X%d" % (skip + i)} for i in range(min(top, 1203 - skip))], lambda f: [], 0)
-filas, cortado = con_asa(paginas, lambda: D._planta_asa("9"))
+filas, cortado = con_asa(paginas, lambda: EO._planta_asa("9"))
 check("sin tope de 500: la planta se pide por páginas de 500 hasta que se acaba",
       len(filas) == 1203 and not cortado and [x[3] for x in paginas.llamadas] == [0, 500, 1000], paginas.llamadas)
 siempre = AsaFalsa(lambda f, top, skip: [{"CtrlCode": "X"}] * top, lambda f: [], 0)
-filas, cortado = con_asa(siempre, lambda: D._planta_asa("9"))
+filas, cortado = con_asa(siempre, lambda: EO._planta_asa("9"))
 check("si una obra pasa del máximo, se corta ahí y se avisa (cortado)",
-      cortado and len(filas) == D.MAX_FILAS_PLANTA and len(siempre.llamadas) == D.MAX_FILAS_PLANTA // D.PAGINA_ASA)
+      cortado and len(filas) == EO.MAX_FILAS_PLANTA and len(siempre.llamadas) == EO.MAX_FILAS_PLANTA // EO.PAGINA_ASA)
 check("el aviso se ve en el Estado de obra", 'id="obrEdificioCortado"' in OBR_HTML and "d.cortado" in FICHA_JS)
 
 leidas = []
 def leer_falso(jobs):
     leidas.append(list(jobs))
     return ("OBRA", [], False)
-OR._leidos.clear()
-uno, g1 = OR.leer_edificio(["7", "7B"], leer_falso)
-dos, g2 = OR.leer_edificio(["7", "7B"], leer_falso)
+EO._leidos.clear()
+uno, g1 = EO.leer_edificio(["7", "7B"], leer_falso)
+dos, g2 = EO.leer_edificio(["7", "7B"], leer_falso)
 check("volver a abrir la obra no le pide de nuevo a aSa: lo leído se guarda unos minutos",
-      leidas == [["7", "7B"]] and (g1, g2) == (False, True) and uno is dos and OR.SEGUNDOS_EDIFICIO <= 600)
-OR._leidos[("7", "7B")] = (_time.monotonic() - OR.SEGUNDOS_EDIFICIO - 1, uno)
-OR.leer_edificio(["7", "7B"], leer_falso)
+      leidas == [["7", "7B"]] and (g1, g2) == (False, True) and uno is dos and EO.SEGUNDOS_EDIFICIO <= 600)
+EO._leidos[("7", "7B")] = (_time.monotonic() - EO.SEGUNDOS_EDIFICIO - 1, uno)
+EO.leer_edificio(["7", "7B"], leer_falso)
 check("pasados esos minutos se lee de nuevo", len(leidas) == 2)
 def leer_que_falla(jobs):
     raise ASA.AsaError("aSa se atoró")
-OR._leidos.clear()
+EO._leidos.clear()
 try:
-    OR.leer_edificio(["8"], leer_que_falla)
+    EO.leer_edificio(["8"], leer_que_falla)
 except ASA.AsaError:
     pass
-check("un error de aSa no se guarda («Reintentar» vuelve a leer)", ("8",) not in OR._leidos)
+check("un error de aSa no se guarda («Reintentar» vuelve a leer)", ("8",) not in EO._leidos)
 check("cuánto tardó cada parte queda en la respuesta (Server-Timing) y en el log",
       'response.headers["Server-Timing"]' in RUTA and "log.info(" in RUTA)
 check("«Color: Estado · Cubicador» arriba del edificio, Estado por omisión; la tabla «Por cubicador» antes de las listas",
