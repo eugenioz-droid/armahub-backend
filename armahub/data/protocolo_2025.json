@@ -108,7 +108,7 @@
     {
      "clave": "ciclos_subterraneo_entrega",
      "texto": "Ciclos constructivos subterráneo: fecha de entrega",
-     "tipo": "texto",
+     "tipo": "fecha",
      "unidad": "",
      "ayuda": "",
      "croquis": "",
@@ -130,7 +130,7 @@
     {
      "clave": "ciclos_torre_entrega",
      "texto": "Ciclos constructivos torre: fecha de entrega",
-     "tipo": "texto",
+     "tipo": "fecha",
      "unidad": "",
      "ayuda": "",
      "croquis": "",

@@ -34,6 +34,7 @@ Rescatado por piezas de la rama `protocolo` del 22-nov (nunca fusionada), sobre 
 """
 
 import copy
+import datetime
 import json
 import math
 import os
@@ -42,7 +43,7 @@ import secrets
 import unicodedata
 from typing import Optional
 
-TIPOS = ("opcion", "opciones", "si_no", "numero", "texto", "tabla")
+TIPOS = ("opcion", "opciones", "si_no", "numero", "texto", "fecha", "tabla")
 TIPOS_CON_OPCIONES = ("opcion", "opciones")
 ESTADOS = ("borrador", "revisado", "cerrado")
 # (de, a): el camino es borrador → revisado → cerrado; de revisado se puede volver a editar.
@@ -251,6 +252,14 @@ def _limpiar_texto(c, valor):
     return str(valor).strip()[:4000] or None, None
 
 
+def _limpiar_fecha(c, valor):
+    """AAAA-MM-DD, lo que da el control de fecha del navegador (8-dic)."""
+    try:
+        return datetime.date.fromisoformat(str(valor).strip()[:10]).isoformat(), None
+    except ValueError:
+        return None, "no es una fecha"
+
+
 def _fila_tabla(f, columnas: list, fijas: list) -> Optional[dict]:
     """La fila con sus celdas conocidas, o None si no trae nada (o, con filas fijas, no es de la plantilla)."""
     if not isinstance(f, dict):
@@ -275,7 +284,7 @@ def _limpiar_tabla(c, valor):
 
 
 _LIMPIAR = {"opcion": _limpiar_opcion, "opciones": _limpiar_opciones, "si_no": _limpiar_si_no,
-            "numero": _limpiar_numero, "texto": _limpiar_texto, "tabla": _limpiar_tabla}
+            "numero": _limpiar_numero, "texto": _limpiar_texto, "fecha": _limpiar_fecha, "tabla": _limpiar_tabla}
 
 
 def limpiar_valor(criterio: dict, valor) -> tuple:
@@ -367,11 +376,12 @@ def _texto_tabla(c, valor):
 _EN_TEXTO = {"opcion": _texto_opciones, "opciones": _texto_opciones,
              "si_no": lambda c, v: "Sí" if v == "si" else "No",
              "numero": lambda c, v: (str(v).replace(".", ",") + " " + c.get("unidad", "")).strip(),
+             "fecha": lambda c, v: "-".join(reversed(str(v).split("-"))),
              "tabla": _texto_tabla, "texto": lambda c, v: str(v)}
 
 
 def valor_en_texto(criterio: dict, valor) -> str:
-    """El valor como se lee: el texto de la opción, «Sí», el número con su unidad."""
+    """El valor como se lee: el texto de la opción, «Sí», el número con su unidad, la fecha como 15-03-2027."""
     return "" if valor is None else _EN_TEXTO[criterio["tipo"]](criterio, valor)
 
 
@@ -893,6 +903,59 @@ def partes_del_protocolo(contenido) -> list:
     junta = bool(secs) and slug(secs[0].get("titulo")) == slug(DATOS_DE_LA_OBRA)
     return ([{"titulo": DATOS_DE_LA_OBRA, "criterios": secs[0]["criterios"] if junta else [], "sistema": True}]
             + [{"titulo": s["titulo"], "criterios": s["criterios"], "sistema": False} for s in secs[1 if junta else 0:]])
+
+
+_CORTOS = ("texto", "numero", "si_no", "fecha")
+_LADOS = {"texto": "izquierda", "numero": "derecha"}
+
+
+def _sin_tildes(t) -> str:
+    t = unicodedata.normalize("NFD", str(t or ""))
+    return "".join(ch for ch in t if not unicodedata.combining(ch)).lower().strip()
+
+
+def es_campo(c: dict) -> bool:
+    """Un dato corto de «Datos de la obra» (texto, número, sí / no, fecha, pocas opciones), sin croquis ni figura."""
+    if c.get("croquis") or c.get("figura"):
+        return False
+    opciones = c.get("opciones") or []
+    if c["tipo"] in TIPOS_CON_OPCIONES:
+        return not any(o.get("croquis") or o.get("figura") for o in opciones) and len("".join(o["texto"] for o in opciones)) <= 40
+    return c["tipo"] in _CORTOS
+
+
+def _complemento(anterior: dict, c: dict) -> str:
+    """Lo que sigue a «<texto del anterior>:», con mayúscula; vacío si no lo completa."""
+    base, t = _sin_tildes(anterior["texto"]), _sin_tildes(c["texto"])
+    if not base or not t.startswith(base + ":"):
+        return ""
+    resto = re.sub(r"^\s*:\s*", "", c["texto"].strip()[len(anterior["texto"].strip()):])
+    return resto[:1].upper() + resto[1:]
+
+
+def _filas_del_acta(criterios) -> list:
+    """Los criterios en filas [(criterio, rótulo)], o dos si el segundo completa al primero."""
+    filas = []
+    for c in criterios or []:
+        anterior = filas[-1][0][0] if filas and len(filas[-1]) == 1 else None
+        resto = _complemento(anterior, c) if anterior and es_campo(anterior) and es_campo(c) else ""
+        if resto:
+            filas[-1].append((c, resto))
+        else:
+            filas.append([(c, c["texto"])])
+    return filas
+
+
+def acta_de_la_obra(criterios) -> dict:
+    """«Datos de la obra» como el acta del Excel (8-dic): {izquierda, derecha, abajo}, cada uno una lista de filas
+    [(criterio, rótulo)]. Los textos a la izquierda, los números a la derecha y debajo lo demás, cada campo con su
+    complemento al lado (el criterio que repite el texto del anterior seguido de dos puntos: «Ciclos constructivos
+    torre: fecha de entrega», rotulado «Fecha de entrega»). Nada por clave. Lo mismo que formulario.js."""
+    out = {"izquierda": [], "derecha": [], "abajo": []}
+    for fila in _filas_del_acta(criterios):
+        solo = len(fila) == 1 and es_campo(fila[0][0])
+        out[(_LADOS.get(fila[0][0]["tipo"]) if solo else None) or "abajo"].append(fila)
+    return out
 
 
 def destinatarios(texto) -> list:

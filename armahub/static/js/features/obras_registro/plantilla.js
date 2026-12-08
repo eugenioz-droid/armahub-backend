@@ -8,6 +8,9 @@
  * la pantalla; «Guardar» la deja como borrador (las obras no la ven) y «Publicar» la deja vigente. Sin base, «Cargar
  * base inicial» sube el Excel «Protocolo 2025» (datos, no código).
  *
+ * «Datos de la obra» se llena como un formulario compacto, el acta del Excel (8-dic, formulario.js): en esa sección,
+ * arriba de los criterios, la vista previa de cómo queda.
+ *
  *   GET  /protocolo/plantilla             el borrador si hay uno; si no, la vigente
  *   POST /protocolo/plantilla             guarda el borrador {contenido, revision}
  *   POST /protocolo/plantilla/publicar    el borrador pasa a vigente
@@ -17,12 +20,12 @@
  */
 (function (global) {
   'use strict';
-  var A = global.Obr, esc = A.esc, el = A.el;
+  var A = global.Obr, esc = A.esc, el = A.el, F = A.formulario;
   // cont: la copia en edición. sec: la sección a la vista. abierto: «sección-criterio» del criterio con el editor abierto.
   var est = { datos: null, cont: null, sucio: false, sec: 0, abierto: '', destino: null, listo: false, ocupado: false };
 
   var TIPOS = [['opcion', 'Una opción'], ['opciones', 'Varias opciones'], ['si_no', 'Sí / No'], ['numero', 'Número'],
-               ['texto', 'Texto'], ['tabla', 'Tabla']];
+               ['texto', 'Texto'], ['fecha', 'Fecha'], ['tabla', 'Tabla']];
   var NUEVO = {
     opciones: function () { return { id: '', texto: '', croquis: '', croquis_url: '', figura: '' }; },
     columnas: function () { return { id: '', titulo: '', unidad: '' }; },
@@ -33,6 +36,9 @@
   function copia(x) { return JSON.parse(JSON.stringify(x)); }
   function conOpciones(c) { return c.tipo === 'opcion' || c.tipo === 'opciones'; }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function nombreTipo(c) { var t = TIPOS.filter(function (x) { return x[0] === c.tipo; })[0]; return t ? t[1] : c.tipo; }
+  // La sección que se llena como formulario: la primera, si se llama «Datos de la obra» (como en protocolo.js).
+  function esFormulario(i) { return i === 0 && F.esDatosDeLaObra(est.cont.secciones[0].titulo); }
 
   // ── Dibujo ──
   function mover(que, i, n) {
@@ -110,11 +116,10 @@
   }
 
   function resumen(c) {
-    var nombre = TIPOS.filter(function (t) { return t[0] === c.tipo; })[0];
     var extra = { opcion: c.opciones.length && plural(c.opciones.length, 'opción', 'opciones'),
                   opciones: c.opciones.length && plural(c.opciones.length, 'opción', 'opciones'),
                   tabla: plural(c.columnas.length, 'columna', 'columnas'), numero: c.unidad }[c.tipo];
-    return (nombre ? nombre[1] : c.tipo) + (extra ? ' · ' + extra : '') + (c.figura ? ' · Figura ' + c.figura : '');
+    return nombreTipo(c) + (extra ? ' · ' + extra : '') + (c.figura ? ' · Figura ' + c.figura : '');
   }
 
   function fila(c, i, j, n) {
@@ -128,6 +133,38 @@
       mover('criterio', j, n) + quitar('quitar-criterio', 'Quitar') + '</div>' + (abierto ? editor(c, j) : '');
   }
 
+  // ── La vista previa de «Datos de la obra»: el formulario como lo verá el protocolo, sin respuestas ──
+  function botonesMuestra(textos) {
+    return '<span class="obr-seg">' + textos.map(function (t) {
+      return '<button type="button" class="arm-button" disabled>' + esc(t) + '</button>';
+    }).join('') + '</span>';
+  }
+  var MUESTRA = {
+    si_no: function () { return botonesMuestra(['Sí', 'No']); },
+    opcion: function (c) { return botonesMuestra(c.opciones.map(function (o) { return o.texto || 'Opción'; })); },
+    numero: function (c) { return '<div class="obr-sufijo"><div class="obr-ro"></div>' + (c.unidad ? '<span>' + esc(c.unidad) + '</span>' : '') + '</div>'; },
+    fecha: function () { return '<div class="obr-ro obr-ro--vacio">dd-mm-aaaa</div>'; }
+  };
+  MUESTRA.opciones = MUESTRA.opcion;
+
+  function muestra(c) {
+    if (!F.esCampo(c)) return '<div class="obr-ro obr-ro--vacio">' + esc(nombreTipo(c)) + '</div>';
+    return MUESTRA[c.tipo] ? MUESTRA[c.tipo](c) : '<div class="obr-ro"></div>';
+  }
+
+  function previa(s) {
+    if (!s.criterios.length) return '';
+    return '<span class="obr-rotulo">Vista previa</span>' + F.html(s.criterios, function (x) {
+      return '<div class="obr-campo' + (F.esCampo(x.c) ? '' : ' obr-campo--ancho') + '"><span class="obr-campo__rot">' +
+        esc(x.etiqueta || 'Sin texto') + '</span><div class="obr-campo__val">' + muestra(x.c) + '</div></div>';
+    });
+  }
+
+  function pintarPrevia() {
+    var caja = el('obrPlPrevia');
+    if (caja) caja.innerHTML = previa(est.cont.secciones[0]);
+  }
+
   // La sección a la vista (derecha), como una lámina de Cursos.
   function seccion(s, i) {
     var n = est.cont.secciones.length;
@@ -138,7 +175,7 @@
           '" placeholder="Título de la sección" aria-label="Título de la sección">' +
         '<span class="obr-linea">' + plural(s.criterios.length, 'criterio', 'criterios') + '</span>' +
         '<span class="obr-derecha">' + mover('seccion', i, n) + quitar('quitar-seccion', 'Quitar sección') + '</span>' +
-      '</div>' +
+      '</div>' + (esFormulario(i) ? '<div class="obr-previa" id="obrPlPrevia">' + previa(s) + '</div>' : '') +
       s.criterios.map(function (c, j) { return fila(c, i, j, s.criterios.length); }).join('') +
       '<div class="obr-pie"><button type="button" class="arm-button obr-mini" data-accion="agregar-criterio">Agregar criterio</button></div>' +
       '<div class="obr-nav"><button type="button" class="arm-button" data-accion="paso" data-paso="-1"' + (i ? '' : ' disabled') +
@@ -458,6 +495,7 @@
     var x = lugarDe(ev.target);
     if (CAMPOS[nombre]) CAMPOS[nombre](x, v); else x.c[nombre] = v;   // texto, unidad, ayuda, figura
     if (DESPUES[nombre]) DESPUES[nombre](ev.target, v);
+    pintarPrevia();   // la vista previa sigue a lo que se escribe
     marcar();
   }
 

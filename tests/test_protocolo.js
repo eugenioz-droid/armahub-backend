@@ -55,7 +55,7 @@ const sandbox = {
 sandbox.window = sandbox;
 vm.createContext(sandbox);
 const JS = path.join(__dirname, '..', 'armahub', 'static', 'js', 'features');
-for (const f of ['armascanner/comun.js', 'obras_registro/comun.js', 'obras_registro/lista.js', 'obras_registro/figura.js', 'obras_registro/envio.js', 'obras_registro/protocolo.js', 'obras_registro/plantilla.js',
+for (const f of ['armascanner/comun.js', 'obras_registro/comun.js', 'obras_registro/lista.js', 'obras_registro/figura.js', 'obras_registro/formulario.js', 'obras_registro/envio.js', 'obras_registro/protocolo.js', 'obras_registro/plantilla.js',
                  'obras_registro/protocolos.js']) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sandbox, { filename: f });
 }
@@ -103,7 +103,8 @@ const CON_FIGURAS = [
         && /<i><\/i><span>2\. Muros<\/span><em>0\/2<\/em>/.test(indice), indice);
   let hoja = html('obrProtHoja');
   check('la primera sección: lo que ArmaHub y aSa ya saben (no se pide) y los criterios de la base',
-        /Sección 1 de 2/.test(hoja) && /<span>Código aSa<\/span><b>2013160<\/b>/.test(hoja) && /<span>Ciclos<\/span><b>C1 \(12-01-2027\)<\/b>/.test(hoja)
+        /Sección 1 de 2/.test(hoja) && /<span class="obr-campo__rot">Código aSa<\/span><div class="obr-campo__val"><div class="obr-ro">2013160<\/div>/.test(hoja)
+        && /<span class="obr-campo__rot">Ciclos<\/span><div class="obr-campo__val"><div class="obr-ro">C1 \(12-01-2027\)<\/div>/.test(hoja)
         && /data-clave="ubicacion"/.test(hoja) && !/data-clave="mh_muro_simple"/.test(hoja), hoja);
   check('una sección a la vez, con Anterior (apagado) y Siguiente', /data-paso="-1" disabled>Anterior/.test(hoja) && /1 \/ 2/.test(hoja));
   check('la cabecera, como un curso: volver a la lista, la obra y el avance',
@@ -124,6 +125,28 @@ const CON_FIGURAS = [
   check('las flechas del teclado pasan de sección mientras se mira el protocolo',
         (() => { sandbox.switchTab('obr_protocolos'); oyentesDoc.keydown.forEach((f) => f({ key: 'ArrowLeft', preventDefault() {} }));
                  return /Sección 1 de 2/.test(html('obrProtHoja')); })());
+
+  console.log('\n«Datos de la obra»: un formulario compacto, como el acta del Excel');
+  const ACTA = [{ titulo: 'Datos de la obra', criterios: [
+    criterio('ubicacion', 'Ubicación', 'texto'), criterio('pisos_torre', 'Pisos torre', 'numero', { unidad: 'un' }),
+    criterio('ciclos_torre', 'Ciclos constructivos torre', 'si_no'),
+    criterio('ciclos_torre_entrega', 'Ciclos constructivos torre: fecha de entrega', 'fecha')] }, CON_FIGURAS[1]];
+  respuestas['/protocolo/obra/O1'] = vista(ACTA, { ubicacion: { valor: 'Av. Uno 123', obs: '' }, pisos_torre: { valor: 18, obs: '' } });
+  await A.protocolo.cargar('O1');
+  hoja = html('obrProtHoja');
+  const cols = hoja.match(/<div class="obr-acta__col">([\s\S]*?)<\/div><div class="obr-acta__col">([\s\S]*?)<div class="obr-acta__par">/) || [];
+  check('dos columnas: a la izquierda lo de la obra (el sistema y los textos), a la derecha las cifras y el programa',
+        /<div class="obr-acta">/.test(hoja) && /Código aSa/.test(cols[1] || '') && /data-clave="ubicacion"/.test(cols[1] || '')
+        && /data-clave="pisos_torre"/.test(cols[2] || '') && /Ciclos/.test(cols[2] || '') && !/data-clave="ubicacion"/.test(cols[2] || ''), hoja);
+  check('el número con su unidad como sufijo',
+        /<div class="obr-sufijo"><input type="text" inputmode="decimal" class="arm-input obr-num" data-campo="valor" value="18"[^>]*><span>un<\/span><\/div>/.test(hoja));
+  check('abajo, el sí / no y su fecha de entrega en la misma fila, con un control de fecha',
+        /<div class="obr-acta__par"><div class="obr-campo" data-clave="ciclos_torre"[\s\S]*?<div class="obr-campo" data-clave="ciclos_torre_entrega" data-etiqueta="Fecha de entrega"><span class="obr-campo__rot">Fecha de entrega<\/span>/.test(hoja)
+        && /<input type="date" class="arm-input obr-fecha" data-campo="valor"/.test(hoja), hoja);
+  check('la observación, un botón pequeño con palabra en cada campo',
+        (hoja.match(/class="arm-button obr-mini obr-obs-btn" data-accion="obs">Observación</g) || []).length === 4);
+  await clic('obrProtocolo', { 'data-accion': 'paso', 'data-paso': '1' });
+  check('las demás secciones siguen como lista de criterios', !/obr-acta/.test(html('obrProtHoja')) && /obr-criterio/.test(html('obrProtHoja')));
 
   console.log('\nLos protocolos que ya existen se leen igual (sin figura, sin «Datos de la obra» en la base)');
   const VIEJA = [{ titulo: 'Losas', criterios: [criterio('empalme', 'Empalme', 'numero', { unidad: 'cm' })] },
@@ -250,6 +273,9 @@ const CON_FIGURAS = [
         && /2\. Muros<\/span><em>2<\/em>/.test(base) && /Sección 1 de 2/.test(base) && /Agregar sección/.test(base)
         && document.getElementById('obrPrBase').style.display === '', base.slice(0, 400));
   check('la lista de figuras para elegir: los códigos del catálogo', /<option value="103B">/.test(html('obrFigurasLista')));
+  check('«Datos de la obra» con su vista previa: el formulario como lo verá el protocolo',
+        /<div class="obr-previa" id="obrPlPrevia"><span class="obr-rotulo">Vista previa<\/span><div class="obr-acta">/.test(base)
+        && /<span class="obr-campo__rot">Ubicación<\/span>/.test(base), base);
 
   console.log(fallos ? '\nFALLOS: ' + fallos : '\nTODO OK');
   process.exit(fallos ? 1 : 0);

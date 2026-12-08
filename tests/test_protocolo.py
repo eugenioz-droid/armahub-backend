@@ -104,7 +104,7 @@ check("un código de figura raro no se guarda (ni la marca «~» de las retirada
 
 _, e = P.normalizar_plantilla({"secciones": [{"titulo": "", "criterios": [
     {"texto": "", "tipo": "opcion", "opciones": [{"texto": "Única"}, {"texto": ""}]},
-    {"texto": "Tabla", "tipo": "tabla"}, {"texto": "Raro", "tipo": "fecha"}]}]})
+    {"texto": "Tabla", "tipo": "tabla"}, {"texto": "Raro", "tipo": "hora"}]}]})
 check("dice qué falta: título, texto, opciones, columnas, tipo",
       len(e) == 6 and "falta el título" in e[0] and any("al menos dos opciones" in x for x in e)
       and any("al menos una columna" in x for x in e) and any("tipo de respuesta desconocido" in x for x in e), e)
@@ -130,6 +130,11 @@ check("varias opciones: en el orden de la plantilla, sin repetir",
 check("sí / no", lv(C["empalme_de_mallas_2"], "si") == ("si", None) and lv(C["empalme_de_mallas_2"], "quizás")[1])
 check("número", lv(C["empalme_de_mallas"], "60,5") == (60.5, None) and lv(C["empalme_de_mallas"], "sesenta")[1])
 check("texto: sin espacios de sobra; vacío = sin responder", lv(C["notas"], "  hola\nchao ") == ("hola\nchao", None) and lv(C["notas"], "  ") == (None, None))
+FECHA = {"clave": "entrega", "texto": "Entrega", "tipo": "fecha"}
+check("fecha (8-dic): AAAA-MM-DD, la del control del navegador; se lee 15-03-2027",
+      lv(FECHA, "2027-03-15") == ("2027-03-15", None) and lv(FECHA, "") == (None, None) and lv(FECHA, "15 de marzo")[1]
+      and lv(FECHA, "2027-02-30")[1] and P.valor_en_texto(FECHA, "2027-03-15") == "15-03-2027"
+      and P.normalizar_plantilla({"secciones": [{"titulo": "A", "criterios": [FECHA]}]})[1] == [])
 LIBRE = dict(C["trabas"], filas=[])
 check("tabla libre: celdas conocidas, sin filas vacías",
       lv(LIBRE, [{"espesor": " 15 ", "item": "8", "otra": "x"}, {}, {"espesor": ""}, "basura"]) == ([{"espesor": "15", "item": "8"}], None))
@@ -217,7 +222,7 @@ check("la lista de chequeo son las 15 líneas del Excel", len(LI["secciones"][3]
 check("tablas: trabas, soportes y recubrimientos (con sus 6 elementos fijos)",
       [c["clave"] for c in CI.values() if c["tipo"] == "tabla"] == ["trabas_muro", "soportes_losa", "recubrimientos"]
       and len(CI["recubrimientos"]["filas"]) == 6 and [k["id"] for k in CI["trabas_muro"]["columnas"]] == ["espesor", "diametro", "alfa", "beta", "b"])
-check("ningún tipo fuera de los seis", {c["tipo"] for c in CI.values()} <= set(P.TIPOS))
+check("ningún tipo fuera de los de la base", {c["tipo"] for c in CI.values()} <= set(P.TIPOS))
 FUENTE = open(os.path.join(ROOT, "armahub", "protocolo.py"), encoding="utf-8").read()
 check("nada del contenido vive en el código: ni criterios ni opciones del Excel en protocolo.py",
       not any(t in FUENTE for t in ("Mallas horizontales", "Remates", "Trabas de muro", "In situ", "Tipo 1", "mh_muro_simple")))
@@ -242,6 +247,30 @@ check("«Datos de la obra» primero, junto con la sección de la base que se lla
 PARTES = P.partes_del_protocolo({"secciones": [{"titulo": "Muros", "criterios": [{"clave": "b"}]}]})
 check("si la base no la tiene, «Datos de la obra» va sólo con lo del sistema",
       [(x["titulo"], len(x["criterios"]), x["sistema"]) for x in PARTES] == [("Datos de la obra", 0, True), ("Muros", 1, False)])
+
+
+def lados(criterios):
+    a = P.acta_de_la_obra(criterios)
+    return {k: [[(c["clave"], rotulo) for c, rotulo in fila] for fila in v] for k, v in a.items()}
+
+
+DATOS = LI["secciones"][0]["criterios"]
+ACTA = lados(DATOS)
+check("«Datos de la obra» como el acta del Excel (8-dic): los textos a la izquierda y las cifras a la derecha",
+      [f[0][0] for f in ACTA["izquierda"]] == ["ubicacion", "administrador_obra", "profesional_terreno", "jefe_oficina_tecnica"]
+      and [f[0][0] for f in ACTA["derecha"]] == ["subterraneos", "pisos_torre", "metros_construidos", "toneladas_proyectadas"], ACTA)
+check("debajo, cada ciclo constructivo con su fecha de entrega al lado, rotulada «Fecha de entrega»",
+      ACTA["abajo"] == [[("ciclos_subterraneo", "Ciclos constructivos subterráneo"), ("ciclos_subterraneo_entrega", "Fecha de entrega")],
+                        [("ciclos_torre", "Ciclos constructivos torre"), ("ciclos_torre_entrega", "Fecha de entrega")]], ACTA["abajo"])
+check("la base vigente (las fechas como texto) se ordena igual: la regla no mira la clave ni el tipo del complemento",
+      lados([dict(c, tipo="texto") if c["clave"].endswith("_entrega") else c for c in DATOS]) == ACTA)
+OTRA = lados([{"clave": "a", "texto": "Obra: nombre", "tipo": "texto"}, {"clave": "b", "texto": "Obra: cargo", "tipo": "texto"},
+              {"clave": "c", "texto": "Plazo", "tipo": "numero"}, {"clave": "d", "texto": "Grúa", "tipo": "si_no"},
+              {"clave": "e", "texto": "Trabas", "tipo": "texto", "croquis": "protocolo/croquis/t.png"},
+              {"clave": "f", "texto": "Trabas: detalle", "tipo": "texto"}])
+check("sin complemento cada uno va solo; un sí / no suelto y lo que lleva croquis, debajo (y lo que sigue a un croquis no se le pega)",
+      OTRA == {"izquierda": [[("a", "Obra: nombre")], [("b", "Obra: cargo")], [("f", "Trabas: detalle")]],
+               "derecha": [[("c", "Plazo")]], "abajo": [[("d", "Grúa")], [("e", "Trabas")]]}, OTRA)
 
 # ───────────────────────── 3. Rutas contra una base simulada ─────────────────────────
 AHORA = datetime.datetime(2026, 11, 21, 15, 30, tzinfo=datetime.timezone.utc)
@@ -617,6 +646,19 @@ ultima = PDF.InformeProtocolo(API.protocolo_de_obra("O1", user=USC), API._croqui
 ultima.pdf.set_compression(False)
 check("sin versión, el PDF de la última (v2, en borrador)",
       r.body[:5] == b"%PDF-" and "v2.pdf" in r.headers["content-disposition"] and b"BORRADOR" in ultima.build())
+acta = API.protocolo_de_obra("O1", user=USC)
+acta["protocolo"]["contenido"] = {"secciones": [{"titulo": "Datos de la obra", "criterios": DATOS}]}
+acta["protocolo"]["respuestas"] = {"ubicacion": {"valor": "Av. Uno 123, Macul", "obs": "Acceso por calle lateral"},
+                                   "pisos_torre": {"valor": 18, "obs": ""}, "ciclos_torre": {"valor": "si", "obs": ""},
+                                   "ciclos_torre_entrega": {"valor": "2027-03-15", "obs": ""}}
+hoja = PDF.InformeProtocolo(acta, API._croquis)
+hoja.pdf.set_compression(False)
+crudo = hoja.build()
+check("PDF: «Datos de la obra» como el acta, en dos columnas (no línea por línea): lo del sistema, cada respuesta en texto, "
+      "su observación y lo que falta",
+      all(t in crudo for t in (b"C\xf3digo aSa", b"Av. Uno 123, Macul", b"Observaci\xf3n: Acceso por calle lateral", b"18 un",
+                               b"Fecha de entrega", b"15-03-2027", b"Sin respuesta", b"Pisos torre"))
+      and b"Respuesta" not in crudo, [t for t in (b"Av. Uno", b"18 un", b"15-03-2027", b"Fecha de entrega") if t not in crudo])
 
 enviados = []
 API.mailer.is_configured = lambda: False
@@ -674,7 +716,8 @@ def lee(*partes):
 MAIN, REG, SH, APP = lee("main.py"), lee("static", "js", "app", "registry.js"), lee("static", "js", "app", "shell.js"), lee("templates", "app.html")
 HTM, AUTH = lee("templates", "tabs", "obras_registro.html"), lee("auth.py")
 JS = {n: lee("static", "js", "features", "obras_registro", n)
-      for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js", "protocolos.js", "figura.js", "envio.js", "index.js")}
+      for n in ("comun.js", "ficha.js", "protocolo.js", "plantilla.js", "protocolos.js", "figura.js", "formulario.js", "envio.js",
+                "index.js")}
 API_FUENTE = lee("protocolo_api.py")
 rutas = {(sorted(r.methods)[0], r.path) for r in API.router.routes}
 check("el router se monta por /api/v1, que es por donde habla el front (como Cursos y Material)",
@@ -722,7 +765,15 @@ check("en Obras, «Llenar protocolo» en la obra sin protocolo",
       and "A.protocolos.ir(llenar.getAttribute('data-llenar'))" in lee("static", "js", "features", "obras_registro", "lista.js"))
 check("formato Cursos: índice de secciones, una a la vez, Anterior / Siguiente y flechas; «Datos de la obra» primero",
       'id="obrProtIndice"' in JS["protocolo.js"] and 'data-accion="paso"' in JS["protocolo.js"] and "ArrowRight" in JS["protocolo.js"]
-      and "var DATOS_DE_LA_OBRA = 'Datos de la obra';" in JS["protocolo.js"] and "datosDelSistema(est.vista)" in JS["protocolo.js"])
+      and "var DATOS_DE_LA_OBRA = 'Datos de la obra';" in JS["formulario.js"] and "datosDelSistema(est.vista)" in JS["protocolo.js"])
+check("«Datos de la obra» es un formulario compacto como el acta del Excel: formulario.js decide dónde va cada campo, para el "
+      "protocolo y para la vista previa de la base (8-dic)",
+      "F.html(p.criterios, function (x) { return campo(x, ed); }, datosDelSistema(est.vista))" in JS["protocolo.js"]
+      and "F.html(s.criterios, function (x) {" in JS["plantilla.js"] and "['fecha', 'Fecha']" in JS["plantilla.js"]
+      and "<input type=\"date\"" in JS["protocolo.js"] and ".obr .obr-acta { --obr-rot: 160px;" in HTM
+      and ".obr .is-reunion .obr-acta { --obr-rot: 220px;" in HTM
+      and APP.index("features/obras_registro/figura.js") < APP.index("features/obras_registro/formulario.js")
+      < APP.index("features/obras_registro/protocolo.js"))
 check("la figura se dibuja con el render de ArmaHub (no con imágenes)",
       "global._bmFiguraSvg({ figura: codigo }, tam || 'm')" in JS["figura.js"] and "A.figura.html(o.figura" in JS["protocolo.js"]
       and "A.figura.html(c.figura" in JS["protocolo.js"] and "campoFigura(o, 'item-figura')" in JS["plantilla.js"])

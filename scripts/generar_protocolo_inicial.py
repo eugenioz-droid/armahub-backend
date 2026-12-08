@@ -67,14 +67,14 @@ PLANTILLA = [
          "unidad": T("I10", "M2", "m²")},
         {"clave": "toneladas_proyectadas", "texto": T("G11", "Toneladas Proyectadas", "Toneladas proyectadas"), "tipo": "numero",
          "unidad": T("I11", "TON", "t")},
-        # Cada línea del Excel trae una casilla y una fecha de entrega.
+        # Cada línea del Excel trae una casilla y una fecha de entrega (tipo fecha: el control de fecha, 8-dic).
         {"clave": "ciclos_subterraneo", "texto": T("A13", "Ciclos constructivos Subt", "Ciclos constructivos subterráneo"),
          "tipo": "si_no"},
         {"clave": "ciclos_subterraneo_entrega", "texto": T("B13", "Fecha Entrega", "Ciclos constructivos subterráneo: fecha de entrega"),
-         "tipo": "texto"},
+         "tipo": "fecha"},
         {"clave": "ciclos_torre", "texto": T("A14", "Ciclos constructivos Torre", "Ciclos constructivos torre"), "tipo": "si_no"},
         {"clave": "ciclos_torre_entrega", "texto": T("B14", "Fecha Entrega", "Ciclos constructivos torre: fecha de entrega"),
-         "tipo": "texto"},
+         "tipo": "fecha"},
     ]),
     ("Losas", T("A16", "DETALLES CONSTRUCTIVOS LOSASLOSAS"), [
         {"clave": "trabas_muro_cantidad", "texto": T("A18", "TRABAS DE MURO", "Trabas de muro: cantidad"), "tipo": "numero",

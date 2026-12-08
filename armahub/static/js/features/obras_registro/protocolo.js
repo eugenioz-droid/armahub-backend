@@ -4,7 +4,9 @@
  * En el formato de los Cursos (usuario 7-dic: «Usemos el mismo formato de los cursos… con las distintas secciones del
  * protocolo. Siendo la primera la data general de la obra»): el índice de secciones a la izquierda, con su avance, y
  * una sección a la vez, con Anterior / Siguiente (y las flechas del teclado). La primera, «Datos de la obra», junta lo
- * que ArmaHub y aSa ya saben de la obra (se muestra, no se pide) con la sección de la base que se llama así.
+ * que ArmaHub y aSa ya saben de la obra (se muestra, no se pide) con la sección de la base que se llama así, y es un
+ * formulario compacto como el acta del Excel: la obra a la izquierda, las cifras a la derecha y debajo cada ciclo con
+ * su fecha de entrega (8-dic; formulario.js decide dónde va cada campo).
  *
  * Los criterios vienen de la base de la empresa (nada fijo acá): cada uno se responde según su tipo: una opción,
  * varias, sí / no, número, texto o tabla. Las opciones con croquis o figura se eligen con un clic sobre la tarjeta,
@@ -31,7 +33,7 @@
   // reunion: el modo reunión está puesto.
   var est = { obra: '', vista: null, cambios: {}, tablas: {}, obsAbiertas: {}, partes: [], sec: 0, listo: false, ocupado: false,
               reunion: false };
-  var DATOS_DE_LA_OBRA = 'Datos de la obra';
+  var F = A.formulario, DATOS_DE_LA_OBRA = F.DATOS_DE_LA_OBRA;
 
   function caja() { return el('obrProtocolo'); }
   function prot() { return est.vista && est.vista.protocolo; }
@@ -47,7 +49,7 @@
   // demás secciones de la base, en su orden.
   function partesDe(contenido) {
     var secs = contenido.secciones || [], primera = secs[0];
-    var junta = !!primera && A.sinTildes(primera.titulo).trim() === A.sinTildes(DATOS_DE_LA_OBRA);
+    var junta = !!primera && F.esDatosDeLaObra(primera.titulo);
     return [{ titulo: DATOS_DE_LA_OBRA, criterios: junta ? primera.criterios : [], sistema: true }]
       .concat(secs.slice(junta ? 1 : 0).map(function (s) { return { titulo: s.titulo, criterios: s.criterios }; }));
   }
@@ -159,10 +161,17 @@
     opcion: controlOpciones,
     opciones: controlOpciones,
     si_no: function (c, v, dis) { return controlOpciones(SI_NO, v, dis); },
-    numero: function (c, v, dis) {
-      return '<div class="obr-num-fila"><input type="text" inputmode="decimal" class="arm-input obr-num" data-campo="valor" value="' +
-        esc(numero(v)) + '" aria-label="' + esc(c.texto) + '"' + dis + '>' +
-        (c.unidad ? '<span class="obr-rotulo">' + esc(c.unidad) + '</span>' : '') + '</div>';
+    // En el formulario, la unidad es el sufijo del campo.
+    numero: function (c, v, dis, enFormulario) {
+      var unidad = c.unidad ? '<span' + (enFormulario ? '' : ' class="obr-rotulo"') + '>' + esc(c.unidad) + '</span>' : '';
+      return '<div class="' + (enFormulario ? 'obr-sufijo' : 'obr-num-fila') + '"><input type="text" inputmode="decimal" ' +
+        'class="arm-input obr-num" data-campo="valor" value="' + esc(numero(v)) + '" aria-label="' + esc(c.texto) + '"' + dis + '>' +
+        unidad + '</div>';
+    },
+    // La fecha se guarda como AAAA-MM-DD (lo que da el control del navegador).
+    fecha: function (c, v, dis) {
+      return '<input type="date" class="arm-input obr-fecha" data-campo="valor" value="' + esc(v == null ? '' : v) +
+        '" aria-label="' + esc(c.texto) + '"' + dis + '>';
     },
     tabla: function (c, v, dis) { return tabla(c, !dis); },
     texto: function (c, v, dis) {
@@ -171,15 +180,13 @@
     }
   };
 
-  function control(c, ed) {
-    return (CONTROLES[c.tipo] || CONTROLES.texto)(c, valorDe(c.clave), ed ? '' : ' disabled');
+  function control(c, ed, enFormulario) {
+    return (CONTROLES[c.tipo] || CONTROLES.texto)(c, valorDe(c.clave), ed ? '' : ' disabled', enFormulario);
   }
 
-  // Respuesta corta (número, sí / no, pocas opciones sin croquis ni figura): va en la misma línea del criterio.
+  // Respuesta corta (número, sí / no, fecha, pocas opciones sin croquis ni figura): va en la misma línea del criterio.
   function enLinea(c) {
-    if (c.tipo === 'numero' || c.tipo === 'si_no') return true;
-    if (!conOpciones(c) || c.opciones.some(conImagen)) return false;
-    return c.opciones.map(function (o) { return o.texto; }).join('').length <= 40;
+    return c.tipo === 'numero' || c.tipo === 'si_no' || c.tipo === 'fecha' || (conOpciones(c) && F.opcionesCortas(c));
   }
 
   function bloqueObs(c, ed, abierta) {
@@ -210,19 +217,46 @@
       '</div></div>';
   }
 
-  // ── Lo que el sistema ya sabe de la obra (aSa y el programa): se muestra, no se pide ──
+  // ── «Datos de la obra»: un formulario compacto, como el acta del Excel (formulario.js decide dónde va cada campo) ──
+  // La observación, discreta: un botón pequeño al final de la fila y, abierta o escrita, una línea debajo del campo.
+  function obsCampo(c, ed, abierta) {
+    var obs = obsDe(c.clave);
+    if (ed && abierta) {
+      return '<textarea class="arm-input obr-obs-campo" rows="1" placeholder="Observación" aria-label="Observación" ' +
+        'data-campo="obs">' + esc(obs) + '</textarea>';
+    }
+    return !ed && obs ? '<div class="obr-obs obr-obs-campo">' + esc(obs) + '</div>' : '';
+  }
+
+  // Un campo: el rótulo a la izquierda y la respuesta a su lado (la tabla o las tarjetas con croquis, debajo y a lo
+  // ancho). x: {c, etiqueta}; la etiqueta del complemento es lo que sigue a los dos puntos.
+  function campo(x, ed) {
+    var c = x.c, abierta = !!(est.obsAbiertas[c.clave] || obsDe(c.clave));
+    return '<div class="obr-campo' + (F.esCampo(c) ? '' : ' obr-campo--ancho') + (respondido(valorDe(c.clave)) ? ' is-ok' : '') +
+      '" data-clave="' + esc(c.clave) + '" data-etiqueta="' + esc(x.etiqueta) + '"><span class="obr-campo__rot">' +
+      esc(x.etiqueta) + '</span><div class="obr-campo__val">' + medios(c) + control(c, ed, true) + '</div>' +
+      (ed && !abierta ? '<button type="button" class="arm-button obr-mini obr-obs-btn" data-accion="obs">Observación</button>' : '') +
+      (c.ayuda ? '<div class="obr-ayuda">' + esc(c.ayuda) + '</div>' : '') + obsCampo(c, ed, abierta) + '</div>';
+  }
+
+  // Lo que el sistema ya sabe de la obra (aSa y el programa): se muestra, no se pide. En el acta, lo que identifica la
+  // obra va arriba a la izquierda (como «ID obra» en el Excel) y los pisos y ciclos del programa, con las cifras.
   function lista(items, max) {
     return items.slice(0, max).join(', ') + (items.length > max ? ' y ' + (items.length - max) + ' más' : '');
   }
+  function soloLectura(filas) {
+    return filas.filter(function (f) { return f[1]; }).map(function (f) {
+      return '<div class="obr-campo obr-sistema"><span class="obr-campo__rot">' + esc(f[0]) + '</span><div class="obr-campo__val">' +
+        '<div class="obr-ro">' + esc(f[1]) + '</div></div></div>';
+    });
+  }
   function datosDelSistema(v) {
     var o = v.obra || {}, ciclos = (o.ciclos || []).map(function (c) { return c.ciclo + (c.despacho ? ' (' + c.despacho + ')' : ''); });
-    var filas = [['Obra', o.nombre], ['Cliente', o.cliente], ['Constructora', o.constructora !== o.cliente ? o.constructora : ''],
-                 ['Código aSa', o.codigo], ['Pisos', lista(o.pisos || [], 12)], ['Ciclos', lista(ciclos, 8)],
-                 ['Protocolo creado', prot().creado]];
-    return '<div class="obr-sistema"><span class="obr-rotulo">De ArmaHub y aSa</span><div class="obr-datos">' +
-      filas.filter(function (f) { return f[1]; }).map(function (f) {
-        return '<span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b>';
-      }).join('') + '</div></div>';
+    return {
+      izquierda: soloLectura([['Obra', o.nombre], ['Código aSa', o.codigo], ['Cliente', o.cliente],
+                              ['Constructora', o.constructora !== o.cliente ? o.constructora : '']]),
+      derecha: soloLectura([['Pisos', lista(o.pisos || [], 12)], ['Ciclos', lista(ciclos, 8)], ['Protocolo creado', prot().creado]])
+    };
   }
 
   // ── El índice (izquierda) y la sección a la vista (derecha), como en Cursos ──
@@ -247,8 +281,8 @@
     var p = est.partes[est.sec], ed = editable();
     return '<div class="obr-hoja__meta">Sección ' + (est.sec + 1) + ' de ' + est.partes.length + '</div>' +
       '<h3 class="obr-hoja__tit">' + esc(p.titulo || 'Sin título') + '</h3>' +
-      (p.sistema ? datosDelSistema(est.vista) : '') +
-      p.criterios.map(function (c, j) { return criterio(c, j + 1, ed); }).join('') + navegacion();
+      (p.sistema ? F.html(p.criterios, function (x) { return campo(x, ed); }, datosDelSistema(est.vista))
+                 : p.criterios.map(function (c, j) { return criterio(c, j + 1, ed); }).join('')) + navegacion();
   }
 
   // ── La barra de acciones ──
@@ -373,11 +407,14 @@
     if (arriba < 0 && global.scrollBy) global.scrollBy(0, arriba - 96);
   }
 
+  function nodoDe(clave) { return caja().querySelector('[data-clave="' + clave + '"]'); }
+
   function repintarCriterio(clave, foco) {
-    var nodo = caja().querySelector('.obr-criterio[data-clave="' + clave + '"]');
+    var nodo = nodoDe(clave);
     if (!nodo) return;
-    var envoltorio = document.createElement('div');
-    envoltorio.innerHTML = criterio(criterioDe(clave), nodo.getAttribute('data-n'), editable());
+    var envoltorio = document.createElement('div'), c = criterioDe(clave), ed = editable();
+    envoltorio.innerHTML = nodo.classList.contains('obr-campo') ? campo({ c: c, etiqueta: nodo.getAttribute('data-etiqueta') }, ed)
+      : criterio(c, nodo.getAttribute('data-n'), ed);
     var nuevo = envoltorio.firstChild;
     nodo.parentNode.replaceChild(nuevo, nodo);
     nuevo.querySelectorAll('textarea').forEach(alto);
@@ -387,7 +424,7 @@
 
   function cambiar(clave, campo, valor) {
     (est.cambios[clave] = est.cambios[clave] || {})[campo] = valor;
-    var nodo = caja().querySelector('.obr-criterio[data-clave="' + clave + '"]');
+    var nodo = nodoDe(clave);
     if (nodo) nodo.classList.toggle('is-ok', respondido(valorDe(clave)));
     cuentas();
   }
@@ -519,7 +556,7 @@
   }
 
   function elegir(boton) {
-    var nodo = boton.closest('.obr-criterio'), clave = nodo.getAttribute('data-clave');
+    var nodo = boton.closest('[data-clave]'), clave = nodo.getAttribute('data-clave');
     var c = criterioDe(clave), op = boton.getAttribute('data-op'), v = valorDe(clave), nuevo;
     if (c.tipo === 'opciones') {
       nuevo = Array.isArray(v) ? v.slice() : [];
@@ -568,7 +605,7 @@
   function alClic(ev) {
     var b = ev.target.closest('[data-accion]');
     if (!b || b.disabled) return;
-    var nodo = b.closest('.obr-criterio');
+    var nodo = b.closest('[data-clave]');
     var hacer = ACCIONES[b.getAttribute('data-accion')];
     if (hacer) hacer(b, nodo && nodo.getAttribute('data-clave'));
   }
@@ -576,7 +613,7 @@
   function alEscribir(ev) {
     var campo = ev.target.getAttribute && ev.target.getAttribute('data-campo');
     if (!campo) return;
-    var clave = ev.target.closest('.obr-criterio').getAttribute('data-clave');
+    var clave = ev.target.closest('[data-clave]').getAttribute('data-clave');
     if (ev.target.tagName === 'TEXTAREA') alto(ev.target);
     if (campo !== 'celda') { cambiar(clave, campo, ev.target.value); return; }
     var filas = filasDe(criterioDe(clave));

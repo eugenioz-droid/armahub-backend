@@ -16,6 +16,7 @@
  *   ficha.js      la ventana de la obra: Estado de obra (con el Edificio de obra, shared/edificio_obra.js) y las
  *                 pestañas que se habilitan
  *   figura.js     la figura de la barra en el protocolo (el render de ArmaHub, barmanager.js)
+ *   formulario.js «Datos de la obra» como formulario compacto (el acta del Excel): dónde va cada campo
  *   protocolo.js  un protocolo (pestaña Protocolos)
  *   plantilla.js  la base del protocolo (pestaña Protocolos, administración)
  *   protocolos.js la pestaña Protocolos: la lista, «Agregar protocolo» y qué vista se ve

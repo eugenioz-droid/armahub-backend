@@ -3,22 +3,26 @@
 PROTOCOLO DE CUBICACIÓN › EL PDF (7-dic, SPECS §5.3; programa fila 8.4).
 
 Una versión del protocolo de una obra, para revisarla con el cliente o mandársela: la cabecera (obra, estado,
-versión, base, avance y quién lo creó, guardó, revisó y cerró), «Datos de la obra» con lo que ArmaHub y aSa ya
-saben y, sección por sección como en pantalla, cada criterio con su respuesta en texto (o «Sin respuesta»), su
-observación, la figura de la barra por su código del Catálogo Armacero, el croquis del criterio y el de la opción
-elegida.
+versión, base, avance y quién lo creó, guardó, revisó y cerró), «Datos de la obra» como el acta del Excel, en dos
+columnas (8-dic: la obra a la izquierda con lo que ArmaHub y aSa ya saben, las cifras a la derecha y debajo cada
+ciclo con su fecha de entrega) y, sección por sección como en pantalla, cada criterio con su respuesta en texto (o
+«Sin respuesta»), su observación, la figura de la barra por su código del Catálogo Armacero, el croquis del criterio
+y el de la opción elegida.
 
 La misma hoja de los informes (hoja_pdf.HojaPDF). Sin rutas ni almacenamiento: el croquis lo lee quien llama
 (`leer(clave)` → bytes, o None si no está).
 """
 import io
 import re
+from itertools import zip_longest
 
 from . import protocolo as P
 from .hoja_pdf import HojaPDF
 
 ALTO_CROQUIS = 36            # mm: el detalle se lee sin que una sección ocupe tres hojas
 SANGRIA = 7                  # mm: la respuesta, bajo el texto del criterio (después de su número)
+COLUMNA = 93                 # mm: cada columna del acta de «Datos de la obra» (la hoja tiene 186)
+ROTULO = 34                  # mm: el rótulo de cada dato del acta, con la respuesta a su lado
 PIE = 297 - 20               # mm: donde empieza el pie (el corte automático deja 20)
 
 
@@ -107,7 +111,8 @@ class InformeProtocolo(HojaPDF):
         p.ln(2)
         self._titulo("%d. %s" % (n, parte["titulo"] or "Sin título"))
         if parte["sistema"]:
-            self._sistema()
+            self._acta(parte["criterios"])
+            return
         for k, c in enumerate(parte["criterios"], 1):
             self._criterio(k, c)
 
@@ -122,16 +127,87 @@ class InformeProtocolo(HojaPDF):
         p.set_text_color(*(color or self.TXT))
         p.multi_cell(self.W - 26 - sangria, 4.6, self._s(valor), align="L", new_x="LMARGIN", new_y="NEXT")
 
-    def _sistema(self):
-        """Lo que ArmaHub y aSa ya saben de la obra: se muestra, no se pregunta (como en pantalla)."""
+    # ── «Datos de la obra»: el acta, en dos columnas (como en pantalla, formulario.js) ──
+    def _del_sistema(self):
+        """Lo que ArmaHub y aSa ya saben de la obra (se muestra, no se pregunta): a la izquierda lo que la identifica
+        (como «ID obra» en el Excel); a la derecha, con las cifras, los pisos y ciclos del programa."""
         o = self.v["obra"]
         ciclos = [c["ciclo"] + (" (%s)" % c["despacho"] if c.get("despacho") else "") for c in o.get("ciclos") or []]
-        for k, v in (("Obra", o.get("nombre")), ("Cliente", o.get("cliente")),
-                     ("Constructora", o.get("constructora") if o.get("constructora") != o.get("cliente") else ""),
-                     ("Código aSa", o.get("codigo")), ("Pisos", ", ".join(o.get("pisos") or [])), ("Ciclos", ", ".join(ciclos))):
-            if v:
-                self._par(k, v)
+        izquierda = (("Obra", o.get("nombre")), ("Código aSa", o.get("codigo")), ("Cliente", o.get("cliente")),
+                     ("Constructora", o.get("constructora") if o.get("constructora") != o.get("cliente") else ""))
+        derecha = (("Pisos", ", ".join(o.get("pisos") or [])), ("Ciclos", ", ".join(ciclos)))
+        return ([(k, v, "", None, "") for k, v in izquierda if v], [(k, v, "", None, "") for k, v in derecha if v])
+
+    def _dato_de(self, c, rotulo):
+        """(rótulo, respuesta en texto, estilo, color, observación) de un criterio del acta."""
+        r = self.r.get(c["clave"]) or {}
+        texto, obs = P.valor_en_texto(c, r.get("valor")), r.get("obs") or ""
+        return (rotulo, texto, "", None, obs) if texto else (rotulo, "Sin respuesta", "I", self.AMBAR, obs)
+
+    def _acta(self, criterios):
+        """A la izquierda la obra (lo del sistema y los textos), a la derecha las cifras (y los pisos y ciclos del
+        programa); debajo, una fila por campo con su complemento al lado. Lo que no es un dato corto (una tabla, un
+        croquis), después, como en cualquier sección."""
+        acta = P.acta_de_la_obra(criterios)
+        izq, der = self._del_sistema()
+        izq += [self._dato_de(*f[0]) for f in acta["izquierda"]]
+        der = [self._dato_de(*f[0]) for f in acta["derecha"]] + der
+        self._filas(list(zip_longest(izq, der)))
+        cortas = [f for f in acta["abajo"] if P.es_campo(f[0][0])]
+        if cortas:
+            self.pdf.ln(1.5)
+            self._filas([[self._dato_de(*x) for x in f] + [None] * (2 - len(f)) for f in cortas])
+        for k, f in enumerate([f for f in acta["abajo"] if not P.es_campo(f[0][0])], 1):
+            self._criterio(k, f[0][0])
         self.pdf.ln(2)
+
+    def _lineas(self, ancho, texto, estilo, tam) -> int:
+        """Cuántas líneas ocupa el texto en ese ancho (sin escribirlo)."""
+        self.pdf.set_font("Helvetica", estilo, tam)
+        return len(self.pdf.multi_cell(ancho, 4, self._s(texto), dry_run=True, output="LINES"))
+
+    def _alto(self, dato) -> float:
+        """Lo que ocupa un dato del acta: el rótulo o la respuesta (con su observación), lo más alto."""
+        if not dato:
+            return 0
+        rotulo, valor, estilo, _, obs = dato
+        ancho = COLUMNA - ROTULO - 3
+        respuesta = self._lineas(ancho, valor, estilo or "B", 8.5) * 4.4
+        if obs:
+            respuesta += self._lineas(ancho, "Observación: " + obs, "I", 7.5) * 3.8
+        return max(self._lineas(ROTULO - 1, rotulo, "", 8) * 4, respuesta) + 1.2
+
+    def _filas(self, filas):
+        """Cada fila: [dato de la izquierda, dato de la derecha] (None si no hay); una línea fina entre filas."""
+        p = self.pdf
+        for fila in filas:
+            alto = max(self._alto(d) for d in fila)
+            if p.get_y() + alto > PIE:
+                p.add_page()
+            y = p.get_y()
+            for i, dato in enumerate(fila):
+                if dato:
+                    self._dato_acta(dato, self.X0 + i * COLUMNA, y)
+            p.set_draw_color(*self.BORDE)
+            p.line(self.X0, y + alto, self.X0 + self.W, y + alto)
+            p.set_xy(self.X0, y + alto + 0.8)
+
+    def _dato_acta(self, dato, x, y):
+        p, (rotulo, valor, estilo, color, obs) = self.pdf, dato
+        ancho = COLUMNA - ROTULO - 3
+        p.set_xy(x, y + 0.6)
+        p.set_font("Helvetica", "", 8)
+        p.set_text_color(*self.GRIS)
+        p.multi_cell(ROTULO - 1, 4, self._s(rotulo), align="L")
+        p.set_xy(x + ROTULO, y + 0.6)
+        p.set_font("Helvetica", estilo or "B", 8.5)
+        p.set_text_color(*(color or self.TXT))
+        p.multi_cell(ancho, 4.4, self._s(valor), align="L")
+        if obs:
+            p.set_x(x + ROTULO)
+            p.set_font("Helvetica", "I", 7.5)
+            p.set_text_color(*self.GRIS)
+            p.multi_cell(ancho, 3.8, self._s("Observación: " + obs), align="L")
 
     def _criterio(self, k, c):
         p, r = self.pdf, self.r.get(c["clave"]) or {}
