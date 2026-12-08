@@ -1345,16 +1345,40 @@ pero el render pasa a ser SVG iso para todas.)
 >     de secciones con «respondidos/total» y ✓ cuando está completa; a la derecha **una sección a la vez** («Sección n
 >     de N», título, criterios, Anterior · n / N · Siguiente; también las flechas del teclado cuando no se escribe).
 >     La primera sección es siempre **Datos de la obra**: lo que ArmaHub y aSa ya saben (obra, cliente, constructora
->     si es otra, código aSa, pisos y ciclos del programa con su primer despacho, protocolo creado), en un recuadro
->     gris «De ArmaHub y aSa» que no se edita, y debajo los criterios de la sección de la base que se llame así; si
->     la base no la tiene, la sección sólo muestra lo del sistema. El filtro «Ver Todos · Pendientes» se quitó: el
->     índice dice qué falta en cada sección. Los protocolos que ya existían se abren igual.
+>     si es otra, código aSa, pisos y ciclos del programa con su primer despacho, protocolo creado), que no se
+>     edita, junto con los criterios de la sección de la base que se llame así; si la base no la tiene, la sección
+>     sólo muestra lo del sistema. El filtro «Ver Todos · Pendientes» se quitó: el índice dice qué falta en cada
+>     sección. Los protocolos que ya existían se abren igual.
+>   - **«Datos de la obra» como formulario compacto** (8-dic, `formulario.js`; reemplaza el recuadro gris «De ArmaHub
+>     y aSa» y los criterios uno bajo otro). [Usuario 8-dic: «Te falta diseño. Los datos de la obra debieran ser un
+>     formulario compacto (como una UI) no líneas sobre líneas»; y seguir el acta del Excel «Protocolo 2025», hoja
+>     «Protocolo 2024», filas 3-14.] Un acta en dos columnas, cada campo en una fila «rótulo · respuesta ·
+>     Observación»: a la **izquierda** lo que identifica la obra (Obra, Código aSa, Cliente y Constructora del
+>     sistema; después los criterios de texto: Ubicación, Administrador de obra…); a la **derecha** las cifras (los
+>     criterios de número, con la unidad como sufijo del campo) y después Pisos, Ciclos y Protocolo creado del
+>     sistema. **Debajo**, una fila cada uno: el sí / no (botones segmentados) con su complemento al lado y las
+>     opciones cortas; la tabla y lo que lleva croquis o figura, a lo ancho. Lo del sistema va en el mismo formato,
+>     en gris y sin control. Nada fijo por clave, sólo reglas sobre lo que dice la base (iguales en `formulario.js`
+>     y en `protocolo.acta_de_la_obra`, que arma el PDF): **campo** = texto, número, sí / no, fecha o pocas
+>     opciones (≤ 40 caracteres entre todas), sin croquis ni figura; texto a la izquierda, número a la derecha, lo
+>     demás abajo; **complemento** = el criterio cuyo texto repite el del anterior seguido de dos puntos («Ciclos
+>     constructivos torre: fecha de entrega» tras «Ciclos constructivos torre») va en la misma fila, rotulado con lo
+>     que sigue («Fecha de entrega»). La observación: un botón pequeño «Observación» al final de la fila; abierta o
+>     escrita, una línea en cursiva bajo el campo. Bajo 900 px, una columna; en el teléfono, el rótulo arriba. En el
+>     modo reunión, rótulo de 220 px y letra de 18 px. El título «Acta de inicio de cubicaciones» y los encabezados
+>     del Excel no se repiten: la sección ya se llama «Datos de la obra». Las demás secciones no cambian.
 >   - **La base** («Protocolo de cubicación (base)», antes «Plantilla»; sólo admin y admin_calidad): el mismo formato
 >     (índice de secciones con cuántos criterios tiene cada una y «Agregar sección»; la sección a la vista con su
 >     título, Subir · Bajar · Quitar sección y sus criterios con «Editar»). Versiones borrador · vigente · anterior;
->     tipo de respuesta (una opción · varias · sí/no · número · texto · tabla); «Guardar» deja borrador, «Publicar»
->     la deja vigente, «Descartar borrador». Sin base, «Cargar base inicial» sube el Excel «Protocolo 2025»
->     (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28 croquis a R2 en `protocolo/croquis/inicial/`).
+>     tipo de respuesta (una opción · varias · sí/no · número · fecha · texto · tabla); «Guardar» deja borrador,
+>     «Publicar» la deja vigente, «Descartar borrador». **Fecha** (8-dic): el control de fecha del navegador; se
+>     guarda AAAA-MM-DD y se muestra dd-mm-aaaa (pantalla y PDF). En «Datos de la obra», sobre los criterios, la
+>     **vista previa** del formulario como lo verá el protocolo, al día mientras se edita. Sin base, «Cargar base
+>     inicial» sube el Excel «Protocolo 2025» (`armahub/data/protocolo_2025.json`, 6 secciones, 48 criterios, 28
+>     croquis a R2 en `protocolo/croquis/inicial/`; desde el 8-dic las dos fechas de entrega de los ciclos son
+>     Fecha). **Producción** tiene vigente la v1 cargada el 3-dic, con esas dos entregas como texto: se ven igual
+>     en el acta (la regla del complemento no depende del tipo), pero para el control de fecha hay que publicar una
+>     v2 con esos dos criterios en «Fecha» y después «Actualizar a la base v2» en cada protocolo en borrador.
 >     Nada del contenido vive en el código. En la base y en los avisos del servidor ya no dice «plantilla»; las rutas
 >     y las tablas conservan el nombre.
 > - **Croquis y figuras** (7-dic): los croquis se ven a tamaño legible: el del criterio a 200 px de alto; cada opción
@@ -1384,9 +1408,11 @@ pero el render pasa a ser SVG iso para todas.)
 >   - **PDF** (`protocolo_pdf.py`, la hoja de los informes: `hoja_pdf.HojaPDF`): se abre en otra pestaña. Cabecera
 >     «Protocolo de cubicación», la obra (cliente · aSa) y el estado en etiqueta de color (borrador ámbar, revisado
 >     azul, cerrado verde); versión y base, avance («n de N criterios respondidos») y los sellos creado · guardado ·
->     revisado · cerrado. Después las secciones como en pantalla («Datos de la obra» primero, con lo de ArmaHub y
->     aSa): cada criterio con su número, su texto, la respuesta en texto (las tablas como tabla; sin respuesta,
->     «Sin respuesta» en ámbar), la figura por su código («103B (Catálogo Armacero)»: el dibujo es del render web),
+>     revisado · cerrado. Después las secciones como en pantalla. «Datos de la obra» primero, como el acta (8-dic):
+>     dos columnas rótulo · valor (la izquierda y la derecha de la pantalla, con lo de ArmaHub y aSa), debajo cada
+>     campo con su complemento al lado y la observación en cursiva bajo el valor; lo que no es campo, como los demás
+>     criterios. En las otras secciones, cada criterio con su número, su texto, la respuesta en texto (las tablas
+>     como tabla; sin respuesta, «Sin respuesta» en ámbar), la figura por su código («103B (Catálogo Armacero)»: el dibujo es del render web),
 >     la observación y el croquis del criterio y el de la opción elegida (36 mm de alto; el muy apaisado, al ancho de
 >     la hoja). Un criterio no se separa de su croquis entre hojas. Un croquis que no se pudo leer dice «No
 >     disponible». Nombre: «Protocolo de cubicación - <obra> - v<n>.pdf».
@@ -1445,7 +1471,7 @@ compactas.
 |---------|-----------|---------|---------|
 | Estado de obra (antes Resumen; hecho 7-dic con KPIs, 4 tarjetas y el edificio, ver arriba) | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
-| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
+| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, como formulario compacto en dos columnas desde el 8-dic; croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
 | Pedidos | Cargas de despiece de la obra (`imports`) con su origen (ArmaScanner, A Detailer, manual), plano, ciclo, kg | Ve | No |
 | Terreno | Protocolo de entrega de enfierradura por elemento y ciclo: lista de chequeo, fotos, observaciones y aprobación. Pensada para pasar a la App Terreno (F13) | Ve | Revisa y aprueba |
