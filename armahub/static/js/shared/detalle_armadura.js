@@ -26,6 +26,9 @@
 //   DetalleArmadura.svg(modelo, {px})                   el detalle armado en SVG (también para el PDF)
 //   DetalleArmadura.figurasDe(detalle, valor)           {barra: código} de una respuesta (null si no hay)
 //   DetalleArmadura.respondido(detalle, valor)          la respuesta elige una figura para cada barra
+//   DetalleArmadura.figuraFila(código, columnas, fila)  la figura de una fila de tabla con sus medidas (trabas, soportes)
+//   DetalleArmadura.paraPdf(detalle, valor)             [detalle armado, barra 1, barra 2…] en SVG sueltos, para el PDF
+//   DetalleArmadura.filasParaPdf(código, columnas, filas)   la figura de cada fila, en SVG sueltos
 //
 // Estilos: static/css/detalle_armadura.css (.dar-*). Eventos propios (data-dar-*): no choca con la pantalla que lo use.
 (function (global) {
@@ -273,17 +276,42 @@
     }).join('');
   }
 
-  function recorte(id, r, g) {
-    return '<clipPath id="' + id + '"><rect x="' + g.X(r[0]) + '" y="' + g.Y(r[3]) + '" width="' + r1(r[2] - r[0]) +
-      '" height="' + r1(r[3] - r[1]) + '"/></clipPath>';
+  // EL RECORTE SE HACE EN EL DIBUJO, no con clipPath: el PDF (fpdf2) no recorta grupos y la lámina debe verse igual
+  // en pantalla y en papel. Lo que se ve de un segmento dentro de r: el trozo (y si sigue fuera), o null.
+  function trozo(p, q, r) {
+    var tt = visible(p, q, r);
+    if (!tt) return null;
+    var en = function (t) { return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; };
+    return { a: en(tt[0]), b: en(tt[1]), corta: tt[1] < 1 };
+  }
+  function segmentosEn(segs, r) {
+    return segs.map(function (s) { return trozo({ x: s[0], y: s[1] }, { x: s[2], y: s[3] }, r); })
+      .filter(Boolean).map(function (t) { return [t.a.x, t.a.y, t.b.x, t.b.y]; });
+  }
+  function piezasEn(piezas, v) {
+    return piezas.map(function (r) { return [Math.max(r[0], v[0]), Math.max(r[1], v[1]), Math.min(r[2], v[2]), Math.min(r[3], v[3])]; })
+      .filter(function (r) { return r[2] - r[0] > EPS && r[3] - r[1] > EPS; });
+  }
+  // Los tramos que se ven de una barra: una polilínea por cada trozo continuo dentro de su vista.
+  function tramosVisibles(puntos, r) {
+    var out = [], actual = null;
+    for (var i = 1; i < puntos.length; i++) {
+      var t = trozo(puntos[i - 1], puntos[i], r);
+      if (!t) { actual = null; continue; }
+      if (!actual) { actual = [t.a]; out.push(actual); }
+      actual.push(t.b);
+      if (t.corta) actual = null;
+    }
+    return out;
   }
 
-  function trazoBarra(b, g, phi, id) {
-    if (!b.puntos.length) return '';
+  function trazoBarra(b, g, phi) {
     var ancho = r1(Math.max(phi / 10, g.u * 0.9));
-    return '<polyline clip-path="url(#' + id + ')" points="' + b.puntos.map(function (p) { return g.X(p.x) + ',' + g.Y(p.y); }).join(' ') +
-      '" fill="none" stroke="' + b.color + '" stroke-width="' + ancho + '" stroke-linejoin="round" stroke-linecap="round"' +
-      (b.aviso ? ' stroke-dasharray="' + r1(g.u * 3) + ' ' + r1(g.u * 2) + '"' : '') + '/>';
+    return tramosVisibles(b.puntos, b.vista).map(function (tramo) {
+      return '<polyline points="' + tramo.map(function (p) { return g.X(p.x) + ',' + g.Y(p.y); }).join(' ') +
+        '" fill="none" stroke="' + b.color + '" stroke-width="' + ancho + '" stroke-linejoin="round" stroke-linecap="round"' +
+        (b.aviso ? ' stroke-dasharray="' + r1(g.u * 3) + ' ' + r1(g.u * 2) + '"' : '') + '/>';
+    }).join('');
   }
 
   function numeroBarra(b, g, piezas) {
@@ -295,22 +323,18 @@
       'font-weight="700" font-size="' + r1(r * 1.25) + '" fill="#FFFFFF">' + b.n + '</text>';
   }
 
-  var sec = 0;   // ids de recorte únicos en la página
-
   // El detalle armado: el hormigón (relleno + contorno + cortes de la ventana) y las barras, recortado a la ventana.
   function svg(modelo, opts) {
-    var g = svgDe(modelo, (opts && opts.px) || 420), id = 'dar-v' + (++sec), u = g.u, v = g.v;
-    var recortes = modelo.barras.map(function (b, i) { return recorte(id + '-' + i, b.vista, g); }).join('');
-    var piezas = modelo.piezas.map(function (r) {
+    var g = svgDe(modelo, (opts && opts.px) || 420), u = g.u, v = g.v;
+    var piezas = piezasEn(modelo.piezas, v).map(function (r) {
       return '<rect x="' + g.X(r[0]) + '" y="' + g.Y(r[3]) + '" width="' + r1(r[2] - r[0]) + '" height="' + r1(r[3] - r[1]) + '"/>';
     }).join('');
     return '<svg xmlns="http://www.w3.org/2000/svg" class="dar-svg" viewBox="0 0 ' + r1(g.W) + ' ' + r1(g.H) + '" width="' +
-      g.ancho + '" height="' + g.alto + '" role="img"><defs><clipPath id="' + id + '"><rect x="0" y="0" width="' + r1(g.W) +
-      '" height="' + r1(g.H) + '"/></clipPath>' + recortes + '</defs><g clip-path="url(#' + id + ')"><g fill="' + HORMIGON + '">' + piezas + '</g>' +
-      lineas(contorno(modelo.piezas), g, ' stroke="' + BORDE + '" stroke-width="' + r1(u * 0.45) + '"') +
+      g.ancho + '" height="' + g.alto + '" role="img"><g fill="' + HORMIGON + '">' + piezas + '</g>' +
+      lineas(segmentosEn(contorno(modelo.piezas), v), g, ' stroke="' + BORDE + '" stroke-width="' + r1(u * 0.45) + '"') +
       lineas(cortesDeVentana(v, modelo.piezas), g, ' stroke="' + BORDE + '" stroke-width="' + r1(u * 0.35) +
         '" stroke-dasharray="' + r1(u * 2.4) + ' ' + r1(u * 1.4) + '"') +
-      modelo.barras.map(function (b, i) { return trazoBarra(b, g, modelo.phi, id + '-' + i); }).join('') + '</g>' +
+      modelo.barras.map(function (b) { return trazoBarra(b, g, modelo.phi); }).join('') +
       modelo.barras.map(function (b) { return numeroBarra(b, g, modelo.piezas); }).join('') + '</svg>';
   }
 
@@ -344,6 +368,59 @@
         (b.aviso ? '<span class="arm-tag arm-tag--warning">' + esc(b.aviso) + '</span>' : '') + '</div>' +
         figuraAparte(b, modelo.phi, tam) + '</div>';
     }).join('');
+  }
+
+  // ══════ Una fila de tabla dibujada (trabas, soportes) ══════
+  // Cada columna de la tabla puede decir qué lados de la figura mide (`lados` en la base: «b» → B; «a» → A y E). La
+  // figura se dibuja con las medidas de la fila; un lado sin medida conserva la proporción con que la figura está
+  // dibujada en el catálogo y lleva sólo su letra (no se inventa un largo).
+  function largosDibujados(codigo) {
+    var f = catalogo().get(codigo), geo = f && f.geometria, out = {};
+    if (!geo || !geo.tramos || !geo.puntos || geo.puntos.length < 2) return null;
+    geo.tramos.forEach(function (t, i) {
+      var p = geo.puntos[i], q = geo.puntos[i + 1];
+      if (p && q && t.lado) out[t.lado] = Math.sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y));
+    });
+    return out;
+  }
+  function medida(v) {
+    var n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
+    return isFinite(n) && n > 0 ? n : null;
+  }
+  function medidasDeFila(columnas, fila, l0) {
+    var m = {};
+    (columnas || []).forEach(function (k) {
+      var v = medida(fila[k.id]);
+      (k.lados || []).forEach(function (L) { if (v && l0[L]) m[L] = v; });
+    });
+    return m;
+  }
+  function conLados(columnas) { return (columnas || []).some(function (k) { return (k.lados || []).length; }); }
+  function figuraFila(codigo, columnas, fila, tam) {
+    var l0 = codigo && largosDibujados(codigo), m = l0 ? medidasDeFila(columnas, fila || {}, l0) : {}, letras = Object.keys(m);
+    if (!letras.length || typeof global._bmFiguraSvg !== 'function') return '';
+    var k = letras.reduce(function (s, L) { return s + m[L] / l0[L]; }, 0) / letras.length;
+    var barra = { figura: codigo, diam: PHI, rotulos: {} };
+    Object.keys(l0).forEach(function (L) {
+      barra['dim_' + L.toLowerCase()] = m[L] || r1(l0[L] * k);
+      barra.rotulos[L] = m[L] ? L + ' ' + m[L] : L;
+    });
+    return global._bmFiguraSvg(barra, tam || 's');
+  }
+
+  // ══════ Para el PDF: SVG sueltos (con su espacio de nombres), los mismos de la pantalla ══════
+  function suelto(html) {
+    var m = /<svg[\s\S]*<\/svg>/.exec(html || '');
+    if (!m) return '';
+    return /^<svg[^>]*xmlns=/.test(m[0]) ? m[0] : m[0].replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  // El detalle armado y cada barra aparte (vacío la que no tiene dibujo), en el orden de las barras.
+  function paraPdf(det, valor) {
+    var m = lamina(det, figurasDe(det, valor) || {}, ajustesDe(det, valor));
+    return [svg(m, { px: 440 })].concat(m.barras.map(function (b) { return suelto(figuraAparte(b, m.phi, 'l')); }));
+  }
+  function filasParaPdf(codigo, columnas, filas) {
+    return (filas || []).map(function (f) { return suelto(figuraFila(codigo, columnas, f, 'm')); });
   }
 
   function laminaHtml(det, valor, tam) {
@@ -444,6 +521,7 @@
 
   global.DetalleArmadura = {
     preparar: preparar, montar: montar, lamina: lamina, svg: svg, aparte: aparte, laminaHtml: laminaHtml,
-    figurasDe: figurasDe, ajustesDe: ajustesDe, respondido: respondido, enTexto: enTexto, COLORES: COLORES
+    figurasDe: figurasDe, ajustesDe: ajustesDe, respondido: respondido, enTexto: enTexto, COLORES: COLORES,
+    figuraFila: figuraFila, conLados: conLados, paraPdf: paraPdf, filasParaPdf: filasParaPdf
   };
 })(typeof window !== 'undefined' ? window : globalThis);

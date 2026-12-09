@@ -92,7 +92,13 @@ check('una línea por barra, con su color', (svg.match(/<polyline/g) || []).leng
 check('el hormigón es la unión de las piezas: el borde entre los dos muros no se dibuja',
       !/<line x1="90" y1="105" x2="110" y2="105"/.test(svg), svg.slice(0, 300));
 check('donde la ventana corta el muro (sigue más allá), línea de corte', (svg.match(/stroke-dasharray/g) || []).length >= 2);
-check('cada barra con su número y su recorte', (svg.match(/<circle/g) || []).length === 4 && (svg.match(/<clipPath/g) || []).length === 5);
+const caja = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+const puntosSvg = [].concat(...(svg.match(/points="[^"]*"/g) || []).map((x) => x.slice(8, -1).split(' ').map((p) => p.split(',').map(Number))));
+const rects = (svg.match(/<rect [^>]*>/g) || []).map((x) => ['x', 'y', 'width', 'height'].map((k) => Number(x.match(new RegExp(' ' + k + '="([-0-9.]+)"'))[1])));
+check('cada barra con su número; el recorte va en el dibujo (sin clipPath, el PDF no lo lee): hormigón y barras dentro de la ventana',
+      (svg.match(/<circle/g) || []).length === 4 && !/clip/.test(svg) && puntosSvg.length > 8
+      && puntosSvg.every(([x, y]) => x >= -0.05 && y >= -0.05 && x <= caja[0] + 0.05 && y <= caja[1] + 0.05)
+      && rects.every(([x, y, w, h]) => x >= 0 && y >= 0 && x + w <= caja[0] + 0.05 && y + h <= caja[1] + 0.05), JSON.stringify(rects));
 check('mide en px lo pedido (el lado mayor)', /width="\d+" height="400"/.test(svg) || /width="400" height="\d+"/.test(svg));
 
 console.log('\nLas barras aparte (render de ArmaHub)');
@@ -142,6 +148,37 @@ check('sólo lectura: la elección se ve (apagada) y no cambia', /disabled>2 × 
 const vacio = { innerHTML: '', addEventListener() {}, querySelectorAll: () => [] };
 D.montar(vacio, { detalle: MH, valor: null, editable: false });
 check('sólo lectura y sin respuesta: sólo la lámina', !/dar-seg/.test(vacio.innerHTML) && /dar-lamina/.test(vacio.innerHTML));
+
+console.log('\nPara el PDF: los mismos dibujos, en SVG sueltos');
+const pdf = D.paraPdf(MH, { modo: 'sugerido', sugerido: 's1' });
+check('el detalle armado y una barra por barra del caso, sin recortes que el PDF no lea',
+      pdf.length === 3 && /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" class="dar-svg"/.test(pdf[0]) && !/clip|id=/.test(pdf[0]));
+check('cada barra aparte, sola y con su espacio de nombres', pdf[1] === '<svg xmlns="http://www.w3.org/2000/svg" data-fig="104B"></svg>', pdf[1]);
+
+// Las filas dibujadas leen la figura del catálogo (al final: el catálogo de prueba reemplaza al espejo).
+console.log('\nUna fila de tabla dibujada (trabas, soportes)');
+global.ModeladorCatalogoFiguras.actualizar({ figuras: [{ codigo: '105A', parciales: ['A', 'B', 'C', 'D', 'E'],
+  geometria: { dim: '2D', tramos: ['A', 'B', 'C', 'D', 'E'].map((L) => ({ lado: L })),
+               puntos: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }, { x: 50, y: 20 }, { x: 50, y: 0 }, { x: 60, y: 0 }] } }] });
+const SOPORTE = [{ id: 'piso', titulo: 'Piso' }, { id: 'a', titulo: 'a', lados: ['A', 'E'] }, { id: 'b', titulo: 'b', lados: ['B', 'D'] },
+                 { id: 'c', titulo: 'c', lados: ['C'] }];
+dibujadas.length = 0;
+const fila = D.figuraFila('105A', SOPORTE, { piso: 'P1', a: '12', b: '8,5', c: '30' }, 's');
+const silla = dibujadas[0] && dibujadas[0][0];
+check('cada columna pone su medida en sus lados (a en A y E; b en B y D, con coma decimal), con su rótulo',
+      /data-fig="105A"/.test(fila) && silla.dim_a === 12 && silla.dim_e === 12 && silla.dim_b === 8.5 && silla.dim_d === 8.5
+      && silla.dim_c === 30 && silla.rotulos.A === 'A 12' && silla.rotulos.D === 'D 8.5' && dibujadas[0][1] === 's', JSON.stringify(silla));
+dibujadas.length = 0;
+D.figuraFila('105A', SOPORTE, { b: '40' }, 's');
+const parcial = dibujadas[0][0];
+check('un lado sin medida conserva la proporción del dibujo del catálogo y lleva sólo su letra (no se inventa un largo)',
+      parcial.dim_b === 40 && parcial.dim_c === 80 && parcial.dim_a === 20 && parcial.rotulos.C === 'C' && parcial.rotulos.B === 'B 40',
+      JSON.stringify(parcial));
+check('sin medidas, o sin el dibujo de la figura: nada', D.figuraFila('105A', SOPORTE, { piso: 'P1' }) === ''
+      && D.figuraFila('999Z', SOPORTE, { a: '10' }) === '' && !D.conLados([{ id: 'x' }]) && D.conLados(SOPORTE));
+check('para el PDF: una por fila (vacía la que no tiene medidas)',
+      JSON.stringify(D.filasParaPdf('105A', SOPORTE, [{ a: '10' }, {}])) ===
+      JSON.stringify(['<svg xmlns="http://www.w3.org/2000/svg" data-fig="105A"></svg>', '']));
 
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTODO OK');
 process.exit(fallos ? 1 : 0);

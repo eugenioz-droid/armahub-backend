@@ -17,7 +17,8 @@ protocolo.py; acá el permiso, la conexión y la bitácora (audit).
     POST /protocolo/obra/{id}/nueva-version      desde la última, si está cerrada
     POST /protocolo/obra/{id}/actualizar-plantilla   pasa el borrador a la plantilla vigente
     GET  /protocolo/obra/{id}/vigente            los criterios acordados, planos (para ArmaScanner, fila 8.5)
-    GET  /protocolo/obra/{id}/pdf                el PDF de una versión (?version=n; si no, la última)
+    GET  /protocolo/obra/{id}/pdf                el PDF de una versión (?version=n; si no, la última), sin dibujos
+    POST /protocolo/obra/{id}/pdf                {version, laminas}: el PDF con lo dibujado (Detalle de armadura, tablas)
     POST /protocolo/obra/{id}/enviar             el PDF por correo; queda en el registro de envíos (fila 8.4)
 
 Quién: el protocolo de la obra lo ve y lo edita cualquier usuario interno (usuario 3-dic); el cliente, no
@@ -29,7 +30,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
-from . import mailer, protocolo, protocolo_pdf, storage
+from . import mailer, protocolo, protocolo_laminas, protocolo_pdf, storage
 from .auth import get_current_user, require_admin_or_admin_calidad
 from .db import audit, get_conn
 
@@ -211,18 +212,21 @@ def _croquis(clave: str):
         return None
 
 
-def _pdf(id_proyecto: str, version: int, email: str) -> tuple:
-    """(la vista de la versión, el nombre de quien la pide, el PDF)."""
+def _pdf(id_proyecto: str, version: int, email: str, laminas=None) -> tuple:
+    """(la vista de la versión, el nombre de quien la pide, el PDF). `laminas`: los dibujos que manda la pantalla
+    (Detalle de armadura y tablas dibujadas), revisados contra la versión guardada."""
     vista, nombre = _con_cursor(protocolo.para_enviar, id_proyecto, version, email)
-    return vista, nombre, protocolo_pdf.InformeProtocolo(vista, _croquis).build()
+    p = vista["protocolo"]
+    try:
+        revisadas = protocolo_laminas.laminas_validas(protocolo.criterios_de(p["contenido"]), p.get("respuestas") or {}, laminas)
+    except protocolo_laminas.LaminaInvalida as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return vista, nombre, protocolo_pdf.InformeProtocolo(vista, _croquis, revisadas).build()
 
 
-@router.get("/protocolo/obra/{id_proyecto}/pdf")
-def pdf_del_protocolo(id_proyecto: str, version: int = 0, user=Depends(get_current_user)):
-    """El PDF de la versión pedida (o de la última), para verlo en el navegador, imprimirlo o mandarlo."""
-    _interno(user)
+def _respuesta_pdf(id_proyecto: str, version: int, user, laminas=None) -> Response:
     email = user.get("email", "?")
-    vista, _, pdf = _pdf(id_proyecto, version, email)
+    vista, _, pdf = _pdf(id_proyecto, version, email, laminas)
     audit(email, "protocolo_pdf", f"v{vista['protocolo']['version']}", "proyecto", id_proyecto)
     from urllib.parse import quote
     nombre = protocolo_pdf.nombre_archivo(vista)
@@ -231,10 +235,30 @@ def pdf_del_protocolo(id_proyecto: str, version: int = 0, user=Depends(get_curre
                     headers={"Content-Disposition": f"inline; filename=\"{plano}\"; filename*=UTF-8''{quote(nombre)}"})
 
 
+@router.get("/protocolo/obra/{id_proyecto}/pdf")
+def pdf_del_protocolo(id_proyecto: str, version: int = 0, user=Depends(get_current_user)):
+    """El PDF de la versión pedida (o de la última), para verlo en el navegador, imprimirlo o mandarlo."""
+    _interno(user)
+    return _respuesta_pdf(id_proyecto, version, user)
+
+
+class PedirPdf(BaseModel):
+    version: int = 0
+    laminas: dict = {}
+
+
+@router.post("/protocolo/obra/{id_proyecto}/pdf")
+def pdf_con_dibujos(id_proyecto: str, datos: PedirPdf, user=Depends(get_current_user)):
+    """El mismo PDF con lo dibujado: la pantalla manda los SVG del Detalle de armadura y de las tablas dibujadas."""
+    _interno(user)
+    return _respuesta_pdf(id_proyecto, datos.version, user, datos.laminas)
+
+
 class EnviarProtocolo(BaseModel):
     version: int = 0
     para: str
     mensaje: str = ""
+    laminas: dict = {}
 
 
 @router.post("/protocolo/obra/{id_proyecto}/enviar")
@@ -249,7 +273,7 @@ def enviar_protocolo(id_proyecto: str, datos: EnviarProtocolo, user=Depends(get_
         para = protocolo.destinatarios(datos.para)
     except protocolo.ErrorProtocolo as e:
         raise HTTPException(status_code=e.codigo, detail=str(e))
-    vista, nombre, pdf = _pdf(id_proyecto, datos.version, email)
+    vista, nombre, pdf = _pdf(id_proyecto, datos.version, email, datos.laminas)
     asunto = protocolo.asunto_envio(vista)
     try:
         mailer.send_email(para, asunto, protocolo.html_envio(vista, datos.mensaje[:4000], nombre), reply_to=email,

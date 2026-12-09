@@ -732,7 +732,7 @@ check("las rutas que usa la pantalla existen",
        ("POST", "/protocolo/obra/{id_proyecto}/guardar"), ("POST", "/protocolo/obra/{id_proyecto}/estado"),
        ("POST", "/protocolo/obra/{id_proyecto}/nueva-version"), ("POST", "/protocolo/obra/{id_proyecto}/actualizar-plantilla"),
        ("GET", "/protocolo/obra/{id_proyecto}/vigente"), ("GET", "/protocolo/obra/{id_proyecto}/pdf"),
-       ("POST", "/protocolo/obra/{id_proyecto}/enviar")} == rutas, rutas)
+       ("POST", "/protocolo/obra/{id_proyecto}/pdf"), ("POST", "/protocolo/obra/{id_proyecto}/enviar")} == rutas, rutas)
 todo_js = "\n".join(JS.values()) + lee("static", "js", "features", "obras_registro", "lista.js")
 directas = set(re.findall(r"'(/protocolo/[a-z/\-]+)'", todo_js)) - {"/protocolo/obra/"}
 de_obra = {"/protocolo/obra/{id_proyecto}" + x for x in re.findall(r"(?:ruta|pedir)\('(/[a-z\-]+)'", todo_js)}
@@ -741,7 +741,7 @@ check("cada ruta que pide el front está en el router",
 check("la plantilla es sólo del administrador, en cada ruta",
       API_FUENTE.count("admin=Depends(require_admin_or_admin_calidad)") == 6 and API_FUENTE.count('@router.post("/protocolo/plantilla') == 5)
 check("cada ruta de la obra pasa por el permiso de usuario interno",
-      API_FUENTE.count("    _interno(user)\n") == API_FUENTE.count("user=Depends(get_current_user)") == 10)
+      API_FUENTE.count("    _interno(user)\n") == API_FUENTE.count("user=Depends(get_current_user)") == 11)
 check("la lógica no sabe de HTTP (capas, PROTOCOLO_GENERAL_REP §10)", "from fastapi" not in FUENTE and "import fastapi" not in FUENTE)
 check("el cliente sigue sin entrar: ninguna ruta del protocolo está en su lista", "protocolo" not in AUTH.split("CLIENTE_PUEDE = (")[1].split(")\n_CLIENTE")[0])
 check("la pestaña Protocolos (7-dic) en lugar de Plantilla, para todos los usuarios internos; su cargador en index.js",
@@ -921,9 +921,31 @@ def migrar(v1, sql):
     return out
 
 
+# La 195 agrega a las tablas de trabas y soportes qué lado de la figura mide cada columna (para dibujar cada fila).
+MIG195 = open(os.path.join(ROOT, "armahub", "migrations", "195_protocolo_lados_tablas.sql"), encoding="utf-8").read()
+
+
+def migrar195(contenido, sql):
+    """Lo que hace la migración 195 (leído del SQL), si sus guardas se cumplen."""
+    out = json.loads(json.dumps(contenido))
+    losas = out["secciones"][1]["criterios"]
+    guardas = re.findall(r"contenido #>> '\{secciones,1,criterios,(\d),columnas,(\d),id\}' = '(\w)'", sql)
+    if any(losas[int(i)]["columnas"][int(k)]["id"] != col for i, k, col in guardas):
+        return out
+    for i, k, lados in re.findall(r"'\{secciones,1,criterios,(\d),columnas,(\d),lados\}', '(\[[^']*\])'", sql):
+        losas[int(i)]["columnas"][int(k)]["lados"] = json.loads(lados)
+    return out
+
+
 guardias = re.findall(r"'\{secciones,(\d),criterios,(\d+),clave\}' = '(\w+)'", MIG)
-check("migración 194: deja lo mismo que base_v2 (los casos tal cual, normalizados, con sus referencias)",
-      migrar(V1, MIG) == V2, [c["clave"] for c in migrar(V1, MIG)["secciones"][2]["criterios"]])
+check("migraciones 194 y 195: dejan lo mismo que base_v2 (los casos tal cual, normalizados, con sus referencias; las "
+      "tablas de Losas con el lado que mide cada columna)",
+      migrar195(migrar(V1, MIG), MIG195) == V2, [c["clave"] for c in migrar(V1, MIG)["secciones"][2]["criterios"]])
+check("base_v2: la traba mide b en B; el soporte, a en A y E, b en B y D, c en C; las demás columnas, nada",
+      [k.get("lados") for k in CV2["trabas_muro"]["columnas"]] == [None, None, None, None, ["B"]]
+      and [k.get("lados") for k in CV2["soportes_losa"]["columnas"]] == [None, None, ["A", "E"], ["B", "D"], ["C"]])
+CAMBIADA = json.loads(json.dumps(V1).replace('"id": "b"', '"id": "bb"'))
+check("migración 195: con las columnas en otro lugar, no hace nada", migrar195(CAMBIADA, MIG195) == CAMBIADA)
 check("migración 194: sólo si cada clave está donde la v1 la tiene (si no, no hace nada)",
       len(guardias) == 14 and all(V1["secciones"][int(s)]["criterios"][int(i)]["clave"] == k for s, i, k in guardias)
       and "estado = 'vigente'" in MIG and "b.estado = 'borrador'" in MIG and '@.tipo == "detalle"' in MIG)
@@ -932,6 +954,11 @@ sql_partes = _split_sql_statements(MIG)
 check("migración 194: una sola sentencia que inserta el borrador; no publica, no borra ni toca protocolos",
       len(sql_partes) == 1 and sql_partes[0].startswith("INSERT INTO protocolo_plantillas") and "'borrador'" in sql_partes[0]
       and not re.search(r"\b(DELETE|UPDATE|DROP|ALTER|TRUNCATE)\b|INSERT INTO protocolos\b|'vigente',", MIG) and "$$" not in MIG)
+partes195 = _split_sql_statements(MIG195)
+check("migración 195: una sola sentencia, sólo sobre la base de la 194; sube la revisión y no toca estados ni protocolos",
+      len(partes195) == 1 and partes195[0].startswith("UPDATE protocolo_plantillas") and "creada_por = 'migracion_194'" in MIG195
+      and "revision = revision + 1" in partes195[0] and "estado" not in partes195[0] and "protocolos " not in MIG195
+      and not re.search(r"\b(DELETE|INSERT|DROP|ALTER|TRUNCATE)\b", partes195[0]) and "$$" not in MIG195)
 
 # Producción: la v1 vigente, un protocolo en borrador sobre ella y la v2 que dejó la migración.
 B2 = Base()
@@ -940,7 +967,7 @@ API.get_conn = lambda: B2
 B2.t["protocolo_plantillas"] = [
     {"id": 1, "version": 1, "estado": "vigente", "contenido": V1, "revision": 1, "guardada_por": "admin@x.cl", "guardada_el": AHORA,
      "publicada_por": "admin@x.cl", "publicada_el": AHORA},
-    {"id": 2, "version": 2, "estado": "borrador", "contenido": migrar(V1, MIG), "revision": 1, "guardada_por": "migracion_194",
+    {"id": 2, "version": 2, "estado": "borrador", "contenido": migrar195(migrar(V1, MIG), MIG195), "revision": 2, "guardada_por": "migracion_194",
      "guardada_el": AHORA, "publicada_por": None, "publicada_el": None}]
 API.crear_protocolo("O1", user=CUBI)
 v = API.protocolo_de_obra("O1", user=CUBI)
@@ -955,16 +982,16 @@ check("la base abre en la v2 (borrador): cada caso con sus referencias y su dire
 sin_minimo = json.loads(json.dumps(r["plantilla"]["contenido"]))
 sin_minimo["secciones"][2]["criterios"] = [c for c in sin_minimo["secciones"][2]["criterios"] if c["clave"] != "figuras_mh_t"]
 try:
-    API.guardar_plantilla(API.GuardarPlantilla(contenido=sin_minimo, revision=1), admin=ADMIN)
+    API.guardar_plantilla(API.GuardarPlantilla(contenido=sin_minimo, revision=2), admin=ADMIN)
     rechazo = None
 except API.HTTPException as ex:
     rechazo = ex
 check("un caso mínimo no se quita de la base, y dice cuál",
-      rechazo is not None and rechazo.status_code == 400 and "Cruce en T" in rechazo.detail and B2.t["protocolo_plantillas"][1]["revision"] == 1)
+      rechazo is not None and rechazo.status_code == 400 and "Cruce en T" in rechazo.detail and B2.t["protocolo_plantillas"][1]["revision"] == 2)
 con_caso = json.loads(json.dumps(r["plantilla"]["contenido"]))
 extra = dict(json.loads(json.dumps(CASOS[0])), clave="", texto="Figuras para MH – Cruce en X", obligatorio=False)
 con_caso["secciones"][2]["criterios"].insert(6, extra)
-r = API.guardar_plantilla(API.GuardarPlantilla(contenido=con_caso, revision=1), admin=ADMIN)
+r = API.guardar_plantilla(API.GuardarPlantilla(contenido=con_caso, revision=2), admin=ADMIN)
 CX = r["plantilla"]["contenido"]["secciones"][2]["criterios"]
 check("se agrega un caso (no obligatorio) y después se quita: los mínimos se quedan",
       CX[6]["clave"] == "figuras_para_mh_cruce_en_x" and not CX[6]["obligatorio"] and CX[6]["tipo"] == "detalle")
@@ -994,6 +1021,82 @@ check("con los obligatorios respondidos, se marca revisado", v["protocolo"]["est
 porc = {c["clave"]: c for c in API.criterios_de_la_obra("O2", en_curso=1, user=USC)["criterios"]}
 check("la lectura para ArmaScanner trae el detalle en texto y las figuras por barra",
       porc["figuras_mh_t"]["valor_texto"] == "2 × 102A" and porc["figuras_mh"]["valor"]["figuras"]["b"] == "105B")
+
+print("\nTEST: el PDF con lo dibujado (Detalle de armadura y tablas dibujadas)")
+from armahub import protocolo_laminas as PL  # noqa: E402
+# Como los manda la pantalla: el detalle armado (detalle_armadura.js: svg) y una barra aparte (render de ArmaHub, con
+# su flecha, sus arcos y el rótulo de un ángulo).
+ARMADO = ('<svg xmlns="http://www.w3.org/2000/svg" class="dar-svg" viewBox="0 0 230 64" width="440" height="122" role="img">'
+          '<defs><clipPath id="dar_v1"><rect x="0" y="0" width="230" height="64"/></clipPath><clipPath id="dar_v1_0">'
+          '<rect x="0" y="0" width="230" height="64"/></clipPath></defs><g clip-path="url(#dar_v1)"><g fill="#E7E9ED">'
+          '<rect x="15" y="22" width="200" height="20"/></g><line x1="15" y1="42" x2="215" y2="42" stroke="#475467" stroke-width="1"/>'
+          '<polyline clip-path="url(#dar_v1_0)" points="25.8,36.3 18.7,29.3 212,25 200.7,31.2" fill="none" stroke="#104F9E" '
+          'stroke-width="2.1"/></g><circle cx="116.3" cy="10.9" r="7.4" fill="#104F9E"/><text x="116.3" y="14" '
+          'text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="9.3" fill="#FFFFFF">1</text></svg>')
+PIEZA = ('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="118" viewBox="0 0 160 118" style="max-width:100%; height:auto;">'
+         '<defs><marker id="disArw7E" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z"/>'
+         '</marker></defs><path d="M 98.9 93.9 L 121.6 93.9 A 2.06 2.06 0 0 0 123.1 90.4 L 58.1 25.4" fill="none" stroke="#104F9E" '
+         'stroke-width="2" marker-end="url(#disArw7E)"/><text x="40" y="40" font-size="9" fill="#c62828">α1</text>'
+         '<text x="60" y="60" font-size="8" fill="#999">C 15 · 90°</text></svg>')
+svg_a, ancho_a, alto_a = PL.svg_para_pdf(ARMADO)
+svg_p = PL.svg_para_pdf(PIEZA)[0].decode("utf-8")
+check("un dibujo de la pantalla pasa tal cual (con su tamaño y sus recortes)",
+      (ancho_a, alto_a) == (230, 64) and b'clip-path="url(#dar_v1_0)"' in svg_a and svg_a.startswith(b"<svg xmlns=\"http://www.w3.org/2000/svg\""))
+check("para la hoja: sin flechas (el PDF no las dibuja) y las letras griegas escritas, como en el resto del PDF",
+      "marker" not in svg_p and ">alfa1<" in svg_p and "90°" in svg_p and "A 2.06 2.06" in svg_p, svg_p)
+MALOS = {"con DOCTYPE": '<svg xmlns="http://www.w3.org/2000/svg"><!DOCTYPE x [<!ENTITY a "b">]></svg>',
+         "con imagen": '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><image href="file:///etc/passwd"/></svg>',
+         "con enlace": '<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink" width="1" height="1">'
+                       '<use x:href="#a"/></svg>',
+         "con guion": '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><script>1</script></svg>',
+         "con url externa": '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect fill="url(http://x.cl/a)"/></svg>',
+         "sin espacio de nombres": '<svg width="1" height="1"><rect/></svg>', "que no es SVG": "<html></html>",
+         "sin tamaño": '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>',
+         "enorme": '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">' + "<g/>" * 40000 + "</svg>", "vacío": None}
+
+
+def rechaza(svg):
+    try:
+        PL.svg_para_pdf(svg)
+        return False
+    except PL.LaminaInvalida:
+        return True
+
+
+check("no pasa lo que no es un dibujo: " + ", ".join(MALOS), all(rechaza(s) for s in MALOS.values()),
+      [k for k, s in MALOS.items() if not rechaza(s)])
+CRIT2 = P.criterios_de(API.protocolo_de_obra("O2", user=USC)["protocolo"]["contenido"])
+RESP2 = {"figuras_mh": RD["figuras_mh"], "trabas_muro": {"valor": [{"espesor": "20", "b": "14"}, {"espesor": "25"}]}}
+
+
+def lamina_mala(laminas):
+    try:
+        PL.laminas_validas(CRIT2, RESP2, laminas)
+        return False
+    except PL.LaminaInvalida as e:
+        return str(e)
+
+
+buenas = PL.laminas_validas(CRIT2, RESP2, {"figuras_mh": [ARMADO, PIEZA, ""], "trabas_muro": [PIEZA, ""]})
+check("las láminas, revisadas contra lo guardado: el detalle (armado + una por barra) y una por fila; la vacía, sin dibujo",
+      [x is None for x in buenas["figuras_mh"]] == [False, False, True] and [x is None for x in buenas["trabas_muro"]] == [False, True])
+check("no pasan: un criterio que no se dibuja, uno sin respuesta, ni otra cantidad de dibujos",
+      lamina_mala({"ubicacion": [ARMADO]}) and lamina_mala({"figuras_mv_excentrico": [ARMADO] * 5})
+      and "Figuras para MH" in (lamina_mala({"figuras_mh": [ARMADO, PIEZA]}) or "") and lamina_mala([ARMADO]))
+sin = API.pdf_del_protocolo("O2", version=1, user=USC).body
+con = API.pdf_con_dibujos("O2", API.PedirPdf(version=1, laminas={"figuras_mh": [ARMADO, PIEZA, PIEZA]}), user=USC).body
+check("POST …/pdf: el mismo PDF con el detalle dibujado (vector, más pesado que sin dibujos); el GET sigue igual",
+      sin.startswith(b"%PDF") and con.startswith(b"%PDF") and len(con) > len(sin) + 500, (len(sin), len(con)))
+check("con un dibujo que no corresponde, 400 y dice por qué",
+      codigo(API.pdf_con_dibujos, "O2", API.PedirPdf(version=1, laminas={"figuras_mh": [ARMADO]}), user=USC) == 400
+      and codigo(API.pdf_con_dibujos, "O2", API.PedirPdf(version=1, laminas={"figuras_mh": ["<svg>", PIEZA, PIEZA]}), user=USC) == 400)
+vista_tabla = API.protocolo_de_obra("O2", user=USC)
+vista_tabla["protocolo"]["respuestas"] = dict(vista_tabla["protocolo"]["respuestas"], **RESP2)
+hoja_tabla = PDF.InformeProtocolo(vista_tabla, API._croquis, PL.laminas_validas(CRIT2, RESP2, {
+    "figuras_mh": [ARMADO, PIEZA, PIEZA], "trabas_muro": [PIEZA, ""]})).build()
+check("la tabla dibujada: la figura de cada fila bajo la tabla (y «Sin dibujo» la que no tiene medidas)",
+      hoja_tabla.startswith(b"%PDF") and len(hoja_tabla) > len(sin))
+check("«Enviar» lleva los mismos dibujos", "laminas" in API.EnviarProtocolo.model_fields)
 API.get_conn = lambda: B
 
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")

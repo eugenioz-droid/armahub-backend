@@ -2,8 +2,11 @@
  * SPECS §5.3). Los botones «PDF» y «Enviar» están en la barra del protocolo (protocolo.js), que guarda lo escrito
  * antes: el PDF y el correo llevan lo guardado.
  *
- *   GET  /protocolo/obra/{id}/pdf?version=n     el PDF de la versión a la vista (se abre en otra pestaña)
- *   POST /protocolo/obra/{id}/enviar            {version, para, mensaje}: el correo con el PDF; devuelve el registro
+ *   POST /protocolo/obra/{id}/pdf               {version, laminas}: el PDF de la versión a la vista (otra pestaña)
+ *   POST /protocolo/obra/{id}/enviar            {version, para, mensaje, laminas}: el correo con el PDF; devuelve el registro
+ *
+ * `laminas` (9-dic): lo dibujado de la versión guardada, en SVG, para que el PDF lo lleve como en pantalla: cada
+ * Detalle de armadura respondido (el detalle armado y cada barra) y cada tabla dibujada (la figura de cada fila).
  *
  * El registro de envíos (fecha, versión, a quién, quién) llega con el protocolo (`envios`) y se ve en la ventana
  * «Enviar protocolo».
@@ -14,12 +17,34 @@
   // ctx: {vista, ruta(fin)} del protocolo abierto, que pasa protocolo.js.
   var est = { ctx: null, listo: false, ocupado: false };
 
+  // Lo dibujado de la versión a la vista (lo guardado), con el mismo componente de la pantalla.
+  function laminas(p) {
+    var D = global.DetalleArmadura, out = {};
+    ((p.contenido && p.contenido.secciones) || []).forEach(function (s) {
+      (s.criterios || []).forEach(function (c) {
+        var v = ((p.respuestas || {})[c.clave] || {}).valor;
+        if (c.tipo === 'detalle' && D.respondido(c.detalle, v)) out[c.clave] = D.paraPdf(c.detalle, v);
+        if (c.tipo === 'tabla' && c.figura && D.conLados(c.columnas) && Array.isArray(v) && v.length) {
+          out[c.clave] = D.filasParaPdf(c.figura, c.columnas, v);
+        }
+      });
+    });
+    return out;
+  }
+
   // El PDF se pide con fetch y no con un enlace: el token va en la cabecera (como el informe de Auditorías).
   async function pdf(ctx) {
-    var res = await fetch(global.apiUrl(ctx.ruta('/pdf') + '?version=' + ctx.vista.protocolo.version),
-                          { headers: global.authHeaders() }).catch(function () { return null; });
+    var p = ctx.vista.protocolo;
+    var res = await fetch(global.apiUrl(ctx.ruta('/pdf')), {
+      method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, global.authHeaders()),
+      body: JSON.stringify({ version: p.version, laminas: laminas(p) })
+    }).catch(function () { return null; });
     if (res && res.status === 401) { global.logout(); return; }
-    if (!res || !res.ok) { global.showToast('No se pudo generar el PDF.', 'error'); return; }
+    if (!res || !res.ok) {
+      var d = res ? await res.json().catch(function () { return null; }) : null;
+      global.showToast((d && d.detail) || 'No se pudo generar el PDF.', 'error');
+      return;
+    }
     global.open(URL.createObjectURL(await res.blob()), '_blank');
   }
 
@@ -61,7 +86,8 @@
     if (est.ocupado) return;
     if (!para) { global.showToast('Falta a quién enviarlo.', 'warning'); el('obrPrEnviarPara').focus(); return; }
     ocupado(true);
-    var d = await A.enviar(est.ctx.ruta('/enviar'), { version: p.version, para: para, mensaje: el('obrPrEnviarMensaje').value });
+    var d = await A.enviar(est.ctx.ruta('/enviar'), { version: p.version, para: para, mensaje: el('obrPrEnviarMensaje').value,
+                                                      laminas: laminas(p) });
     ocupado(false);
     if (!d) return;   // el servidor ya dijo por qué (correo inválido, correo no configurado…)
     est.ctx.vista.envios = d.envios;

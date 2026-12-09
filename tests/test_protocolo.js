@@ -53,7 +53,11 @@ const sandbox = {
   apiUrl: (r) => r, authHeaders: () => ({}),
   _bmCargarGeometrias: async () => {},
   DetalleArmadura: { preparar: async () => { sandbox.motorListo = true; }, montar: (nodo, o) => montados.push(o),
-                     COLORES: ['#104F9E', '#7EBA27'] },
+                     COLORES: ['#104F9E', '#7EBA27'], respondido: (d, v) => !!(v && v.figuras),
+                     conLados: (cols) => (cols || []).some((k) => (k.lados || []).length),
+                     figuraFila: (cod, cols, f) => (f.b ? '<svg data-fila="' + cod + ' b=' + f.b + '"></svg>' : ''),
+                     paraPdf: (d, v) => ['<svg armado/>'].concat(d.barras.map((b) => '<svg ' + v.figuras[b.id] + '/>')),
+                     filasParaPdf: (cod, cols, filas) => filas.map((f) => '<svg ' + cod + ' b=' + f.b + '/>') },
   _bmFiguraSvg: (b) => (b.figura === 'SINDIBUJO' ? '' : '<svg data-fig="' + b.figura + '"></svg>')
 };
 sandbox.window = sandbox;
@@ -195,9 +199,10 @@ const CON_FIGURAS = [
   enviados.length = 0;
   await clic('obrProtocolo', { 'data-accion': 'pdf' });
   await new Promise((r) => setTimeout(r, 0));
-  check('PDF: primero guarda lo escrito y después pide el PDF de la versión a la vista, con el token, y lo abre',
+  check('PDF: primero guarda lo escrito y después pide el PDF de la versión a la vista (con lo dibujado: aquí, nada), con el token, y lo abre',
         enviados.length === 1 && enviados[0][0] === '/protocolo/obra/O1/guardar' && enviados[0][1].respuestas.ubicacion.valor === 'Av. Dos 456'
-        && bajados.length === 1 && bajados[0][0] === '/protocolo/obra/O1/pdf?version=1' && abiertos[0][0] === 'blob:PDF' && abiertos[0][1] === '_blank',
+        && bajados.length === 1 && bajados[0][0] === '/protocolo/obra/O1/pdf' && bajados[0][1].method === 'POST'
+        && bajados[0][1].body === JSON.stringify({ version: 1, laminas: {} }) && abiertos[0][0] === 'blob:PDF' && abiertos[0][1] === '_blank',
         JSON.stringify([enviados, bajados]));
 
   enviados.length = 0;
@@ -218,7 +223,7 @@ const CON_FIGURAS = [
   await document.getElementById('obrPrEnviarBoton').oyentes.click[0]();
   check('enviar: la versión, a quién y el mensaje; cierra, avisa y el registro queda al día',
         enviados.length === 1 && enviados[0][0] === '/protocolo/obra/O1/enviar'
-        && JSON.stringify(enviados[0][1]) === JSON.stringify({ version: 1, para: 'otro@cliente.cl', mensaje: 'Para revisar el jueves.' })
+        && JSON.stringify(enviados[0][1]) === JSON.stringify({ version: 1, para: 'otro@cliente.cl', mensaje: 'Para revisar el jueves.', laminas: {} })
         && modales[modales.length - 1].join() === 'cierra,obrPrEnviarModal'
         && avisos[avisos.length - 1].join() === 'Protocolo v1 enviado a otro@cliente.cl.,success'
         && document.getElementById('obrPrEnviarBoton').textContent === 'Enviar' && !document.getElementById('obrPrEnviarBoton').disabled,
@@ -310,6 +315,36 @@ const CON_FIGURAS = [
         !/Faltan/.test(html('obrProtIndice')) && /2\. Muros<\/span><em>1\/2<\/em>/.test(html('obrProtIndice'))
         && /data-estado="revisado">Marcar revisado/.test(html('obrProtBotones')) && !/Faltan/.test(html('obrProtBotones')),
         html('obrProtIndice') + html('obrProtBotones'));
+
+  // Una tabla con figura cuyas columnas miden lados (trabas): cada fila, dibujada con sus medidas, al final.
+  const TRABAS = criterio('trabas_muro', 'Trabas de muro', 'tabla', { figura: '103B', columnas: [
+    { id: 'espesor', titulo: 'Espesor', unidad: '' }, { id: 'b', titulo: 'b', unidad: '', lados: ['B'] }] });
+  const CON_TABLA = [CON_DETALLE[0], { titulo: 'Muros', criterios: [DET, TRABAS] }];
+  respuestas['/protocolo/obra/O1'] = vista(CON_TABLA, {
+    figuras_mh: { valor: { modo: 'sugerido', sugerido: 's1', figuras: { a: '104B', b: '104B' } }, obs: '' },
+    trabas_muro: { valor: [{ espesor: '20', b: '14' }, { espesor: '25' }], obs: '' } });
+  await A.protocolo.cargar('O1');
+  await clic('obrProtocolo', { 'data-accion': 'paso', 'data-paso': '1' });
+  const hojaTabla = html('obrProtHoja');
+  check('la tabla dibujada: columna «Figura», cada fila con su figura y sus medidas; sin medida, una raya',
+        /<th>b<\/th><th>Figura<\/th>/.test(hojaTabla)
+        && /data-fig-fila="0"><svg data-fila="103B b=14"><\/svg><\/td>/.test(hojaTabla)
+        && /data-fig-fila="1"><span class="obr-linea">—<\/span><\/td>/.test(hojaTabla), hojaTabla.slice(hojaTabla.indexOf('<table'), hojaTabla.indexOf('<table') + 900));
+  const celdaFig = { innerHTML: '' };
+  const celda = { tagName: 'INPUT', value: '18', getAttribute: (k) => ({ 'data-campo': 'celda', 'data-fila': '1', 'data-col': 'b' })[k],
+    closest: (sel) => (sel === '[data-clave]' ? { getAttribute: () => 'trabas_muro' } : { querySelector: () => celdaFig }) };
+  document.getElementById('obrProtocolo').oyentes.input.forEach((f) => f({ target: celda }));
+  check('al escribir una medida, la figura de su fila se vuelve a dibujar', celdaFig.innerHTML === '<svg data-fila="103B b=18"></svg>', celdaFig.innerHTML);
+  respuestas['POST /protocolo/obra/O1/guardar'] = (c) => vista(CON_TABLA, Object.assign({
+    figuras_mh: { valor: { modo: 'sugerido', sugerido: 's1', figuras: { a: '104B', b: '104B' } }, obs: '' } }, c.respuestas));
+  bajados.length = 0;
+  await clic('obrProtocolo', { 'data-accion': 'pdf' });
+  await new Promise((r) => setTimeout(r, 0));
+  const pedido = bajados.length ? JSON.parse(bajados[0][1].body) : {};
+  check('el PDF lleva lo dibujado de la versión guardada: el detalle (armado y cada barra) y cada fila de la tabla',
+        JSON.stringify(pedido.laminas) === JSON.stringify({ figuras_mh: ['<svg armado/>', '<svg 104B/>', '<svg 104B/>'],
+                                                            trabas_muro: ['<svg 103B b=14/>', '<svg 103B b=18/>'] }),
+        JSON.stringify(pedido));
 
   respuestas['/protocolo/plantilla'] = { vigente: 1, hay_inicial: true, minimos: ['figuras_mh'], plantilla: { version: 2,
     estado: 'borrador', revision: 1, guardada: '', publicada: '', contenido: { nombre: 'Protocolo 2025', secciones: CON_DETALLE } } };

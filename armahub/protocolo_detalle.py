@@ -38,8 +38,10 @@ REFERENCIAS_V1 = {"figuras_mh": ["mh_muro_simple"], "figuras_mh_l": ["mh_encuent
                   "figuras_mv": ["mv_remate_superior", "mv_remate_inferior_perimetral", "mv_remate_inferior_interior"],
                   "figuras_mv_excentrico": ["muro_espesor_excentrico"],
                   "figuras_mv_concentrico": ["muro_espesor_concentrico"]}
-# Las tablas de Losas se dibujan con su figura (bloque B): traba de muro y soporte de losa (silla).
+# Las tablas de Losas se dibujan con su figura: traba de muro y soporte de losa (silla). Cada columna dice qué lados
+# de la figura mide (la fila se dibuja con esas medidas); α y β quedan como dato de la fila.
 FIGURAS_LOSAS = {"trabas_muro": "103B", "soportes_losa": "105A"}
+LADOS_LOSAS = {"trabas_muro": {"b": ["B"]}, "soportes_losa": {"a": ["A", "E"], "b": ["B", "D"], "c": ["C"]}}
 FECHAS_V1 = ("ciclos_subterraneo_entrega", "ciclos_torre_entrega")
 
 
@@ -132,6 +134,13 @@ def _norm_ventana(d: dict, donde: str, errores: list) -> list:
     if not rect(d.get("ventana")):
         errores.append(f"{donde}: falta la ventana del dibujo.")
     return rect(d.get("ventana")) or [0, 0, 100, 100]
+
+
+def lados_de(columna: dict) -> dict:
+    """{"lados": [...]} si la columna de una tabla mide lados de la figura del criterio (letras A a I), si no {}."""
+    lados = columna.get("lados") if isinstance(columna.get("lados"), list) else []
+    limpios = list(dict.fromkeys(L for L in (str(x).strip().upper() for x in lados[:9]) if re.fullmatch(r"[A-I]", L)))
+    return {"lados": limpios} if limpios else {}
 
 
 def norm_detalle(c: dict, donde: str, errores: list) -> dict:
@@ -260,4 +269,6 @@ def base_v2(contenido: dict, casos_listos: list) -> dict:
     for c in _seccion(nuevo, "Losas")["criterios"]:
         if c.get("clave") in FIGURAS_LOSAS:
             c["figura"] = FIGURAS_LOSAS[c["clave"]]
+            for k in c["columnas"]:
+                k.update({"lados": LADOS_LOSAS[c["clave"]][k["id"]]} if k["id"] in LADOS_LOSAS[c["clave"]] else {})
     return nuevo

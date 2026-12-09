@@ -21,9 +21,12 @@
     return out;
   }
 
+  // Con detalles o con tablas dibujadas (sus columnas miden lados de la figura) hace falta el Detalle de armadura.
   function conDetalle(contenido) {
     return ((contenido && contenido.secciones) || []).some(function (s) {
-      return (s.criterios || []).some(function (c) { return c.tipo === 'detalle'; });
+      return (s.criterios || []).some(function (c) {
+        return c.tipo === 'detalle' || (c.tipo === 'tabla' && (c.columnas || []).some(function (k) { return (k.lados || []).length; }));
+      });
     });
   }
 

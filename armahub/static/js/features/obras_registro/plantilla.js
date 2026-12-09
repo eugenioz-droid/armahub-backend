@@ -88,12 +88,18 @@
     }).join('') + agregar('opciones', 'Agregar opción'));
   }
 
+  // Con figura, cada columna puede medir lados de ella («A E»): la fila se dibuja con esas medidas (trabas, soportes).
+  function campoLados(k) {
+    return '<input type="text" class="arm-input obr-corto" data-campo="item-lados" value="' + esc((k.lados || []).join(' ')) +
+      '" placeholder="Lados" aria-label="Lados de la figura que mide" title="Lados de la figura que mide">';
+  }
+
   function editorTabla(c) {
     return campo('Columnas', c.columnas.map(function (k, n) {
       return '<div class="obr-fila" data-lista="columnas" data-o="' + n + '">' +
         '<input type="text" class="arm-input" data-campo="item-titulo" value="' + esc(k.titulo) + '" placeholder="Columna">' +
         '<input type="text" class="arm-input obr-corto" data-campo="item-unidad" value="' + esc(k.unidad) + '" placeholder="Unidad">' +
-        mover('item', n, c.columnas.length) + quitar('quitar-item', 'Quitar') + '</div>';
+        (c.figura ? campoLados(k) : '') + mover('item', n, c.columnas.length) + quitar('quitar-item', 'Quitar') + '</div>';
     }).join('') + agregar('columnas', 'Agregar columna')) +
     campo('Filas fijas', c.filas.map(function (f, n) {
       return '<div class="obr-fila" data-lista="filas" data-o="' + n + '">' +
@@ -577,6 +583,7 @@
     'item-texto': function (x, v) { x.c.opciones[x.k].texto = v; },
     'item-titulo': function (x, v) { x.c.columnas[x.k].titulo = v; },
     'item-unidad': function (x, v) { x.c.columnas[x.k].unidad = v; },
+    'item-lados': function (x, v) { x.c.columnas[x.k].lados = v.toUpperCase().split(/[^A-I]+/).filter(Boolean); },
     'item-fila': function (x, v) { x.c.filas[x.k] = v; },
     'item-figura': function (x, v) { x.c.opciones[x.k].figura = v; },
     'barra-nombre': function (x, v) { x.c.detalle.barras[x.k].nombre = v; },

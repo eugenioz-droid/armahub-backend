@@ -145,6 +145,7 @@ def _norm_columnas(c: dict, donde: str, errores: list) -> list:
             errores.append(f"{donde}: hay una columna sin título.")
             continue
         out.append({"id": slug(col.get("id") or t, ids), "titulo": t, "unidad": _txt(col.get("unidad"), 20)})
+        out[-1].update(D.lados_de(col))
     if not out:
         errores.append(f"{donde}: requiere al menos una columna.")
     return out

@@ -124,17 +124,26 @@
     }).join('');
   }
 
-  function cabezaTabla(c, fijas, quitar) {
+  function cabezaTabla(c, fijas, quitar, dibujo) {
     return '<thead><tr>' + (fijas ? '<th></th>' : '') + c.columnas.map(function (k) {
       return '<th>' + esc(k.titulo) + (k.unidad ? ' <span class="obr-linea">' + esc(k.unidad) + '</span>' : '') + '</th>';
-    }).join('') + (quitar ? '<th></th>' : '') + '</tr></thead>';
+    }).join('') + (dibujo ? '<th>Figura</th>' : '') + (quitar ? '<th></th>' : '') + '</tr></thead>';
   }
+
+  // Una tabla con figura cuyas columnas miden lados de la figura (trabas, soportes): cada fila, dibujada con sus medidas.
+  function conDibujo(c) { return !!(c.figura && global.DetalleArmadura.conLados(c.columnas)); }
+  function dibujoFila(c, f) {
+    return global.DetalleArmadura.figuraFila(c.figura, c.columnas, f, est.reunion ? 'l' : 'm') || '<span class="obr-linea">—</span>';
+  }
+  function celdaDibujo(c, f, i) { return '<td class="obr-tabla__fig" data-fig-fila="' + i + '">' + dibujoFila(c, f) + '</td>'; }
 
   function tabla(c, ed) {
     var filas = filasDe(c), fijas = !!(c.filas && c.filas.length), dis = ed ? '' : ' disabled', quitar = ed && !fijas;
-    return '<table class="arm-table obr-tabla">' + cabezaTabla(c, fijas, quitar) + '<tbody>' +
+    var dibujo = conDibujo(c);
+    return '<table class="arm-table obr-tabla">' + cabezaTabla(c, fijas, quitar, dibujo) + '<tbody>' +
       filas.map(function (f, i) {
         return '<tr>' + (fijas ? '<td class="obr-fija">' + esc(f._fila) + '</td>' : '') + celdaTabla(c, f, i, dis) +
+          (dibujo ? celdaDibujo(c, f, i) : '') +
           (quitar ? '<td><button type="button" class="arm-button obr-mini" data-accion="quitar-fila" data-fila="' + i +
             '">Quitar</button></td>' : '') + '</tr>';
       }).join('') + '</tbody></table>' +
@@ -652,9 +661,11 @@
     var clave = ev.target.closest('[data-clave]').getAttribute('data-clave');
     if (ev.target.tagName === 'TEXTAREA') alto(ev.target);
     if (campo !== 'celda') { cambiar(clave, campo, ev.target.value); return; }
-    var filas = filasDe(criterioDe(clave));
-    filas[Number(ev.target.getAttribute('data-fila'))][ev.target.getAttribute('data-col')] = ev.target.value;
+    var c = criterioDe(clave), filas = filasDe(c), i = Number(ev.target.getAttribute('data-fila'));
+    filas[i][ev.target.getAttribute('data-col')] = ev.target.value;
     cambiar(clave, 'valor', filas);
+    var fig = conDibujo(c) && ev.target.closest('tr').querySelector('[data-fig-fila]');
+    if (fig) fig.innerHTML = dibujoFila(c, filas[i]);   // la figura de la fila sigue a lo que se escribe
   }
 
   // Un croquis muy apaisado (la malla de un muro entero) ocupa la fila completa: en una tarjeta angosta no se lee.

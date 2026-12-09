@@ -7,7 +7,8 @@ versión, base, avance y quién lo creó, guardó, revisó y cerró), «Datos de
 columnas (8-dic: la obra a la izquierda con lo que ArmaHub y aSa ya saben, las cifras a la derecha y debajo cada
 ciclo con su fecha de entrega) y, sección por sección como en pantalla, cada criterio con su respuesta en texto (o
 «Sin respuesta»), su observación, la figura de la barra por su código del Catálogo Armacero, el croquis del criterio
-y el de la opción elegida.
+y el de la opción elegida. Desde el 9-dic, el Detalle de armadura y las tablas dibujadas (trabas, soportes) van
+dibujados como en pantalla: los SVG que manda la pantalla (protocolo_laminas los revisa), en vector.
 
 La misma hoja de los informes (hoja_pdf.HojaPDF). Sin rutas ni almacenamiento: el croquis lo lee quien llama
 (`leer(clave)` → bytes, o None si no está).
@@ -24,6 +25,10 @@ SANGRIA = 7                  # mm: la respuesta, bajo el texto del criterio (des
 COLUMNA = 93                 # mm: cada columna del acta de «Datos de la obra» (la hoja tiene 186)
 ROTULO = 34                  # mm: el rótulo de cada dato del acta, con la respuesta a su lado
 PIE = 297 - 20               # mm: donde empieza el pie (el corte automático deja 20)
+ANCHO_ARMADO, ALTO_ARMADO = 92, 70   # mm: el detalle armado, a la izquierda de su lámina
+ALTO_PIEZA = 26              # mm: cada barra aparte (y cada fila dibujada de una tabla)
+# Los colores de las barras, los mismos del Detalle de armadura (detalle_armadura.js: COLORES).
+COLORES = ((16, 79, 158), (126, 186, 39), (255, 138, 0), (131, 68, 173), (39, 142, 134), (104, 117, 130))
 
 
 def nombre_archivo(vista: dict) -> str:
@@ -52,9 +57,10 @@ class InformeProtocolo(HojaPDF):
 
     COLOR_ESTADO = {"borrador": HojaPDF.AMBAR, "revisado": HojaPDF.AZUL, "cerrado": HojaPDF.VERDE}
 
-    def __init__(self, vista: dict, leer):
+    def __init__(self, vista: dict, leer, laminas=None):
         super().__init__()
         self.v, self.p, self.leer = vista, vista["protocolo"], leer
+        self.laminas = laminas or {}   # protocolo_laminas.laminas_validas: {clave: [(svg, ancho, alto) o None]}
         self.r = self.p.get("respuestas") or {}
         self.pdf.set_auto_page_break(True, margin=20)
 
@@ -222,6 +228,7 @@ class InformeProtocolo(HojaPDF):
         p.cell(SANGRIA, 4.6, str(k))
         p.multi_cell(self.W - SANGRIA, 4.6, self._s(c["texto"]), align="L", new_x="LMARGIN", new_y="NEXT")
         self._respuesta(c, r.get("valor"))
+        self._dibujos(c, r.get("valor"))
         figuras = [f for f in dict.fromkeys([c.get("figura")] + [o.get("figura") for o in c.get("opciones") or []
                                                                   if o["id"] in _elegidas(r.get("valor"))]) if f]
         if figuras:
@@ -260,6 +267,75 @@ class InformeProtocolo(HojaPDF):
                     renglon.cell(s(x))
         p.set_left_margin(self.X0)
         p.ln(1)
+
+    # ── Lo dibujado (Detalle de armadura y tablas dibujadas), como en pantalla ──
+    def _dibujos(self, c, valor):
+        dibujos = self.laminas.get(c["clave"])
+        if dibujos and c["tipo"] == "detalle":
+            self._lamina(c, valor, dibujos)
+        elif dibujos:
+            self._filas_dibujadas(c, valor, dibujos)
+
+    @staticmethod
+    def _encajar(dibujo, ancho_max, alto_max) -> tuple:
+        _, ancho, alto = dibujo
+        escala = min(ancho_max / ancho, alto_max / alto)
+        return ancho * escala, alto * escala
+
+    def _lamina(self, c, valor, dibujos):
+        """El detalle armado a la izquierda y las barras aparte a la derecha (de a dos), cada una con su número, su
+        figura y su nombre, en su color."""
+        p, armado, figuras = self.pdf, dibujos[0], valor.get("figuras") or {}
+        ancho, alto = self._encajar(armado, ANCHO_ARMADO, ALTO_ARMADO) if armado else (0, 0)
+        piezas = [(d, "%d  %s  %s" % (i + 1, figuras.get(b["id"], ""), b.get("nombre", "")), COLORES[i % len(COLORES)])
+                  for i, (b, d) in enumerate(zip(c["detalle"]["barras"], dibujos[1:]))]
+        if p.get_y() + max(alto, (len(piezas) + 1) // 2 * (ALTO_PIEZA + 6)) + 2 > PIE:
+            p.add_page()
+        x0, y0 = self.X0 + SANGRIA, p.get_y() + 1
+        if armado:
+            p.image(io.BytesIO(armado[0]), x=x0, y=y0, w=ancho, h=alto)
+        x = x0 + ANCHO_ARMADO + 6
+        fin = self._galeria(piezas, x, self.X0 + self.W - x, 2, y0)
+        p.set_xy(self.X0, max(y0 + alto, fin) + 1)
+
+    def _filas_dibujadas(self, c, filas, dibujos):
+        """Bajo la tabla, la figura de cada fila con sus medidas; su rótulo, lo que la distingue (las columnas que
+        no son medidas de la figura)."""
+        cols = [k for k in c["columnas"] if not k.get("lados")][:2]
+        items = [(d, f.get("_fila") or " · ".join("%s %s" % (k["titulo"], f[k["id"]]) for k in cols if f.get(k["id"]))
+                  or "Fila %d" % (i + 1), self.TXT) for i, (f, d) in enumerate(zip(filas, dibujos))]
+        fin = self._galeria(items, self.X0 + SANGRIA, self.W - SANGRIA, 6, self.pdf.get_y() + 1)
+        self.pdf.set_xy(self.X0, fin + 1)
+
+    def _galeria(self, items, x, ancho, columnas, y) -> float:
+        """Dibujos con su rótulo encima, `columnas` por fila desde (x, y); devuelve dónde terminan."""
+        p, paso, alto_fila = self.pdf, ancho / columnas, 0
+        for i, (dibujo, rotulo, color) in enumerate(items):
+            if i and i % columnas == 0:
+                y, alto_fila = y + alto_fila + 2, 0
+            if i % columnas == 0 and y + ALTO_PIEZA + 5 > PIE:
+                p.add_page()
+                y = p.get_y()
+            xi = x + (i % columnas) * paso
+            p.set_xy(xi, y)
+            p.set_font("Helvetica", "B", 7)
+            p.set_text_color(*color)
+            p.cell(paso - 2, 3.6, self._s(rotulo)[:60])
+            alto = self._pieza(dibujo, xi, y + 4, paso - 3)
+            alto_fila = max(alto_fila, 4 + alto)
+        return y + alto_fila
+
+    def _pieza(self, dibujo, x, y, ancho_max) -> float:
+        p = self.pdf
+        if not dibujo:
+            p.set_xy(x, y)
+            p.set_font("Helvetica", "I", 7)
+            p.set_text_color(*self.GRIS)
+            p.cell(ancho_max, 4, "Sin dibujo")
+            return 4
+        ancho, alto = self._encajar(dibujo, ancho_max, ALTO_PIEZA)
+        p.image(io.BytesIO(dibujo[0]), x=x, y=y, w=ancho, h=alto)
+        return alto
 
     @staticmethod
     def _claves_croquis(c, valor) -> list:
