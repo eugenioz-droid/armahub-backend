@@ -1438,9 +1438,9 @@ pero el render pasa a ser SVG iso para todas.)
 >   8.5. Front: `features/obras_registro/` protocolos.js (la pestaña), protocolo.js (un protocolo y el modo
 >   reunión), envio.js (PDF y Enviar), plantilla.js (la base), figura.js (la figura). Tests: test_protocolo.py y
 >   test_protocolo.js.
-> - Pendiente: lectura desde ArmaScanner (8.5), acceso del cliente; la figura dibujada en el PDF (hoy va su código;
->   bloque B del Detalle de armadura, §5.3). Las figuras propuestas para Muros quedan reemplazadas por los casos
->   mínimos (9-dic, §5.3); las de trabas y soportes van en la base v2 (mig 194).
+> - Pendiente: lectura desde ArmaScanner (8.5), acceso del cliente. Las figuras propuestas para Muros quedan
+>   reemplazadas por los casos mínimos (9-dic, §5.3); las de trabas y soportes van en la base v2 (mig 194) y se dibujan
+>   fila por fila; el PDF lleva los dibujos (9-dic, bloque B del Detalle de armadura, §5.3).
 
 ### 5.1 Propósito
 
@@ -1472,7 +1472,7 @@ compactas.
 |---------|-----------|---------|---------|
 | Estado de obra (antes Resumen; hecho 7-dic con KPIs, 4 tarjetas y el edificio, ver arriba) | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
-| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, como formulario compacto en dos columnas desde el 8-dic; croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11); Detalle de armadura y criterios obligatorios — 9-dic (abajo, programa 8.6) | Edita cualquier interno | Sólo lectura, aprueba (después) |
+| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, como formulario compacto en dos columnas desde el 8-dic; croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11); Detalle de armadura, criterios obligatorios, trabas y soportes dibujados y PDF con láminas — 9-dic (abajo, programa 8.6) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
 | Pedidos | Cargas de despiece de la obra (`imports`) con su origen (ArmaScanner, A Detailer, manual), plano, ciclo, kg | Ve | No |
 | Terreno | Protocolo de entrega de enfierradura por elemento y ciclo: lista de chequeo, fotos, observaciones y aprobación. Pensada para pasar a la App Terreno (F13) | Ve | Revisa y aprueba |
@@ -1507,8 +1507,28 @@ de cada barra; una lámina de MV muestra junta cómo remata arriba y cómo nace 
   fechas de entrega de ciclos como Fecha y las figuras de Losas (trabas 103B, soportes 105A; por confirmar). No hace
   nada si ya hay un borrador o si la vigente no es la del Excel. La publica un administrador. Los protocolos con la
   v1 se siguen abriendo igual; una instalación nueva carga la v1 y recibe la v2 por la migración.
-- Tests: test_detalle_armadura.js (el motor real con los 6 casos) y test_protocolo.py / test_protocolo.js.
-- Pendiente (bloque B): afinar los casos MV, trabas y soportes dibujados en su tabla, y las láminas dibujadas en el PDF.
+- **Casos MV**: quedan como están; una sola lámina muestra el remate de arriba y el nacimiento de abajo (usuario
+  9-dic: no separarlos en casos ni sobrediseñar; se afinan con el uso).
+- **Trabas y soportes dibujados (mig 195)**: en una tabla con figura, cada columna que mide un lado de la figura lo
+  dice (`lados`; traba 103B: b → B; soporte 105A: a → A y E, b → B y D, c → C). La tabla suma la columna «Figura»:
+  cada fila se dibuja con el render de ArmaHub y sus medidas (`DetalleArmadura.figuraFila`: el lado medido con su
+  medida, «C 25»; el que no se mide, sólo con su letra y en la proporción del dibujo del catálogo) y se redibuja al
+  escribir. α y β quedan como dato de la fila. En la base, el campo «Lados» de cada columna aparece cuando la tabla
+  tiene figura. La mig 195 pone los lados en la base v2 de la mig 194 (también si ya se publicó: es dato de dibujo,
+  no cambia criterios ni respuestas) y sube su revisión; si las columnas no están donde las dejó la 194, no hace nada.
+- **PDF con láminas**: el PDF lleva los mismos dibujos de la pantalla, vectoriales (nunca PNG). «PDF» y «Enviar»
+  mandan los SVG de la versión guardada (`POST /protocolo/obra/{id}/pdf` {version, laminas}; `enviar` suma
+  `laminas`; envio.js los arma con `DetalleArmadura.paraPdf` y `filasParaPdf`). El servidor no tiene el motor:
+  `protocolo_laminas.py` revisa que correspondan al criterio y a su respuesta guardada (detalle: el armado y una por
+  barra; tabla: una por fila), que sean SVG puro (sólo etiquetas de dibujo, sin enlaces, con tope de tamaño; si no,
+  400) y los adapta a fpdf2 (sin flechas; griegas escritas, «alfa»). En la hoja: el armado a la izquierda y las barras
+  en dos columnas a la derecha, con su número y color; las filas de una tabla, en tira bajo la tabla.
+  `GET …/pdf` sigue igual, sin dibujos.
+- **El recorte de la ventana va en la geometría** (hormigón, contorno y barras cortados al borde de la ventana; sin
+  `clipPath`, que fpdf2 no aplica a grupos): pantalla y PDF dibujan lo mismo.
+- Tests: test_detalle_armadura.js (el motor real con los 6 casos, filas dibujadas, recorte) y test_protocolo.py
+  (migs 194 y 195, láminas aceptadas y rechazadas, PDF con dibujos) / test_protocolo.js.
+- Por confirmar: las soluciones sugeridas de cada caso, la traba 103B y el soporte 105A con sus lados.
 
 **Validación (19-nov).** Por ahora valida el cubicador: presenta el protocolo en la reunión
 de obra, lo deja validado (nombre, fecha, versión en la auditoría) y envía el informe PDF por
