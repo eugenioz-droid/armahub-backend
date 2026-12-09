@@ -1483,7 +1483,9 @@ el protocolo. [Usuario 9-dic: reemplazar los croquis «Tipo 1-4» de Muros por c
 de cada barra; una lámina de MV muestra junta cómo remata arriba y cómo nace abajo, sin separarla en casos.]
 - **El dibujo**: el hormigón por piezas (rectángulos en cm, gris con su contorno; cortes de la ventana en
   segmentado) y cada barra ajustada al hormigón por el motor del Modelador (`ModeladorReglas.expandirComponente`:
-  la figura, su caja, su cara y hacia dónde remata), con su color y su número. Lámina: el detalle armado a la
+  la figura, su caja, su cara y hacia dónde remata), con su color y su número. El lado que corre a lo largo del
+  hormigón es el más largo del dibujo de la figura en el catálogo (`lado_dominante`; en la 105B es C, y B y D cruzan
+  el muro); con un empate decide el motor, que supone B. Lámina: el detalle armado a la
   izquierda y las barras aparte a la derecha, con el render de ArmaHub (`_bmFiguraSvg`; el lado largo sólo con su
   letra y acortado, los demás con su medida: «C 15»). Una barra que se sale del hormigón dice «No calza»; un código
   que el motor no sabe dibujar, «Sin dibujo». Sin respuesta, sólo el hormigón.
