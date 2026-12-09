@@ -180,5 +180,17 @@ check('para el PDF: una por fila (vacía la que no tiene medidas)',
       JSON.stringify(D.filasParaPdf('105A', SOPORTE, [{ a: '10' }, {}])) ===
       JSON.stringify(['<svg xmlns="http://www.w3.org/2000/svg" data-fig="105A"></svg>', '']));
 
+console.log('\nEl cuerpo de la barra es el lado más largo del dibujo del catálogo');
+// La 105B de producción (9-dic): C es el lado largo; B y D cruzan el muro. El motor, sin que se le diga, estira B.
+global.ModeladorCatalogoFiguras.actualizar({ figuras: [{ codigo: '105B', parciales: ['A', 'B', 'C', 'D', 'E'], angulos: [45],
+  geometria: { dim: '2D', tramos: [['A', 0, null], ['B', 90, 'der'], ['C', 90, 'der'], ['D', 90, 'der'], ['E', 135, 'der']]
+                 .map(([L, giro, sentido]) => ({ lado: L, tipo: 'recto', giro, radio: 0, sentido })),
+               puntos: [{ x: 0, y: 0 }, { x: -40, y: 0 }, { x: -40, y: 40 }, { x: 120, y: 40 }, { x: 120, y: 0 },
+                        { x: 91.7157, y: 28.2843 }] } }] });
+m = D.lamina(caso('figuras_mh'), { a: '105B', b: '105B' });
+check('MH 2 × 105B: C corre a lo largo de la cara y B y D cruzan el espesor útil',
+      m.barras.every((bar) => !bar.aviso && bar.dims.C > 150 && bar.dims.B === 15 && bar.dims.D === 15 && largo(bar).l > 150),
+      JSON.stringify(m.barras.map((bar) => [bar.aviso, bar.dims])));
+
 console.log(fallos ? '\nFALLOS: ' + fallos : '\nTODO OK');
 process.exit(fallos ? 1 : 0);

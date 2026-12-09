@@ -99,10 +99,18 @@
              recub_sup: rec, recub_inf: rec, recub_lat: rec };
   }
 
+  // El cuerpo de la barra (el lado que corre a lo largo del hormigón) es el lado más largo del dibujo del catálogo: en
+  // la 105B es C (B y D cruzan el muro), no B, que es lo que el motor supone si nadie le dice otra cosa. Con un empate
+  // (102B, marcos) decide el motor; él mismo descarta un lado que no puede ser cuerpo (un gancho, una diagonal).
+  function cuerpoDibujado(codigo) {
+    var l0 = largosDibujados(codigo) || {}, letras = Object.keys(l0).sort(function (a, b) { return l0[b] - l0[a]; });
+    return letras.length > 1 && l0[letras[0]] - l0[letras[1]] > 1 ? letras[0] : null;
+  }
+
   function componente(codigo, barra, phi, espejo) {
-    var dims = {};
+    var dims = {}, cuerpo = cuerpoDibujado(codigo);
     catalogo().get(codigo).parciales.forEach(function (L) { dims[L] = { modo: 'auto' }; });
-    return { tipologia: 'MH', figura: codigo, diam: phi, dims: dims,
+    return { tipologia: 'MH', figura: codigo, diam: phi, dims: dims, lado_dominante: cuerpo,
              pose: { cara: 'lateral', lado: barra.lado === -1 ? -1 : 1, rumbo: 'x', espejo: espejo },
              distribucion: { modo: 'linear', rango: { eje: 'y', from: 0, to: 0, sep: 20 } } };
   }
