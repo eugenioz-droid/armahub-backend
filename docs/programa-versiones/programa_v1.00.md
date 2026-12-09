@@ -1226,6 +1226,7 @@ Lista de tareas (la que se pega al pedir «avance»: ☑ hecho, ☐ por hacer).
 | 8.3 | Modo reunión (pantalla limpia para compartir con el cliente) y cierre. **Hecho 7-dic:** pantalla completa, una sección, letra grande; el cierre ya estaba (estados) | ☑ |
 | 8.4 | PDF (fpdf2) y envío por correo; después, acceso del cliente sólo lectura. **PDF y correo con registro de envíos hechos 7-dic (mig 193)**; falta el acceso del cliente | ▶ |
 | 8.5 | ArmaScanner lee los criterios de la obra | ☐ |
+| 8.6 | **Detalle de armadura (9-dic, SPECS §5.3).** Componente común que dibuja hormigón y barras con el motor del Modelador y deja elegir la figura de cada barra (soluciones sugeridas o «Especial»). Reemplaza los croquis «Tipo 1-4» de Muros por 6 casos mínimos obligatorios; criterios obligatorios que bloquean «revisado» y «cerrado». **Bloque A hecho (599e7761):** componente, casos MH 1-3, elección, obligatorios y base v2 en borrador (mig 194; la publica un administrador). Bloque B: casos MV afinados, trabas y soportes dibujados, PDF con láminas | ▶ |
 | **9** | **Programa en la obra** | |
 | 9.1 | Pestaña Programa (tareas_programacion de la obra) | ☐ |
 | 9.2 | Subir plano marca la tarea como cubicada | ☐ |

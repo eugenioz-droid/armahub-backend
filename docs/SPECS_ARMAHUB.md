@@ -1438,8 +1438,9 @@ pero el render pasa a ser SVG iso para todas.)
 >   8.5. Front: `features/obras_registro/` protocolos.js (la pestaña), protocolo.js (un protocolo y el modo
 >   reunión), envio.js (PDF y Enviar), plantilla.js (la base), figura.js (la figura). Tests: test_protocolo.py y
 >   test_protocolo.js.
-> - Pendiente: lectura desde ArmaScanner (8.5), acceso del cliente; cargar las figuras propuestas en la base cuando
->   se confirmen; la figura dibujada en el PDF (hoy va su código).
+> - Pendiente: lectura desde ArmaScanner (8.5), acceso del cliente; la figura dibujada en el PDF (hoy va su código;
+>   bloque B del Detalle de armadura, §5.3). Las figuras propuestas para Muros quedan reemplazadas por los casos
+>   mínimos (9-dic, §5.3); las de trabas y soportes van en la base v2 (mig 194).
 
 ### 5.1 Propósito
 
@@ -1471,10 +1472,43 @@ compactas.
 |---------|-----------|---------|---------|
 | Estado de obra (antes Resumen; hecho 7-dic con KPIs, 4 tarjetas y el edificio, ver arriba) | Ficha; KPIs en grupo de 4: kg pedidos, planos trabajados / vigentes, ciclos cubicados / programados, reclamos abiertos; últimos movimientos | Ve | Ve (sin reclamos) |
 | Programa | Ciclos y sectores con fecha de despacho y estado (disponible · programada · cubicada). El pedido enviado desde ArmaScanner marca cubicado solo | USC edita | Ve fechas |
-| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, como formulario compacto en dos columnas desde el 8-dic; croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11) | Edita cualquier interno | Sólo lectura, aprueba (después) |
+| Protocolos (pestaña de la caluga, 7-dic; antes Protocolo en la ventana de la obra) | La lista de las obras con protocolo y «Agregar protocolo»; cada protocolo en formato Cursos (índice y una sección a la vez, «Datos de la obra» primero, como formulario compacto en dos columnas desde el 8-dic; croquis y figuras); la base editable de la empresa («Protocolo de cubicación (base)»); versiones y estados (borrador · revisado con el cliente · cerrado) — hecho 3-dic, rehecho 7-dic; modo reunión, PDF y correo con registro de envíos — hechos 7-dic (programa §8.11); Detalle de armadura y criterios obligatorios — 9-dic (abajo, programa 8.6) | Edita cualquier interno | Sólo lectura, aprueba (después) |
 | Planos | Los planos terminados de la obra (autor, versión, barras, kg), «Ver plano» (PDF en modal), reemplazos, «Enviar pedido» (§5.4) | Ve; trabaja en ArmaScanner | Vista previa (después) |
 | Pedidos | Cargas de despiece de la obra (`imports`) con su origen (ArmaScanner, A Detailer, manual), plano, ciclo, kg | Ve | No |
 | Terreno | Protocolo de entrega de enfierradura por elemento y ciclo: lista de chequeo, fotos, observaciones y aprobación. Pensada para pasar a la App Terreno (F13) | Ve | Revisa y aprueba |
+
+**Detalle de armadura (9-dic, programa 8.6).** Componente común `static/js/shared/detalle_armadura.js` (global
+`DetalleArmadura`, estilos `.dar-*` en `detalle_armadura.css`), reutilizable como `edificio_obra.js`; su primer uso es
+el protocolo. [Usuario 9-dic: reemplazar los croquis «Tipo 1-4» de Muros por casos dibujados donde se elige la figura
+de cada barra; una lámina de MV muestra junta cómo remata arriba y cómo nace abajo, sin separarla en casos.]
+- **El dibujo**: el hormigón por piezas (rectángulos en cm, gris con su contorno; cortes de la ventana en
+  segmentado) y cada barra ajustada al hormigón por el motor del Modelador (`ModeladorReglas.expandirComponente`:
+  la figura, su caja, su cara y hacia dónde remata), con su color y su número. Lámina: el detalle armado a la
+  izquierda y las barras aparte a la derecha, con el render de ArmaHub (`_bmFiguraSvg`; el lado largo sólo con su
+  letra y acortado, los demás con su medida: «C 15»). Una barra que se sale del hormigón dice «No calza»; un código
+  que el motor no sabe dibujar, «Sin dibujo». Sin respuesta, sólo el hormigón.
+- **La elección**: un botón por solución sugerida («2 × 104B») y «Especial»: la figura de cada barra, con buscador
+  entre las figuras que el motor dibuja. La respuesta guarda la figura de cada barra (`{modo: 'sugerido', sugerido,
+  figuras}` o `{modo: 'especial', figuras}`) para auditar después contra lo cubicado; el servidor copia las figuras
+  del sugerido desde la base y rechaza un código que no esté en el catálogo.
+- **Obligatorios**: cualquier criterio de la base puede marcarse «Obligatorio» (etiqueta azul). Mientras falte uno,
+  «Marcar revisado» y «Cerrar protocolo» quedan apagados junto a «Faltan n obligatorios» (y el servidor responde
+  409); el índice y el título de la sección dicen cuántos faltan.
+- **Los 6 casos mínimos de Muros**, en este orden: Figuras para MH · MH – Cruce en L · MH – Cruce en T · Figuras para
+  MV · MV con cambio de espesor (excéntrico) · (concéntrico). Siempre obligatorios; no se quitan de la base, ni su
+  sección. Datos en `armahub/data/protocolo_detalles.json`, reglas en `protocolo_detalle.py`. Cada caso guarda como
+  «Referencias (Excel)» los croquis de las opciones que reemplaza. Soluciones sugeridas (por confirmar): MH 104B o
+  105B; L y T 102A o 104B; MV 102A o 104B; cambio de espesor 104B o 102A abajo y 101A arriba. Los ángulos α y β
+  siguen como criterios aparte y no cambian el dibujo.
+- **En la base**: el caso se edita como cualquier criterio: dibujo de vista previa con sus soluciones, «Copiar forma
+  de» (otro caso), nombre de cada barra, soluciones sugeridas (texto y figura por barra; agregar y quitar) y
+  referencias. «Obligatorio» se prende en cualquier criterio; en un caso mínimo queda fijo («Caso mínimo»).
+- **Base v2 (mig 194)**: crea un borrador v2 desde la v1 vigente, con Muros = los 6 casos seguidos de α y β, las dos
+  fechas de entrega de ciclos como Fecha y las figuras de Losas (trabas 103B, soportes 105A; por confirmar). No hace
+  nada si ya hay un borrador o si la vigente no es la del Excel. La publica un administrador. Los protocolos con la
+  v1 se siguen abriendo igual; una instalación nueva carga la v1 y recibe la v2 por la migración.
+- Tests: test_detalle_armadura.js (el motor real con los 6 casos) y test_protocolo.py / test_protocolo.js.
+- Pendiente (bloque B): afinar los casos MV, trabas y soportes dibujados en su tabla, y las láminas dibujadas en el PDF.
 
 **Validación (19-nov).** Por ahora valida el cubicador: presenta el protocolo en la reunión
 de obra, lo deja validado (nombre, fecha, versión en la auditoría) y envía el informe PDF por
