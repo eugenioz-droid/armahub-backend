@@ -21,10 +21,19 @@
     return out;
   }
 
-  // Antes de dibujar: las geometrías del catálogo se leen una vez (barmanager.js guarda el resultado).
+  function conDetalle(contenido) {
+    return ((contenido && contenido.secciones) || []).some(function (s) {
+      return (s.criterios || []).some(function (c) { return c.tipo === 'detalle'; });
+    });
+  }
+
+  // Antes de dibujar: las geometrías del catálogo se leen una vez (barmanager.js guarda el resultado) y, si hay
+  // detalles (o en la base, `siempre`), el motor del Detalle de armadura.
   function preparar(contenido, siempre) {
-    if (typeof global._bmCargarGeometrias !== 'function' || (!siempre && !usadas(contenido).length)) return Promise.resolve();
-    return global._bmCargarGeometrias();
+    var tareas = [];
+    if (typeof global._bmCargarGeometrias === 'function' && (siempre || usadas(contenido).length)) tareas.push(global._bmCargarGeometrias());
+    if (siempre || conDetalle(contenido)) tareas.push(global.DetalleArmadura.preparar());
+    return Promise.all(tareas);
   }
 
   // La figura dibujada con su código debajo; si el código no tiene dibujo, se dice.

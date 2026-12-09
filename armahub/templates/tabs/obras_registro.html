@@ -279,6 +279,17 @@
                                color: var(--arm-text-muted); border-style: dashed; }
   .obr .obr-figura-in { text-transform: uppercase; }
   .obr .obr-fig-prev:empty { display: none; }
+  /* Detalle de armadura (9-dic; el componente es shared/detalle_armadura.js con static/css/detalle_armadura.css):
+     la marca de obligatorio, lo que falta en el índice y, en la base, el dibujo, las barras y las soluciones. */
+  .obr .obr-oblig { vertical-align: 2px; margin-left: 6px; }
+  .obr .obr-ind__faltan { display: block; font-size: 11px; font-weight: 600; color: var(--arm-warning); }
+  .obr .obr-hoja__tit .arm-tag { vertical-align: 4px; }
+  .obr .obr-detalle { width: 100%; }
+  .obr .obr-pl-detalle { background: #fff; border-radius: var(--arm-radius-md); }
+  .obr .obr-pl-barras, .obr .obr-pl-refs { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .obr .obr-pl-barras .arm-input { min-width: 180px; }
+  .obr .obr-fila .arm-input.obr-pl-sug { flex: 0 0 200px; min-width: 200px; }
+  .obr .is-reunion .dar-seg .arm-button { font-size: 18px; min-height: 44px; }
 </style>
 
 <div id="tab-obr_obras" class="tab-content">

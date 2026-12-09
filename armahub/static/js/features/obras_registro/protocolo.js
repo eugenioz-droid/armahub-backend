@@ -9,8 +9,11 @@
  * su fecha de entrega (8-dic; formulario.js decide dónde va cada campo).
  *
  * Los criterios vienen de la base de la empresa (nada fijo acá): cada uno se responde según su tipo: una opción,
- * varias, sí / no, número, texto o tabla. Las opciones con croquis o figura se eligen con un clic sobre la tarjeta,
- * que queda marcada «Elegida». La figura es la barra dibujada con el render de ArmaHub (figura.js).
+ * varias, sí / no, número, texto, tabla o detalle. Las opciones con croquis o figura se eligen con un clic sobre la
+ * tarjeta, que queda marcada «Elegida». La figura es la barra dibujada con el render de ArmaHub (figura.js). El
+ * detalle (9-dic) es un Detalle de armadura dibujado (shared/detalle_armadura.js): se elige una solución sugerida o
+ * «Especial», la figura de cada barra. Un criterio obligatorio (los casos mínimos de Muros) tiene que estar
+ * respondido para marcar el protocolo revisado o cerrarlo.
  *
  *   GET  /protocolo/obra/{id}?version=n       la ficha, las versiones y el protocolo
  *   POST /protocolo/obra/{id}/crear           versión 1 desde la base vigente
@@ -75,10 +78,11 @@
     if (typeof x === 'string') return !!x;
     return Object.keys(x || {}).some(function (k) { return k !== '_fila' && String(x[k] || '').trim(); });
   }
-  // Mismo criterio que el servidor (protocolo.avance): vacío no cuenta como respondido.
+  // Mismo criterio que el servidor (protocolo.avance): vacío no cuenta como respondido. Un detalle, con su elección.
   function respondido(v) {
     if (v == null) return false;
     if (Array.isArray(v)) return v.some(celdaConTexto);
+    if (typeof v === 'object') return !!v.modo;
     return String(v).trim() !== '';
   }
   function numero(v) {
@@ -87,7 +91,14 @@
   }
   function cuenta(parte) {
     var ok = parte.criterios.filter(function (c) { return respondido(valorDe(c.clave)); }).length;
-    return { ok: ok, total: parte.criterios.length };
+    var faltan = parte.criterios.filter(function (c) { return c.obligatorio && !respondido(valorDe(c.clave)); }).length;
+    return { ok: ok, total: parte.criterios.length, faltan: faltan };
+  }
+  function faltanTodos() {
+    return est.partes.reduce(function (n, p) { return n + cuenta(p).faltan; }, 0);
+  }
+  function tagFaltan(n) {
+    return n ? '<span class="arm-tag arm-tag--warning">Faltan ' + n + (n === 1 ? ' obligatorio' : ' obligatorios') + '</span>' : '';
   }
 
   // ── Dibujo de cada tipo de respuesta ──
@@ -174,6 +185,8 @@
         '" aria-label="' + esc(c.texto) + '"' + dis + '>';
     },
     tabla: function (c, v, dis) { return tabla(c, !dis); },
+    // El detalle se monta después de pintar (montarDetalles): acá, su lugar.
+    detalle: function (c) { return '<div class="obr-detalle" data-detalle="' + esc(c.clave) + '"></div>'; },
     texto: function (c, v, dis) {
       return '<textarea class="arm-input" rows="1" data-campo="valor" aria-label="' + esc(c.texto) + '"' + dis + '>' +
         esc(v == null ? '' : v) + '</textarea>';
@@ -209,7 +222,8 @@
     var abierta = !!(est.obsAbiertas[c.clave] || obsDe(c.clave)), linea = enLinea(c);
     return '<div class="obr-criterio' + (respondido(valorDe(c.clave)) ? ' is-ok' : '') + '" data-clave="' + esc(c.clave) +
       '" data-n="' + n + '"><span class="obr-n">' + n + '</span><div class="obr-criterio__cuerpo">' +
-        '<div class="obr-criterio__cabeza"><div class="obr-criterio__texto">' + esc(c.texto) + '</div>' +
+        '<div class="obr-criterio__cabeza"><div class="obr-criterio__texto">' + esc(c.texto) +
+          (c.obligatorio ? ' <span class="arm-tag arm-tag--info obr-oblig">Obligatorio</span>' : '') + '</div>' +
           (linea ? control(c, ed) : '') +
           (ed && !abierta ? '<button type="button" class="arm-button obr-mini" data-accion="obs">Observación</button>' : '') + '</div>' +
         (c.ayuda ? '<div class="obr-ayuda">' + esc(c.ayuda) + '</div>' : '') + medios(c) +
@@ -265,7 +279,8 @@
       var n = cuenta(p), completa = n.total > 0 && n.ok === n.total;
       return '<button type="button" class="obr-ind' + (k === est.sec ? ' is-on' : '') + '" data-accion="ir-seccion" data-sec="' + k + '"' +
         (k === est.sec ? ' aria-current="true"' : '') + '><i>' + (completa ? '✓' : '') + '</i><span>' + (k + 1) + '. ' +
-        esc(p.titulo || 'Sin título') + '</span><em>' + (n.total ? n.ok + '/' + n.total : '') + '</em></button>';
+        esc(p.titulo || 'Sin título') + (n.faltan ? ' <b class="obr-ind__faltan">Faltan ' + n.faltan + '</b>' : '') + '</span><em>' +
+        (n.total ? n.ok + '/' + n.total : '') + '</em></button>';
     }).join('');
   }
 
@@ -280,17 +295,21 @@
   function hoja() {
     var p = est.partes[est.sec], ed = editable();
     return '<div class="obr-hoja__meta">Sección ' + (est.sec + 1) + ' de ' + est.partes.length + '</div>' +
-      '<h3 class="obr-hoja__tit">' + esc(p.titulo || 'Sin título') + '</h3>' +
+      '<h3 class="obr-hoja__tit">' + esc(p.titulo || 'Sin título') + ' <span id="obrProtFaltanSec">' + tagFaltan(cuenta(p).faltan) +
+        '</span></h3>' +
       (p.sistema ? F.html(p.criterios, function (x) { return campo(x, ed); }, datosDelSistema(est.vista))
                  : p.criterios.map(function (c, j) { return criterio(c, j + 1, ed); }).join('')) + navegacion();
   }
 
   // ── La barra de acciones ──
+  // Con obligatorios sin responder no se marca revisado ni se cierra: el botón queda apagado y se dice cuántos faltan.
   function botonesBorrador(v, p) {
+    var faltan = faltanTodos();
     return (p.plantilla_al_dia ? '' : '<button type="button" class="arm-button" data-accion="actualizar-plantilla">' +
         'Actualizar a la base v' + esc(v.plantilla_vigente) + '</button>') +
-      (hayCambios() ? '<span class="arm-tag arm-tag--warning">Sin guardar</span>' : '') +
-      '<button type="button" class="arm-button" data-accion="estado" data-estado="revisado">Marcar revisado</button>' +
+      (hayCambios() ? '<span class="arm-tag arm-tag--warning">Sin guardar</span>' : '') + tagFaltan(faltan) +
+      '<button type="button" class="arm-button" data-accion="estado" data-estado="revisado"' + (faltan ? ' disabled' : '') +
+        '>Marcar revisado</button>' +
       '<button type="button" class="arm-button arm-button--primary" data-accion="guardar"' + (hayCambios() ? '' : ' disabled') +
       '>Guardar</button>';
   }
@@ -298,8 +317,10 @@
   var BOTONES = {
     borrador: botonesBorrador,
     revisado: function () {
-      return '<button type="button" class="arm-button" data-accion="estado" data-estado="borrador">Volver a borrador</button>' +
-        '<button type="button" class="arm-button arm-button--primary" data-accion="estado" data-estado="cerrado">Cerrar protocolo</button>';
+      var faltan = faltanTodos();
+      return tagFaltan(faltan) + '<button type="button" class="arm-button" data-accion="estado" data-estado="borrador">Volver a borrador</button>' +
+        '<button type="button" class="arm-button arm-button--primary" data-accion="estado" data-estado="cerrado"' + (faltan ? ' disabled' : '') +
+        '>Cerrar protocolo</button>';
     },
     cerrado: function () {
       return '<button type="button" class="arm-button arm-button--primary" data-accion="nueva-version">Nueva versión</button>';
@@ -364,6 +385,8 @@
     if (ind) ind.innerHTML = indice();
     var bt = el('obrProtBotones');
     if (bt) bt.innerHTML = botones();
+    var fs = el('obrProtFaltanSec');
+    if (fs) fs.innerHTML = tagFaltan(cuenta(est.partes[est.sec]).faltan);
     return { total: total, ok: ok };
   }
 
@@ -378,10 +401,22 @@
       ? '<div><button type="button" class="arm-button" data-accion="ir-plantilla">Abrir la base</button></div>' : '') + '</div>';
   }
 
+  // Cada detalle (Detalle de armadura) se monta en su lugar con su respuesta; al elegir, cuenta como un cambio más.
+  function montarDetalles(raiz) {
+    raiz.querySelectorAll('[data-detalle]').forEach(function (nodo) {
+      var clave = nodo.getAttribute('data-detalle');
+      global.DetalleArmadura.montar(nodo, {
+        detalle: criterioDe(clave).detalle, valor: valorDe(clave), editable: editable(), tam: est.reunion ? 'xl' : 'l',
+        alCambiar: function (v) { cambiar(clave, 'valor', v); }
+      });
+    });
+  }
+
   function pintarHoja() {
     var h = el('obrProtHoja');
     h.innerHTML = hoja();
     h.querySelectorAll('textarea').forEach(alto);
+    montarDetalles(h);
   }
 
   function pintar() {
@@ -418,6 +453,7 @@
     var nuevo = envoltorio.firstChild;
     nodo.parentNode.replaceChild(nuevo, nodo);
     nuevo.querySelectorAll('textarea').forEach(alto);
+    montarDetalles(nuevo);
     var f = foco && nuevo.querySelector(foco);
     if (f) f.focus();
   }

@@ -12,7 +12,10 @@ DOS COSAS:
   se edita en la pestaña Protocolos de la caluga Obras, como «Protocolo de cubicación (base)» (administrador;
   usuario 7-dic: «No debe llamarse plantilla»), y el Excel entra una vez, como datos
   (armahub/data/protocolo_2025.json, botón «Cargar base inicial»). Cada criterio y cada opción puede llevar
-  una figura del Catálogo Armacero (`figura`, opcional), que la pantalla dibuja con el render de ArmaHub.
+  una figura del Catálogo Armacero (`figura`, opcional), que la pantalla dibuja con el render de ArmaHub. Un
+  criterio de tipo «detalle» es un Detalle de armadura dibujado donde se elige la figura de cada barra
+  (protocolo_detalle.py, 9-dic); un criterio `obligatorio` (los casos mínimos de Muros lo son siempre) tiene que
+  estar respondido para marcar el protocolo revisado o cerrarlo.
       borrador  lo que el administrador está editando; no lo ve nadie más
       vigente   con la que nacen los protocolos (una sola)
       anterior  lo fue; la conservan los protocolos que nacieron de ella
@@ -43,7 +46,9 @@ import secrets
 import unicodedata
 from typing import Optional
 
-TIPOS = ("opcion", "opciones", "si_no", "numero", "texto", "fecha", "tabla")
+from . import protocolo_detalle as D
+
+TIPOS = ("opcion", "opciones", "si_no", "numero", "texto", "fecha", "tabla", "detalle")
 TIPOS_CON_OPCIONES = ("opcion", "opciones")
 ESTADOS = ("borrador", "revisado", "cerrado")
 # (de, a): el camino es borrador → revisado → cerrado; de revisado se puede volver a editar.
@@ -161,14 +166,18 @@ def _norm_criterio(c: dict, donde: str, claves: set, errores: list) -> dict:
     if tipo not in TIPOS:
         errores.append(f"{donde}: tipo de respuesta desconocido.")
         tipo = "texto"
-    crit = {"clave": slug(c.get("clave") or texto, claves), "texto": texto, "tipo": tipo,
+    clave = slug(c.get("clave") or texto, claves)
+    crit = {"clave": clave, "texto": texto, "tipo": tipo,
             "unidad": _txt(c.get("unidad"), 20) if tipo == "numero" else "",
             "ayuda": _txt(c.get("ayuda"), 300), "croquis": clave_croquis(c.get("croquis")),
-            "figura": _norm_figura(c, donde, errores), "opciones": [], "columnas": [], "filas": []}
+            "figura": _norm_figura(c, donde, errores), "obligatorio": D.obligatorio(c, clave),
+            "opciones": [], "columnas": [], "filas": []}
     if tipo in TIPOS_CON_OPCIONES:
         crit["opciones"] = _norm_opciones(c, donde, errores)
     if tipo == "tabla":
         crit["columnas"], crit["filas"] = _norm_columnas(c, donde, errores), _norm_filas(c)
+    if tipo == "detalle":
+        crit["detalle"], crit["referencias"] = D.norm_detalle(c, donde, errores), D.referencias(c, clave_croquis)
     return crit
 
 
@@ -284,7 +293,8 @@ def _limpiar_tabla(c, valor):
 
 
 _LIMPIAR = {"opcion": _limpiar_opcion, "opciones": _limpiar_opciones, "si_no": _limpiar_si_no,
-            "numero": _limpiar_numero, "texto": _limpiar_texto, "fecha": _limpiar_fecha, "tabla": _limpiar_tabla}
+            "numero": _limpiar_numero, "texto": _limpiar_texto, "fecha": _limpiar_fecha, "tabla": _limpiar_tabla,
+            "detalle": D.limpiar}
 
 
 def limpiar_valor(criterio: dict, valor) -> tuple:
@@ -354,12 +364,14 @@ def _heredar_una(c: Optional[dict], r) -> tuple:
 
 
 def avance(contenido, respuestas) -> dict:
-    """Cuántos criterios tienen respuesta, cuántos faltan y cuántos llevan observación."""
+    """Cuántos criterios tienen respuesta, cuántos faltan, cuántos llevan observación y cuántos obligatorios
+    faltan."""
     respuestas = respuestas or {}
     claves = list(criterios_de(contenido))
     respondidos = sum(1 for k in claves if (respuestas.get(k) or {}).get("valor") is not None)
     return {"total": len(claves), "respondidos": respondidos, "pendientes": len(claves) - respondidos,
-            "observaciones": sum(1 for k in claves if (respuestas.get(k) or {}).get("obs"))}
+            "observaciones": sum(1 for k in claves if (respuestas.get(k) or {}).get("obs")),
+            "obligatorios_faltan": len(D.faltan_obligatorios(contenido, respuestas))}
 
 
 def _texto_opciones(c, valor):
@@ -377,7 +389,7 @@ _EN_TEXTO = {"opcion": _texto_opciones, "opciones": _texto_opciones,
              "si_no": lambda c, v: "Sí" if v == "si" else "No",
              "numero": lambda c, v: (str(v).replace(".", ",") + " " + c.get("unidad", "")).strip(),
              "fecha": lambda c, v: "-".join(reversed(str(v).split("-"))),
-             "tabla": _texto_tabla, "texto": lambda c, v: str(v)}
+             "tabla": _texto_tabla, "texto": lambda c, v: str(v), "detalle": D.en_texto}
 
 
 def valor_en_texto(criterio: dict, valor) -> str:
@@ -410,10 +422,10 @@ def tipo_de_imagen(contenido: bytes) -> Optional[str]:
 
 
 def claves_de_croquis(contenido) -> list:
-    """Todas las claves de croquis de una plantilla (criterios y opciones)."""
+    """Todas las claves de croquis de una plantilla (criterios, opciones y referencias de los detalles)."""
     out = []
     for c in criterios_de(contenido).values():
-        out += [c.get("croquis")] + [o.get("croquis") for o in c.get("opciones", [])]
+        out += [c.get("croquis")] + [o.get("croquis") for o in c.get("opciones", [])] + list(c.get("referencias") or [])
     return [k for k in out if k]
 
 
@@ -422,6 +434,7 @@ def figuras_de(contenido) -> list:
     out = set()
     for c in criterios_de(contenido).values():
         out |= {x.get("figura") for x in [c] + c.get("opciones", []) if x.get("figura")}
+        out |= D.figuras_de(c) if c.get("tipo") == "detalle" else set()
     return sorted(out)
 
 
@@ -431,6 +444,8 @@ def con_urls(contenido, url_de) -> dict:
     for c in criterios_de(copia).values():
         for item in [c] + c.get("opciones", []):
             item["croquis_url"] = url_de(item.get("croquis")) if item.get("croquis") else ""
+        if c.get("referencias"):
+            c["referencias_url"] = [url_de(k) for k in c["referencias"]]
     return copia
 
 
@@ -458,6 +473,16 @@ def plantilla_inicial(subir) -> dict:
             for o in c.get("opciones", []):
                 o["croquis"] = subido(o.get("croquis"))
     return datos
+
+
+def base_v2(contenido) -> dict:
+    """La base v2 (9-dic; protocolo_detalle.base_v2) con los casos mínimos normalizados: lo mismo que deja la migración
+    194 en producción."""
+    claves, errores = set(), []
+    casos = [_norm_criterio(c, c["texto"], claves, errores) for c in D.casos()]
+    if errores:
+        raise ErrorProtocolo(500, "Los casos de Muros no son válidos: " + errores[0])
+    return D.base_v2(contenido, casos)
 
 
 def _orden_natural(t: str) -> list:
@@ -578,7 +603,7 @@ def leer_plantilla(cur) -> dict:
     nombres = _nombres(cur, [actual["guardada_por"], actual["publicada_por"]]) if actual else {}
     return {"plantilla": _plantilla_a_la_vista(actual, nombres),
             "vigente": vigente["version"] if vigente else None,
-            "hay_inicial": os.path.exists(INICIAL)}
+            "hay_inicial": os.path.exists(INICIAL), "minimos": list(D.CASOS_MINIMOS)}
 
 
 def guardar_plantilla(cur, email: str, contenido, revision: Optional[int]) -> dict:
@@ -589,6 +614,7 @@ def guardar_plantilla(cur, email: str, contenido, revision: Optional[int]) -> di
         raise ErrorProtocolo(400, errores[0] + (f" (y {len(errores) - 1} más)" if len(errores) > 1 else ""))
     _figuras_en_catalogo(cur, limpio)
     borrador = plantilla(cur, "borrador")
+    _sin_quitar_minimos((borrador or plantilla(cur, "vigente") or {}).get("contenido"), limpio)
     if borrador:
         if revision is not None and revision != borrador["revision"]:
             raise ErrorProtocolo(409, "Otro usuario guardó la base. Recarga la página.")
@@ -604,9 +630,21 @@ def guardar_plantilla(cur, email: str, contenido, revision: Optional[int]) -> di
     return leer_plantilla(cur)
 
 
+def _sin_quitar_minimos(antes, despues) -> None:
+    """Los casos mínimos de Muros no se quitan de la base (usuario 9-dic)."""
+    quitados = D.minimos_quitados(antes, despues)
+    if quitados:
+        textos = {c["clave"]: c["texto"] for c in criterios_de(antes).values()}
+        raise ErrorProtocolo(400, f"«{textos[quitados[0]]}» es un caso mínimo: no se quita de la base.")
+
+
 def _figuras_en_catalogo(cur, contenido) -> None:
     """Cada figura de la base tiene que existir en el Catálogo Armacero (si no, no habría qué dibujar)."""
-    codigos = figuras_de(contenido)
+    _en_catalogo(cur, figuras_de(contenido))
+
+
+def _en_catalogo(cur, codigos) -> None:
+    """Las figuras tienen que existir en el Catálogo Armacero."""
     if not codigos:
         return
     cur.execute("SELECT codigo FROM figuras_catalogo WHERE codigo = ANY(%s)", (codigos,))
@@ -814,6 +852,7 @@ def guardar_respuestas(cur, id_proyecto: str, email: str, version: int, respuest
     nuevas, errores = aplicar_respuestas(pl["contenido"], p["respuestas"], respuestas)
     if errores:
         raise ErrorProtocolo(400, errores[0])
+    _en_catalogo(cur, D.figuras_de_respuestas(criterios_de(pl["contenido"]), nuevas))   # las de «Especial»
     cur.execute("UPDATE protocolos SET respuestas = %s::jsonb, guardado_por = %s, guardado_el = NOW() WHERE id = %s",
                 (json.dumps(nuevas), email, p["id"]))
     return vista_obra(cur, id_proyecto, version)
@@ -834,6 +873,11 @@ def cambiar_estado(cur, id_proyecto: str, email: str, version: int, estado: str)
     if (p["estado"], estado) not in TRANSICIONES:
         raise ErrorProtocolo(409, "Ese cambio de estado no corresponde: el protocolo está "
                              + ("revisado con el cliente." if p["estado"] == "revisado" else f"{p['estado']}."))
+    faltan = D.faltan_obligatorios(_plantilla_por_id(cur, p["plantilla_id"])["contenido"], p["respuestas"]) \
+        if estado != "borrador" else []
+    if faltan:
+        raise ErrorProtocolo(409, f"Falta responder «{faltan[0]}»" + (f" y {len(faltan) - 1} obligatorios más" if len(faltan) > 1
+                                                                       else "") + ": es obligatorio.")
     cur.execute(_SQL_ESTADO[estado], (p["id"],) if estado == "borrador" else (email, p["id"]))
     return vista_obra(cur, id_proyecto, version), p["estado"]
 

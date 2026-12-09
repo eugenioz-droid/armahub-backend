@@ -11,6 +11,11 @@
  * «Datos de la obra» se llena como un formulario compacto, el acta del Excel (8-dic, formulario.js): en esa sección,
  * arriba de los criterios, la vista previa de cómo queda.
  *
+ * Un criterio de tipo «Detalle de armadura» (9-dic, SPECS §5.3) se edita con su dibujo a la vista: la forma (copiada de
+ * otro caso de la base), el nombre de cada barra y las soluciones sugeridas (una figura por barra); los croquis del
+ * Excel quedan como referencia. Cualquier criterio puede ser obligatorio; los casos mínimos de Muros lo son siempre y
+ * no se quitan (`minimos`, lo dice el servidor).
+ *
  *   GET  /protocolo/plantilla             el borrador si hay uno; si no, la vigente
  *   POST /protocolo/plantilla             guarda el borrador {contenido, revision}
  *   POST /protocolo/plantilla/publicar    el borrador pasa a vigente
@@ -25,7 +30,7 @@
   var est = { datos: null, cont: null, sucio: false, sec: 0, abierto: '', destino: null, listo: false, ocupado: false };
 
   var TIPOS = [['opcion', 'Una opción'], ['opciones', 'Varias opciones'], ['si_no', 'Sí / No'], ['numero', 'Número'],
-               ['texto', 'Texto'], ['fecha', 'Fecha'], ['tabla', 'Tabla']];
+               ['texto', 'Texto'], ['fecha', 'Fecha'], ['tabla', 'Tabla'], ['detalle', 'Detalle de armadura']];
   var NUEVO = {
     opciones: function () { return { id: '', texto: '', croquis: '', croquis_url: '', figura: '' }; },
     columnas: function () { return { id: '', titulo: '', unidad: '' }; },
@@ -41,6 +46,8 @@
   function esFormulario(i) { return i === 0 && F.esDatosDeLaObra(est.cont.secciones[0].titulo); }
 
   // ── Dibujo ──
+  function esMinimo(c) { return ((est.datos && est.datos.minimos) || []).indexOf(c.clave) !== -1; }
+
   function mover(que, i, n) {
     return '<button type="button" class="arm-button obr-mini" data-accion="subir-' + que + '"' + (i === 0 ? ' disabled' : '') +
       '>↑ Subir</button><button type="button" class="arm-button obr-mini" data-accion="bajar-' + que + '"' +
@@ -95,12 +102,77 @@
     }).join('') + agregar('filas', 'Agregar fila fija'));
   }
 
+  // ── El Detalle de armadura en la base: su dibujo, su forma, sus barras, sus soluciones y sus referencias ──
+  // Las formas: los detalles que ya tiene la base (los casos mínimos), con su nombre corto.
+  function formas() {
+    var out = [];
+    est.cont.secciones.forEach(function (s) {
+      s.criterios.forEach(function (c) { if (c.tipo === 'detalle' && c.detalle) out.push(c); });
+    });
+    return out;
+  }
+  function nombreForma(c) { return c.texto.replace(/^Figuras para /, '').replace('con cambio de espesor ', '') || 'Sin texto'; }
+
+  function editorForma(c) {
+    var lista = formas().filter(function (x) { return x !== c; });
+    return lista.length ? campo('Copiar forma de', '<span class="obr-seg">' + lista.map(function (x, k) {
+      return '<button type="button" class="arm-button obr-mini" data-accion="forma" data-forma="' + k + '">' + esc(nombreForma(x)) + '</button>';
+    }).join('') + '</span>') : '';
+  }
+
+  function editorBarras(d) {
+    return campo('Barras', '<div class="obr-pl-barras">' + d.barras.map(function (b, k) {
+      return '<span class="obr-fila" data-lista="barras" data-o="' + k + '"><span class="dar-chip" style="background:' +
+        global.DetalleArmadura.COLORES[k % global.DetalleArmadura.COLORES.length] + '">' + (k + 1) + '</span>' +
+        '<input type="text" class="arm-input" data-campo="barra-nombre" value="' + esc(b.nombre) + '" placeholder="Barra ' + (k + 1) + '"></span>';
+    }).join('') + '</div>');
+  }
+
+  function editorSugeridos(d) {
+    return campo('Soluciones sugeridas', d.sugeridos.map(function (sg, k) {
+      return '<div class="obr-fila" data-lista="sugeridos" data-o="' + k + '">' +
+        '<input type="text" class="arm-input obr-pl-sug" data-campo="sug-texto" value="' + esc(sg.texto) + '" placeholder="2 × 104B">' +
+        d.barras.map(function (b, n) {
+          return '<input type="text" class="arm-input obr-corto" data-campo="sug-figura" data-barra="' + esc(b.id) + '" list="obrFigurasLista" value="' +
+            esc(sg.figuras[b.id] || '') + '" placeholder="Barra ' + (n + 1) + '" aria-label="Figura de la barra ' + (n + 1) + '">';
+        }).join('') + (d.sugeridos.length > 1 ? quitar('quitar-sugerido', 'Quitar') : '') + '</div>';
+    }).join('') + '<div><button type="button" class="arm-button obr-mini" data-accion="agregar-sugerido">Agregar solución</button></div>');
+  }
+
+  function editorReferencias(c) {
+    var urls = c.referencias_url || [];
+    return (c.referencias || []).length ? campo('Referencias (Excel)', '<div class="obr-pl-refs">' + c.referencias.map(function (k, n) {
+      return '<span class="obr-fila" data-lista="referencias" data-o="' + n + '">' +
+        (urls[n] ? '<img class="obr-miniatura" src="' + esc(urls[n]) + '" alt="">' : '<span class="obr-miniatura obr-miniatura--vacia">Croquis</span>') +
+        quitar('quitar-referencia', 'Quitar') + '</span>';
+    }).join('') + '</div>') : '';
+  }
+
+  function editorDetalle(c) {
+    return campo('Dibujo', '<div class="obr-pl-detalle" data-detalle-prev></div>') + editorForma(c) + editorBarras(c.detalle) +
+      editorSugeridos(c.detalle) + editorReferencias(c);
+  }
+
   function editorPorTipo(c) {
     if (c.tipo === 'numero') {
       return campo('Unidad', '<input type="text" class="arm-input" data-campo="unidad" value="' + esc(c.unidad) + '" style="width:140px;">');
     }
     if (conOpciones(c)) return editorOpciones(c);
+    if (c.tipo === 'detalle') return editorDetalle(c);
     return c.tipo === 'tabla' ? editorTabla(c) : '';
+  }
+
+  function botonObligatorio(c) {
+    var on = !!c.obligatorio || esMinimo(c);
+    return '<button type="button" class="arm-button obr-mini' + (on ? ' is-on' : '') + '" data-accion="obligatorio" aria-pressed="' + on + '"' +
+      (esMinimo(c) ? ' disabled' : '') + '>Obligatorio</button>' + (esMinimo(c) ? '<span class="obr-linea">Caso mínimo</span>' : '');
+  }
+
+  // El croquis y la figura del criterio no van en un detalle: el dibujo es el detalle.
+  function croquisYFigura(c) {
+    return c.tipo === 'detalle' ? '' :
+      campo('Croquis del criterio', '<div class="obr-fila" data-lista="criterio">' + miniatura(c) + botonesCroquis(c) + '</div>') +
+      campo('Figura del criterio', '<div class="obr-fila">' + campoFigura(c, 'figura') + '</div>');
   }
 
   function editor(c, j) {
@@ -108,17 +180,17 @@
       campo('Texto', '<textarea class="arm-input" rows="2" data-campo="texto">' + esc(c.texto) + '</textarea>') +
       campo('Tipo de respuesta', '<span class="obr-seg">' + TIPOS.map(function (t) {
         return '<button type="button" class="arm-button' + (c.tipo === t[0] ? ' is-on' : '') + '" data-accion="tipo" data-tipo="' + t[0] +
-          '">' + t[1] + '</button>';
-      }).join('') + '</span>') + editorPorTipo(c) +
+          '"' + (esMinimo(c) && t[0] !== 'detalle' ? ' disabled' : '') + '>' + t[1] + '</button>';
+      }).join('') + '</span>') + campo('Respuesta', '<div class="obr-fila">' + botonObligatorio(c) + '</div>') + editorPorTipo(c) +
       campo('Ayuda', '<input type="text" class="arm-input" data-campo="ayuda" value="' + esc(c.ayuda) + '" style="max-width:760px;">') +
-      campo('Croquis del criterio', '<div class="obr-fila" data-lista="criterio">' + miniatura(c) + botonesCroquis(c) + '</div>') +
-      campo('Figura del criterio', '<div class="obr-fila">' + campoFigura(c, 'figura') + '</div>') + '</div>';
+      croquisYFigura(c) + '</div>';
   }
 
   function resumen(c) {
     var extra = { opcion: c.opciones.length && plural(c.opciones.length, 'opción', 'opciones'),
                   opciones: c.opciones.length && plural(c.opciones.length, 'opción', 'opciones'),
-                  tabla: plural(c.columnas.length, 'columna', 'columnas'), numero: c.unidad }[c.tipo];
+                  tabla: plural(c.columnas.length, 'columna', 'columnas'), numero: c.unidad,
+                  detalle: c.detalle && plural(c.detalle.sugeridos.length, 'solución', 'soluciones') }[c.tipo];
     return nombreTipo(c) + (extra ? ' · ' + extra : '') + (c.figura ? ' · Figura ' + c.figura : '');
   }
 
@@ -127,10 +199,12 @@
     return '<div class="obr-pl-criterio" data-c="' + j + '">' +
       '<span class="obr-n">' + (j + 1) + '</span>' +
       '<span class="obr-pl-criterio__texto' + (c.texto ? '' : ' is-vacio') + '">' + esc(c.texto || 'Sin texto') + '</span>' +
+      (c.obligatorio || esMinimo(c) ? '<span class="arm-tag arm-tag--info">Obligatorio</span>' : '') +
       '<span class="arm-tag obr-tag-neutra">' + esc(resumen(c)) + '</span>' +
       '<button type="button" class="arm-button obr-mini' + (abierto ? ' is-on' : '') + '" data-accion="editar">' +
         (abierto ? 'Cerrar' : 'Editar') + '</button>' +
-      mover('criterio', j, n) + quitar('quitar-criterio', 'Quitar') + '</div>' + (abierto ? editor(c, j) : '');
+      mover('criterio', j, n) + (esMinimo(c) ? '<button type="button" class="arm-button obr-mini" disabled>Quitar</button>'
+                                             : quitar('quitar-criterio', 'Quitar')) + '</div>' + (abierto ? editor(c, j) : '');
   }
 
   // ── La vista previa de «Datos de la obra»: el formulario como lo verá el protocolo, sin respuestas ──
@@ -174,7 +248,9 @@
         '<input type="text" class="arm-input obr-pl-titulo" data-campo="titulo" value="' + esc(s.titulo) +
           '" placeholder="Título de la sección" aria-label="Título de la sección">' +
         '<span class="obr-linea">' + plural(s.criterios.length, 'criterio', 'criterios') + '</span>' +
-        '<span class="obr-derecha">' + mover('seccion', i, n) + quitar('quitar-seccion', 'Quitar sección') + '</span>' +
+        '<span class="obr-derecha">' + mover('seccion', i, n) + (s.criterios.some(esMinimo)   // con un caso mínimo, no se quita
+          ? '<button type="button" class="arm-button obr-mini" disabled>Quitar sección</button>'
+          : quitar('quitar-seccion', 'Quitar sección')) + '</span>' +
       '</div>' + (esFormulario(i) ? '<div class="obr-previa" id="obrPlPrevia">' + previa(s) + '</div>' : '') +
       s.criterios.map(function (c, j) { return fila(c, i, j, s.criterios.length); }).join('') +
       '<div class="obr-pie"><button type="button" class="arm-button obr-mini" data-accion="agregar-criterio">Agregar criterio</button></div>' +
@@ -238,6 +314,15 @@
     c.innerHTML = cabecera() + barra() + '<div class="obr-pcont"><nav class="arm-card obr-indice" id="obrPlIndice" ' +
       'aria-label="Secciones de la base">' + indice() + '</nav>' +
       (secs.length ? seccion(secs[est.sec], est.sec) : '<div class="arm-card obr-vacio">Sin secciones.</div>') + '</div>';
+    montarPrevia();
+  }
+
+  // El dibujo del detalle abierto, con sus soluciones para probarlas (no cambia la base).
+  function montarPrevia() {
+    var nodo = caja().querySelector('[data-detalle-prev]'), x = nodo && lugarDe(nodo);
+    if (!x || !x.c.detalle) return;
+    var primero = x.c.detalle.sugeridos[0];
+    global.DetalleArmadura.montar(nodo, { detalle: x.c.detalle, editable: true, valor: primero ? { modo: 'sugerido', sugerido: primero.id } : null });
   }
 
   function marcar() {
@@ -404,6 +489,28 @@
     c.tipo = b.getAttribute('data-tipo');
     while (conOpciones(c) && c.opciones.length < 2) c.opciones.push(NUEVO.opciones());
     if (c.tipo === 'tabla' && !c.columnas.length) c.columnas.push(NUEVO.columnas());
+    if (c.tipo === 'detalle' && !c.detalle) copiarForma(c, formas().filter(function (y) { return y !== c; })[0]);
+    return true;
+  }
+
+  // Un caso nuevo parte de la forma de otro (sus piezas, barras y soluciones): después se ajusta.
+  function copiarForma(c, de) {
+    if (!de) return false;
+    c.detalle = copia(de.detalle);
+    c.referencias = c.referencias || [];
+    return true;
+  }
+
+  function idNuevo(lista, base) {
+    var n = lista.length + 1;
+    while (lista.some(function (x) { return x.id === base + n; })) n++;
+    return base + n;
+  }
+
+  // Una solución nueva parte de la última (mismas figuras): se cambia lo que haga falta.
+  function agregarSugerido(b, x) {
+    var d = x.c.detalle, ultimo = d.sugeridos[d.sugeridos.length - 1] || { figuras: {} };
+    d.sugeridos.push({ id: idNuevo(d.sugeridos, 's'), texto: '', figuras: copia(ultimo.figuras) });
     return true;
   }
 
@@ -421,7 +528,18 @@
     'quitar-item': function (b, x) { x.c[x.lista].splice(x.k, 1); return true; },
     'subir-item': function (b, x) { cambiarDeLugar(x.c[x.lista], x.k, x.paso); return true; },
     'croquis': function (b, x) { est.destino = itemDe(x); el('obrCroquisArchivo').click(); return false; },
-    'quitar-croquis': function (b, x) { var t = itemDe(x); t.croquis = ''; t.croquis_url = ''; return true; }
+    'quitar-croquis': function (b, x) { var t = itemDe(x); t.croquis = ''; t.croquis_url = ''; return true; },
+    'obligatorio': function (b, x) { x.c.obligatorio = !x.c.obligatorio; return true; },
+    'forma': function (b, x) {
+      return copiarForma(x.c, formas().filter(function (y) { return y !== x.c; })[Number(b.getAttribute('data-forma'))]);
+    },
+    'agregar-sugerido': agregarSugerido,
+    'quitar-sugerido': function (b, x) { x.c.detalle.sugeridos.splice(x.k, 1); return true; },
+    'quitar-referencia': function (b, x) {
+      x.c.referencias.splice(x.k, 1);
+      if (x.c.referencias_url) x.c.referencias_url.splice(x.k, 1);
+      return true;
+    }
   };
   EDICION['bajar-seccion'] = EDICION['subir-seccion'];
   EDICION['bajar-criterio'] = EDICION['subir-criterio'];
@@ -460,7 +578,10 @@
     'item-titulo': function (x, v) { x.c.columnas[x.k].titulo = v; },
     'item-unidad': function (x, v) { x.c.columnas[x.k].unidad = v; },
     'item-fila': function (x, v) { x.c.filas[x.k] = v; },
-    'item-figura': function (x, v) { x.c.opciones[x.k].figura = v; }
+    'item-figura': function (x, v) { x.c.opciones[x.k].figura = v; },
+    'barra-nombre': function (x, v) { x.c.detalle.barras[x.k].nombre = v; },
+    'sug-texto': function (x, v) { x.c.detalle.sugeridos[x.k].texto = v; },
+    'sug-figura': function (x, v) { x.c.detalle.sugeridos[x.k].figuras[x.campo.getAttribute('data-barra')] = v; }
   };
 
   // La línea del criterio sigue a lo que se escribe en su texto.
@@ -472,17 +593,19 @@
   }
 
   // Lo que se hace con lo escrito antes de guardarlo en la copia (PREVIO) y lo que sigue en pantalla después (DESPUES).
-  var PREVIO = { 'figura': seguirFigura, 'item-figura': seguirFigura };
+  var PREVIO = { 'figura': seguirFigura, 'item-figura': seguirFigura,
+                 'sug-figura': function (campo, v) { return v.trim().toUpperCase(); } };
   var DESPUES = {
     'texto': function (campo, v) { seguirTexto(campo.closest('[data-c]'), v); },
-    'titulo': function () { el('obrPlIndice').innerHTML = indice(); }   // el índice sigue al título de la sección
+    'titulo': function () { el('obrPlIndice').innerHTML = indice(); },   // el índice sigue al título de la sección
+    'sug-texto': montarPrevia, 'sug-figura': montarPrevia, 'barra-nombre': montarPrevia   // el dibujo sigue a lo escrito
   };
 
   // La sección, el criterio y el elemento de una lista (opción, columna, fila fija) donde está el campo.
   function lugarDe(campo) {
     var nl = campo.closest('[data-lista]'), nc = campo.closest('[data-c]');
     var x = { s: est.cont.secciones[Number(campo.closest('[data-s]').getAttribute('data-s'))],
-              k: nl ? Number(nl.getAttribute('data-o')) : -1 };
+              k: nl ? Number(nl.getAttribute('data-o')) : -1, campo: campo };
     x.c = nc ? x.s.criterios[Number(nc.getAttribute('data-c'))] : null;
     return x;
   }

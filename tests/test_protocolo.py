@@ -157,7 +157,8 @@ check("un valor imposible se rechaza y dice en qué criterio",
       len(e) == 3 and "MH muro simple" in e[0] and "Criterio desconocido" in e[1] and R3["mh"]["valor"] == "tipo_1", e)
 
 a = P.avance(L, R1)
-check("avance: respondidos, pendientes y con observación", a == {"total": 6, "respondidos": 3, "pendientes": 3, "observaciones": 1}, a)
+check("avance: respondidos, pendientes y con observación", a == {"total": 6, "respondidos": 3, "pendientes": 3, "observaciones": 1,
+                                                                   "obligatorios_faltan": 0}, a)
 check("avance sin respuestas ni plantilla", P.avance(L, None)["respondidos"] == 0 and P.avance(None, {})["total"] == 0)
 
 NUEVA, _ = P.normalizar_plantilla({"secciones": [{"titulo": "Muros", "criterios": [
@@ -432,7 +433,8 @@ EXT, OTRO, CLI = {"email": "ext@x.cl", "role": "externo"}, {"email": "otro@x.cl"
 
 print("\nTEST: plantilla en la base (administrador)")
 r = API.leer_plantilla(admin=ADMIN)
-check("sin plantilla: se ofrece la carga inicial", r == {"plantilla": None, "vigente": None, "hay_inicial": True}, r)
+check("sin plantilla: se ofrece la carga inicial", r == {"plantilla": None, "vigente": None, "hay_inicial": True,
+                                                       "minimos": list(P.D.CASOS_MINIMOS)}, r)
 check("sin plantilla publicada no se abre un protocolo", codigo(API.crear_protocolo, "O1", user=ADMIN) == 409)
 r = API.cargar_plantilla_inicial(admin=ADMIN)
 check("carga inicial: versión 1, vigente, con sus 48 criterios y sus croquis con dirección",
@@ -515,7 +517,8 @@ R = v["protocolo"]["respuestas"]
 check("guardar: cada valor queda limpio y con su tipo",
       R["metros_construidos"]["valor"] == 15000 and R["elementos_adicionales"]["valor"] == ["piscina", "peas"]
       and R["recubrimientos"]["valor"] == [{"recubrimiento": "2", "_fila": "Losas"}] and R["empalme_cambio_diametro"]["obs"] == "Según EETT 5.3", R)
-check("el avance sale de lo guardado", v["protocolo"]["avance"] == {"total": 48, "respondidos": 6, "pendientes": 42, "observaciones": 1})
+check("el avance sale de lo guardado", v["protocolo"]["avance"] == {"total": 48, "respondidos": 6, "pendientes": 42, "observaciones": 1,
+                                                                    "obligatorios_faltan": 0})
 v = API.guardar_respuestas("O1", G(version=1, respuestas={"ubicacion": {"valor": ""}, "pisos_torre": {"valor": 12}}), user=ADMIN)
 check("otro usuario guarda otros criterios: lo anterior se conserva",
       set(v["protocolo"]["respuestas"]) == {"metros_construidos", "mh_muro_simple", "elementos_adicionales", "empalme_cambio_diametro",
@@ -832,6 +835,166 @@ for bloque in re.findall(r"SELECT ([a-z_, ]+?) FROM protocolo_envios", " ".join(
 check("protocolo_envios: cada columna que usa el código existe en la migración",
       len(usadas) >= 7 and all(re.search(r"\n\s+%s\s" % c, sentencias[0]) for c in usadas),
       sorted(c for c in usadas if not re.search(r"\n\s+%s\s" % c, sentencias[0])))
+
+# ───────────────────────── 6. Detalle de armadura (9-dic) ─────────────────────────
+print("\nTEST: Detalle de armadura: tipo «detalle», obligatorios, base v2 y migración 194")
+from armahub import protocolo_detalle as PD  # noqa: E402
+
+CASOS = PD.casos()
+claves_d, err_d = set(), []
+NC = [P._norm_criterio(c, c["texto"], claves_d, err_d) for c in CASOS]
+check("los 6 casos mínimos, en su orden, válidos y obligatorios",
+      err_d == [] and [c["clave"] for c in NC] == list(PD.CASOS_MINIMOS) and all(c["obligatorio"] and c["tipo"] == "detalle" for c in NC)
+      and [c["texto"] for c in NC] == ["Figuras para MH", "Figuras para MH – Cruce en L", "Figuras para MH – Cruce en T",
+                                       "Figuras para MV", "Figuras para MV con cambio de espesor (excéntrico)",
+                                       "Figuras para MV con cambio de espesor (concéntrico)"], err_d)
+check("el hormigón por piezas, las barras y los sugeridos llegan tal cual (MH: 2 × 104B o 2 × 105B)",
+      NC[0]["detalle"]["piezas"] == [[0, 0, 200, 20]] and [b["id"] for b in NC[0]["detalle"]["barras"]] == ["a", "b"]
+      and [s["texto"] for s in NC[0]["detalle"]["sugeridos"]] == ["2 × 104B", "2 × 105B"]
+      and NC[1]["detalle"]["sugeridos"][1]["ajustes"] == {"a": {"caja": [-100, 0, 100, 20]}, "c": {"caja": [80, 1.2, 98.8, 200]}})
+e = []
+malo = P._norm_criterio({"texto": "Caso", "tipo": "detalle", "detalle": {"ventana": [0, 0, 10], "piezas": [[0, 0, -1, 5]],
+                         "barras": [{"id": "a", "caja": [0, 0, 10, 10]}], "sugeridos": [{"texto": "x", "figuras": {}}]}}, "Muros", set(), e)
+check("un detalle incompleto no se guarda y dice qué falta (ventana, piezas, sugerido sin figura para cada barra)",
+      len(e) >= 3 and any("ventana" in x for x in e) and any("rectángulos" in x for x in e) and any("sugerido" in x for x in e), e)
+check("un criterio cualquiera puede ser obligatorio; los mínimos lo son siempre",
+      P._norm_criterio({"texto": "X", "tipo": "texto", "obligatorio": True}, "", set(), [])["obligatorio"]
+      and not P._norm_criterio({"texto": "Y", "tipo": "texto"}, "", set(), [])["obligatorio"]
+      and P._norm_criterio(dict(CASOS[0], obligatorio=False), "", set(), [])["obligatorio"])
+
+MH = NC[0]
+check("respuesta sugerida: guarda también las figuras de cada barra (las copia de la base)",
+      P.limpiar_valor(MH, {"modo": "sugerido", "sugerido": "s2", "figuras": {"a": "999Z"}})
+      == ({"modo": "sugerido", "sugerido": "s2", "figuras": {"a": "105B", "b": "105B"}}, None))
+check("respuesta especial: una figura para cada barra, en mayúsculas",
+      P.limpiar_valor(MH, {"modo": "especial", "figuras": {"a": "104b", "b": "103A", "z": "1"}})
+      == ({"modo": "especial", "figuras": {"a": "104B", "b": "103A"}}, None))
+check("lo que no vale: solución que no existe, especial a medias, sin modo",
+      P.limpiar_valor(MH, {"modo": "sugerido", "sugerido": "s9"})[1] and P.limpiar_valor(MH, {"modo": "especial", "figuras": {"a": "104B"}})[1]
+      and P.limpiar_valor(MH, "s1")[1] and P.limpiar_valor(MH, {"modo": "otro"})[1])
+check("en texto: el sugerido por su nombre; el especial, barra por barra",
+      P.valor_en_texto(MH, {"modo": "sugerido", "sugerido": "s1", "figuras": {}}) == "2 × 104B"
+      and P.valor_en_texto(MH, {"modo": "especial", "figuras": {"a": "104B", "b": "103A"}}) == "Especial: 1 104B · 2 103A")
+check("figuras de la base: también las de los sugeridos de los detalles",
+      {"101A", "102A", "104B", "105B"} <= set(P.figuras_de({"secciones": [{"titulo": "M", "criterios": NC}]})))
+
+# La v1 de producción: la carga inicial del 3-dic (las fechas de entrega eran texto).
+V1, _ = P.normalizar_plantilla(P.plantilla_inicial(lambda *a: None))
+for c in V1["secciones"][0]["criterios"]:
+    if c["clave"] in PD.FECHAS_V1:
+        c["tipo"] = "texto"
+V2 = P.base_v2(V1)
+V2N, err_v2 = P.normalizar_plantilla(V2)
+mur = V2["secciones"][2]["criterios"]
+check("base v2: en Muros los 6 casos dibujados y después α y β; las otras secciones, igual",
+      [c["clave"] for c in mur] == list(PD.CASOS_MINIMOS) + ["mh_gancho_alfa", "mh_gancho_beta"]
+      and [s["titulo"] for s in V2["secciones"]] == [s["titulo"] for s in V1["secciones"]]
+      and V2["secciones"][3:] == V1["secciones"][3:] and err_v2 == [] and V2N == V2, err_v2)
+check("base v2: los croquis del Excel quedan como referencia de cada caso (MV junta remates superiores e inferiores)",
+      [len(c["referencias"]) for c in mur[:6]] == [2, 4, 4, 10, 3, 3]
+      and mur[0]["referencias"][0] == "protocolo/croquis/inicial/mh_muro_simple__tipo_1.png"
+      and mur[5]["referencias"][0].endswith("muro_espesor_concentrico__tipo_1.png"))
+CV2 = P.criterios_de(V2)
+check("base v2: fechas de entrega de tipo fecha; trabas y soportes con su figura",
+      [CV2[k]["tipo"] for k in PD.FECHAS_V1] == ["fecha", "fecha"]
+      and (CV2["trabas_muro"]["figura"], CV2["soportes_losa"]["figura"]) == ("103B", "105A"))
+
+# La migración 194 hace lo mismo con jsonb_set: se lee el SQL y se aplica a la v1.
+MIG = open(os.path.join(ROOT, "armahub", "migrations", "194_protocolo_base_v2.sql"), encoding="utf-8").read()
+
+
+def migrar(v1, sql):
+    """Lo que hace la migración 194 sobre el contenido de la vigente (sólo lo que el SQL dice, leído del SQL)."""
+    out = json.loads(json.dumps(v1))
+    for i in re.findall(r"'\{secciones,0,criterios,(\d+),tipo\}', '\"fecha\"'", sql):
+        out["secciones"][0]["criterios"][int(i)]["tipo"] = "fecha"
+    for i, f in re.findall(r"'\{secciones,1,criterios,(\d+),figura\}', '\"(\w+)\"'", sql):
+        out["secciones"][1]["criterios"][int(i)]["figura"] = f
+    muros = v1["secciones"][2]["criterios"]
+    nuevos = []
+    for lit, a, b in re.findall(r"jsonb_set\('(\{.+?\})'::jsonb, '\{referencias\}',\s*jsonb_path_query_array\(v\.contenido, "
+                                r"'\$\.secciones\[2\]\.criterios\[(\d+)(?: to (\d+))?\]\.opciones\[\*\]\.croquis \? \(@ != \"\"\)'\)\)", sql):
+        refs = [o["croquis"] for c in muros[int(a):int(b or a) + 1] for o in c["opciones"] if o["croquis"]]
+        nuevos.append(dict(json.loads(lit), referencias=refs))
+    nuevos += [muros[int(i)] for i in re.findall(r"v\.contenido #> '\{secciones,2,criterios,(\d+)\}'", sql)]
+    out["secciones"][2]["criterios"] = nuevos
+    return out
+
+
+guardias = re.findall(r"'\{secciones,(\d),criterios,(\d+),clave\}' = '(\w+)'", MIG)
+check("migración 194: deja lo mismo que base_v2 (los casos tal cual, normalizados, con sus referencias)",
+      migrar(V1, MIG) == V2, [c["clave"] for c in migrar(V1, MIG)["secciones"][2]["criterios"]])
+check("migración 194: sólo si cada clave está donde la v1 la tiene (si no, no hace nada)",
+      len(guardias) == 14 and all(V1["secciones"][int(s)]["criterios"][int(i)]["clave"] == k for s, i, k in guardias)
+      and "estado = 'vigente'" in MIG and "b.estado = 'borrador'" in MIG and '@.tipo == "detalle"' in MIG)
+from armahub.db import _split_sql_statements  # noqa: E402  (el mismo divisor que aplica las migraciones)
+sql_partes = _split_sql_statements(MIG)
+check("migración 194: una sola sentencia que inserta el borrador; no publica, no borra ni toca protocolos",
+      len(sql_partes) == 1 and sql_partes[0].startswith("INSERT INTO protocolo_plantillas") and "'borrador'" in sql_partes[0]
+      and not re.search(r"\b(DELETE|UPDATE|DROP|ALTER|TRUNCATE)\b|INSERT INTO protocolos\b|'vigente',", MIG) and "$$" not in MIG)
+
+# Producción: la v1 vigente, un protocolo en borrador sobre ella y la v2 que dejó la migración.
+B2 = Base()
+B2.t["figuras_catalogo"] = [{"codigo": c} for c in ("101A", "102A", "103A", "103B", "104B", "105A", "105B")]
+API.get_conn = lambda: B2
+B2.t["protocolo_plantillas"] = [
+    {"id": 1, "version": 1, "estado": "vigente", "contenido": V1, "revision": 1, "guardada_por": "admin@x.cl", "guardada_el": AHORA,
+     "publicada_por": "admin@x.cl", "publicada_el": AHORA},
+    {"id": 2, "version": 2, "estado": "borrador", "contenido": migrar(V1, MIG), "revision": 1, "guardada_por": "migracion_194",
+     "guardada_el": AHORA, "publicada_por": None, "publicada_el": None}]
+API.crear_protocolo("O1", user=CUBI)
+v = API.protocolo_de_obra("O1", user=CUBI)
+check("el protocolo que nació de la v1 se sigue abriendo igual (la v2 está en borrador)",
+      v["protocolo"]["plantilla_version"] == 1 and v["protocolo"]["avance"]["total"] == 48 and v["protocolo"]["plantilla_al_dia"]
+      and v["protocolo"]["avance"]["obligatorios_faltan"] == 0 and v["plantilla_vigente"] == 1)
+r = API.leer_plantilla(admin=ADMIN)
+CL = P.criterios_de(r["plantilla"]["contenido"])
+check("la base abre en la v2 (borrador): cada caso con sus referencias y su dirección de lectura",
+      r["plantilla"]["version"] == 2 and r["plantilla"]["estado"] == "borrador" and r["vigente"] == 1
+      and CL["figuras_mv"]["referencias_url"][0].startswith("https://r2.test/protocolo/croquis/inicial/mv_remate_superior__tipo_1"))
+sin_minimo = json.loads(json.dumps(r["plantilla"]["contenido"]))
+sin_minimo["secciones"][2]["criterios"] = [c for c in sin_minimo["secciones"][2]["criterios"] if c["clave"] != "figuras_mh_t"]
+try:
+    API.guardar_plantilla(API.GuardarPlantilla(contenido=sin_minimo, revision=1), admin=ADMIN)
+    rechazo = None
+except API.HTTPException as ex:
+    rechazo = ex
+check("un caso mínimo no se quita de la base, y dice cuál",
+      rechazo is not None and rechazo.status_code == 400 and "Cruce en T" in rechazo.detail and B2.t["protocolo_plantillas"][1]["revision"] == 1)
+con_caso = json.loads(json.dumps(r["plantilla"]["contenido"]))
+extra = dict(json.loads(json.dumps(CASOS[0])), clave="", texto="Figuras para MH – Cruce en X", obligatorio=False)
+con_caso["secciones"][2]["criterios"].insert(6, extra)
+r = API.guardar_plantilla(API.GuardarPlantilla(contenido=con_caso, revision=1), admin=ADMIN)
+CX = r["plantilla"]["contenido"]["secciones"][2]["criterios"]
+check("se agrega un caso (no obligatorio) y después se quita: los mínimos se quedan",
+      CX[6]["clave"] == "figuras_para_mh_cruce_en_x" and not CX[6]["obligatorio"] and CX[6]["tipo"] == "detalle")
+del con_caso["secciones"][2]["criterios"][6]
+r = API.guardar_plantilla(API.GuardarPlantilla(contenido=con_caso, revision=r["plantilla"]["revision"]), admin=ADMIN)
+check("… y se quita sin problema", [c["clave"] for c in r["plantilla"]["contenido"]["secciones"][2]["criterios"]][:6] == list(PD.CASOS_MINIMOS))
+API.publicar_plantilla(admin=ADMIN)
+API.crear_protocolo("O2", user=CUBI)
+v = API.protocolo_de_obra("O2", user=CUBI)
+check("un protocolo nuevo nace de la v2: faltan los 6 obligatorios",
+      v["protocolo"]["plantilla_version"] == 2 and v["protocolo"]["avance"]["obligatorios_faltan"] == 6)
+check("no se marca revisado mientras falte un obligatorio, y dice cuál",
+      codigo(API.cambiar_estado, "O2", E(version=1, estado="revisado"), user=CUBI) == 409
+      and B2.t["protocolos"][1]["estado"] == "borrador")
+respuestas = {k: {"valor": {"modo": "sugerido", "sugerido": "s1"}} for k in PD.CASOS_MINIMOS}
+respuestas["figuras_mh"] = {"valor": {"modo": "especial", "figuras": {"a": "104B", "b": "999Z"}}}
+check("una figura de «Especial» que no está en el catálogo no se guarda",
+      codigo(API.guardar_respuestas, "O2", G(version=1, respuestas=respuestas), user=CUBI) == 400 and B2.t["protocolos"][1]["respuestas"] == {})
+respuestas["figuras_mh"] = {"valor": {"modo": "especial", "figuras": {"a": "104B", "b": "105b"}}}
+v = API.guardar_respuestas("O2", G(version=1, respuestas=respuestas), user=CUBI)
+RD = v["protocolo"]["respuestas"]
+check("respondidos los 6: cada respuesta dice qué figura lleva cada barra",
+      v["protocolo"]["avance"]["obligatorios_faltan"] == 0 and RD["figuras_mh"]["valor"]["figuras"] == {"a": "104B", "b": "105B"}
+      and RD["figuras_mh_l"]["valor"] == {"modo": "sugerido", "sugerido": "s1", "figuras": {"a": "102A", "b": "102A", "c": "102A", "d": "102A"}})
+v = API.cambiar_estado("O2", E(version=1, estado="revisado"), user=CUBI)
+check("con los obligatorios respondidos, se marca revisado", v["protocolo"]["estado"] == "revisado")
+porc = {c["clave"]: c for c in API.criterios_de_la_obra("O2", en_curso=1, user=USC)["criterios"]}
+check("la lectura para ArmaScanner trae el detalle en texto y las figuras por barra",
+      porc["figuras_mh_t"]["valor_texto"] == "2 × 102A" and porc["figuras_mh"]["valor"]["figuras"]["b"] == "105B")
+API.get_conn = lambda: B
 
 print("\nFALLOS: %d" % fallos if fallos else "\nTODO OK")
 sys.exit(1 if fallos else 0)

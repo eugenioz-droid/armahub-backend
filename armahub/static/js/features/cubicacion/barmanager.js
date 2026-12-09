@@ -70,6 +70,8 @@ function _bmTam(tam) {
 // El azul concreto tampoco se escribe acá: se nombra, para que probar otro sea una línea.
 function _bmTinta(b) {
   var M = window.disenadorMotor || {};
+  // Quien dibuja varias barras juntas (el Detalle de armadura) da el color de cada una.
+  if (b && b.tinta) return b.tinta;
   // Una barra leída de aSa no la dibujó nadie acá: se distingue de las nuestras. La marca
   // la pone quien normaliza (ver normalizarBarra en auditorias/index.js), no se deduce
   // del `origen`, que es una etiqueta y ya cambió de valor una vez.
@@ -142,15 +144,16 @@ function _bmPuntosEscalados(geo, largos) {
 }
 
 // Copia de la geometría con los puntos re-escalados y el VALOR de cada lado (no la letra)
-// en el label del tramo, sin etiquetas decorativas encima.
-function _bmGeoEscalada(geo, dims, largos) {
+// en el label del tramo, sin etiquetas decorativas encima. `rotulos` ({letra: texto}, optativo): el rótulo
+// de cada lado en lugar del valor (el Detalle de armadura pone «C 15», y sólo la letra en el lado largo).
+function _bmGeoEscalada(geo, dims, largos, rotulos) {
   var np = _bmPuntosEscalados(geo, largos);
   var geoUse = {}; for (var kk in geo) geoUse[kk] = geo[kk];
   geoUse.puntos = np;          // puntos re-escalados, misma orientación
   geoUse.etiquetas = [];       // sin etiquetas decorativas encima del valor
   geoUse.tramos = geo.tramos.map(function(tr) {
     var vv = dims[tr.lado]; var nt = {}; for (var k2 in tr) nt[k2] = tr[k2];
-    if (vv != null) nt.lado = String(vv); return nt;
+    if (vv != null) nt.lado = (rotulos && rotulos[tr.lado]) || String(vv); return nt;
   });
   return geoUse;
 }
@@ -167,7 +170,7 @@ function _bmFiguraSvg(b, tam) {
   if (escalable) {
     var esc = _bmLargosEscalados(geo, dims);
     todoCm = esc.todoCm;
-    geoUse = _bmGeoEscalada(geo, dims, esc.largos);
+    geoUse = _bmGeoEscalada(geo, dims, esc.largos, b.rotulos);
   }
   return _bmSvgDeFigura(b, tam, geoUse, dims, escalable, todoCm);
 }

@@ -4,7 +4,9 @@
 // Lo que se prueba: el formato Cursos (índice + una sección a la vez, con «Datos de la obra» primero), la figura con
 // el render de ArmaHub, la tarjeta «Elegida», que un protocolo sin figuras (los que ya existen) se lea igual, y que
 // «Llenar protocolo» abra la obra creando su protocolo; la lista sólo con obras con protocolo y «Agregar protocolo»
-// sólo con las que no lo tienen; el modo reunión, el PDF y «Enviar» con su registro de envíos (envio.js).
+// sólo con las que no lo tienen; el modo reunión, el PDF y «Enviar» con su registro de envíos (envio.js). El Detalle de
+// armadura (9-dic): su lugar en la hoja, la marca «Obligatorio», lo que falta en el índice y «Marcar revisado» apagado
+// mientras falte; en la base, los casos mínimos sin «Quitar». El componente se prueba en test_detalle_armadura.js.
 //
 // Correr con: node tests/test_protocolo.js
 'use strict';
@@ -36,7 +38,7 @@ const document = {
   addEventListener: (t, f) => { (oyentesDoc[t] = oyentesDoc[t] || []).push(f); },
   createElement: () => elemento(''), activeElement: null, documentElement: elemento('html')
 };
-const pedidos = [], enviados = [], modales = [], avisos = [], abiertos = [], bajados = [];
+const pedidos = [], enviados = [], modales = [], avisos = [], abiertos = [], bajados = [], montados = [];
 let respuestas = {};
 const sandbox = {
   console, document, setTimeout, Promise, Object, JSON, Math, String, Number, Array, encodeURIComponent,
@@ -50,6 +52,8 @@ const sandbox = {
   apiGet: async (ruta) => { pedidos.push(ruta); const r = respuestas[ruta]; return typeof r === 'function' ? r() : (r === undefined ? null : r); },
   apiUrl: (r) => r, authHeaders: () => ({}),
   _bmCargarGeometrias: async () => {},
+  DetalleArmadura: { preparar: async () => { sandbox.motorListo = true; }, montar: (nodo, o) => montados.push(o),
+                     COLORES: ['#104F9E', '#7EBA27'] },
   _bmFiguraSvg: (b) => (b.figura === 'SINDIBUJO' ? '' : '<svg data-fig="' + b.figura + '"></svg>')
 };
 sandbox.window = sandbox;
@@ -276,6 +280,48 @@ const CON_FIGURAS = [
   check('«Datos de la obra» con su vista previa: el formulario como lo verá el protocolo',
         /<div class="obr-previa" id="obrPlPrevia"><span class="obr-rotulo">Vista previa<\/span><div class="obr-acta">/.test(base)
         && /<span class="obr-campo__rot">Ubicación<\/span>/.test(base), base);
+
+  console.log('\nDetalle de armadura (9-dic): el caso dibujado y los obligatorios');
+  const DET = criterio('figuras_mh', 'Figuras para MH', 'detalle', { obligatorio: true, referencias: [], detalle: {
+    vista: 'planta', phi: 10, rec: 2.5, ventana: [0, 0, 10, 10], piezas: [[0, 0, 10, 10]],
+    barras: [{ id: 'a', nombre: 'Cara 1' }, { id: 'b', nombre: 'Cara 2' }],
+    sugeridos: [{ id: 's1', texto: '2 × 104B', figuras: { a: '104B', b: '104B' } }] } });
+  const CON_DETALLE = [{ titulo: 'Datos de la obra', criterios: [criterio('ubicacion', 'Ubicación', 'texto')] },
+                       { titulo: 'Muros', criterios: [DET, criterio('mh_gancho_alfa', 'Ángulos de ganchos: α', 'numero')] }];
+  sandbox.motorListo = false;
+  respuestas['/protocolo/obra/O1'] = vista(CON_DETALLE, {});
+  await A.protocolo.cargar('O1');
+  check('con detalles, el motor del Detalle de armadura se prepara antes de dibujar', sandbox.motorListo === true);
+  check('el índice dice cuántos obligatorios faltan en la sección',
+        /2\. Muros <b class="obr-ind__faltan">Faltan 1<\/b><\/span><em>0\/2<\/em>/.test(html('obrProtIndice')), html('obrProtIndice'));
+  check('«Marcar revisado» apagado mientras falte un obligatorio, y se dice cuántos',
+        /^<span class="arm-tag arm-tag--warning">Faltan 1 obligatorio<\/span><button type="button" class="arm-button" data-accion="estado" data-estado="revisado" disabled>/
+          .test(html('obrProtBotones')), html('obrProtBotones'));
+  await clic('obrProtocolo', { 'data-accion': 'paso', 'data-paso': '1' });
+  const hojaDet = html('obrProtHoja');
+  check('el detalle va en su lugar (lo monta el componente), con «Obligatorio» y lo que falta junto al título',
+        /Figuras para MH <span class="arm-tag arm-tag--info obr-oblig">Obligatorio<\/span>/.test(hojaDet)
+        && /<div class="obr-detalle" data-detalle="figuras_mh"><\/div>/.test(hojaDet)
+        && /id="obrProtFaltanSec"><span class="arm-tag arm-tag--warning">Faltan 1 obligatorio<\/span>/.test(hojaDet), hojaDet.slice(0, 600));
+  respuestas['/protocolo/obra/O1'] = vista(CON_DETALLE, {
+    figuras_mh: { valor: { modo: 'sugerido', sugerido: 's1', figuras: { a: '104B', b: '104B' } }, obs: '' } });
+  await A.protocolo.cargar('O1');
+  check('respondido el detalle: cuenta como respondido y «Marcar revisado» queda disponible',
+        !/Faltan/.test(html('obrProtIndice')) && /2\. Muros<\/span><em>1\/2<\/em>/.test(html('obrProtIndice'))
+        && /data-estado="revisado">Marcar revisado/.test(html('obrProtBotones')) && !/Faltan/.test(html('obrProtBotones')),
+        html('obrProtIndice') + html('obrProtBotones'));
+
+  respuestas['/protocolo/plantilla'] = { vigente: 1, hay_inicial: true, minimos: ['figuras_mh'], plantilla: { version: 2,
+    estado: 'borrador', revision: 1, guardada: '', publicada: '', contenido: { nombre: 'Protocolo 2025', secciones: CON_DETALLE } } };
+  A.protocolos.base();
+  await new Promise((r) => setTimeout(r, 10));
+  await clic('obrPlantilla', { 'data-accion': 'ir-seccion', 'data-sec': '1' });
+  const baseDet = html('obrPlantilla');
+  check('en la base, el caso mínimo lleva «Obligatorio» y su resumen; ni él ni su sección se quitan; el resto sí',
+        /Figuras para MH<\/span><span class="arm-tag arm-tag--info">Obligatorio<\/span><span class="arm-tag obr-tag-neutra">Detalle de armadura · 1 solución<\/span>/.test(baseDet)
+        && /<button type="button" class="arm-button obr-mini" disabled>Quitar<\/button>/.test(baseDet)
+        && /<button type="button" class="arm-button obr-mini" disabled>Quitar sección<\/button>/.test(baseDet)
+        && (baseDet.match(/data-accion="quitar-criterio"/g) || []).length === 1, baseDet.slice(0, 900));
 
   console.log(fallos ? '\nFALLOS: ' + fallos : '\nTODO OK');
   process.exit(fallos ? 1 : 0);
