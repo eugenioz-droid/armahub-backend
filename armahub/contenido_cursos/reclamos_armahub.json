@@ -68,7 +68,7 @@
               ],
               [
                 "Reclamos Internos",
-                "Registrar los problemas detectados dentro de Armacero"
+                "Registrar los errores que detectamos nosotros"
               ],
               [
                 "Acciones",
@@ -93,15 +93,15 @@
           "id": "m1-l2",
           "titulo": "¿Reclamo de cliente o interno?",
           "texto": [
-            "Una sola pregunta decide el tipo: ¿el problema llegó al cliente? Si el material salió de la planta, llegó a la obra o el cliente lo reclamó, es un reclamo de cliente. Si se detectó y se detuvo dentro de Armacero antes de despacharse, es un reclamo interno.",
-            "ISO 9001 pide controlar las salidas no conformes para que no se entreguen sin querer, y dejar registro de lo encontrado y de lo hecho. El reclamo interno es ese registro: detener un error en planta es un acierto, y registrarlo permite corregir su causa.",
-            "Quién lo detecta no cambia el tipo. Si un cubicador descubre un error en un código de control ya despachado, el material está en la obra: es un reclamo de cliente, aunque el cliente no lo haya notado."
+            "Una sola pregunta decide el tipo: ¿le generamos un problema a la obra? Es reclamo de cliente si la obra detectó el problema o si hubo que gestionar algo de urgencia porque la afectamos. Si lo detectamos nosotros y lo corregimos sin afectar a la obra, es un reclamo interno, aunque el material ya esté despachado.",
+            "ISO 9001 pide controlar las salidas no conformes, también las detectadas después de la entrega, y dejar registro de lo encontrado y de lo hecho. El reclamo interno es ese registro: detectar nuestros propios errores es lo que se busca, y registrarlos permite corregir su causa.",
+            "Si un cubicador descubre un error en un código de control ya despachado y se corrige sin afectar a la obra, es interno. Si para corregirlo hubo que reponer de urgencia o la obra tuvo que esperar, es de cliente."
           ],
           "figura": {
             "archivo": "cliente_o_interno.svg",
             "pie": "La pregunta que decide el tipo de reclamo."
           },
-          "clave": "Si el error se detuvo dentro de la planta, es interno; si llegó al cliente, es de cliente.",
+          "clave": "Lo que detectamos nosotros es interno; si le generamos un problema a la obra, es de cliente.",
           "fuentes": [
             "iso9001",
             "armahub"
@@ -366,7 +366,7 @@
     {
       "id": "m3",
       "titulo": "Registrar un reclamo interno",
-      "resumen": "Cómo se registra un error detectado dentro de Armacero y cómo se resuelven los casos dudosos.",
+      "resumen": "Cómo se registra un error que detectamos nosotros y cómo se resuelven los casos dudosos.",
       "objetivos": [
         "Registrar un reclamo interno con su área destino y los datos mínimos.",
         "Clasificar como reclamo de cliente o interno los casos dudosos."
@@ -383,7 +383,7 @@
             "archivo": "form_interno.webp",
             "pie": "Reclamo interno ficticio: Producción detecta un diámetro equivocado antes de fabricar."
           },
-          "clave": "Un error detenido en planta también se registra: así se corrige su causa.",
+          "clave": "Detectar y registrar nuestros propios errores es lo que se busca: así se corrige su causa.",
           "fuentes": [
             "armahub",
             "iso9001"
@@ -393,7 +393,7 @@
           "id": "m3-l2",
           "titulo": "Casos dudosos",
           "texto": [
-            "El tipo lo decide dónde se detuvo el problema, no quién lo encontró ni de quién fue el error. Si de un mismo hecho salen dos problemas distintos, se registran dos reclamos."
+            "El tipo lo decide si le generamos un problema a la obra, no quién lo encontró ni de quién fue el error. Si de un mismo hecho salen dos problemas distintos, se registran dos reclamos."
           ],
           "tabla": {
             "columnas": [
@@ -418,23 +418,28 @@
                 "Se detuvo en planta"
               ],
               [
-                "La obra recibe barras más cortas",
-                "Cliente",
-                "Llegó a la obra"
+                "El cubicador descubre un error en un código de control ya despachado y se corrige sin afectar a la obra",
+                "Interno",
+                "Lo detectamos nosotros a tiempo"
               ],
               [
-                "El cubicador descubre un error en un código de control ya despachado",
+                "El mismo error obliga a reponer de urgencia porque la obra está por hormigonar",
                 "Cliente",
-                "El material ya está en la obra"
+                "Le generamos un problema a la obra"
               ],
               [
-                "Un error detenido en planta atrasa el despacho y el cliente reclama el atraso",
+                "La obra avisa que llegaron barras más cortas",
+                "Cliente",
+                "La obra detectó el problema"
+              ],
+              [
+                "Un error detenido en planta atrasa el despacho y la obra reclama el atraso",
                 "Interno y cliente",
-                "El error se detuvo; el atraso llegó al cliente"
+                "El error se detuvo; el atraso afectó a la obra"
               ]
             ]
           },
-          "clave": "¿Llegó al cliente? Reclamo de cliente. ¿Se detuvo adentro? Reclamo interno.",
+          "clave": "¿Le generamos un problema a la obra? Reclamo de cliente. ¿Lo detectamos y corregimos a tiempo? Reclamo interno.",
           "fuentes": [
             "iso9001",
             "armahub"
@@ -575,29 +580,29 @@
             "Reclamo de cliente, detectado por Producción"
           ],
           "correcta": 2,
-          "explicacion": "Se detuvo dentro de la planta: es interno, y lo analiza el área que originó el error.",
+          "explicacion": "Lo detectamos nosotros sin afectar a la obra: es interno, y lo analiza el área que originó el error.",
           "lamina": "m1-l2"
         },
         {
           "id": "e1-p2",
-          "texto": "Un cubicador descubre que un código de control ya despachado tiene un largo equivocado. ¿Qué tipo de reclamo es?",
+          "texto": "Un cubicador descubre que un código de control ya despachado tiene un largo equivocado, y se corrige antes de que la obra lo use. ¿Qué tipo de reclamo es?",
           "opciones": [
-            "De cliente: el material ya está en la obra",
-            "Interno, porque lo detectó alguien de Armacero",
-            "Interno, porque el cliente todavía no reclama",
+            "Interno: lo detectamos nosotros sin afectar a la obra",
+            "De cliente, porque el material ya está en la obra",
+            "De cliente, detectado por el Cubicador",
             "Ninguno: basta con corregir el código de control"
           ],
           "correcta": 0,
-          "explicacion": "Quién lo detecta no cambia el tipo: el material ya llegó a la obra.",
+          "explicacion": "Detectar nuestros propios errores es lo que se busca: si no afectó a la obra, es interno, aunque ya esté despachado.",
           "lamina": "m1-l2"
         },
         {
           "id": "e1-p3",
-          "texto": "¿Para qué se registra un error que se detuvo en planta?",
+          "texto": "¿Para qué se registra un error que detectamos nosotros?",
           "opciones": [
             "Para descontarlo de la cuenta del cliente",
             "Para que el cliente sepa que hubo un error",
-            "No se registra: sólo cuenta lo que llega a la obra",
+            "No se registra: sólo cuentan los reclamos de la obra",
             "Para corregir su causa y que no se repita"
           ],
           "correcta": 3,
@@ -789,7 +794,7 @@
         },
         {
           "id": "e3-p4",
-          "texto": "Un error se detuvo en planta, pero atrasó el despacho y el cliente reclama el atraso. ¿Qué se registra?",
+          "texto": "Un error se detuvo en planta, pero atrasó el despacho y la obra reclama el atraso. ¿Qué se registra?",
           "opciones": [
             "Sólo un reclamo interno, porque el error se detuvo",
             "Sólo un reclamo de cliente, categoría Error",
@@ -797,7 +802,7 @@
             "Nada, porque el material llegó bien"
           ],
           "correcta": 2,
-          "explicacion": "Son dos problemas: el error se detuvo adentro (interno) y el atraso llegó al cliente (de cliente).",
+          "explicacion": "Son dos problemas: el error se detuvo adentro (interno) y el atraso afectó a la obra (de cliente).",
           "lamina": "m3-l2"
         },
         {
@@ -812,6 +817,19 @@
           "correcta": 0,
           "explicacion": "La obra es opcional en el interno; indicarla ayuda a quien analiza.",
           "lamina": "m3-l1"
+        },
+        {
+          "id": "e3-p6",
+          "texto": "Para corregir un error que encontró el cubicador hubo que fabricar y despachar de urgencia, porque la obra iba a hormigonar. ¿Qué tipo de reclamo es?",
+          "opciones": [
+            "Interno, porque lo detectó el cubicador",
+            "Interno, porque la obra no alcanzó a reclamar",
+            "Ninguno: la reposición ya resolvió el problema",
+            "De cliente: le generamos un problema a la obra"
+          ],
+          "correcta": 3,
+          "explicacion": "La urgencia la generó nuestro error en la obra: es de cliente, con «Detectado por» Cubicador.",
+          "lamina": "m3-l2"
         }
       ]
     },
@@ -825,11 +843,11 @@
           "texto": "Después de registrar un reclamo, la USC recibe fotos de la obra. ¿Qué hace?",
           "opciones": [
             "Registra un reclamo nuevo con las fotos",
+            "Las agrega en la ficha mientras está abierto o en análisis",
             "Se las envía al responsable por correo, sin subirlas",
-            "Espera el cierre para agregarlas",
-            "Las agrega en la ficha mientras está abierto o en análisis"
+            "Espera el cierre para agregarlas"
           ],
-          "correcta": 3,
+          "correcta": 1,
           "explicacion": "Un dato que falta se completa en la ficha, sin crear otro reclamo.",
           "lamina": "m4-l1"
         },
@@ -851,11 +869,11 @@
           "texto": "La USC eligió al responsable equivocado. ¿Qué hace?",
           "opciones": [
             "Registra otro reclamo con el responsable correcto",
-            "Lo cambia con «Editar» en la ficha",
             "Deja el reclamo y avisa por correo",
-            "Pide a Calidad que lo cierre"
+            "Pide a Calidad que lo cierre",
+            "Lo cambia con «Editar» en la ficha"
           ],
-          "correcta": 1,
+          "correcta": 3,
           "explicacion": "Mientras está abierto o en análisis, quien lo registró puede cambiar al responsable.",
           "lamina": "m4-l1"
         }
@@ -870,12 +888,12 @@
           "id": "e5-p1",
           "texto": "¿Cuándo pasa un reclamo de «Abierto» a «En análisis»?",
           "opciones": [
+            "Cuando el responsable guarda su análisis",
             "Cuando la USC lo registra",
             "Cuando Calidad lo valida",
-            "Cuando pasan cinco días hábiles desde el registro del reclamo",
-            "Cuando el responsable guarda su análisis"
+            "Cuando pasan cinco días hábiles desde el registro del reclamo"
           ],
-          "correcta": 3,
+          "correcta": 0,
           "explicacion": "El cambio es automático al guardar el análisis.",
           "lamina": "m5-l1"
         },
@@ -883,12 +901,12 @@
           "id": "e5-p2",
           "texto": "Calidad devuelve un reclamo de un área sin revisión. ¿A quién vuelve?",
           "opciones": [
-            "Al responsable, que corrige el análisis",
             "A la USC que lo registró",
             "Al cliente",
+            "Al responsable, que corrige el análisis",
             "Al Jefe de Servicio de Cubicaciones"
           ],
-          "correcta": 0,
+          "correcta": 2,
           "explicacion": "Sin etapa de revisión, la devolución de Calidad vuelve al responsable.",
           "lamina": "m5-l3"
         },
@@ -909,12 +927,12 @@
           "id": "e5-p4",
           "texto": "¿Cuándo se cierra un reclamo?",
           "opciones": [
+            "Cuando Calidad lo valida",
             "Cuando el responsable guarda el análisis",
             "Cuando la USC responde al cliente",
-            "Cuando Calidad lo valida",
             "Cuando se despacha la reposición"
           ],
-          "correcta": 2,
+          "correcta": 0,
           "explicacion": "Sólo la aprobación de Calidad cierra el reclamo.",
           "lamina": "m5-l3"
         },
@@ -922,12 +940,12 @@
           "id": "e5-p5",
           "texto": "¿Qué cuenta la columna «Resuelto» de la lista?",
           "opciones": [
-            "Los días que tomó resolver un reclamo cerrado",
             "Los días transcurridos desde el despacho del material a la obra",
             "Los kilos repuestos",
-            "Si el reclamo aplica"
+            "Si el reclamo aplica",
+            "Los días que tomó resolver un reclamo cerrado"
           ],
-          "correcta": 0,
+          "correcta": 3,
           "explicacion": "«Días» cuenta lo que lleva abierto; «Resuelto», lo que tomó cerrarlo.",
           "lamina": "m5-l4"
         },
@@ -936,11 +954,11 @@
           "texto": "¿Qué botón deja en la lista sólo los reclamos propios?",
           "opciones": [
             "Aplica: Todos",
+            "Mis Reclamos",
             "Abiertos/Cerrados",
-            "Limpiar",
-            "Mis Reclamos"
+            "Limpiar"
           ],
-          "correcta": 3,
+          "correcta": 1,
           "explicacion": "«Mis Reclamos» filtra los reclamos en que uno participa.",
           "lamina": "m5-l4"
         }
@@ -956,12 +974,12 @@
           "texto": "¿Qué tipo de reclamo es?",
           "opciones": [
             "Interno, porque lo registra la USC",
-            "De cliente: el faltante llegó a la obra",
+            "De cliente: la obra detectó el faltante",
             "Interno, porque el error parece de Cubicaciones",
             "Ninguno hasta que el cliente lo formalice por carta"
           ],
           "correcta": 1,
-          "explicacion": "El material llegó incompleto a la obra: es de cliente.",
+          "explicacion": "La obra detectó el problema: le generamos un problema, es de cliente.",
           "lamina": "m1-l2"
         },
         {
@@ -969,11 +987,11 @@
           "texto": "¿Qué título corresponde?",
           "opciones": [
             "RE: Despacho viernes",
-            "Faltan 6 barras Ø18 de la viga V-12, piso 6",
             "Reclamo del jefe de terreno",
-            "Reposición de barras para el piso 6"
+            "Reposición de barras para el piso 6",
+            "Faltan 6 barras Ø18 de la viga V-12, piso 6"
           ],
-          "correcta": 1,
+          "correcta": 3,
           "explicacion": "Elemento, falla y ubicación, sin el asunto del correo ni la solución.",
           "lamina": "m2-l3"
         },
@@ -981,12 +999,12 @@
           "id": "caso-p3",
           "texto": "¿Qué categoría y qué «Detectado por» corresponden?",
           "opciones": [
+            "Faltante, detectado por la Constructora",
             "Error, detectado por la USC, que recibió el correo del cliente",
             "Atraso, detectado por la Constructora",
-            "Faltante, detectado por la USC",
-            "Faltante, detectado por la Constructora"
+            "Faltante, detectado por la USC"
           ],
-          "correcta": 3,
+          "correcta": 0,
           "explicacion": "Llegó de menos (faltante) y lo vio primero la obra (Constructora), no la USC que recibió el correo.",
           "lamina": "m2-l4"
         },
@@ -994,12 +1012,12 @@
           "id": "caso-p4",
           "texto": "¿Qué fecha de detección se anota?",
           "opciones": [
-            "El viernes 4, cuando la obra notó el faltante",
             "El lunes 7, cuando el correo del jefe de terreno llegó a la USC",
             "El día en que se registra en ArmaHub",
+            "El viernes 4, cuando la obra notó el faltante",
             "El día de fabricación del material"
           ],
-          "correcta": 0,
+          "correcta": 2,
           "explicacion": "Es el día en que se detectó el problema, no el día en que la USC se enteró.",
           "lamina": "m2-l1"
         },
