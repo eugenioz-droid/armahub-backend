@@ -26,6 +26,7 @@ import os
 from datetime import date, datetime
 from typing import Callable, Optional
 
+from .asa_barras import diam_mm
 from .db import get_conn
 
 log = logging.getLogger("armahub.correo_cc_modificados")
@@ -82,9 +83,9 @@ def barras(f: dict) -> str:
 
 
 def por_diametro(f: dict) -> str:
-    """«φ12 +35 · φ16 −10»: en qué diámetro se movieron los kilos."""
+    """«φ12 +35 · φ16 −10»: en qué diámetro se movieron los kilos. aSa escribe el φ como texto («12mm»)."""
     pd = (f["cambios"] or {}).get("por_diametro") or []
-    return " · ".join("φ%g %s%s" % (float(x[0]), "+" if x[2] - x[1] > 0 else "−", _kg(abs(x[2] - x[1])))
+    return " · ".join("φ%g %s%s" % (diam_mm(x[0]), "+" if x[2] - x[1] > 0 else "−", _kg(abs(x[2] - x[1])))
                       for x in pd)
 
 

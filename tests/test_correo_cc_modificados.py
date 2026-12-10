@@ -33,12 +33,12 @@ def f(cc, estado="Open", dia=9, conf=1000.0, hoy=1100.0, cambios=None, cub="jrod
             "cambios": cambios, "reprogramado": repro}
 
 
-CAMBIOS = {"n": {"agregadas": 2, "quitadas": 1, "cambiadas": 3}, "por_diametro": [["12", 100.0, 135.0], ["16", 50.0, 40.0]]}
+CAMBIOS = {"n": {"agregadas": 2, "quitadas": 1, "cambiadas": 3}, "por_diametro": [["12mm", 100.0, 135.0], ["16 mm", 50.0, 40.0]]}
 
 print("Reglas")
 check("barras como la pantalla: +2 · −1 · 3 cambiadas", M.barras(f("A", cambios=CAMBIOS)) == "+2 · −1 · 3 cambiadas")
 check("sin foto antes del cambio: «Sin foto»", M.barras(f("A")) == "Sin foto")
-check("por diámetro: φ12 +35 · φ16 −10", M.por_diametro(f("A", cambios=CAMBIOS)) == "φ12 +35 · φ16 −10",
+check("por diámetro, con el φ como lo escribe aSa («12mm»): φ12 +35 · φ16 −10", M.por_diametro(f("A", cambios=CAMBIOS)) == "φ12 +35 · φ16 −10",
       M.por_diametro(f("A", cambios=CAMBIOS)))
 check("diferencia: kilos de hoy menos los confirmados", M.diferencia(f("A")) == 100.0)
 check("sin kilos al confirmar no hay diferencia", M.diferencia(f("A", conf=None)) is None)
