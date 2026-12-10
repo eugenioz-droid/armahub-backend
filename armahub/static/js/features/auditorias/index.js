@@ -280,6 +280,20 @@
     return Number(m[1]);
   }
 
+  // LA LÍNEA DEL ENLACE (10-dic). El correo diario de CC confirmados modificados lleva
+  // `#...&sub=confirmados`: abre esa línea del tab. Igual que `aud`, se consume una vez.
+  function subDelEnlace(consumir) {
+    var m = /(?:^|[#&])sub=(confirmados)/.exec(global.location ? global.location.hash || '' : '');
+    if (!m) return null;
+    if (consumir) {
+      try {
+        var limpio = global.location.hash.replace(/(^|&)sub=confirmados/, '').replace(/^#&/, '#');
+        if (global.history && global.history.replaceState) global.history.replaceState(null, '', limpio || '#');
+      } catch (e) {}
+    }
+    return m[1];
+  }
+
   // EL FORMULARIO DE CREAR NO ARRASTRA LO DE LA VEZ ANTERIOR (15-oct). El estado —origen,
   // obra elegida, su universo, los códigos marcados— vive en variables del módulo y se
   // quedaba de una visita a la otra: el usuario volvió desde los dashboards y el
@@ -310,6 +324,7 @@
       await Promise.all([cargarLista(), cargarIndicadores()]);
       var delEnlace = auditoriaDelEnlace();
       if (delEnlace) await abrir(delEnlace);
+      else if (subDelEnlace() && global.switchAudSub) global.switchAudSub(subDelEnlace(true));
     } catch (e) { aviso(e.message); }
   };
 

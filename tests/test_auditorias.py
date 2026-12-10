@@ -36,7 +36,8 @@ def _d(a, m, d):
     from datetime import date as _DATE
     return _DATE(a, m, d)
 
-SRC = open(os.path.join(ROOT, "armahub", "auditorias.py"), encoding="utf-8").read()
+SRC = (open(os.path.join(ROOT, "armahub", "auditorias.py"), encoding="utf-8").read()
+       + open(os.path.join(ROOT, "armahub", "nombres_cubicadores.py"), encoding="utf-8").read())   # mudado 10-dic
 # La barra de aSa se arma en asa_barras.py desde el 25-nov (también la usa Material
 # disponible): para estas pruebas es parte del código de la auditoría.
 BARRAS_SRC = open(os.path.join(ROOT, "armahub", "asa_barras.py"), encoding="utf-8").read()
@@ -1746,7 +1747,7 @@ print("\nEL NOMBRE DEL CUBICADOR, UNO SOLO EN TODA LA PLATAFORMA (2-nov)")
 sys.path.insert(0, ROOT)
 os.environ.setdefault("JWT_SECRET", "x" * 40)
 os.environ.setdefault("DATABASE_URL", "postgresql://x/x")
-from armahub.auditorias import nombre_visible, alias_de        # noqa: E402
+from armahub.nombres_cubicadores import nombre_visible, alias_de        # noqa: E402
 check("el nombre se escribe inicial + apellido, y un apellido en MAYUSCULAS se arregla",
       nombre_visible("Jose", "Rodriguez") == "J Rodriguez"
       and nombre_visible("Hans", "MONDACA") == "H Mondaca"
@@ -1768,7 +1769,7 @@ check("en las auditorias, quien cubico se escribe igual: login traducido, correo
 
 
 print("\nEL LOGIN DE QUIEN NO ES USUARIO, TAMBIEN SE ESCRIBE BIEN (2-nov)")
-from armahub.auditorias import nombre_de_login        # noqa: E402
+from armahub.nombres_cubicadores import nombre_de_login        # noqa: E402
 check("el login se separa como se lee, sin inventar nada",
       nombre_de_login("Jsanchez") == "J Sanchez" and nombre_de_login("Turtubia") == "T Urtubia"
       and nombre_de_login("CManriquez") == "C Manriquez" and nombre_de_login("FiorellaB") == "Fiorella B")

@@ -122,7 +122,9 @@ async function loadRecSettingsTemplates() {
   _recSettingsTemplates.forEach(function(t) {
     html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; border:1px solid #eee; border-radius:6px;">'
       + '<div style="min-width:0;">'
-      + '<div style="font-weight:600; font-size:13px;">' + _recSetEsc(t.nombre || t.clave) + ' <span class="muted" style="font-weight:400; font-size:11px;">(' + _recSetEsc(t.clave) + ')</span></div>'
+      + '<div style="font-weight:600; font-size:13px;">' + _recSetEsc(t.nombre || t.clave) + ' <span class="muted" style="font-weight:400; font-size:11px;">(' + _recSetEsc(t.clave) + ')</span>'
+      + (t.automatica ? ' <span style="font-size:10px; font-weight:600; padding:1px 8px; border-radius:10px; ' + (t.activo ? 'background:#E4F4E9; color:#17643A;' : 'background:#F3F4F6; color:#687582;') + '">' + (t.activo ? 'Automático · activo' : 'Automático · apagado') + '</span>' : '')
+      + '</div>'
       + '<div class="muted" style="font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _recSetEsc(t.asunto || '') + '</div>'
       + '</div>'
       + '<div style="display:flex; gap:6px; flex-shrink:0;">'
@@ -143,7 +145,44 @@ function recSettingsNuevaPlantilla() {
   document.getElementById('recSetTplAsunto').value = '';
   document.getElementById('recSetTplCuerpo').value = '';
   document.getElementById('recSetTplMsg').textContent = '';
+  _recSetMostrarAuto(null);
   document.getElementById('recSetTemplateEditor').style.display = '';
+}
+
+// Las plantillas de envío automático muestran destinatarios, «Envío automático activo» y «Enviar prueba».
+function _recSetMostrarAuto(t) {
+  var auto = !!(t && t.automatica);
+  document.getElementById('recSetTplAuto').style.display = auto ? '' : 'none';
+  document.getElementById('recSetTplProbar').style.display = auto ? '' : 'none';
+  document.getElementById('recSetTplDest').value = auto ? (t.destinatarios || '') : '';
+  document.getElementById('recSetTplActivo').checked = auto && !!t.activo;
+}
+
+function _recSetActual() {
+  var id = Number(document.getElementById('recSetTplId').value);
+  return _recSettingsTemplates.filter(function(x) { return x.id === id; })[0] || null;
+}
+
+// Una automática guarda su «Activo» y sus destinatarios; las demás conservan su estado.
+function _recSetDatosAuto(body, actual) {
+  if (!actual) return;
+  if (!actual.automatica) { body.activo = actual.activo !== false; return; }
+  body.activo = document.getElementById('recSetTplActivo').checked;
+  body.destinatarios = document.getElementById('recSetTplDest').value.trim();
+}
+
+async function recSettingsProbarPlantilla() {
+  var msg = document.getElementById('recSetTplMsg');
+  var t = _recSetActual();
+  if (!t) return;
+  msg.textContent = 'Enviando prueba...'; msg.style.color = '#666';
+  var r = await apiPost('/admin/correo-templates/' + t.id + '/prueba');
+  if (r && r.ok) {
+    msg.textContent = '✓ Prueba enviada a ' + r.data.destino + ' (' + r.data.cantidad + ' código(s) del ' + r.data.fecha + ')';
+    msg.style.color = '#4E7F16';
+  } else {
+    msg.textContent = 'Error: ' + ((r && r.data && r.data.detail) || 'error del servidor'); msg.style.color = '#b42318';
+  }
 }
 
 function recSettingsEditarPlantilla(id) {
@@ -155,6 +194,7 @@ function recSettingsEditarPlantilla(id) {
   document.getElementById('recSetTplAsunto').value = t.asunto || '';
   document.getElementById('recSetTplCuerpo').value = t.cuerpo || '';
   document.getElementById('recSetTplMsg').textContent = '';
+  _recSetMostrarAuto(t);
   document.getElementById('recSetTemplateEditor').style.display = '';
 }
 
@@ -174,6 +214,7 @@ async function recSettingsGuardarPlantilla() {
     cuerpo: document.getElementById('recSetTplCuerpo').value,
     activo: true
   };
+  _recSetDatosAuto(body, id ? _recSetActual() : null);
   msg.textContent = 'Guardando...'; msg.style.color = '#666';
   var url = id ? apiUrl('/admin/correo-templates/' + id) : apiUrl('/admin/correo-templates');
   var res = await fetch(url, {

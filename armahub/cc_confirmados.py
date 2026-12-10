@@ -298,7 +298,8 @@ def _guardar_foto(cur, cc: str, c: dict, p: dict, barras: list):
 
 def _registrar(cur, cc: str, c: dict, mod: datetime, dato: dict, kg_conf, cambios):
     """El cambio, una fila por confirmación. Si ya estaba, se actualiza y se reabre: un
-    cambio nuevo sobre algo dado por resuelto es una noticia nueva."""
+    cambio nuevo sobre algo dado por resuelto es una noticia nueva (y vuelve a ir en el
+    correo diario, correo_cc_modificados.py)."""
     cur.execute(
         """INSERT INTO cc_modificados (control_code, confirmado_el, modificado_el, estado, obra,
                                        descr, cubicador, kg_confirmado, kg_actual, cambios)
@@ -307,7 +308,7 @@ def _registrar(cur, cc: str, c: dict, mod: datetime, dato: dict, kg_conf, cambio
                modificado_el = EXCLUDED.modificado_el, estado = EXCLUDED.estado,
                obra = EXCLUDED.obra, descr = EXCLUDED.descr, cubicador = EXCLUDED.cubicador,
                kg_actual = EXCLUDED.kg_actual, cambios = EXCLUDED.cambios,
-               resuelto_por = NULL, resuelto_el = NULL""",
+               resuelto_por = NULL, resuelto_el = NULL, avisado_el = NULL""",
         (cc, c["conf"], mod, c["estado"], dato.get("obra"), dato.get("descr"),
          dato.get("cubicador"), kg_conf, c["kg"],
          json.dumps(cambios, ensure_ascii=False) if cambios is not None else None))

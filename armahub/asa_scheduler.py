@@ -167,6 +167,17 @@ def _programa_cyd():
         log.error("Programa C&D: falló la revisión de cambios (%s)", e)
 
 
+def _correo_cc_modificados():
+    """El correo diario de CC confirmados modificados (10-dic): lo de ayer, en el primer
+    turno del día que pueda; uno por día como máximo y nada si no hubo cambios."""
+    try:
+        from .nombres_cubicadores import nombres_asa
+        from .correo_cc_modificados import enviar_diario
+        log.info("Correo CC modificados: %s", enviar_diario(nombres_de=nombres_asa))
+    except Exception as e:
+        log.error("Correo CC modificados: falló (%s)", e)
+
+
 # LA REVISIÓN DE BARRAS, UNA VEZ AL DÍA (8-oct). Va DESPUÉS de sincronizar, porque lo que
 # decide qué revisar es el `LastModified` que acaba de traer el espejo.
 #
@@ -288,6 +299,9 @@ def _bucle():
                 log.info("Reloj de aSa: turno alcanzado. Próximo: %s",
                          siguiente.strftime("%Y-%m-%d %H:%M"))
                 _una_corrida()
+                # Fuera de _una_corrida: si el turno se salta por una sincronización
+                # reciente, el correo del día igual sale.
+                _correo_cc_modificados()
         except Exception as e:
             # El reloj NUNCA muere: si algo revienta, se loguea y sigue al minuto siguiente.
             log.error("Reloj de aSa: error en el bucle (sigue corriendo): %s", e)

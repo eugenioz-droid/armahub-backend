@@ -47,6 +47,15 @@
             <label style="font-size:11px; color:#666;">Asunto *</label>
             <input type="text" id="recSetTplAsunto" placeholder="Informe de reclamo {{correlativo}} — {{proyecto}}" style="width:100%; font-size:12px;" />
           </div>
+          <!-- Sólo las plantillas de envío automático (10-dic): a quién, si está encendido y la prueba -->
+          <div id="recSetTplAuto" style="display:none; margin-top:8px;">
+            <label style="font-size:11px; color:#666;">Destinatarios (separados por coma)</label>
+            <input type="text" id="recSetTplDest" style="width:100%; font-size:12px;" />
+            <div style="margin-top:6px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+              <label style="font-size:12px; display:flex; gap:6px; align-items:center;"><input type="checkbox" id="recSetTplActivo" /> Envío automático activo</label>
+              <span class="muted" style="font-size:11px;">Variables: <code>{{fecha}}</code> <code>{{cantidad}}</code> <code>{{tabla}}</code> <code>{{enlace}}</code></span>
+            </div>
+          </div>
           <div style="margin-top:8px;">
             <label style="font-size:11px; color:#666;">Cuerpo (HTML)</label>
             <textarea id="recSetTplCuerpo" rows="8" placeholder="Estimado/a,&#10;&#10;Adjuntamos el informe del reclamo {{correlativo}} correspondiente a la obra {{proyecto}}.&#10;&#10;Saludos,&#10;Equipo de Calidad — Armacero" style="width:100%; font-size:12px; resize:vertical; font-family:monospace;"></textarea>
@@ -54,6 +63,7 @@
           <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
             <button onclick="recSettingsGuardarPlantilla()" style="font-size:12px; padding:6px 16px; background:#455A64; border-color:#455A64; color:#fff;">Guardar plantilla</button>
             <button class="secondary" onclick="recSettingsCancelarPlantilla()" style="font-size:12px; padding:6px 12px;">Cancelar</button>
+            <button id="recSetTplProbar" class="secondary" onclick="recSettingsProbarPlantilla()" style="font-size:12px; padding:6px 12px; display:none;" title="Guarda primero: se prueba la plantilla guardada. Te llega solo a ti.">Enviar prueba</button>
             <span id="recSetTplMsg" class="muted" style="font-size:12px;"></span>
           </div>
         </div>
