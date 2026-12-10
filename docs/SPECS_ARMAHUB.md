@@ -2399,6 +2399,9 @@ nada si no hubo cambios. Un cambio nuevo sobre un código ya avisado lo reabre y
 - El formato se edita en Calidad › Configuración › Plantillas de correo (`cc_modificados_diario`): asunto, cuerpo
   (variables `{{fecha}}`, `{{cantidad}}`, `{{tabla}}`, `{{enlace}}`), destinatarios fijos y «Envío automático
   activo» (nace apagado). «Enviar prueba» arma la plantilla guardada con datos reales y la manda sólo a quien la pide.
+- En copia (10-dic): el cubicador a cargo de cada código del correo, si su login de aSa calza con un usuario activo
+  (`correo_de_login`); sin repetir a quien ya es destinatario. La bitácora anota la copia. Pendiente: el USC de la
+  obra, cuando esté asignado en la plataforma.
 - Código: `correo_cc_modificados.py` (sin rutas), turno en `asa_scheduler.py`, prueba en
   `POST /admin/correo-templates/{id}/prueba` (`admin.py`). Los nombres de cubicador viven en `nombres_cubicadores.py`.
 
