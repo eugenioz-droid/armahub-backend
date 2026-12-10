@@ -2385,6 +2385,20 @@ el CC se vuelve a editar después de la misma confirmación, se reabre.
 (sin rutas), rutas `/cc-confirmados` en `chequeos_api.py`, turno en `asa_scheduler.py`,
 pantalla en `static/js/features/auditorias/confirmados.js`.
 
+**Correo diario (10-dic, mig 196).** [Usuario: «cuando se realicen modificaciones, le llegue un correo a José
+Acacio, Constanza Retamal y por ahora a mí… si el jueves hubo cambios, el viernes en la mañana enviar un correo; si
+no los hay, no se envían».] En el primer turno del reloj del día (06:00) sale un correo con lo modificado en aSa
+antes de hoy que todavía no se avisó (`cc_modificados.avisado_el`); uno por día como máximo (`correo_envios_auto`),
+nada si no hubo cambios. Un cambio nuevo sobre un código ya avisado lo reabre y vuelve a avisarse.
+- Tabla: Código · Obra (y descripción) · Cubicador a cargo (con su nombre) · Estado (Processed en rojo,
+  «Reprogramado») · Modificado · Kg al confirmar · Kg hoy · Diferencia (con los φ que se movieron) · Barras. Primero
+  los Processed. Enlace «Ver en ArmaHub» a esta subpestaña (`#…&sub=confirmados`).
+- El formato se edita en Calidad › Configuración › Plantillas de correo (`cc_modificados_diario`): asunto, cuerpo
+  (variables `{{fecha}}`, `{{cantidad}}`, `{{tabla}}`, `{{enlace}}`), destinatarios fijos y «Envío automático
+  activo» (nace apagado). «Enviar prueba» arma la plantilla guardada con datos reales y la manda sólo a quien la pide.
+- Código: `correo_cc_modificados.py` (sin rutas), turno en `asa_scheduler.py`, prueba en
+  `POST /admin/correo-templates/{id}/prueba` (`admin.py`). Los nombres de cubicador viven en `nombres_cubicadores.py`.
+
 ## 15. CALUGA: MATERIAL DISPONIBLE (validada 24-nov; fases 1 a 3 hechas 25-nov)
 
 **Para qué.** Reciclar barras que se fabricaron mal, que sobraron o que volvieron de obra y que
