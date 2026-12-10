@@ -14,7 +14,7 @@
 (function (global) {
   'use strict';
 
-  var ITM = null, ANIO = null, CUBS = [], TIPO = 'Cubicación', COPIAS = 'contar', BUSCA = '';
+  var ITM = null, ANIO = null, CUBS = [], POR_CUB = false, TIPO = 'Cubicación', COPIAS = 'contar', BUSCA = '';
   var CH = {};
   // La misma paleta y la misma regla de color que el Resumen mensual: el color sale de la
   // posición en la lista COMPLETA, así sacar a uno no le cambia el color a los demás.
@@ -58,7 +58,9 @@
   }
 
   function colorDe(nombre) {
-    var i = (ITM.cubicadores || []).findIndex(function (c) { return c.nombre === nombre; });
+    // Estable entre filtros (manual: «no depender de la posición en el arreglo»): orden alfabético.
+    var nombres = (ITM.cubicadores || []).map(function (c) { return c.nombre; }).sort();
+    var i = nombres.indexOf(nombre);
     return PALETA[(i < 0 ? 0 : i) % PALETA.length];
   }
 
@@ -98,8 +100,7 @@
     el.innerHTML = (ITM.cubicadores || []).map(function (c) {
       return '<button type="button" data-v="' + esc(c.nombre) + '" class="' +
              (CUBS.indexOf(c.nombre) !== -1 ? 'on' : '') + '" title="' + n0(c.total) + ' ítems">' +
-             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' +
-             colorDe(c.nombre) + '"></span>' + esc(c.nombre) + '</button>';
+             esc(c.nombre) + '</button>';
     }).join('');
     el.querySelectorAll('button').forEach(function (b) {
       b.addEventListener('click', function (ev) { alternar(b.dataset.v, ev); recargar(); });
@@ -107,39 +108,55 @@
   }
 
   // ── Contenido ────────────────────────────────────────────────────────────────
-  function caja(valor, texto) {
-    return '<div class="menskpi"><b>' + esc(valor) + '</b><span>' + esc(texto) + '</span></div>';
+  // La tarjeta de KPI del manual (02_componentes_ui · 03_graficos): etiqueta breve arriba, cifra con unidad.
+  function kpi(etiqueta, valor) {
+    return '<div class="arm-kpi"><div class="arm-kpi__label">' + esc(etiqueta) + '</div>' +
+           '<div class="arm-kpi__value">' + esc(valor) + '</div></div>';
   }
 
   function pintarKpis() {
     var k = ITM.kpis;
     $('itmKpis').innerHTML =
-      caja(n0(k.items), 'ítems · ' + ITM.anio) +
-      caja(n0(k.por_mes), 'ítems por cubicador al mes') +
-      caja(n1(k.por_dia), 'ítems por cubicador por día hábil') +
-      caja(n1(k.kg_item) + ' kg', 'por ítem') +
-      caja(n1(k.pct_copias) + '%', 'de los ítems en copias');
+      kpi('Ítems ' + ITM.anio, n0(k.items)) +
+      kpi('Ítems / cubicador / mes', n0(k.por_mes)) +
+      kpi('Ítems / cubicador / día', n1(k.por_dia)) +
+      kpi('PPI', n1(k.kg_item) + ' kg') +
+      kpi('En copias', n1(k.pct_copias) + '%');
   }
 
-  function datasetsMes() {
-    var curso = ITM.en_curso;
-    var ds = Object.keys(ITM.serie).sort(function (a, b) {
+  // Sin «Por cubicador» el gráfico es UNA serie, el total del mes, en el verde principal del manual
+  // (03_graficos: «verde para la serie destacada»), sin nombres (usuario 10-dic). Con el check, apilado
+  // por cubicador con su color estable. El mes en curso va más claro: todavía no termina.
+  var VERDE = '#88C425', VERDE_CLARO = '#D8EFAC';
+
+  function serieTotal(totales) {
+    return [{ label: String(ITM.anio), data: totales, order: 2, borderRadius: 2,
+              backgroundColor: totales.map(function (_, i) {
+                return (ITM.en_curso && i + 1 === ITM.en_curso) ? VERDE_CLARO : VERDE; }) }];
+  }
+
+  function seriesPorCubicador() {
+    return Object.keys(ITM.serie).sort(function (a, b) {
       return sumar(ITM.serie[b]) - sumar(ITM.serie[a]);
     }).map(function (p) {
       return { label: p, data: ITM.serie[p], stack: 's', order: 2, borderRadius: 2,
                backgroundColor: ITM.serie[p].map(function (_, i) {
-                 return (curso && i + 1 === curso) ? colorDe(p) + '80' : colorDe(p); }) };
+                 return (ITM.en_curso && i + 1 === ITM.en_curso) ? colorDe(p) + '80' : colorDe(p); }) };
     });
+  }
+
+  function datasetsMes(totales) {
+    var ds = POR_CUB ? seriesPorCubicador() : serieTotal(totales);
     if (sumar(ITM.previo)) {
       ds.push({ label: String(ITM.anio - 1) + ' · ' + n0(sumar(ITM.previo)), data: ITM.previo,
-                type: 'line', order: 1, borderColor: '#90a4ae', borderWidth: 2, borderDash: [4, 3],
-                pointRadius: 2, pointBackgroundColor: '#90a4ae', fill: false, tension: 0.25 });
+                type: 'line', order: 1, borderColor: '#6B7280', borderWidth: 2, borderDash: [4, 3],
+                pointRadius: 2, pointBackgroundColor: '#6B7280', fill: false, tension: 0.25 });
     }
     return ds;
   }
 
-  // Una barra apilada por mes: cada cubicador en su color y el total del mes bajo el eje
-  // (el mismo patrón de los otros cuadros de aSa Data). El año anterior, línea de referencia.
+  // Una barra por mes con el total bajo el eje (apilada por cubicador si se marca el check).
+  // El año anterior, línea de referencia gris (03_graficos: «gris = base / referencia»).
   function pintarGrafico() {
     if (typeof Chart === 'undefined' || !global.replaceChart) return;
     var totales = MESN.map(function (_, i) {
@@ -149,7 +166,7 @@
     CH.mes = global.replaceChart(CH.mes, $('itmMesChart'), {
       type: 'bar',
       data: { labels: MESN.map(function (m, i) { return [m, totales[i] ? n0(totales[i]) : '']; }),
-              datasets: datasetsMes() },
+              datasets: datasetsMes(totales) },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false,
         plugins: {
@@ -181,7 +198,7 @@
 
   function pintarTablas() {
     tabla('itmCubT', [
-      ['Cubicador', function (f) { return '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' + colorDe(f.nombre) + '"></span>' + esc(f.nombre); }, false, '26%'],
+      ['Cubicador', function (f) { return esc(f.nombre); }, false, '26%'],
       ['Ítems', function (f) { return n0(f.items); }, true],
       ['Meses', function (f) { return n1(f.meses); }, true],
       ['Ítems/mes', function (f) { return n0(f.por_mes); }, true],
@@ -259,6 +276,7 @@
   var _montado = false;
   function montar() {
     _montado = true;
+    $('itmPorCub').addEventListener('change', function () { POR_CUB = this.checked; if (ITM) pintarGrafico(); });
     $('itmBusca').addEventListener('input', function () { BUSCA = this.value.trim(); if (ITM) pintarObras(); });
   }
 

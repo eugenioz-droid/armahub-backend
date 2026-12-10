@@ -329,9 +329,10 @@
           </div>
           <div id="itmEstado" class="card dshcard itmestado" style="display:none;"></div>
           <div id="itmCuerpo" style="display:flex; flex-direction:column; gap:10px;">
-            <div class="dshkpis" id="itmKpis" style="margin:0;"></div>
+            <div class="arm-ds itmkpis" id="itmKpis"></div>
             <div class="card dshcard dshcod">
-              <div class="dshth">ÍTEMS POR MES <span class="muted" id="itmMesN"></span></div>
+              <div class="dshth itmth">ÍTEMS POR MES <span class="muted" id="itmMesN"></span>
+                <label class="itmsep"><input type="checkbox" id="itmPorCub"> Por cubicador</label></div>
               <div style="position:relative; height:300px;"><canvas id="itmMesChart"></canvas></div>
             </div>
             <div class="mensgrid">
@@ -550,6 +551,13 @@
   /* Los cuatro gráficos del resumen, dos y dos; en pantalla angosta, uno bajo otro. */
   .mensgrid{display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:10px;}
   .dshkpis{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;}
+  /* Ítems (10-dic): KPIs con la tarjeta estándar del manual (.arm-kpi) y el check del gráfico. */
+  .itmkpis{display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:16px;}
+  @media (max-width: 900px){ .itmkpis{grid-template-columns:repeat(2, minmax(0, 1fr));} }
+  .itmth{display:flex; align-items:center; gap:6px;}
+  .itmsep{margin-left:auto; display:flex; align-items:center; gap:6px; font-weight:400; font-size:12px;
+          color:var(--arm-text, #263238); text-transform:none; letter-spacing:0; cursor:pointer;}
+  .itmsep input{accent-color:var(--arm-green); width:14px; height:14px; margin:0; cursor:pointer;}
   .itmestado{font-size:12px; color:#546e7a; padding:24px; text-align:center;}
   .menskpi{flex:1; min-width:150px; background:#fff; border:1px solid #e3e8ef; border-radius:7px;
            padding:8px 12px;}
