@@ -13,7 +13,7 @@
      lector que lee sus planos. Los reportes de errores van en Uso. -->
 <style>
   .asc { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
-  .asc .asc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .asc .asc-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
   .asc .asc-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .asc .asc-barra .asc-rotulo { font-size: 12px; color: var(--arm-text-muted); }
   .asc .asc-barra .asc-derecha { margin-left: auto; }
@@ -84,6 +84,8 @@
       <div class="arm-kpi"><div class="arm-kpi__label">Planos terminados</div><div class="arm-kpi__value" id="ascKpiTerminados">—</div></div>
       <div class="arm-kpi"><div class="arm-kpi__label">Kilos</div><div class="arm-kpi__value" id="ascKpiKg">—</div></div>
       <div class="arm-kpi"><div class="arm-kpi__label">m² de losa</div><div class="arm-kpi__value" id="ascKpiM2">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">Ítems</div><div class="arm-kpi__value" id="ascKpiItems">—</div></div>
+      <div class="arm-kpi"><div class="arm-kpi__label">PPI</div><div class="arm-kpi__value" id="ascKpiPpi">—</div></div>
     </div>
     <div class="arm-card">
       <div class="asc-barra">

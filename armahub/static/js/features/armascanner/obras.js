@@ -25,10 +25,10 @@
 
   function pintarObras() {
     var filas = obrasFiltradas();
-    var t = { terminados: 0, kg: 0, m2: 0 };
+    var t = { terminados: 0, kg: 0, m2: 0, items: 0 };
     document.getElementById('ascObras').innerHTML = filas.map(function (o) {
       var k = o.kpis || {};
-      t.terminados += o.terminados; t.kg += Number(k.kg) || 0; t.m2 += Number(k.m2) || 0;
+      t.terminados += o.terminados; t.kg += Number(k.kg) || 0; t.m2 += Number(k.m2) || 0; t.items += Number(k.items) || 0;
       var sub = [o.cliente, o.asa ? 'aSa ' + o.asa : ''].filter(Boolean).join(' · ');
       return '<tr data-obra="' + esc(o.id) + '">' +
         '<td class="asc-obra__nom">' + esc(o.nombre) + (sub ? '<div class="asc-linea">' + esc(sub) + '</div>' : '') + '</td>' +
@@ -51,6 +51,9 @@
     poner('ascKpiTerminados', entero(t.terminados));
     poner('ascKpiKg', entero(t.kg) + ' kg');
     poner('ascKpiM2', t.m2 ? dec(t.m2, 1) : '—');
+    // PPI (peso promedio por ítem) de las obras a la vista: Σ kg / Σ ítems, como kpis_de por obra.
+    poner('ascKpiItems', t.items ? entero(t.items) : '—');
+    poner('ascKpiPpi', t.items ? dec(t.kg / t.items, 1) + ' kg' : '—');
   }
 
   function prepararPantalla() {
