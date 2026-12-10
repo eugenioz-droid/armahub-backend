@@ -91,7 +91,7 @@ def _de() -> str:
 
 
 def _enviar_smtp(to: list, subject: str, html: str, reply_to: Optional[str],
-                 attachments: Optional[list]) -> dict:
+                 attachments: Optional[list], cc: Optional[list] = None) -> dict:
     import smtplib
     import ssl
     from email.message import EmailMessage
@@ -99,6 +99,8 @@ def _enviar_smtp(to: list, subject: str, html: str, reply_to: Optional[str],
     msg = EmailMessage()
     msg["From"] = _de()
     msg["To"] = ", ".join(to)
+    if cc:
+        msg["Cc"] = ", ".join(cc)
     msg["Subject"] = subject
     if reply_to:
         msg["Reply-To"] = reply_to
@@ -129,7 +131,7 @@ def _enviar_smtp(to: list, subject: str, html: str, reply_to: Optional[str],
 
 
 def _enviar_resend(to: list, subject: str, html: str, reply_to: Optional[str],
-                   attachments: Optional[list]) -> dict:
+                   attachments: Optional[list], cc: Optional[list] = None) -> dict:
     try:
         import resend as _resend
     except ImportError:
@@ -147,6 +149,8 @@ def _enviar_resend(to: list, subject: str, html: str, reply_to: Optional[str],
     }
     if reply_to:
         params["reply_to"] = reply_to
+    if cc:
+        params["cc"] = cc
 
     if attachments:
         import base64
@@ -169,6 +173,7 @@ def send_email(
     html: str,
     reply_to: Optional[str] = None,
     attachments: Optional[list] = None,
+    cc: Optional[list] = None,
 ) -> dict:
     """
     Envía un correo por SMTP o por Resend, lo que esté configurado (SMTP manda).
@@ -176,6 +181,8 @@ def send_email(
     Args:
         attachments: lista opcional de adjuntos. Cada uno: dict con
             {"filename": str, "content": bytes}. Ej: el PDF de un informe.
+        cc: lista opcional de correos en copia (10-dic: el cubicador a cargo en el correo
+            diario de CC confirmados modificados).
 
     Retorna el dict de respuesta con `via` y, en Resend, el `id` del mensaje.
     Lanza RuntimeError si no hay correo configurado o si el envío falla.
@@ -186,8 +193,8 @@ def send_email(
         )
     try:
         if smtp_configurado():
-            return _enviar_smtp(to, subject, html, reply_to, attachments)
-        return _enviar_resend(to, subject, html, reply_to, attachments)
+            return _enviar_smtp(to, subject, html, reply_to, attachments, cc)
+        return _enviar_resend(to, subject, html, reply_to, attachments, cc)
     except RuntimeError:
         raise
     except Exception as exc:

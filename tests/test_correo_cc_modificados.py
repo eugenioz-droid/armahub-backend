@@ -77,6 +77,8 @@ class Cur:
             self.res = [(1,)] if self.enviado else []
         elif "FROM cc_modificados m" in sql:
             self.res = self.filas
+        elif "FROM users" in sql:
+            self.res = USUARIOS
         else:
             self.res = []
 
@@ -111,8 +113,10 @@ class Conn:
 
 
 enviados = []
+copias = []
 import armahub.mailer as mailer  # noqa: E402
-mailer.send_email = lambda to, subject, html, **k: enviados.append((to, subject))
+mailer.send_email = lambda to, subject, html, **k: (enviados.append((to, subject)), copias.append(k.get("cc")))
+USUARIOS = [("jose@x.cl", "José", "Acacio"), ("juan.rodriguez@x.cl", "Juan", "Rodriguez")]
 FILA = (7, "CC-1", "Obra", "Desc", "jrodriguez", "Open", datetime(2026, 12, 9, 10, 0), 1000, 1100, None, None)
 ACTIVA = ("CC · {{fecha}}", "{{tabla}}", True, "jose@x.cl, constanza@x.cl")
 
@@ -121,6 +125,7 @@ def correr(plantilla, enviado=False, filas=(FILA,)):
     cur = Cur(plantilla, enviado, list(filas))
     M.get_conn = lambda: Conn(cur)
     del enviados[:]
+    del copias[:]
     return M.enviar_diario(hoy=date(2026, 12, 10)), cur
 
 
@@ -130,6 +135,16 @@ check("con cambios de ayer: se manda a los destinatarios de la plantilla",
 check("y queda en la bitácora y marcado como avisado",
       any("INSERT INTO correo_envios_auto" in s for s, _ in cur.sql) and
       any("SET avisado_el = now()" in s for s, _ in cur.sql))
+check("con copia al cubicador a cargo (login de aSa → usuario de ArmaHub)", copias == [["juan.rodriguez@x.cl"]], copias)
+check("y la copia queda en la bitácora",
+      any("cc: juan.rodriguez@x.cl" in str(a) for s, a in cur.sql if "INSERT INTO correo_envios_auto" in s))
+FILA_JOSE = (8, "CC-2", "Obra", "Desc", "JACACIO", "Open", datetime(2026, 12, 9, 11, 0), 1000, 1100, None, None)
+FILA_EXT = (9, "CC-3", "Obra", "Desc", "PEXTERNO", "Open", datetime(2026, 12, 9, 12, 0), 1000, 1100, None, None)
+r, _ = correr(ACTIVA, filas=(FILA, FILA, FILA_JOSE, FILA_EXT))
+check("sin repetir, sin copiar a quien ya es destinatario, y el cubicador sin usuario no estorba",
+      copias == [["juan.rodriguez@x.cl"]], copias)
+r, _ = correr(ACTIVA, filas=(FILA_EXT,))
+check("si ningún cubicador calza: sin copia", r["enviado"] and copias == [None], copias)
 r, _ = correr(ACTIVA, filas=())
 check("sin cambios: no se manda nada", not r["enviado"] and r["motivo"] == "sin cambios" and not enviados)
 r, _ = correr(("a", "b", False, "jose@x.cl"))

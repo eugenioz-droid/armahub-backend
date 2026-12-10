@@ -13,6 +13,9 @@ modificó. Si un código se vuelve a editar, cc_confirmados reabre su fila y vue
 EL FORMATO lo edita Calidad en Mailing (plantilla `cc_modificados_diario`): asunto, cuerpo y destinatarios. Variables:
 {{fecha}} (el día o los días de los cambios), {{cantidad}}, {{tabla}} (la tabla, armada acá) y {{enlace}}.
 
+EN COPIA (10-dic) el cubicador a cargo de cada código, si su login de aSa calza con un usuario activo de ArmaHub
+(`correo_de_login`). Más adelante, el USC de la obra (todavía no está asignado en la plataforma).
+
 CUÁNDO. En el primer turno del reloj del día (06:00) y, si ése falló, en el siguiente: un correo por día como máximo
 (`correo_envios_auto`). Con la plantilla apagada o sin destinatarios no se manda nada.
 
@@ -28,6 +31,7 @@ from typing import Callable, Optional
 
 from .asa_barras import diam_mm
 from .db import get_conn
+from .nombres_cubicadores import correo_de_login
 
 log = logging.getLogger("armahub.correo_cc_modificados")
 
@@ -220,9 +224,38 @@ def _nombre_de(nombres: Optional[dict]) -> Callable[[str], str]:
     return lambda login: mapa.get((login or "").strip(), login or "")
 
 
+def copia(cur, filas: list, para: list) -> list:
+    """Los cubicadores a cargo de los códigos del correo, sin repetir ni duplicar a los destinatarios."""
+    ya = {d.lower() for d in para}
+    out = []
+    for login in sorted({f["cubicador"] for f in filas if f["cubicador"]}):
+        correo = correo_de_login(cur, login)
+        if correo and correo.lower() not in ya:
+            ya.add(correo.lower())
+            out.append(correo)
+    return out
+
+
+def _mandar(cur, p: dict, filas: list, para: list, nombres_de: Optional[Callable], hoy: date) -> tuple:
+    """Manda el correo, lo anota en la bitácora y, si salió, marca los códigos como avisados."""
+    from . import mailer
+    asunto, cuerpo = armar(p, filas, _nombre_de(nombres_de(cur) if nombres_de else None), enlace())
+    cc = copia(cur, filas, para)
+    try:
+        mailer.send_email(to=para, subject=asunto, html=cuerpo, cc=cc or None)
+        estado, error = "enviado", None
+    except Exception as e:   # el reloj no se cae por un correo; queda en la bitácora
+        estado, error = "error", str(e)[:500]
+    cur.execute("""INSERT INTO correo_envios_auto (clave, dia, destinatarios, cantidad, estado, error)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (CLAVE, hoy, ", ".join(para) + (" · cc: " + ", ".join(cc) if cc else ""), len(filas), estado, error))
+    if estado == "enviado":
+        cur.execute("UPDATE cc_modificados SET avisado_el = now() WHERE id = ANY(%s)", ([f["id"] for f in filas],))
+    return estado, error, cc
+
+
 def enviar_diario(nombres_de: Optional[Callable] = None, hoy: Optional[date] = None) -> dict:
     """Lo llama el reloj en cada turno: manda el correo del día si toca. `nombres_de(cur)` da el mapa login → nombre."""
-    from . import mailer
     hoy = hoy or hoy_chile()
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -237,19 +270,9 @@ def enviar_diario(nombres_de: Optional[Callable] = None, hoy: Optional[date] = N
             filas = pendientes(cur, hoy)
             if not filas:
                 return {"enviado": False, "motivo": "sin cambios"}
-            asunto, cuerpo = armar(p, filas, _nombre_de(nombres_de(cur) if nombres_de else None), enlace())
-            try:
-                mailer.send_email(to=para, subject=asunto, html=cuerpo)
-                estado, error = "enviado", None
-            except Exception as e:   # el reloj no se cae por un correo; queda en la bitácora
-                estado, error = "error", str(e)[:500]
-            cur.execute("""INSERT INTO correo_envios_auto (clave, dia, destinatarios, cantidad, estado, error)
-                           VALUES (%s, %s, %s, %s, %s, %s)""", (CLAVE, hoy, ", ".join(para), len(filas), estado, error))
-            if estado == "enviado":
-                cur.execute("UPDATE cc_modificados SET avisado_el = now() WHERE id = ANY(%s)",
-                            ([f["id"] for f in filas],))
+            estado, error, cc = _mandar(cur, p, filas, para, nombres_de, hoy)
         conn.commit()
-    log.info("Correo CC modificados: %s (%d códigos) a %s", estado, len(filas), ", ".join(para))
+    log.info("Correo CC modificados: %s (%d códigos) a %s, cc %s", estado, len(filas), ", ".join(para), ", ".join(cc))
     return {"enviado": estado == "enviado", "cantidad": len(filas), "error": error}
 
 
@@ -265,10 +288,12 @@ def enviar_prueba(cur, destino: str, nombres: Optional[dict]) -> dict:
         raise LookupError("No hay cambios registrados para armar la prueba")
     asunto, cuerpo = armar(p, filas, _nombre_de(nombres), enlace())
     para = destinatarios(p["destinatarios"])
+    cc = copia(cur, filas, para)
     aviso = ('<p style="background:#FFF4E5;padding:8px 12px;border-radius:6px;font-size:12px;color:#7A4A00;">'
-             'Prueba: sólo te llega a ti. El correo real irá a %s%s.</p>'
+             'Prueba: sólo te llega a ti. El correo real irá a %s%s%s.</p>'
              % (html.escape(", ".join(para)) or "(sin destinatarios)",
+                " con copia a " + html.escape(", ".join(cc)) if cc else "",
                 "" if p["activo"] else " cuando se active el envío automático"))
     mailer.send_email(to=[destino], subject="[Prueba] " + asunto, html=aviso + cuerpo)
     return {"destino": destino, "cantidad": len(filas), "fecha": texto_fecha(filas), "destinatarios": para,
-            "activo": p["activo"]}
+            "copia": cc, "activo": p["activo"]}

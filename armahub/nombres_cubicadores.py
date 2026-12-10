@@ -4,6 +4,7 @@ LOS NOMBRES DE LOS CUBICADORES (mudado de auditorias.py el 10-dic, sin cambios):
 pantalla cada login de aSa. Vive aparte porque lo usan también el correo diario de CC confirmados
 modificados y Mailing, y auditorias.py es un módulo de rutas (PROTOCOLO_GENERAL_REP §10, capas).
 """
+from typing import Optional
 
 
 def _sin_tildes(s: str) -> str:
@@ -109,3 +110,17 @@ def nombres_asa(cur) -> dict:
             if bonito != login:
                 out[login] = bonito
     return out
+
+
+def correo_de_login(cur, login: str) -> Optional[str]:
+    """El correo de quien en aSa se llama `login` («HMONDACA»). La regla inversa de
+    `alias_cubicador`: el login es la inicial del nombre pegada al apellido (`alias_de`).
+    None si nadie calza —un cubicador externo que ya no está, por ejemplo—."""
+    login = (login or "").strip()
+    if not login:
+        return None
+    cur.execute("SELECT email, nombre, apellido FROM users WHERE COALESCE(activo, TRUE)")
+    for email, nombre, apellido in cur.fetchall():
+        if alias_de(nombre or "", apellido or "", login):
+            return email
+    return None

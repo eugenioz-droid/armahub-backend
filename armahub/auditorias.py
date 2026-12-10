@@ -468,7 +468,7 @@ def _poner_refs(barras):
 
 # Los nombres de los cubicadores viven en nombres_cubicadores.py (10-dic): los usan también el
 # correo diario de CC confirmados modificados y Mailing.
-from .nombres_cubicadores import alias_de, nombres_asa
+from .nombres_cubicadores import alias_de, correo_de_login, nombres_asa
 
 
 def alias_cubicador(cur, email: str) -> list:
@@ -496,20 +496,6 @@ def alias_cubicador(cur, email: str) -> list:
         if login and alias_de(nombre, apellido, login):
             nombres.append(login)
     return nombres
-
-
-def correo_de_login(cur, login: str) -> Optional[str]:
-    """El correo de quien en aSa se llama `login` («HMONDACA»). La regla inversa de
-    `alias_cubicador`: el login es la inicial del nombre pegada al apellido (`alias_de`).
-    None si nadie calza —un cubicador externo que ya no está, por ejemplo—."""
-    login = (login or "").strip()
-    if not login:
-        return None
-    cur.execute("SELECT email, nombre, apellido FROM users WHERE COALESCE(activo, TRUE)")
-    for email, nombre, apellido in cur.fetchall():
-        if alias_de(nombre or "", apellido or "", login):
-            return email
-    return None
 
 
 @router.get("/cubicadores/nombres")
