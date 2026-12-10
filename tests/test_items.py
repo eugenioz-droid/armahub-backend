@@ -149,12 +149,14 @@ check("sub-tab y panel", "asaSubTab('items')" in HTM and 'id="asaPanelItems"' in
       and "['items',  'asaSubItems',  'asaPanelItems']" in DSH)
 check("el script se carga y el sub-tab lo llama",
       "programacion/items.js" in APP and "global.loadItems" in JS and "if (v === 'items')" in DSH)
-check("cinco indicadores con la tarjeta del manual (.arm-kpi), gráfico por mes y las tres tablas",
-      JS.count("kpi('") >= 5 and 'class="arm-kpi"' in JS and 'class="arm-ds itmkpis"' in HTM and 'id="itmMesChart"' in HTM and 'id="itmObrasT"' in HTM
+check("cuatro indicadores con la tarjeta del manual (.arm-kpi), gráfico por mes y las tres tablas",
+      JS.count("kpi('") >= 4 and 'class="arm-kpi"' in JS and 'class="arm-ds itmkpis"' in HTM and 'id="itmMesChart"' in HTM and 'id="itmObrasT"' in HTM
       and 'id="itmSegT"' in HTM and 'id="itmCubT"' in HTM and 'id="itmBusca"' in HTM)
 check("gráfico sin nombres por defecto: una serie verde; «Por cubicador» la separa",
       "POR_CUB = false" in JS and "POR_CUB ? seriesPorCubicador() : serieTotal(totales)" in JS
       and 'id="itmPorCub"' in HTM)
+check("los pisos repetidos cuentan: la pantalla no ofrece descontarlos (usuario 10-dic)",
+      "itmCopias" not in HTM and "copias=" not in JS)
 check("estados vacío y error", "Sin ítems para " in JS and "No se pudo cargar: " in JS)
 check("los colores de segmento son los del Resumen mensual",
       "'1 y 2': '#42a5f5', '4 y 5': '#7EBA27', 'YPS': '#ffa726'" in JS)

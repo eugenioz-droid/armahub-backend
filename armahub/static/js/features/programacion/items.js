@@ -8,13 +8,14 @@
 //
 // Tres filtros propios, porque sus valores por defecto no son los del resto del tab:
 //   · Tipo: Cubicación por defecto (las digitaciones no son ítems cubicados).
-//   · Copias: contar o no los códigos copiados (misma obra, ítems y kilos que uno anterior).
+//   · Los pisos repetidos (códigos distintos con el mismo contenido) cuentan: se fabrican y despachan
+//     igual (usuario 10-dic: «entonces cuentan como items. Cuéntalos»).
 //   · Cubicadores: botones como en los otros sub-tabs; sin ninguno marcado, toda la data.
 // Obra y segmento sí son los compartidos del tab.
 (function (global) {
   'use strict';
 
-  var ITM = null, ANIO = null, CUBS = [], POR_CUB = false, TIPO = 'Cubicación', COPIAS = 'contar', BUSCA = '';
+  var ITM = null, ANIO = null, CUBS = [], POR_CUB = false, TIPO = 'Cubicación', BUSCA = '';
   var CH = {};
   // La misma paleta y la misma regla de color que el Resumen mensual: el color sale de la
   // posición en la lista COMPLETA, así sacar a uno no le cambia el color a los demás.
@@ -24,7 +25,6 @@
   var COLOR_SEG = { '1 y 2': '#42a5f5', '4 y 5': '#7EBA27', 'YPS': '#ffa726',
                     'Otros': '#90a4ae', '(sin segmento)': '#cfd8dc' };
   var TIPOS = [['Cubicación', 'Cubicación'], ['Digitación', 'Digitación'], ['', 'Todos']];
-  var MODOS = [['contar', 'Contar'], ['no', 'No contar']];
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -39,7 +39,7 @@
 
   function url() {
     var f = global.asaFiltros ? global.asaFiltros() : { obras: [], segmentos: [] };
-    var p = ['tipos=' + encodeURIComponent(TIPO), 'copias=' + COPIAS];
+    var p = ['tipos=' + encodeURIComponent(TIPO)];
     if (ANIO) p.push('anio=' + ANIO);
     if (CUBS.length) p.push('personas=' + encodeURIComponent(CUBS.join(',')));
     ['obras', 'segmentos'].forEach(function (k) {
@@ -79,7 +79,6 @@
     chips($('itmAnios'), (ITM.anios || []).map(function (a) { return [String(a), String(a)]; }),
           String(ITM.anio), function (v) { ANIO = Number(v); CUBS = []; recargar(); });
     chips($('itmTipos'), TIPOS, TIPO, function (v) { TIPO = v; recargar(); });
-    chips($('itmCopias'), MODOS, COPIAS, function (v) { COPIAS = v; recargar(); });
     pintarCubChips();
   }
 
@@ -120,8 +119,7 @@
       kpi('Ítems ' + ITM.anio, n0(k.items)) +
       kpi('Ítems / cubicador / mes', n0(k.por_mes)) +
       kpi('Ítems / cubicador / día', n1(k.por_dia)) +
-      kpi('PPI', n1(k.kg_item) + ' kg') +
-      kpi('En copias', n1(k.pct_copias) + '%');
+      kpi('PPI', n1(k.kg_item) + ' kg');
   }
 
   // Sin «Por cubicador» el gráfico es UNA serie, el total del mes, en el verde principal del manual
@@ -148,7 +146,7 @@
   function datasetsMes(totales) {
     var ds = POR_CUB ? seriesPorCubicador() : serieTotal(totales);
     if (sumar(ITM.previo)) {
-      ds.push({ label: String(ITM.anio - 1) + ' · ' + n0(sumar(ITM.previo)), data: ITM.previo,
+      ds.push({ label: (ITM.anio - 1) + ' (año anterior) · ' + n0(sumar(ITM.previo)), data: ITM.previo,
                 type: 'line', order: 1, borderColor: '#6B7280', borderWidth: 2, borderDash: [4, 3],
                 pointRadius: 2, pointBackgroundColor: '#6B7280', fill: false, tension: 0.25 });
     }
@@ -203,8 +201,7 @@
       ['Meses', function (f) { return n1(f.meses); }, true],
       ['Ítems/mes', function (f) { return n0(f.por_mes); }, true],
       ['Ítems/día', function (f) { return n1(f.por_dia); }, true],
-      ['kg/ítem', function (f) { return n1(f.kg_item); }, true],
-      ['Copias', function (f) { return n0(f.pct_copias) + '%'; }, true]], ITM.por_cubicador);
+      ['kg/ítem', function (f) { return n1(f.kg_item); }, true]], ITM.por_cubicador);
     tabla('itmSegT', [
       ['Segmento', function (f) { return seg(f.segmento); }, false, '26%'],
       ['Ítems', function (f) { return n0(f.items); }, true],
