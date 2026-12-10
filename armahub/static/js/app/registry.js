@@ -20,7 +20,8 @@
       hubAccent: definition.hubAccent || '',
       hubIcon: definition.hubIcon || '🧩',
       licencia: definition.licencia || '',
-      areas: (definition.areas || []).slice()
+      areas: (definition.areas || []).slice(),
+      enHub: definition.enHub !== false
     };
   }
 
@@ -256,12 +257,16 @@
     hubIcon: '🎓'
   });
 
+  // ADMINISTRACIÓN. Desde el 10-dic no es caluga del Hub: es el botón «Administración» del banner, sólo para el rol
+  // admin. [Usuario 10-dic: «esta caluga debería salir. Debería ser un botón arriba en el banner que solo yo veo».]
+  // Adentro, además de Admin, la pestaña Mailing (features/admin/mailing.js).
   registerModule({
     id: 'admin',
-    title: 'Administracion',
+    title: 'Administración',
     css: 'mod-admin',
     defaultTab: 'admin',
-    allowedRoles: ['admin', 'admin_calidad'],
+    allowedRoles: ['admin'],
+    enHub: false,
     loaderFunction: 'loadAdminModule',
     hubCardId: 'hubCardAdmin',
     hubOrder: 30,

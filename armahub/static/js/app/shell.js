@@ -18,7 +18,8 @@
     auditorias: 'Auditorías',
     rec_dashboards: 'Dashboards',
     rec_procedimientos: 'Procedimientos',
-    rec_settings: 'Mailing',
+    rec_settings: 'Cierre Reclamos',
+    adm_mailing: 'Mailing',
     asa_data: 'aSa Data',
     clientes: 'Clientes',
     catalogo: 'Catálogo',
@@ -97,6 +98,10 @@
       if (typeof registry.canAccessModule === 'function' && !registry.canAccessModule(moduleDefinition.id, window.currentRole)) {
         return;
       }
+      // Administración no es caluga: se abre con el botón del banner (10-dic).
+      if (moduleDefinition.enHub === false) {
+        return;
+      }
       hubGrid.appendChild(createHubCard(moduleDefinition));
     });
     // Un rol sin módulos (hoy, el cliente) veía la grilla en blanco y parecía que la
@@ -121,6 +126,7 @@
     auditorias: 'loadAuditorias',           // auditorías de cubicación (Calidad), maqueta
     asa_data: 'loadAsaData',            // reportes sobre la data espejo de aSa
     rec_settings: 'loadRecSettings',
+    adm_mailing: 'loadMailing',         // Administración › Mailing (10-dic, SPECS §7.4)
     clientes: 'loadClientesModule',
     catalogo: 'loadCatalogoModule',
     agregar2: 'loadAgregarCubicacion2', // 5N.20: creador de lotes v2 (contexto real)

@@ -24,7 +24,7 @@ async function verReclamo(id, options) {
   if (!data) return;
   data = _normalizeReclamoDetail(data);
   _reclamoActual = data;
-  // Contexto de apertura del modal (p.ej. 'cierre' desde Mailing → Cierre Reclamos),
+  // Contexto de apertura del modal (p.ej. 'cierre' desde Calidad › Cierre Reclamos),
   // para que detail-permissions muestre el botón de enviar informe solo ahí.
   window._recDetalleOrigen = options.origen || null;
   // Reset del estado "área sin matriz Ishikawa" y del cache de la matriz: lo

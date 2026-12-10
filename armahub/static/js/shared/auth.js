@@ -26,11 +26,18 @@
     };
   }
 
+  // Administración (10-dic): no es caluga del Hub, es un botón del banner y sólo lo ve el rol admin.
+  function mostrarBotonAdministracion() {
+    var btn = document.getElementById('btnAdministracion');
+    if (btn) btn.style.display = currentRole === 'admin' ? '' : 'none';
+  }
+
   function renderSessionIdentity(me) {
     var whoEmail = document.getElementById('whoEmail');
     var whoRole = document.getElementById('whoRole');
     if (whoEmail) whoEmail.textContent = currentUserName || me.email || '—';
     if (whoRole) whoRole.textContent = 'Rol: ' + (currentRole || '—');
+    mostrarBotonAdministracion();
     // La última carga de aSa, en la barra. Si pasó más de un día se pinta: no es un error,
     // pero quien mira un número tiene que saber que puede estar viejo.
     var whoAsa = document.getElementById('whoAsa');

@@ -21,7 +21,7 @@
       rows: [
         {action:'Cubicación',      perms:{admin:'✅',admin_calidad:'✅',cubicador:'✅',usc:'—',externo:'—',cliente:'✅'}},
         {action:'Reclamos',        perms:{admin:'✅',admin_calidad:'✅',cubicador:'✅',usc:'✅',externo:'✅',cliente:'—'}},
-        {action:'Administración',  perms:{admin:'✅',admin_calidad:'✅',cubicador:'—',usc:'—',externo:'—',cliente:'—'}},
+        {action:'Administración',  perms:{admin:'✅',admin_calidad:'—',cubicador:'—',usc:'—',externo:'—',cliente:'—'}},
       ]
     },
     // ---------- 1b ----------

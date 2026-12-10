@@ -27,8 +27,9 @@ check("app.css define .subtab con los tokens (gris apagado; verde en la activa)"
 check("...y el hover de la sub-tab no toma el fondo verde de button:hover",
       ".subtab:hover { color: var(--arm-text); background: none; }" in CSS)
 
-SWITCH = r"(switchRecSubTab|switchDashSubTab|prgSubTab|switchCatSubTab|switchAdminSubTab|switchRecSettingsTab|switchCliSubTab)\("
-PANTALLAS = ["admin", "catalogo", "clientes", "programacion", "reclamos", "rec_dashboards", "rec_settings"]
+# rec_settings salió el 10-dic: quedó sólo Cierre Reclamos (sin sub-tabs); las sub-tabs de correo están en Mailing.
+SWITCH = r"(switchRecSubTab|switchDashSubTab|prgSubTab|switchCatSubTab|switchAdminSubTab|mlgSub|switchCliSubTab)\("
+PANTALLAS = ["admin", "catalogo", "clientes", "programacion", "reclamos", "rec_dashboards", "adm_mailing"]
 for t in PANTALLAS:
     html = leer("templates", "tabs", t + ".html")
     botones = [b for b in re.findall(r"<button[^>]*>", html) if re.search(SWITCH, b)]
@@ -42,7 +43,7 @@ JS = {
     "catalogo/index.js": "b.classList.toggle('activa', k === sub)",
     "clientes/index.js": "b.classList.toggle('activa', k === sub)",
     "reclamos/dashboards.js": "btn.classList.toggle('activa', key === sub)",
-    "reclamos/settings.js": "b.classList.toggle('activa', key === sub)",
+    "admin/mailing.js": "b.classList.toggle('activa', b.getAttribute('data-sub') === sub)",
     "programacion/index.js": "b.classList.toggle('activa', on)",
 }
 for f, marca in JS.items():

@@ -45,6 +45,7 @@ from .auth import get_current_user
 from .orden import sql_tipologia_order
 from .db import get_conn, audit
 from .hoja_pdf import HojaPDF
+from .mailing import registrar_envio
 
 router = APIRouter()
 
@@ -1926,9 +1927,10 @@ def _html_correo(titulo: str, lineas: list, pie: str = "", enlace: str = "",
     ) % (titulo, cuerpo, boton, pie or "ArmaHub · Auditorías de cubicación")
 
 
-def _avisar_correo(destinatarios, asunto: str, titulo: str, lineas: list, enlace: str = ""):
+def _avisar_correo(destinatarios, asunto: str, titulo: str, lineas: list, enlace: str = "", *, clave: str):
     """Manda el correo si Resend está configurado. NUNCA tumba lo que se estaba haciendo:
-    una auditoría creada no se deshace porque el correo falle."""
+    una auditoría creada no se deshace porque el correo falle. Lo enviado (o fallido) queda en
+    la bitácora de Mailing con la `clave` del catálogo (mailing.py), 10-dic."""
     destinatarios = sorted({d for d in (destinatarios or []) if d and "@" in d})
     if not destinatarios:
         return {"enviado": False, "motivo": "sin destinatarios"}
@@ -1938,9 +1940,11 @@ def _avisar_correo(destinatarios, asunto: str, titulo: str, lineas: list, enlace
             return {"enviado": False, "motivo": "falta RESEND_API_KEY"}
         mailer.send_email(to=destinatarios, subject=asunto,
                           html=_html_correo(titulo, lineas, enlace=enlace))
-        return {"enviado": True, "a": destinatarios}
     except Exception as e:
+        registrar_envio(clave, destinatarios, asunto, error=str(e))
         return {"enviado": False, "motivo": str(e)[:120]}
+    registrar_envio(clave, destinatarios, asunto)
+    return {"enviado": True, "a": destinatarios}
 
 
 # A DÓNDE LLEVA EL BOTÓN DEL CORREO. El front guarda su posición en el hash
@@ -2015,7 +2019,7 @@ def _correo_del_auditado(aud: dict, cub: str, mios: list, audita: str, nombres: 
          "la plataforma <b>BShark</b> que correspondan a las versiones vigentes.",
          "Las no conformidades que se detecten se asignarán como acción a quien cubicó, "
          "y la corrección se realiza en la cubicación."],
-        enlace=enlace)
+        enlace=enlace, clave="auditoria_asignada")
 
 
 def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
@@ -2053,7 +2057,7 @@ def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
         "Auditoría de cubicación asignada",
         comunes + ["Elementos a revisar (%d de %d del alcance):%s"
                    % (len(elementos), aud.get("total_rango") or 0, _lista_elementos(elementos))],
-        enlace=enlace)
+        enlace=enlace, clave="auditoria_asignada")
 
     # UNO POR AUDITADO: cada uno recibe el suyo, con sus elementos y sin ver los ajenos.
     envios = {}
@@ -2071,7 +2075,7 @@ def _avisar_auditoria_nueva(aud: dict, request=None) -> dict:
         comunes + ["Alcance: <b>%d</b> elementos sorteados de %d · <b>%s</b> kg.%s"
                    % (len(elementos), aud.get("total_rango") or 0,
                       _kg(aud.get("kg")), _lista_elementos(elementos))],
-        enlace=enlace)
+        enlace=enlace, clave="auditoria_asignada")
     return {"auditor": r1, "auditados": envios, "administracion": r3}
 
 
@@ -2131,7 +2135,7 @@ def _avisar_auditoria_cerrada(aud: dict, request=None) -> dict:
     return _avisar_correo(
         destinatarios, "Auditoría %s cerrada · %s" % (aud["codigo"], aud["obra"]),
         "Resultado de la auditoría de cubicación", lineas,
-        enlace=_enlace_auditoria(aud["id"], request))
+        enlace=_enlace_auditoria(aud["id"], request), clave="auditoria_cerrada")
 
 
 def _avisar(destinatario: str, mensaje: str):

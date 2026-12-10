@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from .db import get_conn, reset_database, audit
 from .auth import require_admin, require_admin_or_admin_calidad, get_current_user
+from . import mailing
 
 router = APIRouter()
 
@@ -622,9 +623,9 @@ def guardar_rca_area(area_id: int, body: MatrizRCAIn, user=Depends(require_admin
 
 # ========================= PLANTILLAS DE CORREO (5B) =========================
 # CRUD de plantillas reutilizables (asunto + cuerpo HTML con variables).
-# Administradas hoy desde Calidad → Configuración. El envío real de correo se
-# implementa aparte (endpoint de envío de informe). Estos endpoints solo
-# gestionan las plantillas; no envían nada.
+# Desde el 10-dic se administran en Administración › Mailing (antes Calidad › Configuración).
+# El listado lo lee también el envío del informe (Calidad › Cierre Reclamos), por eso
+# sigue abierto a admin_calidad. El catálogo de correos y su historial: mailing.py.
 
 class CorreoTemplateIn(BaseModel):
     clave: str
@@ -633,6 +634,7 @@ class CorreoTemplateIn(BaseModel):
     cuerpo: Optional[str] = ""
     activo: Optional[bool] = True
     destinatarios: Optional[str] = None   # sólo las de envío automático; None = no se toca
+    area: Optional[str] = None            # la subpestaña de Mailing donde se creó; None = no se toca
 
 
 @router.post("/admin/correo-prueba")
@@ -660,7 +662,7 @@ def enviar_correo_prueba(user=Depends(require_admin_or_admin_calidad)):
 
 # LAS PLANTILLAS QUE SE MANDAN SOLAS (10-dic). Llevan destinatarios fijos, «Activo» enciende el
 # envío y «Enviar prueba» las arma con datos reales y se las manda sólo a quien la pide.
-PLANTILLAS_AUTOMATICAS = ("cc_modificados_diario",)
+PLANTILLAS_AUTOMATICAS = mailing.con_interruptor()
 
 
 @router.post("/admin/correo-templates/{template_id}/prueba")
@@ -693,15 +695,20 @@ def listar_correo_templates(user=Depends(require_admin_or_admin_calidad)):
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT id, clave, nombre, asunto, cuerpo, activo, destinatarios
+                SELECT id, clave, nombre, asunto, cuerpo, activo, destinatarios, area
                 FROM correo_templates ORDER BY nombre, clave
             """)
             rows = cur.fetchall()
-    return [
-        {"id": r[0], "clave": r[1], "nombre": r[2], "asunto": r[3], "cuerpo": r[4], "activo": r[5],
-         "destinatarios": r[6] or "", "automatica": r[1] in PLANTILLAS_AUTOMATICAS}
-        for r in rows
-    ]
+    return [_plantilla_json(r) for r in rows]
+
+
+def _plantilla_json(r) -> dict:
+    """Una plantilla con lo que dice el catálogo de su correo: área, variables, interruptor y prueba."""
+    c = mailing.de_plantilla(r[1]) or {}
+    return {"id": r[0], "clave": r[1], "nombre": r[2], "asunto": r[3], "cuerpo": r[4], "activo": r[5],
+            "destinatarios": r[6] or "", "automatica": r[1] in PLANTILLAS_AUTOMATICAS,
+            "area": mailing.area_de_plantilla(r[1], r[7]), "correo": c.get("clave"),
+            "variables": c.get("variables", []), "prueba": c.get("prueba") == "plantilla"}
 
 
 @router.post("/admin/correo-templates")
@@ -716,10 +723,11 @@ def crear_correo_template(body: CorreoTemplateIn, user=Depends(require_admin_or_
             if cur.fetchone():
                 raise HTTPException(status_code=409, detail="Ya existe una plantilla con esa clave")
             cur.execute("""
-                INSERT INTO correo_templates (clave, nombre, asunto, cuerpo, activo, destinatarios)
-                VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
+                INSERT INTO correo_templates (clave, nombre, asunto, cuerpo, activo, destinatarios, area)
+                VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id
             """, (clave, body.nombre or "", body.asunto or "", body.cuerpo or "",
-                  body.activo if body.activo is not None else True, body.destinatarios or ""))
+                  body.activo if body.activo is not None else True, body.destinatarios or "",
+                  (body.area or "").strip()))
             new_id = cur.fetchone()[0]
         conn.commit()
     audit(user.get("email", ""), "crear_correo_template", str(new_id), "correo_template", clave)
@@ -737,11 +745,12 @@ def actualizar_correo_template(template_id: int, body: CorreoTemplateIn, user=De
             cur.execute("""
                 UPDATE correo_templates
                 SET clave = %s, nombre = %s, asunto = %s, cuerpo = %s, activo = %s,
-                    destinatarios = COALESCE(%s, destinatarios), fecha_actualizacion = now()
+                    destinatarios = COALESCE(%s, destinatarios), area = COALESCE(%s, area),
+                    fecha_actualizacion = now()
                 WHERE id = %s
             """, ((body.clave or "").strip(), body.nombre or "", body.asunto or "",
                   body.cuerpo or "", body.activo if body.activo is not None else True,
-                  body.destinatarios, template_id))
+                  body.destinatarios, body.area, template_id))
         conn.commit()
     audit(user.get("email", ""), "actualizar_correo_template", str(template_id), "correo_template", body.clave or "")
     return {"ok": True}
@@ -780,3 +789,41 @@ def listar_correo_envios(user=Depends(require_admin_or_admin_calidad)):
          "fecha": str(r[7]) if r[7] else None, "correlativo": r[8]}
         for r in rows
     ]
+
+
+# ========================= MAILING (10-dic) =========================
+# Administración › Mailing, sólo admin: todos los correos que manda la plataforma (catálogo en mailing.py), el
+# interruptor de los que lo tienen y el historial de todas las bitácoras.
+
+class ActivoIn(BaseModel):
+    activo: bool
+
+
+@router.get("/admin/mailing")
+def mailing_automaticos(user=Depends(require_admin)):
+    """Cada correo: área, pestaña, disparo, destinatarios, estado, último envío y cuántos."""
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            return {"correos": mailing.automaticos(cur), "areas": list(mailing.AREAS)}
+
+
+@router.put("/admin/mailing/{clave}/activo")
+def mailing_fijar_activo(clave: str, body: ActivoIn, user=Depends(require_admin)):
+    """Enciende o apaga un correo con interruptor (hoy, el diario de CC modificados)."""
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            try:
+                mailing.fijar_activo(cur, clave, body.activo)
+            except LookupError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+    audit(user.get("email", ""), "mailing_activo", "%s: %s" % (clave, "activo" if body.activo else "apagado"),
+          "correo", clave)
+    return {"ok": True, "clave": clave, "activo": body.activo}
+
+
+@router.get("/admin/mailing/historial")
+def mailing_historial(limite: int = Query(300, ge=1, le=2000), user=Depends(require_admin)):
+    """Los últimos envíos de todas las fuentes (reclamos, protocolo, automáticos, auditorías y pruebas)."""
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            return {"envios": mailing.historial(cur, limite)}

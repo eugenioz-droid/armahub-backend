@@ -1,0 +1,132 @@
+<!-- ADMINISTRACIÓN › MAILING (10-dic, SPECS §7.4). [Usuario 10-dic: «meter mailing [en Administración] y sacarlo de
+     calidad… sub tabs… diferenciar a qué corresponde cada correo, o a qué área… funciones mínimas para administrar y
+     visualizar los correos que ya están automatizados».] Sólo admin (el módulo Administración ya lo es).
+     Subpestañas: Automáticos (todos los correos de la plataforma), una por área con sus plantillas, e Historial.
+     El catálogo (área, pestaña, disparo, destinatarios) vive en armahub/mailing.py. Lógica: features/admin/mailing.js.
+     Sistema de Diseño Armacero (.arm-ds). Estilos colgados de «.mlg» (tests/test_estilos_pestanas.py). -->
+<style>
+  .mlg { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .mlg .mlg-nav { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--arm-border); }
+  .mlg .mlg-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .mlg .mlg-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .mlg .mlg-cabeza h3 { margin: 0; font-size: 15px; }
+  .mlg .mlg-derecha { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .mlg .arm-button, .mlg .arm-input { font-size: 13px; }
+  .mlg .mlg-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+  .mlg .mlg-seg .arm-button { min-height: 32px; padding: 4px 12px; font-weight: 500; }
+  .mlg .arm-button.is-on { background: var(--arm-green-tint); border-color: var(--arm-green); color: #3F6B12; font-weight: 600; }
+  .mlg .arm-table td { vertical-align: top; }
+  .mlg .mlg-nom { font-weight: 600; }
+  .mlg .mlg-linea { font-size: 12px; color: var(--arm-text-muted); font-weight: 400; }
+  .mlg .mlg-err { font-size: 12px; color: #B42318; }
+  .mlg .mlg-dest { font-size: 12px; max-width: 260px; overflow-wrap: anywhere; }
+  .mlg .mlg-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mlg .mlg-acciones { text-align: right; }
+  .mlg .mlg-acciones > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .mlg .mlg-acciones .arm-button { min-height: 28px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
+  .mlg .mlg-gris { background: #F3F4F6; color: #687582; }
+  .mlg .mlg-vacio { padding: 24px; text-align: center; color: var(--arm-text-muted); font-size: 13px; }
+  .mlg .mlg-campos { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; }
+  .mlg .mlg-campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .mlg .mlg-campo label { font-size: 12px; color: var(--arm-text-muted); }
+  .mlg .mlg-campo .arm-input, .mlg .mlg-campo textarea { width: 100%; }
+  .mlg .mlg-campo textarea { font-family: Consolas, monospace; font-size: 12px; resize: vertical; }
+  .mlg .mlg-check { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 12px; }
+  .mlg .mlg-vars { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; color: var(--arm-text-muted); margin-bottom: 12px; }
+  .mlg .mlg-vars code { background: var(--arm-background); border: 1px solid var(--arm-border); border-radius: 4px; padding: 1px 6px; color: var(--arm-text); }
+  .mlg .mlg-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+</style>
+<div id="tab-adm_mailing" class="tab-content">
+  <div class="arm-ds mlg">
+
+    <div class="mlg-nav" id="mlgNav">
+      <button class="subtab activa" data-sub="automaticos" onclick="mlgSub('automaticos')">Automáticos</button>
+      <span id="mlgNavAreas" style="display:contents;"></span>
+      <button class="subtab" data-sub="historial" onclick="mlgSub('historial')">Historial</button>
+    </div>
+
+    <!-- Automáticos: todos los correos que manda la plataforma -->
+    <div id="mlgPanelAutomaticos">
+      <div class="mlg-kpis">
+        <div class="arm-kpi"><div class="arm-kpi__label">Correos</div><div class="arm-kpi__value" id="mlgKpiCorreos">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Con plantilla</div><div class="arm-kpi__value" id="mlgKpiPlantilla">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Envíos</div><div class="arm-kpi__value" id="mlgKpiEnvios">—</div></div>
+        <div class="arm-kpi"><div class="arm-kpi__label">Con error</div><div class="arm-kpi__value" id="mlgKpiErrores">—</div></div>
+      </div>
+      <div class="arm-card">
+        <div class="mlg-cabeza">
+          <h3>Correos · <span id="mlgN">—</span></h3>
+          <span class="mlg-derecha mlg-seg" id="mlgFiltroArea"></span>
+        </div>
+        <table class="arm-table">
+          <thead><tr><th>Correo</th><th>Área</th><th>Pestaña</th><th>Disparo</th><th>Destinatarios</th><th>Estado</th>
+            <th>Último envío</th><th class="mlg-num">Envíos</th><th></th></tr></thead>
+          <tbody id="mlgFilas"></tbody>
+        </table>
+        <div id="mlgVacio" class="mlg-vacio" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- Un área: sus plantillas y el editor -->
+    <div id="mlgPanelArea" style="display:none;">
+      <div class="arm-card">
+        <div class="mlg-cabeza">
+          <h3>Plantillas · <span id="mlgAreaNombre"></span> · <span id="mlgAreaN">—</span></h3>
+          <span class="mlg-derecha"><button type="button" class="arm-button" onclick="mlgNueva()">Nueva plantilla</button></span>
+        </div>
+        <table class="arm-table">
+          <thead><tr><th>Plantilla</th><th>Asunto</th><th>Envío</th><th></th></tr></thead>
+          <tbody id="mlgPlantillas"></tbody>
+        </table>
+        <div id="mlgPlantillasVacio" class="mlg-vacio" style="display:none;">Sin plantillas.</div>
+      </div>
+
+      <div id="mlgEditor" class="arm-card" style="display:none; margin-top:16px;">
+        <div class="mlg-cabeza"><h3 id="mlgEdTitulo">Plantilla</h3></div>
+        <input type="hidden" id="mlgEdId" value="">
+        <div class="mlg-campos">
+          <div class="mlg-campo"><label for="mlgEdClave">Clave</label>
+            <input type="text" id="mlgEdClave" class="arm-input" autocomplete="off" spellcheck="false"></div>
+          <div class="mlg-campo"><label for="mlgEdNombre">Nombre</label>
+            <input type="text" id="mlgEdNombre" class="arm-input" autocomplete="off"></div>
+        </div>
+        <div class="mlg-campo"><label for="mlgEdAsunto">Asunto</label>
+          <input type="text" id="mlgEdAsunto" class="arm-input" autocomplete="off"></div>
+        <div id="mlgEdAuto" style="display:none;">
+          <div class="mlg-campo"><label for="mlgEdDest">Destinatarios</label>
+            <input type="text" id="mlgEdDest" class="arm-input" autocomplete="off" spellcheck="false"></div>
+          <label class="mlg-check"><input type="checkbox" id="mlgEdActivo"> Envío automático activo</label>
+        </div>
+        <div class="mlg-campo"><label for="mlgEdCuerpo">Cuerpo (HTML)</label>
+          <textarea id="mlgEdCuerpo" rows="10"></textarea></div>
+        <div class="mlg-vars" id="mlgEdVars"></div>
+        <div class="mlg-pie">
+          <button type="button" class="arm-button arm-button--primary" onclick="mlgGuardar()">Guardar</button>
+          <button type="button" class="arm-button" onclick="mlgCerrarEditor()">Cancelar</button>
+          <button type="button" class="arm-button" id="mlgEdProbar" style="display:none;" onclick="mlgProbarEditor()">Enviar prueba</button>
+          <span id="mlgEdMsg" class="mlg-linea"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historial: los envíos de todas las fuentes -->
+    <div id="mlgPanelHistorial" style="display:none;">
+      <div class="arm-card">
+        <div class="mlg-cabeza">
+          <h3>Envíos · <span id="mlgHistN">—</span></h3>
+          <span class="mlg-derecha">
+            <input type="text" id="mlgHistBuscar" class="arm-input" placeholder="Buscar" style="width:240px;"
+                   autocomplete="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="mlgPintarHistorial()">
+            <span class="mlg-seg" id="mlgHistFiltro"></span>
+          </span>
+        </div>
+        <table class="arm-table">
+          <thead><tr><th>Fecha</th><th>Correo</th><th>Referencia</th><th>Destinatarios</th><th>Asunto</th><th>Estado</th></tr></thead>
+          <tbody id="mlgHistFilas"></tbody>
+        </table>
+        <div id="mlgHistVacio" class="mlg-vacio" style="display:none;"></div>
+      </div>
+    </div>
+
+  </div>
+</div>

@@ -24,7 +24,7 @@ function descargarPdfReclamo() {
 }
 
 // ===== Envío de informe por correo (5B) =====
-// Se invoca desde el tab Mailing → Cierre Reclamos: abrirEnviarInformeModal(id, yaEnviado).
+// Se invoca desde el tab Calidad › Cierre Reclamos: abrirEnviarInformeModal(id, yaEnviado).
 var _enviarInformeReclamoId = null;
 
 // Botón "Enviar informe" del modal de detalle (contexto Cierre Reclamos):
@@ -40,7 +40,7 @@ async function enviarInformeDesdeDetalle() {
 }
 
 var _enviarInformeReparented = false;
-// Mueve el modal a body una vez para que flote globalmente (desde el tab Mailing su contenedor está oculto).
+// Mueve el modal a body una vez para que flote globalmente (desde Cierre Reclamos su contenedor está oculto).
 function _flotarModalEnviarInforme() {
   if (_enviarInformeReparented) return;
   var m = document.getElementById('enviarInformeModal');

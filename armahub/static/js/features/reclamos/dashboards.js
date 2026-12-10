@@ -106,7 +106,7 @@ function switchRecSubTab(sub) {
 
 // El modal de detalle (reclamoDetailCard) y su backdrop viven dentro de
 // recSubClientes, que se oculta al cambiar de sub-tab/tab. Para que se pueda abrir
-// desde CUALQUIER lugar (sub-tab Validaciones, tab Mailing→Cierre Reclamos, etc.)
+// desde CUALQUIER lugar (sub-tab Validaciones, tab Calidad › Cierre Reclamos, etc.)
 // lo movemos una vez a document.body. Al ser position:fixed con backdrop full-screen,
 // flota sobre todo el viewport sin depender de qué contenedor esté visible.
 var _modalReparented = false;

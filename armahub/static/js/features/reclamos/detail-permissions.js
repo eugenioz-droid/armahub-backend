@@ -156,7 +156,7 @@ function _permisosImagenesYPdf(p) {
   _recMostrar('btnPdfReclamo', p.puedeAdmin || (currentRole === 'usc') || (currentRole === 'miembro' && p.esPropioCub));
 }
 
-// Enviar informe por correo: el modal se abre desde Mailing → Cierre Reclamos
+// Enviar informe por correo: el modal se abre desde Calidad › Cierre Reclamos
 // (contexto 'cierre'). El botón aparece SOLO en ese contexto, para externos
 // cerrados. En el listado oficial / Validaciones no aparece.
 function _permisoEnviarInforme(p, data) {

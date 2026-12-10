@@ -1,99 +1,22 @@
-  <!-- TAB: CALIDAD / CONFIGURACIÓN (Nivel 1, junto a Procedimientos) -->
-  <!-- Esqueleto preparado 2026-06-16 (tarea 5B). Panel de configuración del módulo
-       Calidad: plantillas de correo y, a futuro, reglas de envío automático.
-       La lógica de guardado/envío se implementa en la siguiente sesión. -->
+  <!-- TAB: CALIDAD / CIERRE RECLAMOS (Nivel 1, junto a Procedimientos). Se llamó «Configuración» y luego «Mailing»;
+       el 10-dic las plantillas de correo y el envío automático se mudaron a Administración › Mailing (sólo admin) y acá
+       quedó el trabajo operativo de Calidad: mandar el informe PDF de los reclamos cerrados. El id interno sigue
+       siendo rec_settings para no romper enlaces guardados (#…&tab=rec_settings). Lógica: reclamos/settings.js. -->
   <div id="tab-rec_settings" class="tab-content">
-
-    <!-- Nivel 2: sub-tabs dentro de Configuración (mismo patrón que Reclamos:
-         la barra va primero; cada panel lleva su propio título en su card) -->
-    <div id="recSettingsNav" style="display:flex; gap:0; margin-bottom:16px; padding-top:4px; border-bottom:1px solid #f0f0f0; background:#fafafa;">
-      <button class="subtab activa" id="recSetBtnTemplates" onclick="switchRecSettingsTab('templates')">Plantillas de correo</button>
-      <button class="subtab" id="recSetBtnCierre" onclick="switchRecSettingsTab('cierre')">Cierre Reclamos</button>
-      <button class="subtab" id="recSetBtnReglas" onclick="switchRecSettingsTab('reglas')">Envío automático</button>
-    </div>
-
     <div style="max-width:1100px;">
-
-      <!-- Panel: Plantillas de correo -->
-      <div id="recSetPanelTemplates">
-        <div class="card" style="border-left:4px solid #607D8B;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-            <div>
-              <h4 style="margin:0 0 2px 0;">📧 Plantillas de correo</h4>
-              <p class="muted" style="font-size:12px; margin:0;">Asunto y cuerpo reutilizables para cada tipo de envío. Admiten variables: <code>{{correlativo}}</code>, <code>{{titulo}}</code>, <code>{{proyecto}}</code>, <code>{{cliente}}</code>.</p>
-            </div>
-            <div style="display:flex; gap:8px;">
-              <button id="recSetCorreoPruebaBtn" class="secondary" style="font-size:12px; padding:5px 14px;" onclick="recEnviarCorreoPrueba()" title="Te llega solo a ti">Enviar correo de prueba</button>
-              <button id="recSetTemplateNuevoBtn" class="secondary" style="font-size:12px; padding:5px 14px; display:none;" onclick="recSettingsNuevaPlantilla()">+ Nueva plantilla</button>
-            </div>
+      <div class="card" style="border-left:4px solid #2e7d32;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:12px; flex-wrap:wrap;">
+          <div>
+            <h4 style="margin:0 0 2px 0;">✅ Cierre de Reclamos — envío de informe</h4>
+            <p class="muted" style="font-size:12px; margin:0;">Reclamos cerrados. Envía el informe (PDF) a los involucrados. Si ya fue enviado, requiere confirmación para reenviar.</p>
           </div>
-          <div id="recSetTemplatesLista"><div class="muted" style="font-size:12px;">Cargando plantillas…</div></div>
-        </div>
-
-        <!-- Editor de plantilla (oculto; se muestra al crear/editar) -->
-        <div id="recSetTemplateEditor" class="card" style="display:none; border-left:4px solid #455A64; margin-top:14px;">
-          <input type="hidden" id="recSetTplId" value="" />
-          <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end;">
-            <div class="col" style="max-width:220px;">
-              <label style="font-size:11px; color:#666;">Clave / caso *</label>
-              <input type="text" id="recSetTplClave" placeholder="ej. informe_validado" style="width:100%; font-size:12px;" />
-            </div>
-            <div class="col" style="flex:1; min-width:200px;">
-              <label style="font-size:11px; color:#666;">Nombre descriptivo</label>
-              <input type="text" id="recSetTplNombre" placeholder="ej. Informe de reclamo validado" style="width:100%; font-size:12px;" />
-            </div>
-          </div>
-          <div style="margin-top:8px;">
-            <label style="font-size:11px; color:#666;">Asunto *</label>
-            <input type="text" id="recSetTplAsunto" placeholder="Informe de reclamo {{correlativo}} — {{proyecto}}" style="width:100%; font-size:12px;" />
-          </div>
-          <!-- Sólo las plantillas de envío automático (10-dic): a quién, si está encendido y la prueba -->
-          <div id="recSetTplAuto" style="display:none; margin-top:8px;">
-            <label style="font-size:11px; color:#666;">Destinatarios (separados por coma)</label>
-            <input type="text" id="recSetTplDest" style="width:100%; font-size:12px;" />
-            <div style="margin-top:6px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-              <label style="font-size:12px; display:flex; gap:6px; align-items:center;"><input type="checkbox" id="recSetTplActivo" /> Envío automático activo</label>
-              <span class="muted" style="font-size:11px;">Variables: <code>{{fecha}}</code> <code>{{cantidad}}</code> <code>{{tabla}}</code> <code>{{enlace}}</code></span>
-            </div>
-          </div>
-          <div style="margin-top:8px;">
-            <label style="font-size:11px; color:#666;">Cuerpo (HTML)</label>
-            <textarea id="recSetTplCuerpo" rows="8" placeholder="Estimado/a,&#10;&#10;Adjuntamos el informe del reclamo {{correlativo}} correspondiente a la obra {{proyecto}}.&#10;&#10;Saludos,&#10;Equipo de Calidad — Armacero" style="width:100%; font-size:12px; resize:vertical; font-family:monospace;"></textarea>
-          </div>
-          <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
-            <button onclick="recSettingsGuardarPlantilla()" style="font-size:12px; padding:6px 16px; background:#455A64; border-color:#455A64; color:#fff;">Guardar plantilla</button>
-            <button class="secondary" onclick="recSettingsCancelarPlantilla()" style="font-size:12px; padding:6px 12px;">Cancelar</button>
-            <button id="recSetTplProbar" class="secondary" onclick="recSettingsProbarPlantilla()" style="font-size:12px; padding:6px 12px; display:none;" title="Guarda primero: se prueba la plantilla guardada. Te llega solo a ti.">Enviar prueba</button>
-            <span id="recSetTplMsg" class="muted" style="font-size:12px;"></span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <label style="font-size:12px; color:#666;">Año:</label>
+            <select id="recCierreAnio" onchange="loadRecCierreReclamos()" style="font-size:12px; padding:3px 8px;"></select>
+            <button class="secondary" style="font-size:12px; padding:5px 12px;" onclick="loadRecCierreReclamos()">↻</button>
           </div>
         </div>
+        <div id="recCierreLista"><div class="muted" style="font-size:12px;">Cargando…</div></div>
       </div>
-
-      <!-- Panel: Cierre Reclamos (envío del informe de reclamos cerrados) -->
-      <div id="recSetPanelCierre" style="display:none;">
-        <div class="card" style="border-left:4px solid #2e7d32;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:12px; flex-wrap:wrap;">
-            <div>
-              <h4 style="margin:0 0 2px 0;">✅ Cierre de Reclamos — envío de informe</h4>
-              <p class="muted" style="font-size:12px; margin:0;">Reclamos cerrados. Envía el informe (PDF) a los involucrados. Si ya fue enviado, requiere confirmación para reenviar.</p>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <label style="font-size:12px; color:#666;">Año:</label>
-              <select id="recCierreAnio" onchange="loadRecCierreReclamos()" style="font-size:12px; padding:3px 8px;"></select>
-              <button class="secondary" style="font-size:12px; padding:5px 12px;" onclick="loadRecCierreReclamos()">↻</button>
-            </div>
-          </div>
-          <div id="recCierreLista"><div class="muted" style="font-size:12px;">Cargando…</div></div>
-        </div>
-      </div>
-
-      <!-- Panel: Envío automático (placeholder; caluga futura) -->
-      <div id="recSetPanelReglas" style="display:none;">
-        <div class="card" style="border-left:4px solid #999;">
-          <h4 style="margin:0 0 6px 0; color:#666;">Envío automático de correos</h4>
-          <p class="muted" style="font-size:12px; margin:0;">Reglas "cuando ocurre X, enviar correo a Y" — se definirá en una etapa posterior, reutilizando la matriz de notificaciones por evento/rol. Por ahora, placeholder.</p>
-        </div>
-      </div>
-
     </div>
   </div>

@@ -51,6 +51,8 @@
           </div>
         </div>
       </div>
+      <!-- ADMINISTRACIÓN (10-dic): salió del Hub y es este botón, sólo para el rol admin (auth.js lo muestra). -->
+      <button id="btnAdministracion" class="btn-logout btn-banner-admin" onclick="switchModule('admin')" style="display:none;">⚙ Administración</button>
       <button class="btn-logout" onclick="cambiarMiClave()" style="color:#fff; background:#1565C0; margin-right:4px;">🔑 Mi clave</button>
       <button class="btn-logout" onclick="logout()">Salir</button>
       <img src="/static/Logo%20Banner%201.PNG" alt="ArmaCero" style="height: 40px; width: auto; margin-left: 12px;" onerror="this.style.display='none';">
@@ -144,7 +146,8 @@
       <button class="tab-btn mod-reclamos" onclick="switchTab('auditorias')" style="display:none;">🔎 Auditorías</button>
       <button id="recShellBtnDash" class="tab-btn mod-reclamos" onclick="switchTab('rec_dashboards')" style="display:none;">📊 Dashboards</button>
       <button id="recShellBtnProc" class="tab-btn mod-reclamos" onclick="switchTab('rec_procedimientos')" style="display:none;">📄 Procedimientos</button>
-      <button id="recShellBtnSettings" class="tab-btn mod-reclamos" onclick="switchTab('rec_settings')" style="display:none;">⚙️ Mailing</button>
+      <!-- Cierre Reclamos (10-dic): se llamó Configuración y luego Mailing; el correo se mudó a Administración › Mailing -->
+      <button id="recShellBtnSettings" class="tab-btn mod-reclamos" onclick="switchTab('rec_settings')" style="display:none;">✅ Cierre Reclamos</button>
       <!-- Clientes tab -->
       <button class="tab-btn mod-programacion" onclick="switchTab('programacion')" style="display:none;">🗓️ Programación</button>
       <button class="tab-btn mod-programacion" onclick="switchTab('asa_data')" style="display:none;">📊 aSa Data</button>
@@ -167,6 +170,7 @@
       <button class="tab-btn mod-programa-cyd" onclick="switchTab('programa_cyd')" style="display:none;">🏭 Programa C&amp;D</button>
       <button class="tab-btn mod-cursos" onclick="switchTab('cursos')" style="display:none;">🎓 Cursos</button>
       <button class="tab-btn mod-admin" onclick="switchTab('admin')" style="display:none;">⚙️ Admin</button>
+      <button class="tab-btn mod-admin" onclick="switchTab('adm_mailing')" style="display:none;">✉️ Mailing</button>
     </div>
 
     {% include 'tabs/inicio.html' %}
@@ -186,6 +190,7 @@
     {% include 'tabs/clientes.html' %}
     {% include 'tabs/catalogo.html' %}
     {% include 'tabs/admin.html' %}
+    {% include 'tabs/adm_mailing.html' %}
     {% include 'tabs/armascanner.html' %}
     {% include 'tabs/obras_registro.html' %}
     {% include 'tabs/material.html' %}
@@ -412,6 +417,7 @@
 <script src="/static/js/features/programa_cyd/capacidad.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/programa_cyd/reportes.js?v={{ cache_bust }}"></script>
 <script src="/static/js/features/cursos/index.js?v={{ cache_bust }}"></script>
+<script src="/static/js/features/admin/mailing.js?v={{ cache_bust }}"></script>
 <script src="/static/js/app/registry.js?v={{ cache_bust }}"></script>
 <script src="/static/js/app/shell.js?v={{ cache_bust }}"></script>
 <script src="/static/js/app/bootstrap.js?v={{ cache_bust }}"></script>
