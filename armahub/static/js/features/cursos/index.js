@@ -203,8 +203,13 @@
       return (l.texto || []).length ? '<div class="cur-texto">' + l.texto.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' : '';
     },
     function (l) {
-      return l.figura ? '<figure class="cur-fig"><img src="' + esc(figuraUrl(l.figura.archivo)) + '" alt="' + esc(l.figura.pie || '') +
-        '" loading="lazy"><figcaption>' + esc(l.figura.pie || '') + '</figcaption></figure>' : '';
+      if (!l.figura) return '';
+      var url = esc(figuraUrl(l.figura.archivo)), img = '<img src="' + url + '" alt="' + esc(l.figura.pie || '') + '" loading="lazy">';
+      // Una captura de pantalla se abre en tamaño completo con un clic; el esquema se lee tal cual.
+      var captura = !/\.svg$/i.test(l.figura.archivo || '');
+      return '<figure class="cur-fig' + (captura ? ' cur-fig--captura' : '') + '">' +
+        (captura ? '<a href="' + url + '" target="_blank" rel="noopener" title="Ver en tamaño completo">' + img + '</a>' : img) +
+        '<figcaption>' + esc(l.figura.pie || '') + (captura ? ' Clic para ampliar.' : '') + '</figcaption></figure>';
     },
     function (l) {
       return (l.items || []).length ? '<dl class="cur-terminos">' + l.items.map(function (it) {
@@ -244,14 +249,16 @@
     boton.textContent = caja.hidden ? 'Ver respuesta modelo' : 'Ocultar respuesta modelo';
   }
 
-  // Las fuentes de la lámina, por su nombre corto en la bibliografía; el esquema, elaboración propia.
+  // Las fuentes de la lámina, por su nombre corto en la bibliografía; el esquema (SVG) es
+  // elaboración propia y lo demás, una captura de ArmaHub.
   function fuentesLamina(l) {
     var biblio = {};
     (CUR.curso.bibliografia || []).forEach(function (b) { if (b && b.id) biblio[b.id] = b.corta || b.id; });
     var nombres = (l.fuentes || []).map(function (f) { return biblio[f] || f; });
     if (!nombres.length && !l.figura) return '';
-    return '<p class="cur-fuentes">' + (nombres.length ? 'Fuentes: ' + esc(nombres.join(' · ')) + '.' : '') +
-           (l.figura ? ' Esquema: elaboración propia.' : '') + '</p>';
+    var credito = !l.figura ? '' :
+      (/\.svg$/i.test(l.figura.archivo || '') ? ' Esquema: elaboración propia.' : ' Imagen: captura de pantalla de ArmaHub.');
+    return '<p class="cur-fuentes">' + (nombres.length ? 'Fuentes: ' + esc(nombres.join(' · ')) + '.' : '') + credito + '</p>';
   }
 
   function citaBibliografia(b) {

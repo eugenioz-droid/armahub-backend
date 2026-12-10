@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 308" role="img" aria-label="Estados de un reclamo en ArmaHub: abierto, en análisis, en revisión, en validación y cerrado. El Jefe de Servicio y Calidad pueden devolverlo con una explicación.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .w { fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="308" fill="#FFFFFF"/>
+  <rect x="14" y="46" width="132" height="44" rx="22" fill="#D97706"/>
+  <text x="80" y="73" class="b c w">Abierto</text>
+  <text x="80" y="116" class="m c">Se registra</text>
+  <line x1="147" y1="68" x2="160" y2="68" stroke="#667085" stroke-width="1.6" marker-end="url(#f)"/>
+  <rect x="161" y="46" width="132" height="44" rx="22" fill="#1769C2"/>
+  <text x="227" y="73" class="b c w">En análisis</text>
+  <text x="227" y="116" class="m c">El responsable analiza</text>
+  <line x1="294" y1="68" x2="307" y2="68" stroke="#667085" stroke-width="1.6" marker-end="url(#f)"/>
+  <rect x="308" y="46" width="132" height="44" rx="22" fill="#104F9E"/>
+  <text x="374" y="73" class="b c w">En revisión</text>
+  <text x="374" y="116" class="m c">El Jefe de Servicio revisa</text>
+  <line x1="441" y1="68" x2="454" y2="68" stroke="#667085" stroke-width="1.6" marker-end="url(#f)"/>
+  <rect x="455" y="46" width="132" height="44" rx="22" fill="#7E36B1"/>
+  <text x="521" y="73" class="b c w">En validación</text>
+  <text x="521" y="116" class="m c">Calidad valida</text>
+  <line x1="588" y1="68" x2="601" y2="68" stroke="#667085" stroke-width="1.6" marker-end="url(#f)"/>
+  <rect x="602" y="46" width="132" height="44" rx="22" fill="#248447"/>
+  <text x="668" y="73" class="b c w">Cerrado</text>
+  <text x="668" y="116" class="m c">Informe en PDF</text>
+  <text x="153" y="34" class="s c">Guardar análisis</text>
+  <text x="300" y="34" class="s c">Enviar a revisión</text>
+  <text x="447" y="34" class="s c">Aprobar</text>
+  <text x="594" y="34" class="s c">Aprobar</text>
+  <path d="M374,136 C374,176 227,176 227,140" fill="none" stroke="#B42318" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#f)"/>
+  <text x="300" y="192" class="b c">Devolver</text>
+  <path d="M521,136 C521,176 394,176 394,140" fill="none" stroke="#B42318" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#f)"/>
+  <text x="457" y="192" class="b c">Devolver</text>
+  <rect x="14" y="214" width="732" height="84" rx="8" fill="#F9FAFB" stroke="#D0D5DD" stroke-width="1.4"/>
+  <text x="30" y="236" class="m">Aprobar y devolver exigen una explicación escrita, que queda en la línea de tiempo del reclamo.</text>
+  <text x="30" y="256" class="m">«En revisión» existe sólo en las áreas que tienen esa etapa (hoy, Cubicaciones). En las demás,</text>
+  <text x="30" y="274" class="m">«Enviar» lleva el reclamo directo a validación, y la devolución de Calidad vuelve al responsable.</text>
+  <text x="30" y="292" class="s">Los reclamos internos siguen el mismo recorrido; el responsable es el Jefe de Servicio del área destino.</text>
+</svg>

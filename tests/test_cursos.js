@@ -81,6 +81,11 @@ check('al pie, sus fuentes por nombre corto y el esquema como elaboración propi
       l1.includes('<p class="cur-fuentes">Fuentes: ISO 19650-1:2018 · Planbim (2019) · Armacero (2026). Esquema: elaboración propia.</p>')
       && l1.indexOf('cur-clave') < l1.indexOf('cur-fuentes'));
 check('sin esquema, solo las fuentes', T.cuerpoLamina(curso.materias[2].laminas[1]).includes('Fuentes: ISO 7817-1:2024.</p>'));
+const cap = T.cuerpoLamina({ id: 'x', texto: ['t'], fuentes: [], figura: { archivo: 'lista.webp', pie: 'La lista.' } });
+check('una captura de pantalla: se abre en tamaño completo y se acredita como captura de ArmaHub',
+      cap.includes('<figure class="cur-fig cur-fig--captura"><a href="/static/images/cursos/bim-hormigon-armado/lista.webp" target="_blank"')
+      && cap.includes('La lista. Clic para ampliar.') && cap.includes('Imagen: captura de pantalla de ArmaHub.')
+      && !cap.includes('elaboración propia') && !l1.includes('cur-fig--captura'));
 check('una lámina con ejemplo', T.cuerpoLamina(curso.materias[0].laminas[1]).includes('<div class="cur-ejemplo"><b>Ejemplo</b>'));
 T.CUR.vistas = {}; T.CUR.pos = 0;
 check('en la primera: Anterior apagado', T.navLamina().includes('data-nav="-1" disabled'));

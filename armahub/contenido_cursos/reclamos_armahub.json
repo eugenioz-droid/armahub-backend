@@ -1,0 +1,1028 @@
+{
+  "id": "reclamos-armahub",
+  "orden": 5,
+  "titulo": "Reclamos en ArmaHub: cómo registrarlos",
+  "area": "Calidad",
+  "resumen": "Cómo registrar en ArmaHub un reclamo de cliente o interno, con los datos mínimos, y cómo sigue hasta su cierre.",
+  "objetivo": "Registrar en ArmaHub un reclamo completo y bien clasificado: distinguir si es de cliente o interno, describir el problema con los datos mínimos y su evidencia, elegir la categoría y el responsable, y seguir el reclamo hasta su cierre.",
+  "dirigido": "Ejecutivos de la USC, que registran los reclamos de cliente, y personal de Armacero que registra reclamos internos.",
+  "version": "2026-12-10",
+  "minutos": 25,
+  "bibliografia": [
+    {
+      "id": "armahub",
+      "corta": "ArmaHub (2026)",
+      "cita": "Armacero. ArmaHub, módulo de Reclamos: formularios de reclamo de cliente e interno, ficha del reclamo, flujo de revisión y validación, y lista de reclamos. Sistema interno, diciembre de 2026."
+    },
+    {
+      "id": "reclamos2026",
+      "corta": "Reclamos 2026",
+      "cita": "Armacero. Reclamos de clientes de 2026 registrados en ArmaHub (141 al 10 de diciembre de 2026): títulos, descripciones y categorías. Registro interno. Se citan sin nombres de clientes, obras ni personas."
+    },
+    {
+      "id": "iso9001",
+      "corta": "ISO 9001:2015",
+      "cita": "ISO 9001:2015. Sistemas de gestión de la calidad — Requisitos. Ginebra: ISO, 2015. Apartados 8.7, Control de las salidas no conformes, y 10.2, No conformidad y acción correctiva."
+    },
+    {
+      "id": "iso10002",
+      "corta": "ISO 10002:2018",
+      "cita": "ISO 10002:2018. Gestión de la calidad — Satisfacción del cliente — Directrices para el tratamiento de las quejas en las organizaciones. Ginebra: ISO, 2018."
+    },
+    {
+      "id": "kt",
+      "corta": "Kepner y Tregoe (1981)",
+      "cita": "Kepner, C. H. y Tregoe, B. B. The New Rational Manager. Princeton: Princeton Research Press, 1981. Capítulo 2, Problem Analysis."
+    }
+  ],
+  "materias": [
+    {
+      "id": "m1",
+      "titulo": "La pantalla de Reclamos",
+      "resumen": "Dónde está el módulo y la primera decisión: reclamo de cliente o reclamo interno.",
+      "objetivos": [
+        "Ubicar en ArmaHub las subpestañas de reclamos de clientes y de reclamos internos.",
+        "Decidir si un problema se registra como reclamo de cliente o como reclamo interno."
+      ],
+      "laminas": [
+        {
+          "id": "m1-l1",
+          "titulo": "Dónde está y qué tiene",
+          "texto": [
+            "Los reclamos están en ArmaHub, en Calidad › Reclamos. Dos subpestañas sirven para registrar: Reclamos Clientes y Reclamos Internos. Las demás sirven al análisis y al control que hacen las áreas y Calidad.",
+            "Cada subpestaña de registro abre con un resumen (total de reclamos y cuántos siguen abiertos), el botón «+ Registrar reclamo» y la lista de reclamos."
+          ],
+          "figura": {
+            "archivo": "pantalla.webp",
+            "pie": "Calidad › Reclamos: las pestañas del módulo y sus subpestañas. Nombre del usuario tapado."
+          },
+          "tabla": {
+            "columnas": [
+              "Subpestaña",
+              "Para qué sirve"
+            ],
+            "filas": [
+              [
+                "Reclamos Clientes",
+                "Registrar y seguir los reclamos que llegan del cliente"
+              ],
+              [
+                "Reclamos Internos",
+                "Registrar los problemas detectados dentro de Armacero"
+              ],
+              [
+                "Acciones",
+                "Seguir las acciones comprometidas en los reclamos"
+              ],
+              [
+                "Matriz RCA",
+                "Las causas de cada área, para el análisis"
+              ],
+              [
+                "Validaciones",
+                "Las colas de revisión y validación"
+              ]
+            ]
+          },
+          "clave": "El reclamo de cliente se registra en Reclamos Clientes; el interno, en Reclamos Internos.",
+          "fuentes": [
+            "armahub"
+          ]
+        },
+        {
+          "id": "m1-l2",
+          "titulo": "¿Reclamo de cliente o interno?",
+          "texto": [
+            "Una sola pregunta decide el tipo: ¿el problema llegó al cliente? Si el material salió de la planta, llegó a la obra o el cliente lo reclamó, es un reclamo de cliente. Si se detectó y se detuvo dentro de Armacero antes de despacharse, es un reclamo interno.",
+            "ISO 9001 pide controlar las salidas no conformes para que no se entreguen sin querer, y dejar registro de lo encontrado y de lo hecho. El reclamo interno es ese registro: detener un error en planta es un acierto, y registrarlo permite corregir su causa.",
+            "Quién lo detecta no cambia el tipo. Si un cubicador descubre un error en un código de control ya despachado, el material está en la obra: es un reclamo de cliente, aunque el cliente no lo haya notado."
+          ],
+          "figura": {
+            "archivo": "cliente_o_interno.svg",
+            "pie": "La pregunta que decide el tipo de reclamo."
+          },
+          "clave": "Si el error se detuvo dentro de la planta, es interno; si llegó al cliente, es de cliente.",
+          "fuentes": [
+            "iso9001",
+            "armahub"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m2",
+      "titulo": "Registrar un reclamo de cliente",
+      "resumen": "El formulario, los datos mínimos de la descripción, la categoría y los errores de registro más frecuentes.",
+      "objetivos": [
+        "Completar el formulario de reclamo de cliente sin dejar vacíos los campos clave.",
+        "Redactar el título y la descripción con los datos mínimos: qué, dónde, cuándo y cuánto.",
+        "Elegir la categoría que corresponde al problema.",
+        "Reconocer los errores de registro más frecuentes y evitarlos."
+      ],
+      "laminas": [
+        {
+          "id": "m2-l1",
+          "titulo": "El formulario, campo por campo",
+          "texto": [
+            "En Reclamos Clientes, «+ Registrar reclamo» abre el formulario. Lo registra la USC, que queda como USC responsable del reclamo. Al guardarlo, el responsable recibe el aviso para analizarlo.",
+            "El año y el N° de calidad se sugieren solos; no se cambian salvo indicación de Calidad. La obra se busca en la lista de aSa. El área se completa sola según el responsable."
+          ],
+          "figura": {
+            "archivo": "form_cliente.webp",
+            "pie": "Formulario de reclamo de cliente con un ejemplo ficticio. Responsable tapado."
+          },
+          "tabla": {
+            "columnas": [
+              "Campo",
+              "Qué se escribe"
+            ],
+            "filas": [
+              [
+                "Título",
+                "El problema en una línea: elemento, falla y ubicación"
+              ],
+              [
+                "Proyecto / Obra",
+                "La obra, elegida de la lista de aSa"
+              ],
+              [
+                "Categoría",
+                "El tipo de problema: error, faltante, atraso u otro"
+              ],
+              [
+                "Fecha detección",
+                "El día en que se detectó el problema, no el día en que se registra"
+              ],
+              [
+                "Detectado por",
+                "Quién lo vio primero: Constructora, USC, Cubicador o Producción"
+              ],
+              [
+                "Responsable",
+                "Quien analizará el reclamo, por ejemplo el cubicador de la obra"
+              ],
+              [
+                "Descripción del problema",
+                "Los datos mínimos: qué, dónde, cuándo y cuánto"
+              ],
+              [
+                "Evidencia",
+                "Imágenes: fotos de la etiqueta o del material, captura del correo o del plano"
+              ]
+            ]
+          },
+          "fuentes": [
+            "armahub"
+          ]
+        },
+        {
+          "id": "m2-l2",
+          "titulo": "Los datos mínimos",
+          "texto": [
+            "Quien analiza el reclamo no estuvo en la obra: sólo sabe lo que dice el registro. Por eso la descripción responde cuatro preguntas, las mismas con que Kepner y Tregoe especifican un problema antes de buscar su causa.",
+            "ISO 10002 recomienda registrar cada queja con la información que la respalda. La descripción cuenta el problema, no la solución: la reposición o el retiro se acuerdan después y quedan en el análisis."
+          ],
+          "tabla": {
+            "columnas": [
+              "Pregunta",
+              "Qué responde",
+              "Ejemplo"
+            ],
+            "filas": [
+              [
+                "Qué",
+                "Elemento, diámetro y la diferencia con lo pedido",
+                "24 barras Ø12 de 380 cm; el plano indica 420 cm"
+              ],
+              [
+                "Dónde",
+                "Obra, piso, eje o elemento, y el código de control o la guía",
+                "Muro eje 3, piso 5, CC-1234"
+              ],
+              [
+                "Cuándo",
+                "Fecha y momento en que se detectó",
+                "Al descargar, el 9-12"
+              ],
+              [
+                "Cuánto",
+                "Cantidad de barras o kilos afectados",
+                "24 barras (≈ 85 kg)"
+              ],
+              [
+                "Evidencia",
+                "Imágenes que respaldan lo anterior",
+                "Foto de la etiqueta y del plano"
+              ]
+            ]
+          },
+          "clave": "Si quien lee el reclamo tiene que llamar para preguntar qué pasó, al reclamo le faltan datos.",
+          "fuentes": [
+            "kt",
+            "iso10002"
+          ]
+        },
+        {
+          "id": "m2-l3",
+          "titulo": "Mal y bien registrado",
+          "texto": [
+            "El mismo problema, registrado de dos maneras. Con el primero, el responsable tiene que llamar a la obra antes de empezar; con el segundo, puede analizar de inmediato."
+          ],
+          "tabla": {
+            "columnas": [
+              "Campo",
+              "Mal registrado",
+              "Bien registrado"
+            ],
+            "filas": [
+              [
+                "Título",
+                "RE: Reclamo obra",
+                "Barras Ø12 del muro eje 3, piso 5, llegaron 40 cm más cortas"
+              ],
+              [
+                "Descripción",
+                "Cliente reclama barras malas",
+                "Qué: 24 barras Ø12 de 380 cm; el plano indica 420 cm. Dónde: muro eje 3, piso 5, CC-1234. Cuándo: al descargar, el 9-12. Cuánto: 24 barras (≈ 85 kg)."
+              ],
+              [
+                "Detectado por",
+                "Vacío",
+                "Constructora"
+              ],
+              [
+                "Evidencia",
+                "Ninguna",
+                "Foto de la etiqueta y del plano"
+              ]
+            ]
+          },
+          "ejercicio": {
+            "consigna": "Reescriba este reclamo con los datos mínimos. Complete los datos que falten como si los hubiera pedido a la obra.",
+            "situacion": "Título: «RV: Despacho». Descripción: «Cliente indica viga faltante.»",
+            "modelo": "Título: Falta la armadura de la viga V-20, piso 4. Descripción: Qué: no llegaron las 4 barras Ø16 ni los 22 estribos Ø8 de la viga V-20. Dónde: piso 4, eje C; CC-2345, guía de despacho 98765. Cuándo: lo detectó el jefe de terreno al recibir el despacho, el 2-12. Cuánto: ≈ 120 kg. Se adjunta foto de la guía.",
+            "criterios": [
+              "El título nombra el elemento, la falla y la ubicación, sin «RE:» ni «RV:».",
+              "La descripción dice qué falta, dónde, cuándo y cuánto.",
+              "Nombra el código de control o la guía de despacho.",
+              "No describe la solución: la reposición va en el análisis."
+            ]
+          },
+          "fuentes": [
+            "reclamos2026",
+            "kt"
+          ]
+        },
+        {
+          "id": "m2-l4",
+          "titulo": "Categoría y quién lo detectó",
+          "texto": [
+            "La categoría dice qué tipo de problema es, no qué se hará con él. Las tres más usadas se confunden a menudo. Las demás (Actualización Portal, Documentación, Stock, Programación y Diferencia de Kilogramos) se usan poco: ante la duda, se consulta a Calidad.",
+            "«Detectado por» dice quién vio primero el problema. Si queda vacío, después no se puede saber cuántos errores descubre el cliente y cuántos se descubren dentro de Armacero."
+          ],
+          "tabla": {
+            "columnas": [
+              "Categoría",
+              "Cuándo se usa",
+              "Ejemplo"
+            ],
+            "filas": [
+              [
+                "Error",
+                "Llegó algo distinto de lo pedido: medida, diámetro o forma",
+                "Barras 40 cm más cortas"
+              ],
+              [
+                "Faltante",
+                "No llegó algo que se pidió, o llegó en menor cantidad",
+                "Llegaron 20 de los 30 estribos"
+              ],
+              [
+                "Atraso",
+                "Llegó después de la fecha comprometida",
+                "El despacho llegó dos días tarde"
+              ]
+            ]
+          },
+          "clave": "Si llegó de menos, es faltante; si llegó distinto, es error.",
+          "fuentes": [
+            "armahub",
+            "reclamos2026"
+          ]
+        },
+        {
+          "id": "m2-l5",
+          "titulo": "Errores frecuentes de registro",
+          "texto": [
+            "Los reclamos de 2026 muestran errores que se repiten. De 141 reclamos de cliente, 93 tienen como título el asunto del correo («RE:» o «RV:») y 15 no dicen quién detectó el problema.",
+            "Ninguno impide guardar el reclamo, pero todos obligan a quien lo analiza a reconstruir la historia, y el análisis llega tarde o incompleto."
+          ],
+          "tabla": {
+            "columnas": [
+              "Error",
+              "Ejemplo",
+              "Cómo se evita"
+            ],
+            "filas": [
+              [
+                "Título copiado del correo",
+                "«RE: Reclamo despacho»",
+                "Escribir el problema en una línea"
+              ],
+              [
+                "Descripción igual al título",
+                "Título y descripción: «Faltante de losa»",
+                "Contar qué, dónde, cuándo y cuánto"
+              ],
+              [
+                "Describe la solución, no el problema",
+                "«Envío reposición por patas de losa, 1.120 kg»",
+                "La solución va en el análisis"
+              ],
+              [
+                "Sin dónde ni cuánto",
+                "«Cliente indica viga faltante»",
+                "Nombrar elemento, piso, código de control y cantidad"
+              ],
+              [
+                "Dos obras en un reclamo",
+                "Un reclamo con problemas de dos obras",
+                "Un reclamo por obra"
+              ],
+              [
+                "Sin «Detectado por»",
+                "Campo vacío",
+                "Elegir siempre quién lo detectó"
+              ]
+            ]
+          },
+          "clave": "Un reclamo, una obra, un problema bien descrito.",
+          "fuentes": [
+            "reclamos2026"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m3",
+      "titulo": "Registrar un reclamo interno",
+      "resumen": "Cómo se registra un error detectado dentro de Armacero y cómo se resuelven los casos dudosos.",
+      "objetivos": [
+        "Registrar un reclamo interno con su área destino y los datos mínimos.",
+        "Clasificar como reclamo de cliente o interno los casos dudosos."
+      ],
+      "laminas": [
+        {
+          "id": "m3-l1",
+          "titulo": "El formulario interno",
+          "texto": [
+            "En Reclamos Internos, «+ Registrar reclamo» abre el formulario. Lo puede registrar cualquier persona de Armacero. Se elige el área destino, la que debe analizar el problema, y su Jefe de Servicio queda como responsable.",
+            "La obra es opcional, pero conviene indicarla si el error es de una obra. El formulario no tiene «Detectado por»: se dice en la descripción, que lleva los mismos datos mínimos de un reclamo de cliente."
+          ],
+          "figura": {
+            "archivo": "form_interno.webp",
+            "pie": "Reclamo interno ficticio: Producción detecta un diámetro equivocado antes de fabricar."
+          },
+          "clave": "Un error detenido en planta también se registra: así se corrige su causa.",
+          "fuentes": [
+            "armahub",
+            "iso9001"
+          ]
+        },
+        {
+          "id": "m3-l2",
+          "titulo": "Casos dudosos",
+          "texto": [
+            "El tipo lo decide dónde se detuvo el problema, no quién lo encontró ni de quién fue el error. Si de un mismo hecho salen dos problemas distintos, se registran dos reclamos."
+          ],
+          "tabla": {
+            "columnas": [
+              "Situación",
+              "Tipo",
+              "Por qué"
+            ],
+            "filas": [
+              [
+                "Producción ve en el código de control un diámetro distinto del plano, antes de cortar",
+                "Interno",
+                "Se detuvo en planta"
+              ],
+              [
+                "Despacho detiene un paquete mal etiquetado antes de cargar el camión",
+                "Interno",
+                "No salió de la planta"
+              ],
+              [
+                "Calidad encuentra en planta barras mal dobladas",
+                "Interno",
+                "Se detuvo en planta"
+              ],
+              [
+                "La obra recibe barras más cortas",
+                "Cliente",
+                "Llegó a la obra"
+              ],
+              [
+                "El cubicador descubre un error en un código de control ya despachado",
+                "Cliente",
+                "El material ya está en la obra"
+              ],
+              [
+                "Un error detenido en planta atrasa el despacho y el cliente reclama el atraso",
+                "Interno y cliente",
+                "El error se detuvo; el atraso llegó al cliente"
+              ]
+            ]
+          },
+          "clave": "¿Llegó al cliente? Reclamo de cliente. ¿Se detuvo adentro? Reclamo interno.",
+          "fuentes": [
+            "iso9001",
+            "armahub"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m4",
+      "titulo": "La ficha del reclamo",
+      "resumen": "Qué se ve al abrir un reclamo y quién completa cada parte.",
+      "objetivos": [
+        "Reconocer las secciones de la ficha del reclamo.",
+        "Corregir o completar un reclamo mientras está abierto o en análisis."
+      ],
+      "laminas": [
+        {
+          "id": "m4-l1",
+          "titulo": "Los antecedentes",
+          "texto": [
+            "Al hacer clic en un reclamo de la lista se abre su ficha. Arriba están los antecedentes: título, obra, categoría, quién lo detectó, responsable, descripción e imágenes.",
+            "Mientras el reclamo está abierto o en análisis, quien lo registró puede corregirlo con «Editar», agregar imágenes o cambiar al responsable. Un dato que falta se completa en la ficha, sin crear otro reclamo."
+          ],
+          "figura": {
+            "archivo": "ficha_antecedentes.webp",
+            "pie": "Ficha de un reclamo ficticio: los antecedentes como los registró la USC."
+          },
+          "fuentes": [
+            "armahub"
+          ]
+        },
+        {
+          "id": "m4-l2",
+          "titulo": "El análisis y las acciones",
+          "texto": [
+            "Debajo de los antecedentes está el análisis, que completa el responsable: si el reclamo aplica, la explicación (hecho, causa, alcance y respuesta), la causa elegida de la matriz del área y las acciones con responsable y fecha.",
+            "La USC no completa esta parte, pero la usa para informar al cliente lo que se decidió, como recomienda ISO 10002. Cómo se analiza se enseña en el curso «Análisis de causa raíz de reclamos»."
+          ],
+          "figura": {
+            "archivo": "ficha_analisis.webp",
+            "pie": "Análisis del reclamo ficticio: explicación, causa elegida de la matriz y fechas."
+          },
+          "fuentes": [
+            "armahub",
+            "iso10002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "m5",
+      "titulo": "Del registro al cierre",
+      "resumen": "Los estados del reclamo, la revisión, la validación y el seguimiento en la lista.",
+      "objetivos": [
+        "Explicar qué significa cada estado del reclamo y quién lo hace avanzar.",
+        "Saber qué pasa cuando un reclamo se devuelve.",
+        "Encontrar y seguir los reclamos propios en la lista."
+      ],
+      "laminas": [
+        {
+          "id": "m5-l1",
+          "titulo": "Los estados",
+          "texto": [
+            "Todo reclamo recorre los mismos estados. Nace abierto; pasa a en análisis cuando el responsable guarda su análisis; con «Enviar a revisión» va al Jefe de Servicio o, en las áreas sin esa etapa, directo a Calidad; con la aprobación de Calidad, se cierra.",
+            "El Jefe de Servicio y Calidad pueden devolverlo con una explicación escrita. El reclamo devuelto vuelve a quien debe corregirlo."
+          ],
+          "figura": {
+            "archivo": "estados.svg",
+            "pie": "Estados del reclamo y quién lo hace avanzar en cada paso."
+          },
+          "fuentes": [
+            "armahub"
+          ]
+        },
+        {
+          "id": "m5-l2",
+          "titulo": "La revisión del Jefe de Servicio",
+          "texto": [
+            "En las áreas con revisión (hoy, Cubicaciones), el Jefe de Servicio lee el análisis antes de que llegue a Calidad. Lo aprueba si la explicación, la causa y las acciones son coherentes; si no, lo devuelve al responsable.",
+            "Aprobar y devolver exigen una explicación, que queda en la línea de tiempo del reclamo."
+          ],
+          "figura": {
+            "archivo": "revision.webp",
+            "pie": "Sección de revisión con un ejemplo de devolución."
+          },
+          "fuentes": [
+            "armahub"
+          ]
+        },
+        {
+          "id": "m5-l3",
+          "titulo": "La validación de Calidad y el cierre",
+          "texto": [
+            "Calidad valida el reclamo completo. Si lo aprueba, el reclamo se cierra; si lo devuelve, vuelve a la revisión o, en las áreas sin revisión, al responsable.",
+            "Desde la ficha de un reclamo cerrado se descarga el informe en PDF o se envía por correo."
+          ],
+          "figura": {
+            "archivo": "validacion.webp",
+            "pie": "Sección de validación con un ejemplo de aprobación."
+          },
+          "clave": "Un reclamo se cierra sólo cuando Calidad lo valida.",
+          "fuentes": [
+            "armahub",
+            "iso10002"
+          ]
+        },
+        {
+          "id": "m5-l4",
+          "titulo": "La lista y sus filtros",
+          "texto": [
+            "La lista muestra un reclamo por fila: año y número, título, categoría, obra, quién lo detectó, responsables, estado, si aplica, causa y fecha. «Días» cuenta los días que lleva abierto, o hasta su cierre; «Resuelto», los que tomó resolverlo.",
+            "«Mis Reclamos» deja sólo los propios. Los filtros por estado, categoría, obra o responsable, y el buscador, sirven para seguir los pendientes."
+          ],
+          "figura": {
+            "archivo": "lista.webp",
+            "pie": "Lista de reclamos de clientes con sus filtros. Títulos, obras y personas tapados."
+          },
+          "fuentes": [
+            "armahub"
+          ]
+        }
+      ]
+    }
+  ],
+  "evaluaciones": [
+    {
+      "id": "e1",
+      "titulo": "La pantalla y el tipo de reclamo",
+      "materia": "m1",
+      "preguntas": [
+        {
+          "id": "e1-p1",
+          "texto": "Producción detecta en un código de control un diámetro distinto del plano, antes de cortar. ¿Cómo se registra?",
+          "opciones": [
+            "Reclamo de cliente, porque el error es de una obra",
+            "No se registra, porque se detuvo a tiempo",
+            "Reclamo interno, con el área que originó el error como destino",
+            "Reclamo de cliente, detectado por Producción"
+          ],
+          "correcta": 2,
+          "explicacion": "Se detuvo dentro de la planta: es interno, y lo analiza el área que originó el error.",
+          "lamina": "m1-l2"
+        },
+        {
+          "id": "e1-p2",
+          "texto": "Un cubicador descubre que un código de control ya despachado tiene un largo equivocado. ¿Qué tipo de reclamo es?",
+          "opciones": [
+            "De cliente: el material ya está en la obra",
+            "Interno, porque lo detectó alguien de Armacero",
+            "Interno, porque el cliente todavía no reclama",
+            "Ninguno: basta con corregir el código de control"
+          ],
+          "correcta": 0,
+          "explicacion": "Quién lo detecta no cambia el tipo: el material ya llegó a la obra.",
+          "lamina": "m1-l2"
+        },
+        {
+          "id": "e1-p3",
+          "texto": "¿Para qué se registra un error que se detuvo en planta?",
+          "opciones": [
+            "Para descontarlo de la cuenta del cliente",
+            "Para que el cliente sepa que hubo un error",
+            "No se registra: sólo cuenta lo que llega a la obra",
+            "Para corregir su causa y que no se repita"
+          ],
+          "correcta": 3,
+          "explicacion": "Registrar la salida no conforme permite corregir su causa (ISO 9001, 8.7 y 10.2).",
+          "lamina": "m1-l2"
+        },
+        {
+          "id": "e1-p4",
+          "texto": "Llega un correo del cliente con un problema en su obra. ¿Dónde se registra?",
+          "opciones": [
+            "En Reclamos Internos, porque quien lo registra es la USC de Armacero",
+            "En Calidad › Reclamos, subpestaña Reclamos Clientes",
+            "En la subpestaña Validaciones",
+            "En la subpestaña Acciones"
+          ],
+          "correcta": 1,
+          "explicacion": "Lo que llega del cliente se registra en Reclamos Clientes.",
+          "lamina": "m1-l1"
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "titulo": "Registrar un reclamo de cliente",
+      "materia": "m2",
+      "preguntas": [
+        {
+          "id": "e2-p1",
+          "texto": "Un reclamo tiene el título «RE: Reclamo obra» y la descripción repite el título. ¿Qué le falta?",
+          "opciones": [
+            "Sólo la fecha de detección",
+            "Qué pasó, dónde, cuándo y cuánto",
+            "Sólo la categoría",
+            "Nada: el responsable puede pedir el correo a la USC"
+          ],
+          "correcta": 1,
+          "explicacion": "El título copia el asunto del correo y la descripción no cuenta el problema: faltan los cuatro datos mínimos.",
+          "lamina": "m2-l2"
+        },
+        {
+          "id": "e2-p2",
+          "texto": "¿Cuál título está bien escrito?",
+          "opciones": [
+            "RV: Despacho del 2-12",
+            "Reclamo urgente del cliente",
+            "Reposición de 120 kg por el faltante informado por la obra",
+            "Faltan los estribos de la viga V-20, piso 4"
+          ],
+          "correcta": 3,
+          "explicacion": "Nombra el elemento, la falla y la ubicación. El último describe la solución, no el problema.",
+          "lamina": "m2-l3"
+        },
+        {
+          "id": "e2-p3",
+          "texto": "La descripción de un reclamo dice: «Envío reposición por patas de losa, 1.120 kg». ¿Qué problema tiene?",
+          "opciones": [
+            "Describe la solución, no el problema",
+            "Le falta la firma del cliente",
+            "Los kilos deberían ir en el título",
+            "Ninguno: incluye la cantidad afectada"
+          ],
+          "correcta": 0,
+          "explicacion": "La reposición es la respuesta y va en el análisis. La descripción cuenta qué pasó.",
+          "lamina": "m2-l5"
+        },
+        {
+          "id": "e2-p4",
+          "texto": "Llegaron 20 de los 30 estribos pedidos. ¿Qué categoría corresponde?",
+          "opciones": [
+            "Error",
+            "Atraso",
+            "Faltante",
+            "Diferencia de Kilogramos"
+          ],
+          "correcta": 2,
+          "explicacion": "Llegó en menor cantidad: es faltante.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "e2-p5",
+          "texto": "Llegaron los 30 estribos pedidos, pero de 25 × 40 cm en vez de 25 × 45 cm. ¿Qué categoría corresponde?",
+          "opciones": [
+            "Faltante",
+            "Atraso",
+            "Error",
+            "Stock"
+          ],
+          "correcta": 2,
+          "explicacion": "Llegó la cantidad pedida, pero distinta de lo pedido: es error.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "e2-p6",
+          "texto": "¿Qué fecha va en «Fecha detección»?",
+          "opciones": [
+            "El día en que se detectó el problema",
+            "El día en que se registra en ArmaHub",
+            "El día en que se fabricó el material",
+            "El día en que se despachó el material"
+          ],
+          "correcta": 0,
+          "explicacion": "Es la fecha en que alguien vio el problema, que puede ser anterior al registro.",
+          "lamina": "m2-l1"
+        },
+        {
+          "id": "e2-p7",
+          "texto": "Un correo del cliente reclama problemas en dos obras distintas. ¿Cómo se registra?",
+          "opciones": [
+            "Un solo reclamo, con las dos obras en la descripción",
+            "Un reclamo en la obra con más kilos afectados",
+            "Un reclamo sin obra, para no elegir una",
+            "Un reclamo por cada obra"
+          ],
+          "correcta": 3,
+          "explicacion": "Un reclamo, una obra: cada obra tiene su responsable y su análisis.",
+          "lamina": "m2-l5"
+        },
+        {
+          "id": "e2-p8",
+          "texto": "¿Por qué no se deja vacío «Detectado por»?",
+          "opciones": [
+            "El formulario no deja guardar sin él",
+            "Sin él no se sabe cuántos errores descubre el cliente",
+            "Define quién analizará el reclamo",
+            "Con él se calcula el número de calidad"
+          ],
+          "correcta": 1,
+          "explicacion": "El formulario lo permite, pero el dato se pierde: sin él no se distingue lo que detecta el cliente de lo que detecta Armacero.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "e2-p9",
+          "texto": "La descripción dice «Cliente indica viga faltante». ¿Qué le falta?",
+          "opciones": [
+            "Sólo el nombre de quien llamó",
+            "Qué viga, en qué piso, de qué código de control y cuánto",
+            "Sólo la fecha del despacho",
+            "Nada: el responsable lo averigua en la obra"
+          ],
+          "correcta": 1,
+          "explicacion": "Faltan el dónde y el cuánto: sin ellos el responsable no puede empezar a analizar.",
+          "lamina": "m2-l2"
+        }
+      ]
+    },
+    {
+      "id": "e3",
+      "titulo": "Registrar un reclamo interno",
+      "materia": "m3",
+      "preguntas": [
+        {
+          "id": "e3-p1",
+          "texto": "Al registrar un reclamo interno, ¿quién queda como responsable?",
+          "opciones": [
+            "Quien lo registra",
+            "La USC responsable de la obra, que lo deriva después",
+            "Calidad",
+            "El Jefe de Servicio del área destino"
+          ],
+          "correcta": 3,
+          "explicacion": "Se elige el área destino y su Jefe de Servicio queda como responsable.",
+          "lamina": "m3-l1"
+        },
+        {
+          "id": "e3-p2",
+          "texto": "El formulario interno no tiene «Detectado por». ¿Dónde se dice quién lo detectó?",
+          "opciones": [
+            "En la descripción del problema",
+            "En el título",
+            "En la categoría",
+            "No se informa: el sistema lo registra solo con el usuario"
+          ],
+          "correcta": 0,
+          "explicacion": "Se dice en la descripción, junto con los datos mínimos.",
+          "lamina": "m3-l1"
+        },
+        {
+          "id": "e3-p3",
+          "texto": "Despacho detiene un paquete mal etiquetado antes de cargarlo al camión. ¿Qué tipo de reclamo es?",
+          "opciones": [
+            "De cliente, categoría Error",
+            "De cliente, categoría Documentación",
+            "Interno",
+            "Ninguno: se corrige y se despacha"
+          ],
+          "correcta": 2,
+          "explicacion": "No salió de la planta: es interno.",
+          "lamina": "m3-l2"
+        },
+        {
+          "id": "e3-p4",
+          "texto": "Un error se detuvo en planta, pero atrasó el despacho y el cliente reclama el atraso. ¿Qué se registra?",
+          "opciones": [
+            "Sólo un reclamo interno, porque el error se detuvo",
+            "Sólo un reclamo de cliente, categoría Error",
+            "Un reclamo interno por el error y uno de cliente por el atraso",
+            "Nada, porque el material llegó bien"
+          ],
+          "correcta": 2,
+          "explicacion": "Son dos problemas: el error se detuvo adentro (interno) y el atraso llegó al cliente (de cliente).",
+          "lamina": "m3-l2"
+        },
+        {
+          "id": "e3-p5",
+          "texto": "¿Hay que indicar la obra en un reclamo interno?",
+          "opciones": [
+            "Es opcional, pero conviene si el error es de una obra",
+            "Siempre: sin obra el formulario no deja guardar el reclamo",
+            "Nunca: los internos no llevan obra",
+            "Sólo si lo pide Calidad"
+          ],
+          "correcta": 0,
+          "explicacion": "La obra es opcional en el interno; indicarla ayuda a quien analiza.",
+          "lamina": "m3-l1"
+        }
+      ]
+    },
+    {
+      "id": "e4",
+      "titulo": "La ficha del reclamo",
+      "materia": "m4",
+      "preguntas": [
+        {
+          "id": "e4-p1",
+          "texto": "Después de registrar un reclamo, la USC recibe fotos de la obra. ¿Qué hace?",
+          "opciones": [
+            "Registra un reclamo nuevo con las fotos",
+            "Se las envía al responsable por correo, sin subirlas",
+            "Espera el cierre para agregarlas",
+            "Las agrega en la ficha mientras está abierto o en análisis"
+          ],
+          "correcta": 3,
+          "explicacion": "Un dato que falta se completa en la ficha, sin crear otro reclamo.",
+          "lamina": "m4-l1"
+        },
+        {
+          "id": "e4-p2",
+          "texto": "¿Quién completa la explicación, la causa y las acciones?",
+          "opciones": [
+            "La USC que lo registró",
+            "El responsable del reclamo",
+            "El cliente",
+            "Calidad, al validar el reclamo antes de cerrarlo"
+          ],
+          "correcta": 1,
+          "explicacion": "El análisis lo hace el responsable; la USC lo usa para informar al cliente.",
+          "lamina": "m4-l2"
+        },
+        {
+          "id": "e4-p3",
+          "texto": "La USC eligió al responsable equivocado. ¿Qué hace?",
+          "opciones": [
+            "Registra otro reclamo con el responsable correcto",
+            "Lo cambia con «Editar» en la ficha",
+            "Deja el reclamo y avisa por correo",
+            "Pide a Calidad que lo cierre"
+          ],
+          "correcta": 1,
+          "explicacion": "Mientras está abierto o en análisis, quien lo registró puede cambiar al responsable.",
+          "lamina": "m4-l1"
+        }
+      ]
+    },
+    {
+      "id": "e5",
+      "titulo": "Del registro al cierre",
+      "materia": "m5",
+      "preguntas": [
+        {
+          "id": "e5-p1",
+          "texto": "¿Cuándo pasa un reclamo de «Abierto» a «En análisis»?",
+          "opciones": [
+            "Cuando la USC lo registra",
+            "Cuando Calidad lo valida",
+            "Cuando pasan cinco días hábiles desde el registro del reclamo",
+            "Cuando el responsable guarda su análisis"
+          ],
+          "correcta": 3,
+          "explicacion": "El cambio es automático al guardar el análisis.",
+          "lamina": "m5-l1"
+        },
+        {
+          "id": "e5-p2",
+          "texto": "Calidad devuelve un reclamo de un área sin revisión. ¿A quién vuelve?",
+          "opciones": [
+            "Al responsable, que corrige el análisis",
+            "A la USC que lo registró",
+            "Al cliente",
+            "Al Jefe de Servicio de Cubicaciones"
+          ],
+          "correcta": 0,
+          "explicacion": "Sin etapa de revisión, la devolución de Calidad vuelve al responsable.",
+          "lamina": "m5-l3"
+        },
+        {
+          "id": "e5-p3",
+          "texto": "¿Qué exigen aprobar y devolver?",
+          "opciones": [
+            "La firma del cliente",
+            "Un correo al área responsable con copia a Calidad",
+            "Una explicación escrita",
+            "Nada: basta un clic"
+          ],
+          "correcta": 2,
+          "explicacion": "La explicación queda en la línea de tiempo del reclamo.",
+          "lamina": "m5-l2"
+        },
+        {
+          "id": "e5-p4",
+          "texto": "¿Cuándo se cierra un reclamo?",
+          "opciones": [
+            "Cuando el responsable guarda el análisis",
+            "Cuando la USC responde al cliente",
+            "Cuando Calidad lo valida",
+            "Cuando se despacha la reposición"
+          ],
+          "correcta": 2,
+          "explicacion": "Sólo la aprobación de Calidad cierra el reclamo.",
+          "lamina": "m5-l3"
+        },
+        {
+          "id": "e5-p5",
+          "texto": "¿Qué cuenta la columna «Resuelto» de la lista?",
+          "opciones": [
+            "Los días que tomó resolver un reclamo cerrado",
+            "Los días transcurridos desde el despacho del material a la obra",
+            "Los kilos repuestos",
+            "Si el reclamo aplica"
+          ],
+          "correcta": 0,
+          "explicacion": "«Días» cuenta lo que lleva abierto; «Resuelto», lo que tomó cerrarlo.",
+          "lamina": "m5-l4"
+        },
+        {
+          "id": "e5-p6",
+          "texto": "¿Qué botón deja en la lista sólo los reclamos propios?",
+          "opciones": [
+            "Aplica: Todos",
+            "Abiertos/Cerrados",
+            "Limpiar",
+            "Mis Reclamos"
+          ],
+          "correcta": 3,
+          "explicacion": "«Mis Reclamos» filtra los reclamos en que uno participa.",
+          "lamina": "m5-l4"
+        }
+      ]
+    },
+    {
+      "id": "caso",
+      "titulo": "Caso aplicado — Un correo del cliente",
+      "intro": "El viernes 4, al recibir un despacho, el jefe de terreno de una obra nota que faltan las barras de la viga V-12 del eje D, piso 6: según la guía venían 6 barras Ø18 de 540 cm. El lunes 7 escribe a la USC con el asunto «RE: Despacho viernes» y adjunta una foto de la guía.",
+      "preguntas": [
+        {
+          "id": "caso-p1",
+          "texto": "¿Qué tipo de reclamo es?",
+          "opciones": [
+            "Interno, porque lo registra la USC",
+            "De cliente: el faltante llegó a la obra",
+            "Interno, porque el error parece de Cubicaciones",
+            "Ninguno hasta que el cliente lo formalice por carta"
+          ],
+          "correcta": 1,
+          "explicacion": "El material llegó incompleto a la obra: es de cliente.",
+          "lamina": "m1-l2"
+        },
+        {
+          "id": "caso-p2",
+          "texto": "¿Qué título corresponde?",
+          "opciones": [
+            "RE: Despacho viernes",
+            "Faltan 6 barras Ø18 de la viga V-12, piso 6",
+            "Reclamo del jefe de terreno",
+            "Reposición de barras para el piso 6"
+          ],
+          "correcta": 1,
+          "explicacion": "Elemento, falla y ubicación, sin el asunto del correo ni la solución.",
+          "lamina": "m2-l3"
+        },
+        {
+          "id": "caso-p3",
+          "texto": "¿Qué categoría y qué «Detectado por» corresponden?",
+          "opciones": [
+            "Error, detectado por la USC, que recibió el correo del cliente",
+            "Atraso, detectado por la Constructora",
+            "Faltante, detectado por la USC",
+            "Faltante, detectado por la Constructora"
+          ],
+          "correcta": 3,
+          "explicacion": "Llegó de menos (faltante) y lo vio primero la obra (Constructora), no la USC que recibió el correo.",
+          "lamina": "m2-l4"
+        },
+        {
+          "id": "caso-p4",
+          "texto": "¿Qué fecha de detección se anota?",
+          "opciones": [
+            "El viernes 4, cuando la obra notó el faltante",
+            "El lunes 7, cuando el correo del jefe de terreno llegó a la USC",
+            "El día en que se registra en ArmaHub",
+            "El día de fabricación del material"
+          ],
+          "correcta": 0,
+          "explicacion": "Es el día en que se detectó el problema, no el día en que la USC se enteró.",
+          "lamina": "m2-l1"
+        },
+        {
+          "id": "caso-p5",
+          "texto": "¿Qué va en la descripción?",
+          "opciones": [
+            "El correo completo, copiado sin ordenar",
+            "La reposición que se enviará y su fecha",
+            "Qué falta, dónde, cuándo y cuánto, con la foto de la guía",
+            "«Ver correo», nada más"
+          ],
+          "correcta": 2,
+          "explicacion": "Los datos mínimos y la evidencia; la reposición va en el análisis.",
+          "lamina": "m2-l2"
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "titulo": "Repaso: 12 preguntas al azar",
+      "mezcla": 12
+    }
+  ],
+  "autoria": "Elaboración: Armacero, a partir de las fuentes citadas en cada lámina. Capturas de ArmaHub con nombres de personas, clientes y obras tapados; los reclamos de las capturas y de los ejemplos son ficticios, salvo los errores frecuentes, tomados de reclamos de 2026 sin datos que identifiquen la obra. Esquemas: elaboración propia."
+}

@@ -77,7 +77,13 @@ for c in todos:
           all(e.get("mezcla", 0) <= len(preguntas) for e in c.get("evaluaciones", [])))
     figuras = [l["figura"] for l in laminas if l.get("figura")]
     check("%s: cada esquema con su pie" % c["id"], all(f.get("pie") for f in figuras))
-    svgs = [open(os.path.join(C.IMAGENES, c["id"], f["archivo"]), encoding="utf-8").read() for f in figuras]
+    # Esquemas (SVG) y capturas de pantalla (WebP o PNG, SPECS §17.1.6): nada más.
+    check("%s: cada figura es un esquema SVG o una captura WebP/PNG" % c["id"],
+          all(f["archivo"].lower().endswith((".svg", ".webp", ".png")) for f in figuras))
+    capturas = [os.path.join(C.IMAGENES, c["id"], f["archivo"]) for f in figuras if not f["archivo"].lower().endswith(".svg")]
+    check("%s: cada captura pesa a lo más 300 KB" % c["id"], all(os.path.getsize(p) <= 300 * 1024 for p in capturas))
+    svgs = [open(os.path.join(C.IMAGENES, c["id"], f["archivo"]), encoding="utf-8").read() for f in figuras
+            if f["archivo"].lower().endswith(".svg")]
     check("%s: cada esquema sigue la guía (SPECS §17.1.6): accesible, 760 de ancho, Arial, sin imágenes ni enlaces de fuera"
           % c["id"], all('role="img"' in s and "aria-label=" in s and 'viewBox="0 0 760 ' in s and "Arial" in s
                          and "<image" not in s and "@import" not in s and not re.search(r'href="https?:', s) for s in svgs))

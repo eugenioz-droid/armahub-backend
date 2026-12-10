@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 362" role="img" aria-label="Decisión entre reclamo de cliente y reclamo interno: si el problema llegó al cliente es reclamo de cliente, lo registra la USC; si se detuvo dentro de la planta es reclamo interno y se elige el área destino.">
+  <style>
+    text { font-family: Arial, sans-serif; fill: #292D32; }
+    .t { font-size: 15px; font-weight: 700; }
+    .b { font-size: 13px; font-weight: 700; }
+    .r { font-size: 13px; }
+    .m { font-size: 12px; }
+    .s { font-size: 11.5px; fill: #667085; }
+    .c { text-anchor: middle; }
+    .w { fill: #FFFFFF; }
+  </style>
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+  </defs>
+  <rect width="760" height="362" fill="#FFFFFF"/>
+  <rect x="200" y="16" width="360" height="74" rx="8" fill="#F9FAFB" stroke="#D0D5DD" stroke-width="1.4"/>
+  <text x="380" y="44" class="t c">¿El problema llegó al cliente?</text>
+  <text x="380" y="66" class="m c">Salió de la planta, llegó a la obra o el cliente</text>
+  <text x="380" y="82" class="m c">lo reclamó (por correo, teléfono o en obra)</text>
+  <line x1="300" y1="90" x2="200" y2="128" stroke="#667085" stroke-width="1.6" marker-end="url(#f)"/>
+  <line x1="460" y1="90" x2="560" y2="128" stroke="#667085" stroke-width="1.6" marker-end="url(#f)"/>
+  <text x="232" y="114" class="b c">Sí</text>
+  <text x="528" y="114" class="b c">No</text>
+  <rect x="22" y="132" width="350" height="190" rx="8" fill="#FEF3F2" stroke="#E0504A" stroke-width="1.4"/>
+  <text x="197" y="160" class="t c">Reclamo de cliente (externo)</text>
+  <text x="40" y="186" class="r">• Lo registra la USC.</text>
+  <text x="40" y="206" class="r">• Lleva obra y quién lo detectó.</text>
+  <text x="40" y="226" class="r">• Se elige al responsable que lo analiza.</text>
+  <text x="40" y="252" class="b">Ejemplos:</text>
+  <text x="40" y="272" class="m">– La obra recibe barras más cortas.</text>
+  <text x="40" y="290" class="m">– Falta un elemento en el despacho.</text>
+  <text x="40" y="308" class="m">– El cliente reclama una cubicación atrasada.</text>
+  <rect x="388" y="132" width="350" height="190" rx="8" fill="#F4EBFA" stroke="#7E36B1" stroke-width="1.4"/>
+  <text x="563" y="160" class="t c">Reclamo interno</text>
+  <text x="406" y="186" class="r">• Lo registra quien lo detecta.</text>
+  <text x="406" y="206" class="r">• La obra es opcional.</text>
+  <text x="406" y="226" class="r">• Se elige el área destino (su jefe responde).</text>
+  <text x="406" y="252" class="b">Ejemplos:</text>
+  <text x="406" y="272" class="m">– Producción ve un error en el CC antes de fabricar.</text>
+  <text x="406" y="290" class="m">– Despacho detiene un paquete mal etiquetado.</text>
+  <text x="406" y="308" class="m">– Calidad detecta una barra mal doblada en planta.</text>
+  <text x="380" y="346" class="s c">Si el error se detuvo dentro de la planta, es interno, aunque después haya que avisar al cliente.</text>
+</svg>
