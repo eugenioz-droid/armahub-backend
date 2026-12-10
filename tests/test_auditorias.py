@@ -1138,7 +1138,8 @@ check("...y se puede cambiar por variable, sin tocar código",
 check("...sin repetirle el correo a quien ya recibió el suyo",
       "ya = set([aud[\"auditor\"]] + auditados)" in SRC and "if c not in ya" in SRC)
 check("el correo sigue sin poder tumbar la auditoría", "aud[\"correo\"] = _avisar_auditoria_nueva(aud, request)" in SRC
-      and "except Exception as e:\n        return {\"enviado\": False" in SRC)
+      and "except Exception as e:\n        registrar_envio(clave, destinatarios, asunto, error=str(e))\n"
+          "        return {\"enviado\": False" in SRC)   # 10-dic: el fallo queda en la bitácora de Mailing
 check("el front abre la auditoría del enlace, una sola vez y limpiando el hash",
       "function auditoriaDelEnlace()" in JS and "aud=(\\d+)" in JS
       and "if (delEnlace) await abrir(delEnlace);" in JS and "replaceState(null, '', limpio" in JS)

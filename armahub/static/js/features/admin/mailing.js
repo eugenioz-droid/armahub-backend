@@ -103,10 +103,7 @@
     return b ? b.getAttribute('data-area') : '';
   }
 
-  function mlgSub(sub) {
-    var area = areaDeSub(sub);
-    if (sub !== 'historial' && !area) sub = 'automaticos';
-    est.sub = sub;
+  function mostrarPaneles(sub, area) {
     document.querySelectorAll('#mlgNav .subtab').forEach(function (b) {
       b.classList.toggle('activa', b.getAttribute('data-sub') === sub);
     });
@@ -116,6 +113,13 @@
     if (global.__armahubUpdateNavHash) {
       global.__armahubUpdateNavHash('admin', 'adm_mailing', sub === 'automaticos' ? null : sub);
     }
+  }
+
+  function mlgSub(sub) {
+    var area = areaDeSub(sub);
+    if (sub !== 'historial' && !area) sub = 'automaticos';
+    est.sub = sub;
+    mostrarPaneles(sub, area);
     if (area && area !== est.area) mlgCerrarEditor();
     est.area = area;
     if (area) pintarArea();
@@ -253,21 +257,23 @@
   }
 
   // ── El editor ──
-  function llenarEditor(t) {
-    el('mlgEdId').value = t ? t.id : '';
-    el('mlgEdClave').value = t ? t.clave : '';
-    el('mlgEdNombre').value = t ? t.nombre : '';
-    el('mlgEdAsunto').value = t ? t.asunto : '';
-    el('mlgEdCuerpo').value = t ? t.cuerpo : '';
-    el('mlgEdDest').value = t ? t.destinatarios : '';
-    el('mlgEdActivo').checked = !!(t && t.activo);
-    el('mlgEdAuto').style.display = t && t.automatica ? '' : 'none';
-    el('mlgEdProbar').style.display = t && t.prueba ? '' : 'none';
-    var vars = (t && t.variables) || [];
+  var NUEVA = { id: '', clave: '', nombre: '', asunto: '', cuerpo: '', destinatarios: '', activo: false,
+                automatica: false, prueba: false, variables: [] };
+
+  function llenarEditor(plantilla) {
+    var t = plantilla || NUEVA;
+    ['Id:id', 'Clave:clave', 'Nombre:nombre', 'Asunto:asunto', 'Cuerpo:cuerpo', 'Dest:destinatarios'].forEach(function (p) {
+      var k = p.split(':');
+      el('mlgEd' + k[0]).value = t[k[1]] || '';
+    });
+    el('mlgEdActivo').checked = !!t.activo;
+    el('mlgEdAuto').style.display = t.automatica ? '' : 'none';
+    el('mlgEdProbar').style.display = t.prueba ? '' : 'none';
+    var vars = t.variables || [];
     el('mlgEdVars').innerHTML = vars.length ? 'Variables: ' + vars.map(function (v) {
       return '<code>{{' + esc(v) + '}}</code>';
     }).join('') : '';
-    el('mlgEdTitulo').textContent = t ? (t.nombre || t.clave) : 'Nueva plantilla';
+    el('mlgEdTitulo').textContent = plantilla ? (t.nombre || t.clave) : 'Nueva plantilla';
     el('mlgEdMsg').textContent = '';
     el('mlgEditor').style.display = '';
   }
