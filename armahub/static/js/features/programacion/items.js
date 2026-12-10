@@ -9,12 +9,12 @@
 // Tres filtros propios, porque sus valores por defecto no son los del resto del tab:
 //   · Tipo: Cubicación por defecto (las digitaciones no son ítems cubicados).
 //   · Copias: contar o no los códigos copiados (misma obra, ítems y kilos que uno anterior).
-//   · Cubicadores: por defecto los internos vigentes del año.
+//   · Cubicadores: botones como en los otros sub-tabs; sin ninguno marcado, toda la data.
 // Obra y segmento sí son los compartidos del tab.
 (function (global) {
   'use strict';
 
-  var ITM = null, ANIO = null, CUBS = null, TIPO = 'Cubicación', COPIAS = 'contar', BUSCA = '';
+  var ITM = null, ANIO = null, CUBS = [], TIPO = 'Cubicación', COPIAS = 'contar', BUSCA = '';
   var CH = {};
   // La misma paleta y la misma regla de color que el Resumen mensual: el color sale de la
   // posición en la lista COMPLETA, así sacar a uno no le cambia el color a los demás.
@@ -41,7 +41,7 @@
     var f = global.asaFiltros ? global.asaFiltros() : { obras: [], segmentos: [] };
     var p = ['tipos=' + encodeURIComponent(TIPO), 'copias=' + COPIAS];
     if (ANIO) p.push('anio=' + ANIO);
-    if (CUBS) p.push('personas=' + encodeURIComponent(CUBS.join(',')));
+    if (CUBS.length) p.push('personas=' + encodeURIComponent(CUBS.join(',')));
     ['obras', 'segmentos'].forEach(function (k) {
       if (f[k] && f[k].length) p.push(k + '=' + encodeURIComponent(f[k].join(',')));
     });
@@ -75,40 +75,34 @@
 
   function pintarFiltros() {
     chips($('itmAnios'), (ITM.anios || []).map(function (a) { return [String(a), String(a)]; }),
-          String(ITM.anio), function (v) { ANIO = Number(v); CUBS = null; recargar(); });
+          String(ITM.anio), function (v) { ANIO = Number(v); CUBS = []; recargar(); });
     chips($('itmTipos'), TIPOS, TIPO, function (v) { TIPO = v; recargar(); });
     chips($('itmCopias'), MODOS, COPIAS, function (v) { COPIAS = v; recargar(); });
     pintarCubChips();
   }
 
-  // Cada cubicador en SU color con una × para sacarlo; los que faltan, desde «+ Agregar».
+  // Botones de cubicador, con el mismo trato que los otros sub-tabs (dashboards.js · alternar):
+  // clic = sólo ése; clic sobre el único marcado = se suelta y vuelven todos; Ctrl/Cmd+clic suma
+  // o quita. Sin ninguno marcado se ve toda la data (usuario 10-dic).
+  function alternar(nombre, ev) {
+    var i = CUBS.indexOf(nombre);
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) {
+      if (i === -1) CUBS.push(nombre); else CUBS.splice(i, 1);
+    } else {
+      CUBS = (CUBS.length === 1 && i === 0) ? [] : [nombre];
+    }
+  }
+
   function pintarCubChips() {
-    var todos = ITM.cubicadores || [];
-    var puestos = todos.filter(function (c) { return CUBS.indexOf(c.nombre) !== -1; });
-    $('itmCubSel').innerHTML = puestos.map(function (c) {
-      return '<span class="mensq" style="background:' + colorDe(c.nombre) + '">' + esc(c.nombre) +
-             ' <b>' + n0(c.total) + '</b><i data-quitar="' + esc(c.nombre) + '" title="Quitar">×</i></span>';
+    var el = $('itmCubs');
+    el.innerHTML = (ITM.cubicadores || []).map(function (c) {
+      return '<button type="button" data-v="' + esc(c.nombre) + '" class="' +
+             (CUBS.indexOf(c.nombre) !== -1 ? 'on' : '') + '" title="' + n0(c.total) + ' ítems">' +
+             '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:' +
+             colorDe(c.nombre) + '"></span>' + esc(c.nombre) + '</button>';
     }).join('');
-    $('itmCubSel').querySelectorAll('i[data-quitar]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        CUBS = CUBS.filter(function (n) { return n !== b.dataset.quitar; });
-        recargar();
-      });
-    });
-    var faltan = todos.filter(function (c) { return CUBS.indexOf(c.nombre) === -1; });
-    $('itmCubAdd').textContent = '+ Agregar' + (faltan.length ? ' (' + faltan.length + ')' : '');
-    $('itmCubAdd').disabled = !faltan.length;
-    $('itmCubMenu').innerHTML = faltan.map(function (c) {
-      return '<button type="button" data-poner="' + esc(c.nombre) + '">' +
-             '<span style="width:9px;height:9px;border-radius:2px;flex:none;background:' +
-             colorDe(c.nombre) + '"></span>' + esc(c.nombre) + '<span>' + n0(c.total) + '</span></button>';
-    }).join('');
-    $('itmCubMenu').querySelectorAll('button[data-poner]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        CUBS = CUBS.concat([b.dataset.poner]);
-        $('itmCubMenu').style.display = 'none';
-        recargar();
-      });
+    el.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function (ev) { alternar(b.dataset.v, ev); recargar(); });
     });
   }
 
@@ -229,7 +223,6 @@
   }
 
   function mensajeVacio() {
-    if (!CUBS.length && (ITM.cubicadores || []).length) return 'Sin cubicadores marcados.';
     if (ITM.kpis.items) return '';
     return 'Sin ítems para ' + ITM.anio + '.' +
            (ITM.sin_dato ? ' ' + n0(ITM.sin_dato) + ' CC del año sin dato de ítems.' : '');
@@ -256,7 +249,7 @@
       if (!d || mio !== PEDIDO) return;
       ITM = d;
       ANIO = d.anio;
-      CUBS = d.personas || [];
+      CUBS = d.personas || [];   // lo que el servidor aplicó (vacío = todos)
       pintar();
     } catch (e) {
       if (mio === PEDIDO) estado('No se pudo cargar: ' + e.message);
@@ -266,13 +259,6 @@
   var _montado = false;
   function montar() {
     _montado = true;
-    var btn = $('itmCubAdd'), menu = $('itmCubMenu');
-    btn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      menu.style.display = (menu.style.display === 'none') ? '' : 'none';
-    });
-    menu.addEventListener('click', function (ev) { ev.stopPropagation(); });
-    document.addEventListener('click', function () { menu.style.display = 'none'; });
     $('itmBusca').addEventListener('input', function () { BUSCA = this.value.trim(); if (ITM) pintarObras(); });
   }
 

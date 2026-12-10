@@ -1484,7 +1484,7 @@ def _doce_meses_por(filas):
 
 
 @router.get("/programacion/asa/items")
-def asa_items(anio: Optional[int] = None, obras: str = "", personas: Optional[str] = None,
+def asa_items(anio: Optional[int] = None, obras: str = "", personas: str = "",
               segmentos: str = "", tipos: str = asa_items_logica.TIPO_POR_DEFECTO,
               copias: str = "contar", user=Depends(get_current_user)):
     """ÍTEMS POR CUBICADOR (10-dic): cuántos ítems cubica cada uno, con sus indicadores y
@@ -1493,8 +1493,9 @@ def asa_items(anio: Optional[int] = None, obras: str = "", personas: Optional[st
     Los filtros son los del Resumen mensual, con tres diferencias que pidió el usuario:
       · `tipos` viene en «Cubicación» si no se manda: las digitaciones no son ítems
         cubicados. Vacío = todos los tipos.
-      · `personas` sin mandar = los internos vigentes del año (regla `_cubicadores`). La
-        lista de cubicadores sale siempre completa, para los chips.
+      · `personas` vacío = todos (10-dic: «si no selecciono nada debería aparecerme toda
+        la data», como los botones de cubicador de los otros sub-tabs). La lista de
+        cubicadores sale siempre completa, para los botones.
       · `copias=no` descuenta los códigos copiados (ver asa_items.sql_copias)."""
     _exigir_lectura(user)
     hoy = date.today()
@@ -1513,7 +1514,7 @@ def asa_items(anio: Optional[int] = None, obras: str = "", personas: Optional[st
             anios = [r[0] for r in cur.fetchall()]
     cubs = _cubicadores(asa_items_logica.serie_por_persona(filas, anio),
                         asa_items_logica.activos_al_cierre(filas, anio, hoy, MESES_VIGENTE))
-    elegidos = _csv(personas) if personas is not None else [c["nombre"] for c in cubs if c["vigente"]]
+    elegidos = _csv(personas)
     return dict(asa_items_logica.armar(filas, anio, elegidos, hoy),
                 anio=anio, anios=anios, sin_dato=sin_dato, cubicadores=cubs, personas=elegidos,
                 en_curso=hoy.month if anio == hoy.year else 0)

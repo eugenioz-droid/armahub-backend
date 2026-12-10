@@ -165,10 +165,10 @@ def doce_meses(filas) -> list:
 
 
 def armar(filas, anio: int, elegidos: list, hoy: date) -> dict:
-    """Todo lo que la pantalla pinta, con los cubicadores ya elegidos."""
+    """Todo lo que la pantalla pinta, con los cubicadores elegidos; sin elegidos, todos."""
     sel = set(elegidos)
-    del_anio = [f for f in filas if f["anio"] == anio and f["persona"] in sel]
-    previo = [f for f in filas if f["anio"] == anio - 1 and f["persona"] in sel]
+    del_anio = [f for f in filas if f["anio"] == anio and (not sel or f["persona"] in sel)]
+    previo = [f for f in filas if f["anio"] == anio - 1 and (not sel or f["persona"] in sel)]
     serie = {p: doce_meses(fs) for p, fs in _agrupar(del_anio, "persona").items()}
     return {"kpis": kpis(del_anio, anio, hoy),
             "serie": serie, "previo": doce_meses(previo),

@@ -86,8 +86,10 @@ check("...en el año en curso, los 3 meses hasta hoy",
                            2026, date(2026, 12, 10)) == {"B"})
 check("se reusa la regla `_cubicadores` del Resumen mensual (≥1% del año)",
       "cubs = _cubicadores(asa_items_logica.serie_por_persona(filas, anio)" in PROG)
-check("sin `personas` entran los vigentes; con `personas` manda lo marcado",
-      'elegidos = _csv(personas) if personas is not None else [c["nombre"] for c in cubs if c["vigente"]]' in PROG)
+check("sin cubicadores marcados entra toda la data; con marcados, sólo ésos (como los otros sub-tabs)",
+      "elegidos = _csv(personas)" in PROG
+      and ai.armar(filas, 2023, [], date(2026, 12, 10))["kpis"] == ai.kpis([f for f in filas if f["anio"] == 2023], 2023, date(2026, 12, 10))
+      and set(ai.armar(filas, 2023, ["Dvenegas"], date(2026, 12, 10))["serie"]) == {"Dvenegas"})
 check("las exclusiones del resto de aSa Data (patrón y excluidas)",
       "p.job_name !~* %s" in ai.sql_items("")
       and "NOT IN (SELECT asa_job_id FROM asa_obras WHERE excluida)" in ai.sql_items(""))
