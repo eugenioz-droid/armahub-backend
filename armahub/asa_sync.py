@@ -231,14 +231,14 @@ def _guardar_pedidos(filas, sync_id: int, anio_por_defecto: int) -> dict:
                     -- la vista decide qué se ve (migración 161).
                     INSERT INTO asa_pedidos_todos (control_code, asa_job_id, job_name, descr,
                                              detail_person, order_date, promised_date,
-                                             estado, kg, anio, ultima_mod, visto_el, sync_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now(), %s)
+                                             estado, kg, anio, ultima_mod, items, visto_el, sync_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now(), %s)
                     ON CONFLICT (control_code) DO UPDATE
                        SET asa_job_id=EXCLUDED.asa_job_id, job_name=EXCLUDED.job_name,
                            descr=EXCLUDED.descr, detail_person=EXCLUDED.detail_person,
                            order_date=EXCLUDED.order_date, promised_date=EXCLUDED.promised_date,
                            estado=EXCLUDED.estado, kg=EXCLUDED.kg, anio=EXCLUDED.anio,
-                           ultima_mod=EXCLUDED.ultima_mod,
+                           ultima_mod=EXCLUDED.ultima_mod, items=EXCLUDED.items,
                            visto_el=now(), sync_id=EXCLUDED.sync_id,
                            -- SI VUELVE A APARECER, REVIVE. Pasa cuando lo que se dio por
                            -- borrado era en realidad un cambio de fecha o de obra: el dato
@@ -266,7 +266,12 @@ def _valor_pedido(f, sync_id, anio_por_defecto):
         orden, _fecha(f.get("PromisedDeliveryDate")),
         _o_nada(f.get("Status")), round(float(f.get("Kgs") or 0), 2),
         orden.year if orden else anio_por_defecto,
-        _o_nada(f.get("LastModified")), sync_id)
+        _o_nada(f.get("LastModified")), _items(f.get("Items")), sync_id)
+
+
+def _items(valor):
+    """Los ítems del código (TotalItems sumado por aSa), o None si aSa no los trae."""
+    return None if valor is None else int(round(float(valor)))
 
 
 def _o_nada(valor):
@@ -283,9 +288,14 @@ def _o_nada(valor):
 TROZOS_ANIO = [("01-01", "03-31"), ("04-01", "06-30"), ("07-01", "09-30"), ("10-01", "12-31")]
 
 
+# Lo que se suma además de los kilos: los ítems del código (subpestaña «Ítems», 10-dic).
+SUMAS_PEDIDOS = [("TotalItems", "Items")]
+
+
 def _pedir_pedidos(anio: int, desde: str, hasta: str):
     return asa.consultar_agregado(
         "getOrderSummary", DIMS_PEDIDOS, "TotalKgs", alias="Kgs", carga=True,
+        extra=SUMAS_PEDIDOS,
         filtro="OrderDate ge %d-%s and OrderDate le %d-%s" % (anio, desde, anio, hasta))
 
 
@@ -453,7 +463,8 @@ def sincronizar_incremental(lanzado_por: str = "sistema") -> dict:
         conn.commit()
     try:
         filas = asa.consultar_agregado("getOrderSummary", DIMS_PEDIDOS, "TotalKgs",
-                                       alias="Kgs", filtro="LastModified ge %s" % corte)
+                                       alias="Kgs", extra=SUMAS_PEDIDOS,
+                                       filtro="LastModified ge %s" % corte)
     except asa.AsaError as e:
         _cerrar_bitacora(sync_id, False, detalle=str(e))
         raise

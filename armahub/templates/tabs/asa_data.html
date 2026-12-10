@@ -35,6 +35,8 @@
            cómo vamos contra el año pasado, cuántas obras hubo abiertas, y si el trabajo se
            está partiendo en códigos más chicos. -->
       <button id="asaSubMens" onclick="asaSubTab('mens')" class="asasub">Resumen mensual</button>
+      <!-- Cuántos ítems cubica cada cubicador (10-dic). -->
+      <button id="asaSubItems" onclick="asaSubTab('items')" class="asasub">Ítems</button>
       <!-- C&D contra barras en punta, por obra (la «- BARRAS» junto a su gemela). -->
       <button id="asaSubCons" onclick="asaSubTab('cons')" class="asasub">Consumo</button>
       <!-- El único sub-tab donde se ESCRIBE. Va de otro color para que se note que acá
@@ -44,7 +46,7 @@
 
     <!-- PERÍODO: año y mes. Fuera de los paneles a propósito — vale para TODO aSa Data,
          no para el reporte de turno, así que los dashboards que vengan lo heredan. -->
-    <div class="dshbarra">
+    <div class="dshbarra" id="dshFilaPeriodo">
       <span class="dshbl">Año</span>
       <div id="dshAnios" class="dshchips"></div>
       <span class="dshsep"></span>
@@ -78,9 +80,11 @@
     <div class="dshbarra">
       <span class="dshbl" title="Segmento de la obra, cargado en «Atributos de obra»">Segmento</span>
       <div id="dshSegs" class="dshchips"></div>
+      <span id="dshGrupoTipo" style="display:contents;">
       <span class="dshsep"></span>
       <span class="dshbl" title="Cubicación o Digitación, cargado en «Atributos de obra»">Tipo</span>
       <div id="dshTipos" class="dshchips"></div>
+      </span>
     </div>
 
     <div id="dshAviso" class="prgaviso" style="margin-bottom:10px;"></div>
@@ -305,6 +309,56 @@
           </div>
         </div>
 
+        <!-- ══════ ÍTEMS ══════
+             Cuántos ítems cubica cada cubicador (items.js). Año, tipo, copias y cubicadores
+             son de este panel; obra y segmento, los del tab. -->
+        <div id="asaPanelItems" class="dshpanel" style="display:none;">
+          <div class="dshbarra" style="margin-bottom:0;">
+            <span class="dshbl">Año</span>
+            <div id="itmAnios" class="dshchips"></div>
+            <span class="dshsep"></span>
+            <span class="dshbl">Tipo</span>
+            <div id="itmTipos" class="dshchips"></div>
+            <span class="dshsep"></span>
+            <span class="dshbl" title="Copia: código de la misma obra con los mismos ítems y kilos que uno anterior">Copias</span>
+            <div id="itmCopias" class="dshchips"></div>
+          </div>
+          <div class="dshbarra menscub" style="margin:0;">
+            <span class="dshbl">Cubicadores</span>
+            <div id="itmCubSel" class="menssel"></div>
+            <div class="mensadd">
+              <button id="itmCubAdd" class="mensaddb" type="button">+ Agregar</button>
+              <div id="itmCubMenu" class="mensmenu" style="display:none;"></div>
+            </div>
+          </div>
+          <div id="itmEstado" class="card dshcard itmestado" style="display:none;"></div>
+          <div id="itmCuerpo" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="dshkpis" id="itmKpis" style="margin:0;"></div>
+            <div class="card dshcard dshcod">
+              <div class="dshth">ÍTEMS POR MES <span class="muted" id="itmMesN"></span></div>
+              <div style="position:relative; height:300px;"><canvas id="itmMesChart"></canvas></div>
+            </div>
+            <div class="mensgrid">
+              <div class="card dshcard dshcod">
+                <div class="dshth">POR CUBICADOR</div>
+                <table class="dsht" id="itmCubT"></table>
+              </div>
+              <div class="card dshcard dshcod">
+                <div class="dshth">POR SEGMENTO</div>
+                <table class="dsht" id="itmSegT"></table>
+              </div>
+            </div>
+            <div class="card dshcard dshcod">
+              <div class="dshth">POR OBRA <span class="muted" id="itmObrasN"></span>
+                <div style="flex:1"></div>
+                <input type="text" id="itmBusca" placeholder="Buscar obra o cubicador…"
+                       class="dshbuscar" style="width:220px; font-weight:400;">
+              </div>
+              <div class="dshbd" style="height:40vh;"><table class="dsht" id="itmObrasT"></table></div>
+            </div>
+          </div>
+        </div>
+
         <!-- ══════ ATRIBUTOS DE OBRA ══════
              Lo que aSa no sabe de una obra y los cubicadores sí: si es de Cubicación o de
              Digitación, y a qué segmento pertenece. Se guarda AL CLIC, sin botón de
@@ -500,6 +554,7 @@
   /* Los cuatro gráficos del resumen, dos y dos; en pantalla angosta, uno bajo otro. */
   .mensgrid{display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:10px;}
   .dshkpis{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;}
+  .itmestado{font-size:12px; color:#546e7a; padding:24px; text-align:center;}
   .menskpi{flex:1; min-width:150px; background:#fff; border:1px solid #e3e8ef; border-radius:7px;
            padding:8px 12px;}
   .menskpi b{display:block; font-size:19px; color:#263238; line-height:1.2;

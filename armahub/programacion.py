@@ -27,6 +27,7 @@ from psycopg.rows import dict_row
 from .auth import get_current_user
 from .db import get_conn, audit
 from . import obra_asa
+from . import asa_items as asa_items_logica
 
 router = APIRouter()
 
@@ -1480,6 +1481,42 @@ def _doce_meses_por(filas):
     for clave, m, kg in filas:
         serie.setdefault(clave, [0.0] * 12)[m - 1] = float(kg or 0)
     return serie
+
+
+@router.get("/programacion/asa/items")
+def asa_items(anio: Optional[int] = None, obras: str = "", personas: Optional[str] = None,
+              segmentos: str = "", tipos: str = asa_items_logica.TIPO_POR_DEFECTO,
+              copias: str = "contar", user=Depends(get_current_user)):
+    """ÍTEMS POR CUBICADOR (10-dic): cuántos ítems cubica cada uno, con sus indicadores y
+    el desglose por obra y por segmento. La lógica está en asa_items.py.
+
+    Los filtros son los del Resumen mensual, con tres diferencias que pidió el usuario:
+      · `tipos` viene en «Cubicación» si no se manda: las digitaciones no son ítems
+        cubicados. Vacío = todos los tipos.
+      · `personas` sin mandar = los internos vigentes del año (regla `_cubicadores`). La
+        lista de cubicadores sale siempre completa, para los chips.
+      · `copias=no` descuenta los códigos copiados (ver asa_items.sql_copias)."""
+    _exigir_lectura(user)
+    hoy = date.today()
+    anio = int(anio or hoy.year)
+    cond, args = _filtros_del_mensual(obras, "", segmentos, tipos)
+    filtro = (" AND " + " AND ".join(cond)) if cond else ""
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(asa_items_logica.sql_items(filtro),
+                        tuple([SIN_SEGMENTO, anio, anio - 1, PATRON_OBRAS_FUERA] + args))
+            filas = asa_items_logica.filas_items(cur.fetchall(), copias != "no")
+            # Los códigos del año que todavía no traen ítems: el año no se ha vuelto a cargar.
+            cur.execute("SELECT COUNT(*) FROM asa_pedidos WHERE anio = %s AND items IS NULL", (anio,))
+            sin_dato = cur.fetchone()[0]
+            cur.execute("SELECT DISTINCT anio FROM asa_pedidos WHERE anio IS NOT NULL ORDER BY 1 DESC")
+            anios = [r[0] for r in cur.fetchall()]
+    cubs = _cubicadores(asa_items_logica.serie_por_persona(filas, anio),
+                        asa_items_logica.activos_al_cierre(filas, anio, hoy, MESES_VIGENTE))
+    elegidos = _csv(personas) if personas is not None else [c["nombre"] for c in cubs if c["vigente"]]
+    return dict(asa_items_logica.armar(filas, anio, elegidos, hoy),
+                anio=anio, anios=anios, sin_dato=sin_dato, cubicadores=cubs, personas=elegidos,
+                en_curso=hoy.month if anio == hoy.year else 0)
 
 
 @router.get("/programacion/asa/atributos")

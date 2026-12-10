@@ -939,7 +939,8 @@ check("segmento y tipo van en el orden del backend con «(sin)» al final; cubic
 check("la lista de obras por estado vive en «Obras aSa» y ahí se esconde la columna fija",
       HTM.index('id="asaPanelObras"') < HTM.index('id="dshResObras"') < HTM.index('id="dshCc"')
       and 'id="dshColObras"' in HTM
-      and "col.style.display = (v === 'obras' || v === 'atr' || v === 'mes' || v === 'mens' || v === 'cons') ? 'none' : ''" in DSH
+      and "var SIN_COLUMNA_OBRAS = ['obras', 'atr', 'mes', 'mens', 'cons', 'items'];" in DSH
+      and "mostrar('dshColObras', SIN_COLUMNA_OBRAS.indexOf(v) === -1);" in DSH
       and "pintarListaObras();" in DSH)
 check("...de mayor a menor, barra relativa a la más grande, partida por estado con el nombre real",
       "return b.kg - a.kg || a.obra.localeCompare(b.obra, 'es');" in DSH
@@ -963,7 +964,9 @@ check("cada mes lleva su total como segunda línea de la etiqueta del eje",
 # todo lo que se midiera. El usuario ya lo había dicho de los reclamos.
 check("las obras de prueba, «NO USAR» y las «- BARRAS» quedan fuera de TODOS los endpoints",
       'PATRON_OBRAS_FUERA = r"\\m(prueba|no usar|barras)\\M"' in PROG
-      and PROG.count("job_name !~* %s") == 13 and PROG.count("PATRON_OBRAS_FUERA") == 14)
+      and PROG.count("job_name !~* %s") == 13 and PROG.count("PATRON_OBRAS_FUERA") == 15
+      # «Ítems» (10-dic) arma su consulta en asa_items.py y recibe el patrón desde acá.
+      and "p.job_name !~* %s" in open(os.path.join(ROOT, "armahub", "asa_items.py"), encoding="utf-8").read())
 # Los filtros se sentían lentos: repintar miles de filas en el mismo clic, y el chip no se
 # pintaba hasta terminar. Ahora el chip va primero y lo pesado después; y las cajas de
 # Stock Cubicaciones tienen el mismo tope de filas que el detalle de códigos.

@@ -140,7 +140,7 @@ HTM = open(os.path.join(ROOT, "armahub", "templates", "tabs", "asa_data.html"), 
 check("pestaña Consumo en aSa Data", "asaSubTab('cons')" in HTM and ">Consumo</button>" in HTM)
 check("un color fijo por clase", "cyd: '#7EBA27', barra: '#104F9E', otro: '#687582'" in JS)
 check("el período de arriba viaja al consumo", "anio: ANIO, meses: MESES.slice()" in DJS)
-check("en Consumo se esconde el filtro de cubicador", "filaDet.style.display = (v === 'cons')" in DJS)
+check("en Consumo se esconde el filtro de cubicador", "var SIN_FILA_CUBICADOR = ['cons', 'items'];" in DJS)
 
 print(f"\n{'TODO OK' if not fallos else str(fallos) + ' FALLOS'}")
 sys.exit(1 if fallos else 0)

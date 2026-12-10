@@ -117,6 +117,7 @@
 
   function avisarFiltros() {
     if (SUB === 'mens' && global.loadResumenMensual) global.loadResumenMensual(null, true);
+    if (SUB === 'items' && global.loadItems) global.loadItems();
   }
 
   // Sub-tabs de aSa Data. Hoy hay uno solo; la función existe desde ya para que agregar
@@ -128,6 +129,7 @@
                  ['seg',    'asaSubSeg',    'asaPanelSeg'],
                  ['tipo',   'asaSubTipo',   'asaPanelTipo'],
                  ['mens',   'asaSubMens',   'asaPanelMens'],
+                 ['items',  'asaSubItems',  'asaPanelItems'],
                  ['cons',   'asaSubCons',   'asaPanelCons'],
                  ['atr',    'asaSubAtr',    'asaPanelAtr']];
   var SUB = 'planta';
@@ -145,31 +147,46 @@
     pintarColumnasSubTab(v);
   }
 
+  // En «Obras aSa» la lista de obras va DENTRO del panel (con su barra por estado) y
+  // en «Atributos» la tabla ya trae los kilos: en los dos la columna fija se esconde y
+  // el panel se lleva ese ancho.
+  // ...y en «Por cubicador» también, para que el gráfico se lleve todo el ancho.
+  var SIN_COLUMNA_OBRAS = ['obras', 'atr', 'mes', 'mens', 'cons', 'items'];
+  // «Consumo» no filtra por cubicador: las barras en punta no las detalla nadie del
+  // área, y con un cubicador marcado desaparecerían. La fila se esconde ahí.
+  // «Ítems» trae su propio año, tipo y cubicadores (items.js): los del tab se esconden ahí.
+  var SIN_FILA_CUBICADOR = ['cons', 'items'];
+
+  function mostrar(id, si, como) {
+    var el = $(id);
+    if (el) el.style.display = si ? (como || '') : 'none';
+  }
+
   function pintarColumnasSubTab(v) {
-    // En «Obras aSa» la lista de obras va DENTRO del panel (con su barra por estado) y
-    // en «Atributos» la tabla ya trae los kilos: en los dos la columna fija se esconde y
-    // el panel se lleva ese ancho.
-    // ...y en «Por cubicador» también, para que el gráfico se lleve todo el ancho.
-    var col = $('dshColObras');
-    if (col) col.style.display = (v === 'obras' || v === 'atr' || v === 'mes' || v === 'mens' || v === 'cons') ? 'none' : '';
-    // «Consumo» no filtra por cubicador: las barras en punta no las detalla nadie del
-    // área, y con un cubicador marcado desaparecerían. La fila se esconde ahí.
-    var filaDet = $('dshFilaDet');
-    if (filaDet) filaDet.style.display = (v === 'cons') ? 'none' : '';
+    mostrar('dshColObras', SIN_COLUMNA_OBRAS.indexOf(v) === -1);
+    mostrar('dshFilaDet', SIN_FILA_CUBICADOR.indexOf(v) === -1);
+    mostrar('dshFilaPeriodo', v !== 'items');
+    mostrar('dshGrupoTipo', v !== 'items', 'contents');
+  }
+
+  // Los sub-tabs que traen su PROPIA data. Devuelve true si el sub-tab se encargó solo.
+  // El resumen mensual trae su PROPIA data (los dos años completos, agregados) y tiene
+  // su propio chip de año: no usa el período compartido, porque comparar años es
+  // justamente mirar los doce meses. «Ítems» igual. «Programa aSa» y «Atributos» se
+  // piden la primera vez que se abren y no en cada cambio de pestaña.
+  function cargaPropia(v) {
+    if (v === 'mens') { if (global.loadResumenMensual) global.loadResumenMensual(); return true; }
+    if (v === 'items') { if (global.loadItems) global.loadItems(); return true; }
+    if (v === 'cub' && !CUB) { cargarCub().then(pintarTablas); return true; }
+    if (v === 'atr' && !ATR) { cargarAtr().then(pintarTablas); return true; }
+    return false;
   }
 
   global.asaSubTab = function (v) {
     SUB = v;
     pintarSubTabs(v);
-    if (v === 'cons') { ELIGIENDO = false; $('dshDetPanel').style.display = 'none'; }
-    // Este sub-tab trae su propia data (agregada, y sin filtro de período), así que se
-    // pide la primera vez que se abre y no en cada cambio de pestaña.
-    // El resumen mensual trae su PROPIA data (los dos años completos, agregados) y tiene
-    // su propio chip de año: no usa el período compartido, porque comparar años es
-    // justamente mirar los doce meses.
-    if (v === 'mens') { if (global.loadResumenMensual) global.loadResumenMensual(); return; }
-    if (v === 'cub' && !CUB) { cargarCub().then(pintarTablas); return; }
-    if (v === 'atr' && !ATR) { cargarAtr().then(pintarTablas); return; }
+    if (SIN_FILA_CUBICADOR.indexOf(v) !== -1) { ELIGIENDO = false; $('dshDetPanel').style.display = 'none'; }
+    if (cargaPropia(v)) return;
     // Se repinta sólo el panel que se abre. Los filtros son compartidos y NO se tocan:
     // cambiar de sub-tab conserva la obra, el cubicador y el período ya elegidos.
     if (DATA) pintarTablas();
