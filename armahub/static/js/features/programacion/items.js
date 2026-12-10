@@ -229,7 +229,7 @@
   }
 
   function mensajeVacio() {
-    if (!CUBS.length) return 'Sin cubicadores marcados.';
+    if (!CUBS.length && (ITM.cubicadores || []).length) return 'Sin cubicadores marcados.';
     if (ITM.kpis.items) return '';
     return 'Sin ítems para ' + ITM.anio + '.' +
            (ITM.sin_dato ? ' ' + n0(ITM.sin_dato) + ' CC del año sin dato de ítems.' : '');
