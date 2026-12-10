@@ -51,6 +51,7 @@
   .obr .obr-obra .obr-modal__cabeza h3 { font-size: 17px; }
   .obr .obr-obra .obr-kpis { gap: 12px; margin-bottom: 16px; }
   .obr .obr-obras td.obr-total { font-weight: 600; }
+  .obr .obr-obras tfoot td { font-weight: 600; background: var(--arm-background); border-top: 2px solid var(--arm-border); }
   .obr .obr-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
   .obr .obr-dos .arm-table { margin: 0; }
   .obr tr.obr-subtotal td { font-weight: 600; border-top: 2px solid var(--arm-border); }
@@ -333,6 +334,8 @@
             </tr>
           </thead>
           <tbody id="obrObras"></tbody>
+          <!-- El total de las obras a la vista: cuánto cubicó cada sistema y su parte del total en aSa (10-dic) -->
+          <tfoot id="obrObrasTotal"></tfoot>
         </table>
       </div>
       <div id="obrObrasVacio" class="obr-vacio" style="display:none;"></div>

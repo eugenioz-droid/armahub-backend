@@ -74,6 +74,44 @@
       '</tr>';
   }
 
+  // EL TOTAL (usuario 10-dic: «un resumen con los totales cubicados con cada sistema»). Suma las obras a la vista
+  // (sigue a la búsqueda); bajo cada sistema, su parte del total en aSa.
+  var SISTEMAS = ['armascanner', 'armadetailer', 'despieces', 'despieces_3d'];
+
+  function sumar(filas) {
+    var t = { asa: 0, solo: 0, barras: 0, est: {} };
+    SISTEMAS.forEach(function (k) { t[k] = 0; });
+    filas.forEach(function (o) {
+      var r = o.resumen, e = o.asa_estados || {};
+      SISTEMAS.forEach(function (k) { t[k] += r.fuentes[k] || 0; });
+      t.asa += r.asa || 0; t.solo += r.solo_asa || 0; t.barras += r.barras || 0;
+      ['Open', 'Processed', 'Shipped', 'Incomplete'].forEach(function (k) { t.est[k] = (t.est[k] || 0) + (e[k] || 0); });
+    });
+    return t;
+  }
+
+  function conParte(kg, total) {
+    if (!(kg > 0 && total > 0)) return celda(kg);
+    var pct = 100 * kg / total;
+    return celda(kg) + '<div class="obr-linea">' + (pct < 0.5 ? '< 1' : Math.round(pct)) + ' %</div>';
+  }
+
+  function pintarTotal(filas) {
+    var pie = A.el('obrObrasTotal');
+    if (!filas.length) { pie.innerHTML = ''; return; }
+    var t = sumar(filas);
+    pie.innerHTML = '<tr><td>Total · ' + entero(filas.length) + ' obra' + (filas.length > 1 ? 's' : '') + '</td>' +
+      SISTEMAS.map(function (k, i) { return '<td class="num' + (i ? '' : ' obr-sep') + '">' + conParte(t[k], t.asa) + '</td>'; }).join('') +
+      '<td class="num">' + conParte(t.solo, t.asa) + '</td>' +
+      '<td class="num obr-total obr-sep">' + ton(t.asa) + '</td>' +
+      '<td class="num">' + celda(t.barras) + '</td>' +
+      '<td class="obr-sep"></td>' +
+      '<td class="num obr-sep">' + celda(t.est.Open) + '</td>' +
+      '<td class="num">' + celda(t.est.Processed) + '</td>' +
+      '<td class="num">' + conParte(t.est.Shipped, t.asa) + '</td>' +
+      '<td class="num obr-inc">' + celda(t.est.Incomplete) + '</td><td></td></tr>';
+  }
+
   // Incomplete es raro: su columna aparece sólo si alguna obra agregada lo tiene (no cambia al buscar).
   function columnaIncomplete() {
     var hay = est.obras.some(function (o) { return (o.asa_estados || {}).Incomplete > 0; });
@@ -91,6 +129,7 @@
     vacio.textContent = est.sinRespuesta ? 'No se pudieron leer las obras. Recarga la página.'
       : est.obras.length ? 'Sin obras con ese nombre.' : 'Sin obras agregadas.';
     pintarKpis(filas);
+    pintarTotal(filas);
   }
 
   // Los KPIs, de las obras a la vista (siguen a la búsqueda).
