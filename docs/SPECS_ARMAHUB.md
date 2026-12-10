@@ -1276,6 +1276,9 @@ pero el render pasa a ser SVG iso para todas.)
 >   tiene); sin cancelados ni el gemelo «- BARRAS». KPIs: Obras · Total en aSa · Shipped (% del total) · Solo aSa
 >   (% del total) · Protocolos cerrados. Sin kg/m² por ahora (usuario 4-dic: llegará cuando ArmaScanner sea la única
 >   forma de trabajo).
+>   Al pie, la fila **Total** (10-dic, usuario: «un resumen con los totales cubicados con cada sistema»): cada columna
+>   sumada sobre las obras a la vista (sigue a la búsqueda) y, bajo cada sistema, Solo aSa y Shipped, su % del total
+>   en aSa («< 1 %» si no llega a uno).
 > - **Estado de obra** (clic en la fila; 7-dic, antes «ficha» y su pestaña «Resumen»): la ventana de la obra. Su
 >   primera pestaña, **Estado de obra**, lleva KPIs (Total en aSa · Solo aSa · Pasó por ArmaHub · Barras) y 4
 >   tarjetas: **Obra** (estado en aSa, quién la agregó, código de Barras, obras de ArmaHub del trabajo),
