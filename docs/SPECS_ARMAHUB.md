@@ -1667,6 +1667,13 @@ tiene ítems (no se recargó).
   principal = el de más ítems en la obra; con buscador).
 - Estados: vacío («Sin ítems para AAAA», con los CC del año sin dato) y error.
 
+**Cambio 10-dic (usuario).** Los pisos repetidos —códigos DISTINTOS con el mismo contenido, p. ej.
+SPKD «LC P9 C2» y SPKW «LC P10 C2», 150 ítems y 3.111 kg cada uno— son pedidos reales que se fabrican
+y despachan: «entonces cuentan como items. Cuéntalos». Se quitó el selector Copias, el KPI «En copias»
+y la columna Copias; quedan 4 KPIs (Ítems, Ítems/cubicador/mes, Ítems/cubicador/día, PPI). El gráfico
+es una serie verde (total del mes, sin nombres) con el check «Por cubicador» para apilarlo; la línea
+gris es el año anterior y su leyenda lo dice. El endpoint conserva `copias=no` sin uso en pantalla.
+
 **Reglas.**
 - Exclusiones de siempre: `PATRON_OBRAS_FUERA` y `asa_obras.excluida`.
 - Cubicadores (cambio 10-dic, usuario: «me gusta que tengas los botones de los cubicadores y no como
