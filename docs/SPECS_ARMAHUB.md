@@ -1642,6 +1642,50 @@ datos que ya existen y crece por pestaña.
 > Absorbida por §5: es la pestaña Programa del panel de la obra (19-nov). La vista del área
 > por semana sigue en la caluga Programación.
 
+### 6.1 Programación › aSa Data › Ítems (10-dic, publicada)
+
+Cuántos ítems cubica cada cubicador. Pedido del usuario: «un gráfico con la cantidad de items
+producidos y ojalá algunos KPIs asociados (como peso promedio por item)… separar esos números por
+obra y por segmento».
+
+**El dato.** `asa_pedidos.items` (migración 198) = `getOrderSummary.TotalItems` sumado por código
+de control (el grano de aSa es CC × diámetro × producto). Lo traen la carga anual y el incremental
+(`asa_sync.SUMAS_PEDIDOS`). Historia rellenada el 10-dic con la carga anual de 2022 a 2026; 2021 no
+tiene ítems (no se recargó).
+
+**Pantalla** (`items.js`, endpoint `GET /programacion/asa/items`, lógica en `asa_items.py`):
+- Filtros propios: año, tipo (Cubicación · Digitación · Todos; por defecto **Cubicación**), copias
+  (Contar · No contar; por defecto **Contar**) y cubicadores como chips de color. Obra y segmento son
+  los del tab. En esta subpestaña se esconden la fila de período, la de «Detallado por» y el tipo
+  del tab, porque los reemplazan los propios.
+- KPIs: ítems del año · ítems por cubicador al mes · ítems por cubicador por día hábil · kg por
+  ítem · % de los ítems en copias.
+- Gráfico de ítems por mes: barras apiladas por cubicador, total del mes bajo el eje, año anterior
+  como línea de referencia (mismos cubicadores).
+- Tablas: Por cubicador (ítems, meses, ítems/mes, ítems/día, kg/ítem, % copias), Por segmento
+  (ítems, CC, t, kg/ítem, participación) y Por obra (segmento, ítems, CC, t, kg/ítem, cubicador
+  principal = el de más ítems en la obra; con buscador).
+- Estados: vacío («Sin ítems para AAAA», con los CC del año sin dato), sin cubicadores marcados y error.
+
+**Reglas.**
+- Exclusiones de siempre: `PATRON_OBRAS_FUERA` y `asa_obras.excluida`.
+- Cubicadores por defecto: la regla `_cubicadores` del Resumen mensual (≥1% del año y actividad en
+  los últimos 3 meses), con los 3 meses contados **al cierre del año mirado** (hasta hoy en el año en
+  curso). Nunca entran por defecto los externos (JHvelasquez, Jsanchez, MarioP, Csantos, RMC) ni las
+  cuentas que no son personas (aSaAdmin, admin, EugenioZ, Cretamal): `asa_items.EXTERNOS` / `NO_PERSONAS`.
+- Copia = CC cuya combinación (obra, ítems, kg redondeado a 0,1) ya apareció en un CC anterior
+  (orden: fecha de pedido, código). Ventana SQL sobre toda la historia, no sólo el año filtrado.
+  «No contar» resta ítems, CC y kg de las copias; el % de copias se mide igual en los dos modos.
+- Ritmos: sobre los meses en que cada cubicador cubicó; día hábil = lunes a viernes, sin feriados;
+  el mes en curso cuenta por los días hábiles que lleva.
+
+**Control (10-dic, 2023-2025, internos, Cubicación).** Contra las cifras calculadas aparte por el
+usuario: Venegas 6.320 ítems/mes (control 6.325) y 82,0 kg/ítem; Mendoza 6.139 y 95,0; Rodríguez
+5.651 y 78,0; Ramírez 2.452 (may-dic 2025). Sin copias: 5.014 / 5.365 / 4.538 (control 5.032 / 5.367 /
+4.538). Totales del año con los vigentes por defecto: 175.686 (2023), 242.527 (2024), 253.337 (2025);
+con todos los internos 2025 da 255.996 (control 256.176): la diferencia son los internos chicos
+(<1% del año) que no vienen marcados.
+
 ---
 
 ## 7. ADMINISTRACIÓN (botón del banner, ya no es caluga)
