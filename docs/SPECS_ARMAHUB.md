@@ -2935,6 +2935,11 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   reproducen figuras de normas.
 - **Fotos:** propias y con permiso (sin personas reconocibles sin su consentimiento, sin logos de
   clientes) o con una licencia que permita el uso, citada.
+- **Capturas de pantalla de ArmaHub** (10-dic, curso 5): WebP (o PNG), a lo más 300 KB, en la misma
+  carpeta. Se toman con datos de ejemplo escritos en la pantalla sin guardarlos y con nombres de
+  personas, clientes y obras tapados con recuadros grises (el pie lo dice). Ocupan el ancho de la lámina,
+  se abren en tamaño completo con un clic y se acreditan «Imagen: captura de pantalla de ArmaHub».
+  El test sólo aplica las reglas de SVG a los `.svg`.
 - **Imágenes generadas con IA** (ChatGPT u otras): solo para ambientar (portada, contexto). Nunca
   para esquemas con rótulos ni piezas técnicas, porque deforman el texto e inventan piezas. Se
   declaran («Imagen generada con IA»). Sin marcas, logos ni el estilo reconocible de un autor.
@@ -3072,6 +3077,18 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
   11. Check list ítem 15 (empalme con cambio de diámetro = el del menor): revisar contra ACI 318, que para
       traslapos en tracción de distinto diámetro toma el mayor entre el desarrollo de la barra mayor y el
       traslapo de la menor; confirmar con Ingeniería antes de enseñarlo.
+- **5. Reclamos en ArmaHub: cómo registrarlos** (10-dic, interno; para incorporar a la USC). Objetivo:
+  registrar un reclamo completo y bien clasificado. 5 unidades: La pantalla (dónde está; ¿cliente o
+  interno? = ¿llegó al cliente?) · Registrar un reclamo de cliente (formulario, datos mínimos qué/dónde/
+  cuándo/cuánto, mal y bien registrado con ejercicio, categoría y «Detectado por», errores frecuentes de
+  2026) · Registrar un reclamo interno (formulario, casos dudosos) · La ficha (antecedentes; análisis, que
+  hace el responsable y remite al curso 2) · Del registro al cierre (estados, revisión, validación, lista).
+  15 láminas, 8 capturas de pantalla y 2 esquemas, 1 ejercicio, 27 preguntas + caso «un correo del
+  cliente» (5) + repaso de 12. Las preguntas apuntan a reclamos mal ingresados y a cliente/interno.
+  Sin Presentaciones (son de los cubicadores) ni Seguimiento de acciones. Sólo se definen Error, Faltante
+  y Atraso; las otras cinco categorías «se consultan a Calidad».
+  **Por confirmar con el usuario:** error hallado por el cubicador en un CC ya despachado = de cliente;
+  error detenido en planta que atrasa el despacho = interno + de cliente (atraso).
 - No hay más cursos definidos: los que se agreguen los pide el usuario.
 
 ### 17.6 Cómo se agrega un curso
