@@ -129,7 +129,9 @@ Aplica al módulo de Cubicación — complementario al modelo de áreas.
 | Reclamos Internos *(futuro)* | ✓ | ✓ | su área | área | — | — | — |
 | Matrices RCA | ✓ | ✓ | su área | — | — | — | — |
 | Cubicación | ✓ | — | — | por obra | por obra | propio | RO |
-| Admin / Gestión | ✓ | — | — | — | — | — | — |
+| Admin / Gestión (botón «Administración» del banner, 10-dic) | ✓ | — | — | — | — | — | — |
+| Administración › Mailing (10-dic) | ✓ | — | — | — | — | — | — |
+| Calidad › Cierre Reclamos (envío del informe PDF) | ✓ | ✓ | — | — | — | — | — |
 | Dashboards | ✓ | ✓ | RO | RO | — | — | — |
 
 Notas:
@@ -1642,9 +1644,15 @@ datos que ya existen y crece por pestaña.
 
 ---
 
-## 7. CALUGA: ADMIN
+## 7. ADMINISTRACIÓN (botón del banner, ya no es caluga)
 
-> Caluga parcialmente implementada — completar en F10.
+> Parcialmente implementada — completar en F10.
+
+**Botón del banner (10-dic).** [Usuario: «esta caluga debería salir. Debería ser un botón arriba en el banner que solo
+yo veo».] Administración salió del Hub: es el botón «⚙ Administración» del header (al lado de «Mi clave»), visible
+sólo para el rol `admin` (`auth.js`), y abre el mismo módulo de siempre. En `registry.js` el módulo queda con
+`allowedRoles: ['admin']` y `enHub: false` (el Hub se salta los módulos con `enHub: false`). `admin_calidad` dejó de
+entrar (antes veía la caluga); los endpoints de `admin.py` no cambiaron de permiso.
 
 ### 7.1 Propósito
 
@@ -1663,6 +1671,49 @@ Panel de administración del sistema: usuarios, roles, entidades, configuración
 ### 7.3 Pendientes F10
 
 > Detallar durante la fase correspondiente.
+
+### 7.4 Mailing (10-dic)
+
+[Usuario 10-dic: «meter mailing y sacarlo de calidad… sub tabs… diferenciar a qué corresponde cada correo, o a qué
+área… funciones mínimas para administrar y visualizar los correos que ya están automatizados».] Pestaña «Mailing» de
+Administración (`tabs/adm_mailing.html`, `features/admin/mailing.js`), sólo admin. Subpestañas:
+
+- **Automáticos** (la primera): todos los correos que manda la plataforma, con área, pestaña que lo origina, disparo,
+  destinatarios (fijos o «según el caso»), estado (Activo / Apagado los que tienen interruptor; Siempre; Sin disparo),
+  último envío, cuántos y cuántos con error. KPIs: Correos · Con plantilla · Envíos · Con error. Filtro por área.
+  Acciones: «Editar plantilla», «Enviar prueba» (sólo a quien la pide) y «Activar»/«Apagar» (sólo con interruptor,
+  con confirmación). Los de cuerpo fijo en código dicen «Cuerpo fijo en código».
+- **Una por área con plantillas** (hoy Calidad y Auditorías): la lista de plantillas (Editar, Enviar prueba,
+  Eliminar) y el editor (clave, nombre, asunto, destinatarios y «Envío automático activo» en las automáticas, cuerpo
+  HTML, variables de esa plantilla, Enviar prueba). «Nueva plantilla» la crea en esa área.
+- **Historial**: los últimos envíos de todas las bitácoras (fecha, correo, referencia, destinatarios, asunto,
+  estado), con buscador y filtro Todos / Con error / Pruebas.
+
+**El catálogo va en código** (`armahub/mailing.py`, `CORREOS`): un correo existe porque una línea de código lo manda,
+y su área, pestaña, disparo y destinatarios describen esa línea; en la base se desfasarían sin aviso.
+`tests/test_mailing.py` cuenta cada `send_email` del repositorio y exige su fila: un correo nuevo se agrega ahí en el
+mismo commit. Lo editable sigue en la base: texto, destinatarios fijos y `activo` de `correo_templates`, y su `area`
+(mig 197; para plantillas creadas a mano, que ningún envío usa).
+
+| Correo | Área | Pestaña | Disparo | Plantilla |
+|---|---|---|---|---|
+| Informe de reclamo cerrado | Calidad | Calidad › Cierre Reclamos | A mano, con el PDF | `informe_validado` |
+| Aviso de reclamo de cliente / interno | Calidad | Calidad › Reclamos | Sin disparo (el envío existe, nadie lo llama) | `aviso_reclamo_externo` / `_interno` |
+| CC confirmados modificados | Auditorías | Calidad › Auditorías › CC Confirmados Modificados | Diario 06:00 si hubo cambios (interruptor); copia al cubicador a cargo | `cc_modificados_diario` |
+| Auditoría asignada | Auditorías | Calidad › Auditorías | Al crear una auditoría | código |
+| Auditoría cerrada · resultado | Auditorías | Calidad › Auditorías | Al cerrar una auditoría | código |
+| Protocolo de cubicación (PDF) | Obras | Obras › Protocolos | A mano | código |
+| Correo de prueba | Plataforma | Administración › Mailing | A mano | código |
+
+**Bitácoras** (el historial las une sin copiar): `reclamo_envios`, `protocolo_envios`, `correo_envios_auto` (diario de
+CC y, desde el 10-dic, los de auditorías, que antes no quedaban en ningún lado; mig 197 le suma `asunto`) y
+`audit_log` (pruebas). Rutas (`admin.py`): `GET /admin/mailing`, `PUT /admin/mailing/{clave}/activo`,
+`GET /admin/mailing/historial`, y las de plantillas de siempre (`/admin/correo-templates…`, que siguen abiertas a
+`admin_calidad` porque el envío del informe lee la plantilla).
+
+**Calidad sin Mailing.** La pestaña «Mailing» de Calidad pasó a llamarse «Cierre Reclamos» y quedó sólo con el envío
+del informe PDF de los reclamos cerrados (trabajo operativo de Calidad). Sus subpestañas «Plantillas de correo» y
+«Envío automático» (un aviso vacío) se mudaron a Mailing; el id interno sigue siendo `rec_settings`.
 
 ---
 
@@ -2396,7 +2447,8 @@ nada si no hubo cambios. Un cambio nuevo sobre un código ya avisado lo reabre y
 - Tabla: Código · Obra (y descripción) · Cubicador a cargo (con su nombre) · Estado (Processed en rojo,
   «Reprogramado») · Modificado · Kg al confirmar · Kg hoy · Diferencia (con los φ que se movieron) · Barras. Primero
   los Processed. Enlace «Ver en ArmaHub» a esta subpestaña (`#…&sub=confirmados`).
-- El formato se edita en Calidad › Configuración › Plantillas de correo (`cc_modificados_diario`): asunto, cuerpo
+- El formato se edita en Administración › Mailing › Auditorías (`cc_modificados_diario`; hasta el 10-dic estuvo en
+  Calidad › Configuración): asunto, cuerpo
   (variables `{{fecha}}`, `{{cantidad}}`, `{{tabla}}`, `{{enlace}}`), destinatarios fijos y «Envío automático
   activo» (nace apagado). «Enviar prueba» arma la plantilla guardada con datos reales y la manda sólo a quien la pide.
 - En copia (10-dic): el cubicador a cargo de cada código del correo, si su login de aSa calza con un usuario activo
