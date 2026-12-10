@@ -1655,7 +1655,7 @@ tiene ítems (no se recargó).
 
 **Pantalla** (`items.js`, endpoint `GET /programacion/asa/items`, lógica en `asa_items.py`):
 - Filtros propios: año, tipo (Cubicación · Digitación · Todos; por defecto **Cubicación**), copias
-  (Contar · No contar; por defecto **Contar**) y cubicadores como chips de color. Obra y segmento son
+  (Contar · No contar; por defecto **Contar**) y cubicadores como botones con su color. Obra y segmento son
   los del tab. En esta subpestaña se esconden la fila de período, la de «Detallado por» y el tipo
   del tab, porque los reemplazan los propios.
 - KPIs: ítems del año · ítems por cubicador al mes · ítems por cubicador por día hábil · kg por
@@ -1665,14 +1665,15 @@ tiene ítems (no se recargó).
 - Tablas: Por cubicador (ítems, meses, ítems/mes, ítems/día, kg/ítem, % copias), Por segmento
   (ítems, CC, t, kg/ítem, participación) y Por obra (segmento, ítems, CC, t, kg/ítem, cubicador
   principal = el de más ítems en la obra; con buscador).
-- Estados: vacío («Sin ítems para AAAA», con los CC del año sin dato), sin cubicadores marcados y error.
+- Estados: vacío («Sin ítems para AAAA», con los CC del año sin dato) y error.
 
 **Reglas.**
 - Exclusiones de siempre: `PATRON_OBRAS_FUERA` y `asa_obras.excluida`.
-- Cubicadores por defecto: la regla `_cubicadores` del Resumen mensual (≥1% del año y actividad en
-  los últimos 3 meses), con los 3 meses contados **al cierre del año mirado** (hasta hoy en el año en
-  curso). Nunca entran por defecto los externos (JHvelasquez, Jsanchez, MarioP, Csantos, RMC) ni las
-  cuentas que no son personas (aSaAdmin, admin, EugenioZ, Cretamal): `asa_items.EXTERNOS` / `NO_PERSONAS`.
+- Cubicadores (cambio 10-dic, usuario: «me gusta que tengas los botones de los cubicadores y no como
+  filtros… si no selecciono nada debería aparecerme toda la data»): botones con el trato de los otros
+  sub-tabs (clic = sólo ése; clic sobre el único marcado = vuelven todos; Ctrl+clic suma o quita). Sin
+  ninguno marcado entra toda la data, externos incluidos; al cambiar de año se sueltan. La marca de
+  vigente (`_cubicadores`, al cierre del año mirado) sigue calculándose pero ya no preselecciona.
 - Copia = CC cuya combinación (obra, ítems, kg redondeado a 0,1) ya apareció en un CC anterior
   (orden: fecha de pedido, código). Ventana SQL sobre toda la historia, no sólo el año filtrado.
   «No contar» resta ítems, CC y kg de las copias; el % de copias se mide igual en los dos modos.
