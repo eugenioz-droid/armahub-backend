@@ -245,16 +245,21 @@
     pintarTablas();
   }
 
+  // Dos clics seguidos lanzan dos pedidos y el que llega último no siempre es el último
+  // que se pidió: sólo se pinta la respuesta del pedido más reciente.
+  var PEDIDO = 0;
+
   async function recargar() {
+    var mio = ++PEDIDO;
     try {
       var d = await cargar();
-      if (!d) return;
+      if (!d || mio !== PEDIDO) return;
       ITM = d;
       ANIO = d.anio;
       CUBS = d.personas || [];
       pintar();
     } catch (e) {
-      estado('No se pudo cargar: ' + e.message);
+      if (mio === PEDIDO) estado('No se pudo cargar: ' + e.message);
     }
   }
 
