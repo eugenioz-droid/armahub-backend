@@ -3079,16 +3079,19 @@ Todo curso nuevo cumple este estándar. Lo que se puede medir lo exige `tests/te
       traslapo de la menor; confirmar con Ingeniería antes de enseñarlo.
 - **5. Reclamos en ArmaHub: cómo registrarlos** (10-dic, interno; para incorporar a la USC). Objetivo:
   registrar un reclamo completo y bien clasificado. 5 unidades: La pantalla (dónde está; ¿cliente o
-  interno? = ¿llegó al cliente?) · Registrar un reclamo de cliente (formulario, datos mínimos qué/dónde/
+  interno?) · Registrar un reclamo de cliente (formulario, datos mínimos qué/dónde/
   cuándo/cuánto, mal y bien registrado con ejercicio, categoría y «Detectado por», errores frecuentes de
   2026) · Registrar un reclamo interno (formulario, casos dudosos) · La ficha (antecedentes; análisis, que
   hace el responsable y remite al curso 2) · Del registro al cierre (estados, revisión, validación, lista).
-  15 láminas, 8 capturas de pantalla y 2 esquemas, 1 ejercicio, 27 preguntas + caso «un correo del
+  15 láminas, 8 capturas de pantalla y 2 esquemas, 1 ejercicio, 28 preguntas + caso «un correo del
   cliente» (5) + repaso de 12. Las preguntas apuntan a reclamos mal ingresados y a cliente/interno.
   Sin Presentaciones (son de los cubicadores) ni Seguimiento de acciones. Sólo se definen Error, Faltante
   y Atraso; las otras cinco categorías «se consultan a Calidad».
-  **Por confirmar con el usuario:** error hallado por el cubicador en un CC ya despachado = de cliente;
-  error detenido en planta que atrasa el despacho = interno + de cliente (atraso).
+  **Regla cliente/interno (usuario 10-dic):** es reclamo de cliente si le generamos un problema a la obra
+  (la obra lo detectó, o hubo que gestionar algo de urgencia por él). Lo que detectamos nosotros y
+  corregimos sin afectar a la obra es interno, aunque ya esté despachado (p. ej., el cubicador halla un
+  error en un CC despachado): es lo que se busca fomentar. No se enseña como «sólo si el cliente lo
+  reclama». Un error detenido que atrasa el despacho y la obra reclama el atraso = interno + de cliente.
 - No hay más cursos definidos: los que se agreguen los pide el usuario.
 
 ### 17.6 Cómo se agrega un curso
